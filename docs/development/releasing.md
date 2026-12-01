@@ -302,7 +302,11 @@ never name an image that does not exist.
    `version`/`appVersion` fields in
    [`charts/openvox-ca/Chart.yaml`](../../charts/openvox-ca/Chart.yaml) to
    match, pushes the branch, and opens the release PR with a preview of the
-   auto-generated release notes in its body. Merge that PR. The verify gate
+   auto-generated release notes in its body. The PR carries the
+   `skip-changelog` label, which keeps it out of the next release's notes
+   (see [What the generated notes include](#what-the-generated-notes-include)),
+   and the command refuses to start, before it creates or pushes anything, if
+   the repository has no such label. Merge that PR. The verify gate
    refuses a tag whose version does not match the constant — or the chart — at
    the tagged commit, so this must land first.
 
@@ -446,7 +450,8 @@ from `main` stop identifying as the release:
 $ mage release:prepare 0.10.0-dev
 ```
 
-This opens a small "Bump version to 0.10.0-dev" PR; merge it.
+This opens a small "Bump version to 0.10.0-dev" PR, labelled `skip-changelog`
+like the release PR; merge it.
 
 ## Verifying a release
 
@@ -538,11 +543,13 @@ That call is read-only and creates nothing, so it is a safe dry run.
 
 [`.github/release.yml`](../../.github/release.yml) configures the generated
 notes: everything authored by `renovate[bot]` and `dependabot[bot]` is
-excluded outright (dependency bumps dominate the merge history), and the
-remaining PRs are grouped by label — `breaking`, `enhancement`/`feature`,
-`bug`, `documentation` — with unlabelled PRs falling through to "Other
-changes". Labelling PRs as they merge is what keeps the notes usable without
-hand-editing.
+excluded outright (dependency bumps dominate the merge history), and so is any
+PR labelled `skip-changelog`. `mage release:prepare` puts that label on the
+release and `-dev` bump PRs it opens, and any other PR with nothing to tell an
+operator may carry it too. The remaining PRs are grouped by label —
+`breaking`, `enhancement`/`feature`, `bug`, `documentation` — with unlabelled
+PRs falling through to "Other changes". Labelling PRs as they merge is what
+keeps the notes usable without hand-editing.
 
 ## Pre-1.0 and pre-release tags
 
@@ -594,6 +601,14 @@ your fork. Both are throwaway.
    ```console
    $ git remote -v
    $ git remote set-url <remote> git@github.com:<you>/<fork>.git
+   ```
+
+5. Create the `skip-changelog` label. A fork does not inherit the upstream
+   repository's labels, and `mage release:prepare` refuses to start without
+   it, because it labels the PR it opens:
+
+   ```console
+   $ gh label create skip-changelog --repo <you>/<fork>
    ```
 
 ### The rehearsal
