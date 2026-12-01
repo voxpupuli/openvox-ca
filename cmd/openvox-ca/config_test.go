@@ -150,6 +150,27 @@ var _ = Describe("resolveConfigFile", func() {
 	)
 })
 
+// openvox-ca#656: the resolver and the loader together. A default path that
+// exists but cannot be reached must stop the server with that path in the
+// error, not run it on built-in defaults. A path under a regular file fails
+// stat with ENOTDIR, which no uid can see past, so this runs under root too.
+var _ = Describe("a default config path that cannot be reached", func() {
+	It("is refused by the loader, naming the path", func() {
+		clearServerEnv()
+		// clearServerEnv keeps OPENVOX_CA_CONFIG, which would outrank the
+		// default under test.
+		GinkgoT().Setenv(configEnvVar, "")
+		notADir := filepath.Join(GinkgoT().TempDir(), "openvox-ca")
+		Expect(os.WriteFile(notADir, []byte("not a directory\n"), 0o600)).To(Succeed())
+		defaultPath := filepath.Join(notADir, "config.yaml")
+
+		resolved := resolveConfigFile("", configEnvVar, defaultPath)
+		cfg, err := loadServerConfig(resolved)
+		Expect(err).To(MatchError(ContainSubstring("reading config file " + defaultPath)))
+		Expect(cfg).To(BeNil())
+	})
+})
+
 // --- loadServerConfig: built-in defaults ---
 
 var _ = Describe("loadServerConfig built-in defaults", func() {

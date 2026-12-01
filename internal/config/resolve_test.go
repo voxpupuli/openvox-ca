@@ -18,6 +18,8 @@
 package config_test
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -94,6 +96,66 @@ var _ = Describe("ResolveConfigFile", func() {
 		Expect(got).To(BeEmpty())
 	})
 
+	// openvox-ca#656. A default path that is there but cannot be reached is
+	// the operator's configuration, not its absence: resolving it to "" ran
+	// the server on defaults without a word. Returned instead, the path
+	// reaches the loader, whose read fails naming it.
+	Context("when the default path cannot be stat'ed for a reason other than its absence", func() {
+		It("returns it when a component of it is not a directory", func() {
+			dir := GinkgoT().TempDir()
+			notADir := filepath.Join(dir, "openvox-ca")
+			Expect(os.WriteFile(notADir, []byte("not a directory\n"), 0o600)).To(Succeed())
+			defaultPath := filepath.Join(notADir, "config.yaml")
+
+			_, statErr := os.Stat(defaultPath)
+			Expect(statErr).To(HaveOccurred(), "the fixture must not be stat-able")
+			Expect(errors.Is(statErr, fs.ErrNotExist)).To(BeFalse(),
+				"the fixture must fail with something other than not-exist, or this spec tests nothing new: %v", statErr)
+
+			Expect(config.ResolveConfigFile("", envVar, defaultPath)).To(Equal(defaultPath))
+		})
+
+		It("returns it when it is a symlink loop", func() {
+			dir := GinkgoT().TempDir()
+			defaultPath := filepath.Join(dir, "config.yaml")
+			Expect(os.Symlink(defaultPath, defaultPath)).To(Succeed())
+
+			_, statErr := os.Stat(defaultPath)
+			Expect(statErr).To(HaveOccurred(), "the fixture must not be stat-able")
+			Expect(errors.Is(statErr, fs.ErrNotExist)).To(BeFalse(),
+				"the fixture must fail with something other than not-exist, or this spec tests nothing new: %v", statErr)
+
+			Expect(config.ResolveConfigFile("", envVar, defaultPath)).To(Equal(defaultPath))
+		})
+
+		It("returns it when its directory cannot be traversed", func() {
+			defaultPath := untraversableDefault()
+			Expect(config.ResolveConfigFile("", envVar, defaultPath)).To(Equal(defaultPath))
+		})
+
+		It("still prefers the CLI flag", func() {
+			Expect(config.ResolveConfigFile("/from/flag.yaml", envVar, untraversableDefault())).
+				To(Equal("/from/flag.yaml"))
+		})
+
+		It("still prefers the env var", func() {
+			Expect(os.Setenv(envVar, "/from/env.yaml")).To(Succeed())
+			Expect(config.ResolveConfigFile("", envVar, untraversableDefault())).
+				To(Equal("/from/env.yaml"))
+		})
+	})
+
+	// Stat follows the link and reports not-exist, which is the one error
+	// that still means "no configuration file". Pinned so a later widening is
+	// a decision rather than an accident.
+	It("returns empty string when the default path is a dangling symlink", func() {
+		dir := GinkgoT().TempDir()
+		defaultPath := filepath.Join(dir, "config.yaml")
+		Expect(os.Symlink(filepath.Join(dir, "gone.yaml"), defaultPath)).To(Succeed())
+
+		Expect(config.ResolveConfigFile("", envVar, defaultPath)).To(BeEmpty())
+	})
+
 	It("prefers the env var over an existing default file", func() {
 		dir := GinkgoT().TempDir()
 		defaultPath := filepath.Join(dir, "openvox-ca.yaml")
@@ -104,3 +166,25 @@ var _ = Describe("ResolveConfigFile", func() {
 		Expect(got).To(Equal("/from/env.yaml"))
 	})
 })
+
+// untraversableDefault returns a config path inside a directory this process
+// cannot search, so that stat on it fails with EACCES rather than ENOENT. The
+// directory's mode is restored on cleanup so the temporary tree can be
+// removed. Root ignores the mode, so the spec is skipped there rather than
+// passing for the wrong reason.
+func untraversableDefault() string {
+	if os.Geteuid() == 0 {
+		Skip("root can search a directory whatever its mode")
+	}
+	dir := filepath.Join(GinkgoT().TempDir(), "openvox-ca")
+	Expect(os.Mkdir(dir, 0o700)).To(Succeed())
+	defaultPath := filepath.Join(dir, "config.yaml")
+	Expect(os.WriteFile(defaultPath, []byte("---\n"), 0o600)).To(Succeed())
+	Expect(os.Chmod(dir, 0o600)).To(Succeed())
+	DeferCleanup(os.Chmod, dir, os.FileMode(0o700))
+
+	_, statErr := os.Stat(defaultPath)
+	Expect(errors.Is(statErr, fs.ErrPermission)).To(BeTrue(),
+		"the fixture must fail stat with a permission error: %v", statErr)
+	return defaultPath
+}
