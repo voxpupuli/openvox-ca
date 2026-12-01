@@ -40,7 +40,7 @@ import (
 // that exists elsewhere, it is so that this table is the list a reviewer
 // checks against releasing.md, not a list of the gaps.
 //
-// Three covered defaults are pinned beside the code that applies them instead,
+// Four covered defaults are pinned beside the code that applies them instead,
 // because this package cannot reach them the way the server applies them:
 //   - certificate validity (ca_validity_days, leaf_validity_days), through an
 //     issued certificate in internal/ca's keys_test.go;
@@ -48,7 +48,10 @@ import (
 //     clientca_test.go;
 //   - how the key configurations resolve a half-set pair, in internal/ca's
 //     keyconfig_internal_test.go; the rows below pin the defaults that
-//     resolution falls back to.
+//     resolution falls back to;
+//   - a managed or serving certificate's renew_before, a third of each
+//     certificate's forward life, through the renewal decision in internal/ca's
+//     managedcert_internal_test.go.
 //
 // What each kind of change needs:
 //   - an access or refusal default (what is granted, accepted or refused),

@@ -463,7 +463,7 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 			entry := certstore.Config{{
 				Certname:    "a.example.com",
 				Names:       []string{"a"},
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 					Cert: "/etc/a.pem", Key: "/srv/openvox-ca/ca.db",
 				}},
@@ -508,7 +508,7 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 		entry := certstore.Config{{
 			Certname:    "a.example.com",
 			Names:       []string{"a"},
-			RenewBefore: certstore.Duration(720 * time.Hour),
+			RenewBefore: new(certstore.Duration(720 * time.Hour)),
 			Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 				Cert: "/etc/a.pem", Key: filepath.Join(cwd, "tls", "key.pem"),
 			}},
@@ -525,7 +525,7 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 		entry := certstore.Config{{
 			Certname:    "a.example.com",
 			Names:       []string{"a"},
-			RenewBefore: certstore.Duration(720 * time.Hour),
+			RenewBefore: new(certstore.Duration(720 * time.Hour)),
 			Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 				Cert: "/etc/a.pem", Key: "/srv/openvox-ca/ca.db",
 			}},
@@ -570,7 +570,7 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 			cfgCerts := certstore.Config{{
 				Certname:    "a.example.com",
 				Names:       []string{"a"},
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 					Cert: "/var/secrets/a.pem", Key: collideWith,
 				}},
@@ -602,7 +602,7 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 			return certstore.Config{{
 				Certname:    "a.example.com",
 				Names:       []string{"a"},
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 					Cert: "/etc/a.pem", Key: key,
 				}},
@@ -637,7 +637,7 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 			entry := certstore.Config{{
 				Certname:    "a.example.com",
 				Names:       []string{"a"},
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 					Cert: "/etc/a.pem", Key: "/etc/a-key.pem", CA: path,
 				}},
