@@ -14,7 +14,7 @@ This is the narrative guide. The exhaustive values table is the
 
 The chart is distributed as an **OCI artefact only** — there is no HTTP chart
 repository and no `helm repo add` step. The commands below omit `--version`, so
-helm resolves the newest published chart; add `--version X.Y.Z` to pin one (the
+Helm resolves the newest final release; add `--version X.Y.Z` to pin one (the
 chart version is the openvox-ca version):
 
 ```console
@@ -31,6 +31,14 @@ $ helm show values oci://ghcr.io/voxpupuli/openvox-ca-charts/openvox-ca
 $ helm template openvox-ca oci://ghcr.io/voxpupuli/openvox-ca-charts/openvox-ca \
     --values my-values.yaml
 ```
+
+Helm never chooses a pre-release by itself. A chart whose version has a hyphen,
+such as `1.0.0-beta1`, is installed, shown or rendered only when `--version`
+names it. So while every published chart is a pre-release, as before 1.0.0,
+each command above fails with `could not locate a version matching provided
+version string` until you add one. `--devel` is not a substitute: it takes the
+highest version published, pre-releases included, which is usually the rolling
+development chart described below rather than the release you meant.
 
 The chart lives in a GHCR package of its own, separate from the container
 images, because one package cannot hold both:
