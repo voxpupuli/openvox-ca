@@ -4693,6 +4693,10 @@ func repoSlugFromURL(url string) (string, error) {
 // release versions (skipped for -dev bumps, which are the post-release step
 // returning main to a development version).
 //
+// The PR it opens carries releaseNotesSkipLabel, whichever kind it is: a
+// release PR or a -dev bump changes nothing an operator needs telling about,
+// and without the label both appear in the next release's notes.
+//
 // The remote defaults to origin; set OPENVOX_CA_RELEASE_REMOTE to prepare a
 // release elsewhere (e.g. a fork rehearsal). Requires a clean working tree
 // and an authenticated `gh`.
@@ -4792,8 +4796,14 @@ func (Release) Prepare(ver string) error {
 	}
 
 	return sh.RunV("gh", "pr", "create", "--repo", slug, "--base", "main",
-		"--head", branch, "--title", title, "--body", body)
+		"--head", branch, "--title", title, "--body", body,
+		"--label", releaseNotesSkipLabel)
 }
+
+// releaseNotesSkipLabel is the PR label .github/release.yml excludes from the
+// auto-generated release notes. Release.Prepare puts it on the PRs it opens,
+// and any other PR with nothing to tell an operator may carry it too.
+const releaseNotesSkipLabel = "skip-changelog"
 
 // -- chart:* -------------------------------------------------------------------
 

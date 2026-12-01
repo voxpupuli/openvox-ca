@@ -2557,6 +2557,27 @@ jobs:
 	})
 })
 
+var _ = Describe("the release-notes skip label", func() {
+	// Release.Prepare labels its PRs with releaseNotesSkipLabel so that the
+	// release and -dev bump PRs stay out of the next release's notes. That only
+	// works while .github/release.yml excludes the same label: v1.0.0-beta1's
+	// notes listed both kinds, and a PR already carrying the label, because the
+	// config excluded no label at all.
+	It("is one .github/release.yml excludes from the generated notes", func() {
+		src, err := os.ReadFile(filepath.Join(".github", "release.yml"))
+		Expect(err).NotTo(HaveOccurred())
+		var doc struct {
+			Changelog struct {
+				Exclude struct {
+					Labels []string `yaml:"labels"`
+				} `yaml:"exclude"`
+			} `yaml:"changelog"`
+		}
+		Expect(yaml.Unmarshal(src, &doc)).To(Succeed())
+		Expect(doc.Changelog.Exclude.Labels).To(ContainElement(releaseNotesSkipLabel))
+	})
+})
+
 var _ = Describe("sourceDateEpochWarning", func() {
 	// The build carries on with a malformed SOURCE_DATE_EPOCH, as nfpm does;
 	// what it must not do is carry on in silence, because the release job
