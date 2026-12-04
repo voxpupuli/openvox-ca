@@ -237,6 +237,37 @@ var _ = Describe("Reconciling a managed certificate", func() {
 		})
 	})
 
+	// #733: an entry that leaves renew_before unset reaches the pass with a
+	// zero window, which Validate used to refuse. The decision is pinned on its
+	// own in managedcert_internal_test.go; this is the same scenario at the
+	// layer the server runs, so the composition is pinned too.
+	Describe("an entry with the default renew window", func() {
+		BeforeEach(func() {
+			entry.Spec.RenewBefore = 0
+		})
+
+		It("issues, then leaves the certificate alone until a third of its life remains", func() {
+			issued, err := reconcile()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(issued).To(BeTrue(), "the first pass issues as it would with an explicit window")
+
+			issued, err = reconcile()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(issued).To(BeFalse(), "a fresh certificate must not be due at once")
+
+			// A 90-day certificate: the window opens at day 60. Unset read as
+			// a zero window would leave day 61 alone; the half-life cap would
+			// already be open at day 59.
+			issued, err = reconcileAt(59 * 24 * time.Hour)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(issued).To(BeFalse(), "not due before two thirds of its life have passed")
+
+			issued, err = reconcileAt(61 * 24 * time.Hour)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(issued).To(BeTrue(), "due once a third of its life remains")
+		})
+	})
+
 	It("does nothing on a second pass", func() {
 		issued, err := reconcile()
 		Expect(err).NotTo(HaveOccurred())
@@ -1014,7 +1045,7 @@ var _ = Describe("Reconciling a managed certificate", func() {
 	})
 
 	It("refuses an entry whose spec would not validate, without touching the store", func() {
-		entry.Spec.RenewBefore = 0
+		entry.Spec.RenewBefore = -time.Hour
 		issued, err := reconcile()
 		Expect(err).To(MatchError(ContainSubstring("renew_before must be positive")))
 		Expect(issued).To(BeFalse())

@@ -118,9 +118,16 @@ type CertSpec struct {
 	// life -- which is the fact renewWindowFor exists to survive.
 	TTL time.Duration
 
-	// RenewBefore is how far ahead of expiry a replacement is issued. It must
-	// be positive: a managed certificate whose window is zero is renewed only
-	// once it has already expired, which is not a renewal loop.
+	// RenewBefore is how far ahead of expiry a replacement is issued. Zero
+	// means the default, a third of the certificate's forward lifetime
+	// (defaultRenewBeforeDivisor), measured on each certificate as it is
+	// judged. Negative is refused.
+	//
+	// Zero is the default rather than a window of zero because nothing could
+	// usefully ask for one: a certificate renewed only once it has already
+	// expired is not a renewal loop. The configuration layer, which can tell
+	// an explicit `renew_before: 0` from an absent key, refuses the former
+	// before it reaches here.
 	//
 	// It is an upper bound on the window, not the window itself. See
 	// renewWindowFor for what is actually applied and why the difference
@@ -255,9 +262,8 @@ func (s CertSpec) Validate() error {
 	if s.TTL < 0 {
 		return fmt.Errorf("managed certificate %s: ttl must not be negative", s.Subject)
 	}
-	if s.RenewBefore <= 0 {
-		return fmt.Errorf("managed certificate %s: renew_before must be positive, "+
-			"or the certificate is only replaced after it has already expired", s.Subject)
+	if s.RenewBefore < 0 {
+		return fmt.Errorf("managed certificate %s: %w", s.Subject, ErrRenewBeforeNotPositive)
 	}
 	// Refused here as well as at generation. issueLeafLocked enforces the
 	// key-strength policy on the public key it is handed, which is the
@@ -374,8 +380,34 @@ func (r issueReason) String() string {
 	}
 }
 
+// defaultRenewBeforeDivisor sets the renew-before window of a managed
+// certificate whose spec leaves it unset: a third of the certificate's forward
+// lifetime, which is cert-manager's default. It is a covered default
+// (docs/development/releasing.md), so changing it needs a major release.
+//
+// A fraction rather than a duration because the lifetime it applies to is
+// itself a default that varies -- ttl, then leaf_validity_days, then the
+// built-in, and then capped by the CA certificate's remaining life -- and a
+// fixed window would be too wide for a short certificate and too narrow for a
+// long one. Applied to the certificate in hand, it follows all four without
+// restating any of them. A third is inside the half-life cap below, so the cap
+// never binds on the default.
+const defaultRenewBeforeDivisor = 3
+
+// ErrRenewBeforeNotPositive refuses a renew window that is set but not
+// positive. Exported so that the configuration layer, which refuses an
+// explicit zero this type cannot see, gives the same words: the message names
+// the default in prose, so it belongs beside defaultRenewBeforeDivisor and
+// changes with it.
+var ErrRenewBeforeNotPositive = errors.New("renew_before must be positive, or the " +
+	"certificate is only replaced after it has already expired; omit it for the " +
+	"default, a third of the certificate's lifetime")
+
 // renewWindowFor returns the renew-before window actually in force for leaf,
 // which is not always the one the spec asks for.
+//
+// A spec with no RenewBefore gets defaultRenewBeforeDivisor's share of the
+// forward lifetime defined below.
 //
 // issueLeafLocked caps a leaf's validity at the CA certificate's *remaining*
 // life. So a window that sits comfortably inside the configured lifetime grows
@@ -419,6 +451,9 @@ func renewWindowFor(leaf *x509.Certificate, want CertSpec, backdate time.Duratio
 		// A certificate with no forward life at all. Nothing to hold back;
 		// letting the caller renew it immediately is the only useful answer.
 		return 0
+	}
+	if want.RenewBefore == 0 {
+		return forward / defaultRenewBeforeDivisor
 	}
 	return min(want.RenewBefore, forward/2)
 }

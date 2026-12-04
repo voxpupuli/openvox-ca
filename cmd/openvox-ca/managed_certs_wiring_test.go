@@ -305,6 +305,7 @@ managed_certs:
 managed_certs:
   - certname: a.example.com
     names: [a]
+    renew_before: 0s
     store: {files: {cert: /srv/a.pem, key: /srv/a-key.pem}}
 `), specCADir, specConfigPath, stubCACerts{})
 

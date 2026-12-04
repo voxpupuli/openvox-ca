@@ -58,8 +58,9 @@ func decodeErr(doc string) error {
 	return config.DecodeStrict([]byte(doc), &wrapper, "openvox-ca")
 }
 
-// minimal is the smallest entry that validates: a certname, one name, a renew
-// window, and a store.
+// minimal is a small entry that validates, with an explicit renew window: a
+// certname, one name, renew_before and a store. renew_before is optional
+// (#733); see noWindow below for an entry without it.
 const minimal = `
 managed_certs:
   - certname: puppetserver.openvox.svc.cluster.local
@@ -168,6 +169,46 @@ managed_certs:
     store: {files: {cert: /c.pem, key: /k.pem}}
 `).Validate()
 			Expect(err).To(MatchError(ContainSubstring("revoke_after")))
+		})
+	})
+
+	// #733. Optional like ttl, but unlike ttl an explicit zero is refused
+	// rather than read as the default, so the key has to tell the two apart
+	// just as revoke_after does.
+	Describe("renew_before, which distinguishes zero from unset", func() {
+		noWindow := `
+managed_certs:
+  - certname: a.example.com
+    names: [a]
+    store: {files: {cert: /c.pem, key: /k.pem}}
+`
+
+		It("accepts an entry that leaves it out", func() {
+			Expect(decode(noWindow).Validate()).To(Succeed())
+		})
+
+		It("hands the mechanism a zero window when it is absent, which it reads as the default", func() {
+			cfg := decode(noWindow)
+			Expect(cfg[0].RenewBefore).To(BeNil())
+			managed := build(cfg)
+			Expect(managed[0].Spec.RenewBefore).To(BeZero())
+		})
+
+		It("carries an explicit window through unchanged", func() {
+			managed := build(decode(minimal))
+			Expect(managed[0].Spec.RenewBefore).To(Equal(720 * time.Hour))
+		})
+
+		It("refuses an explicit zero rather than reading it as absent", func() {
+			err := decode(`
+managed_certs:
+  - certname: a.example.com
+    names: [a]
+    renew_before: 0s
+    store: {files: {cert: /c.pem, key: /k.pem}}
+`).Validate()
+			Expect(err).To(MatchError(ContainSubstring("renew_before must be positive")))
+			Expect(err).To(MatchError(ContainSubstring("omit it for the default")))
 		})
 	})
 
@@ -325,10 +366,23 @@ managed_certs:
     store: {files: {cert: /c.pem, key: /k.pem}}
 `, "at least one subject alternative name"),
 
-			Entry("no renew window", `
+			// Zero is refused rather than read as the default an absent key
+			// gets: written out, it far more likely means "do not renew
+			// early", and a certificate replaced only once it has expired is
+			// the outage the renewal loop exists to prevent.
+			Entry("a renew window of zero", `
 managed_certs:
   - certname: a.example.com
     names: [a]
+    renew_before: 0s
+    store: {files: {cert: /c.pem, key: /k.pem}}
+`, "renew_before must be positive"),
+
+			Entry("a negative renew window", `
+managed_certs:
+  - certname: a.example.com
+    names: [a]
+    renew_before: -1h
     store: {files: {cert: /c.pem, key: /k.pem}}
 `, "renew_before must be positive"),
 
@@ -1060,7 +1114,10 @@ managed_certs:
 		}
 
 		It("names that block, with no index, in an entry's own refusal", func() {
+			// Negative, so the refusal comes from the mechanism's Validate
+			// rather than from Spec: the zero case below reaches the other wrap.
 			err := single(`    names: [ca]
+    renew_before: -1h
     store: {files: {cert: /c.pem, key: /k.pem}}
 `).ValidateIn(servingCert)
 
@@ -1281,6 +1338,7 @@ managed_certs:
 		// its block name with nothing to say so.
 		It("defaults to managed_certs, which is what Validate does", func() {
 			body := `    names: [a]
+    renew_before: 0s
     store: {files: {cert: /c.pem, key: /k.pem}}
 `
 			direct := single(body).Validate()
