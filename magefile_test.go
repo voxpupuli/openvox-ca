@@ -34,6 +34,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -2555,6 +2556,54 @@ jobs:
 		})
 		Expect(err).To(MatchError(ContainSubstring("broken.yml: yaml:")))
 	})
+})
+
+var _ = Describe("the release-notes skip label", func() {
+	// Release.Prepare labels its PRs with releaseNotesSkipLabel so that the
+	// release and -dev bump PRs stay out of the next release's notes. That only
+	// works while .github/release.yml excludes the same label: v1.0.0-beta1's
+	// notes listed both kinds, and a PR already carrying the label, because the
+	// config excluded no label at all.
+	It("is one .github/release.yml excludes from the generated notes", func() {
+		src, err := os.ReadFile(filepath.Join(".github", "release.yml"))
+		Expect(err).NotTo(HaveOccurred())
+		var doc struct {
+			Changelog struct {
+				Exclude struct {
+					Labels []string `yaml:"labels"`
+				} `yaml:"exclude"`
+			} `yaml:"changelog"`
+		}
+		Expect(yaml.Unmarshal(src, &doc)).To(Succeed())
+		Expect(doc.Changelog.Exclude.Labels).To(ContainElement(releaseNotesSkipLabel))
+	})
+
+	// The other half: Prepare opens both kinds of PR through this one argument
+	// list, so dropping the label from it would put both back in the notes.
+	It("is on the PR release:prepare opens", func() {
+		args := releasePRCreateArgs("voxpupuli/openvox-ca", "release/v1.0.0",
+			"Release v1.0.0", "body")
+		i := slices.Index(args, "--label")
+		Expect(i).To(BeNumerically(">=", 0), "no --label in %q", args)
+		Expect(len(args)).To(BeNumerically(">", i+1), "--label is last in %q", args)
+		Expect(args[i+1]).To(Equal(releaseNotesSkipLabel))
+	})
+
+	// Prepare refuses before it pushes when the target repository lacks the
+	// label, and `gh label list --search` matches loosely, so only a whole
+	// line naming the label may count as present.
+	DescribeTable("labelListed",
+		func(out string, want bool) {
+			Expect(labelListed(out, releaseNotesSkipLabel)).To(Equal(want))
+		},
+		Entry("the label alone", "skip-changelog\n", true),
+		Entry("the label among others", "bug\nskip-changelog\nskip-changelog-old\n", true),
+		Entry("without a trailing newline", "skip-changelog", true),
+		Entry("with a CRLF line ending", "skip-changelog\r\n", true),
+		Entry("only a longer label the search also matched", "skip-changelog-old\n", false),
+		Entry("only a shorter one", "skip\n", false),
+		Entry("no labels at all", "", false),
+	)
 })
 
 var _ = Describe("sourceDateEpochWarning", func() {
