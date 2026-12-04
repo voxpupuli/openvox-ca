@@ -58,8 +58,8 @@ CONFIG="${OPENVOX_CA_CONFIG:-/etc/openvox-ca/config.yaml}"
 # scalars at column 0. Anything it cannot read confidently -- a folded or
 # literal block, an anchor, an alias, a flow collection -- it declines to read
 # at all. No caller treats a decline as a licence to guess: config_key_set
-# below separates "the operator never wrote this key, so use the shipped
-# default" from "the operator wrote it and this reader cannot parse it, so
+# below separates "the file never mentions this key, so use the shipped
+# default" from "the file mentions it and this reader cannot parse that, so
 # stop". A wrong answer here would be worse than none, because it would point
 # provisioning at a directory the service does not use.
 #
@@ -76,9 +76,12 @@ read_config_key() {
 	# service account cannot read would otherwise answer "key absent" for every
 	# key, which both callers treat as a licence to use the shipped default --
 	# the exact fail-open this reader's decline rules exist to prevent.
-	# require_readable_config stops the run before either caller gets here, so
-	# reaching this line with an unreadable file means the file changed under
-	# us mid-run; declining is still the right answer.
+	# Declining is still the right answer here, and safe for both callers:
+	# the cadir read runs at load time, before the run's require_readable_config,
+	# which then stops the run on an unreadable file before any step acts on
+	# the CADIR this fell back to; the storage_backend read runs after it, so
+	# reaching this line with an unreadable file there means the file changed
+	# under us mid-run.
 	[ -r "$CONFIG" ] || return 0
 	read_config_value "$(sed -n "s/^${key}:[[:space:]]*\\(.*\\)\$/\\1/p" "$CONFIG" | tail -n 1)"
 }
@@ -116,36 +119,73 @@ read_config_value() {
 # read_config_key made of its value. Keeping the two questions apart is what
 # lets a decline mean something: see read_config_key's comment above.
 config_key_set() {
-	# -r for read_config_key's reason: grep needs read permission, and an
-	# unreadable file must not report every key as absent.
+	# An unreadable file reports every key absent here, which on its own would
+	# be the fail-open read_config_key's -r comment describes. What makes it
+	# safe is require_readable_config, which stops the run on such a file
+	# before any step acts on a value -- the CADIR resolved at load time
+	# included. The -r only keeps grep from printing its own error first.
 	[ -r "$CONFIG" ] || return 1
-	# DELIBERATELY WIDER than read_config_key's pattern, so the pair fails
-	# closed rather than open.
-	#
-	# The server parses this file with yaml.v3, which accepts spellings the
-	# reader's `^key:` anchor does not: a quoted key ("cadir": /x), whitespace
-	# before the colon (cadir : /x), and single quotes. For any of those the
-	# reader returns empty AND a matching presence test would report the key
-	# absent -- which every caller reads as "the operator never wrote this, use
-	# the shipped default". That is the fail-open the whole block exists to
-	# prevent, reached through a valid config file.
-	#
-	# Making presence the broader question inverts it: the reader still
-	# declines what it cannot parse, and the caller now learns the key IS there
-	# and stops with the line quoted, instead of guessing.
-	grep -qE "^[[:space:]]*['\"]?$1['\"]?[[:space:]]*:" "$CONFIG"
+	[ -n "$(config_key_line "$1")" ]
 }
 
-# config_key_line prints the first line config_key_set matched, with its line
-# number, for a refusal to quote.
+# config_key_line prints the first line of $CONFIG that mentions KEY outside a
+# full-line comment, with its line number, or nothing. It is config_key_set's
+# whole test; config_key_lineno below picks the line a refusal names.
 #
-# The same pattern as config_key_set, and that is the point. The refusals used
-# to quote with `grep -n '^key:'`, which is exactly the narrow spelling the
-# wide presence test exists to see past -- so for a quoted key, a space before
-# the colon or an indented key, the operator was told the line could not be
-# read and then shown a blank where the line should be.
+# A MENTION, not a parsed key, and DELIBERATELY WIDER than read_config_key's
+# `^key:` anchor, so the pair fails closed rather than open. The server parses
+# this file with yaml.v3, which accepts far more spellings of a key than any
+# line-wise pattern sees: a quoted key, whitespace before the colon, a flow
+# mapping after a document marker (--- {cadir: /x}), an explicit key (? cadir),
+# a tag or an anchor in front of it (!!str cadir: /x, &k cadir: /x). For each,
+# the reader returns empty, and a presence test that also missed it would
+# report the key absent -- which every caller reads as "the operator never
+# wrote this, use the shipped default". That is the fail-open this block exists
+# to prevent, reached through a valid config file. An earlier version matched
+# only a key at the start of a line, and every spelling outside that pattern
+# was exactly that fail-open (openvox-ca#568).
+#
+# It sees the key's literal spelling only. A double-quoted key that spells it
+# with escapes ("c\x61dir", "\u0063adir") is still read by the server and
+# still reads as absent here. Nobody writes one by accident, and refusing every
+# escape would be another list of spellings, so it is left out of scope rather
+# than half-covered.
+#
+# So any whole-word occurrence counts, the way record-environment and the
+# postinstall already treat puppet_server. A false match -- the word in a value,
+# say, or in an inline comment -- only reaches a caller when the reader found no
+# plain `key: value` line, and then stops provisioning with this line named,
+# which is loud and fixed by writing the key out plainly. Whole words, so a key
+# that merely starts the same way is not one. Line numbers come from the file
+# itself, so comments are dropped after numbering rather than before.
+#
+# -a, because this reads grep's output rather than its exit status. GNU grep
+# prints no matching lines for a file it classes as binary -- one NUL byte is
+# enough -- while still exiting 0, so without -a such a file would answer
+# "absent" for every key and fail open; BSD grep prints a "Binary file ...
+# matches" line instead, which is no line number at all.
 config_key_line() {
-	grep -nE "^[[:space:]]*['\"]?$1['\"]?[[:space:]]*:" "$CONFIG" | head -n 1
+	grep -anE "(^|[^A-Za-z0-9_])$1([^A-Za-z0-9_]|\$)" "$CONFIG" |
+		grep -vE '^[0-9]+:[[:space:]]*#' | head -n 1
+}
+
+# config_key_lineno prints the number of the line a refusal about KEY should
+# point at: the last line that sets KEY at the start of a line, which is the
+# one read_config_key read and declined, or else the first mention
+# config_key_line found. Pointing at the first mention regardless would send
+# an operator with a stray `tls_cert: /srv/cadir/...` above a declined
+# `cadir: >` to the wrong line.
+#
+# Only the number, never the line. A refusal goes to the journal, which more
+# accounts can read than config.yaml's 0640 root:puppet, and config.yaml can
+# hold credentials inline; a mention can sit on any line, including the second
+# line of a DSN written as a block scalar. Recognising which lines hold a
+# credential is a judgement this script would get wrong in some layout, so the
+# refusals print a `sed -n` command to show the line instead.
+config_key_lineno() {
+	n=$(grep -anE "^$1:" "$CONFIG" | tail -n 1)
+	[ -n "$n" ] || n=$(config_key_line "$1")
+	printf '%s\n' "${n%%:*}"
 }
 
 # config_has_unreadable_structure reports whether $CONFIG contains a top-level
@@ -185,14 +225,22 @@ config_has_unreadable_structure() {
 # naming a CA the server never uses.
 require_readable_config() {
 	if [ -r "$CONFIG" ] && config_has_unreadable_structure; then
-		fail "$CONFIG uses a flow mapping or a merge key at the top level, which this script cannot
-read:
+		# The line number only, for config_key_lineno's reason.
+		structure_line=$(grep -anE '^[[:space:]]*(\{|<<[[:space:]]*:)' "$CONFIG" | head -n 1)
+		fail "$CONFIG uses a flow mapping or a merge key at the top level, on line ${structure_line%%:*},
+which this script cannot read. To see it (not repeated here, since config.yaml can hold
+credentials and this goes to the journal):
 
-    $(grep -nE '^[[:space:]]*(\{|<<[[:space:]]*:)' "$CONFIG" | head -n 1)
+    sed -n '${structure_line%%:*}p' $CONFIG
 
 openvox-ca reads it perfectly well, so the two would disagree about cadir and storage_backend --
-and provisioning guesses the shipped defaults when it cannot tell. Write those two keys as plain
-top-level entries, or provision the CA yourself and disable the oneshot:
+and provisioning guesses the shipped defaults when it cannot tell, so it refuses any file that
+has one, whatever else the file says. Rewrite that flow mapping or merge key as plain top-level
+entries, cadir and storage_backend among them, then start both units again:
+
+    systemctl restart openvox-ca-first-boot openvox-ca
+
+or provision the CA yourself and disable the oneshot:
 
     systemctl disable --now openvox-ca-first-boot"
 	fi
@@ -206,7 +254,7 @@ configured for another CA, or another storage backend, gets a second CA it never
 Fix the ownership or the mode, then start again:
 
     chown root:puppet $CONFIG && chmod 0640 $CONFIG
-    systemctl restart openvox-ca-first-boot"
+    systemctl restart openvox-ca-first-boot openvox-ca"
 	fi
 }
 
@@ -228,14 +276,24 @@ if [ -z "$CADIR" ]; then
 	# they did not choose, while the server reads the one they did -- so stop,
 	# and name the line, rather than guess.
 	if config_key_set cadir; then
-		fail "$CONFIG sets cadir, but not in a form this script can read:
+		# This runs at load time, before the run's own require_readable_config,
+		# and the mention test also matches inside a flow mapping or the
+		# anchored mapping a merge key pulls in. A file this script cannot read
+		# structurally gets that more specific refusal, which covers both keys,
+		# rather than this one.
+		require_readable_config
+		cadir_line=$(config_key_lineno cadir)
+		fail "$CONFIG mentions cadir on line $cadir_line, but not in a form this script can read. To
+see it (not repeated here, since config.yaml can hold credentials and this goes to the journal):
 
-    $(config_key_line cadir)
+    sed -n '${cadir_line}p' $CONFIG
 
 Provisioning has to agree with the server about where the CA lives, and it will not guess. Write
-the value as a plain or quoted scalar on one line -- cadir: /srv/openvox-ca -- and start again:
+cadir at the start of a line, with a plain or quoted value on that line -- cadir: /srv/openvox-ca.
+If that line does not set cadir at all, write it out anyway: the shipped default is
+cadir: $SSLDIR/ca. Then start both units again:
 
-    systemctl restart openvox-ca-first-boot"
+    systemctl restart openvox-ca-first-boot openvox-ca"
 	fi
 	CADIR="$SSLDIR/ca"
 fi
@@ -553,12 +611,19 @@ require_filesystem_backend() {
 	# only the file would pass on a host whose service runs against etcd.
 	backend="${OPENVOX_CA_STORAGE_BACKEND:-$(read_config_key storage_backend)}"
 	if [ -z "$backend" ] && config_key_set storage_backend; then
-		fail "$CONFIG sets storage_backend, but not in a form this script can read:
+		backend_line=$(config_key_lineno storage_backend)
+		fail "$CONFIG mentions storage_backend on line $backend_line, but not in a form this script can read.
+To see it (not repeated here, since config.yaml can hold credentials and this goes to the journal):
 
-    $(config_key_line storage_backend)
+    sed -n '${backend_line}p' $CONFIG
 
-Provisioning only supports the filesystem backend and will not assume this line names it. Write the
-value as a plain or quoted scalar on one line, or disable provisioning and bootstrap by hand:
+Provisioning only supports the filesystem backend and will not assume this line names it. Write
+storage_backend at the start of a line, with a plain or quoted value on that line -- if that
+line does not set it at all, storage_backend: filesystem -- then start both units again:
+
+    systemctl restart openvox-ca-first-boot openvox-ca
+
+or disable provisioning and bootstrap by hand:
 
     systemctl disable --now openvox-ca-first-boot"
 	fi
