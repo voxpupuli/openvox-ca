@@ -29,8 +29,9 @@ $ docker pull ghcr.io/voxpupuli/openvox-ca:latest          # distroless
 $ docker pull ghcr.io/voxpupuli/openvox-ca:latest-alpine   # Alpine
 ```
 
-`latest` names the most recent final release, so it first appears with 1.0.0.
-Until then, pull `edge`, or a pre-release by its full version (`1.0.0-beta1`).
+`latest` names the most recent final release. A pre-release never moves it, so
+a pre-release is pulled by its full version (`1.0.0-beta1`), and `latest` first
+appears with 1.0.0: until then, pull a pre-release or `edge`.
 v1.0.0-alpha1 predates the configuration the examples below rely on, so its
 own documentation applies to it.
 `edge` moves with every merge to `main`, so pin it by digest

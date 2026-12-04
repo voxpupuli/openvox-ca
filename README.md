@@ -98,9 +98,10 @@ every release:
 $ docker pull ghcr.io/voxpupuli/openvox-ca:latest
 ```
 
-`latest` first appears with the 1.0.0 release; until then, pull `edge`. `edge`
-moves with every merge to `main` and carries changes no release has yet, so
-pin the digest you tested rather than the tag, and read what changed on `main`
+`latest` is the newest final release. A pre-release never moves it, so it first
+appears with 1.0.0: pull a pre-release by its full version, such as
+`1.0.0-beta1`, or pull `edge`. `edge` moves with every merge to `main` and
+carries changes no release has yet, so pin the digest you tested rather than the tag, and read what changed on `main`
 before you move it (each image's `org.opencontainers.image.revision` label names
 the commit it was built from):
 
@@ -130,14 +131,16 @@ bundle (see [verifying what you downloaded](#verifying-what-you-downloaded)). Ev
 contains both binaries (`openvox-ca`, `openvox-ca-ctl`) and the systemd unit
 `openvox-ca.service`. Asset names carry the release version, so set `VERSION` to the release you
 want and download by tag. The first command below asks the GitHub API for the newest
-release, pre-releases included, through the GitHub CLI, which must be signed in
+final release through the GitHub CLI, which must be signed in
 (`gh auth login`, or `GH_TOKEN` set) even though the repository is public; the second says so
-if that produced no version. Without the CLI, take a version from the
-[releases page](https://github.com/voxpupuli/openvox-ca/releases): its `latest` link skips
-pre-releases.
+if that produced no version. It skips pre-releases, as the `latest` link on the [releases
+page](https://github.com/voxpupuli/openvox-ca/releases) does, so a pre-release
+is only ever downloaded by name: set `VERSION` to it by hand (`VERSION=1.0.0-beta1`). Until
+1.0.0 every release is a pre-release, so the first command finds none and the second stops
+there. Without the CLI, take a version from the releases page.
 
 ```console
-$ VERSION=$(gh api repos/voxpupuli/openvox-ca/releases --jq '([.[] | select(.draft | not)][0].tag_name // empty) | ltrimstr("v")')
+$ VERSION=$(gh api repos/voxpupuli/openvox-ca/releases --jq '([.[] | select((.draft or .prerelease) | not)][0].tag_name // empty) | ltrimstr("v")')
 $ : "${VERSION:?no release found, or gh failed (see above); set VERSION by hand}"
 $ curl -fLO https://github.com/voxpupuli/openvox-ca/releases/download/v${VERSION}/openvox-ca_${VERSION}_linux_amd64.tar.gz
 $ curl -fLO https://github.com/voxpupuli/openvox-ca/releases/download/v${VERSION}/checksums.txt
@@ -291,6 +294,9 @@ $ helm install openvox-ca \
     --namespace puppet --create-namespace \
     --set tls.existingSecret=openvox-ca-server-tls
 ```
+
+Without `--version`, Helm installs the newest final release, and a pre-release only
+when it is named: `--version 1.0.0-beta1`. See [installing](docs/helm-chart.md#installing).
 
 See [deploying with Helm](docs/helm-chart.md) for the guide and the
 [chart README](https://github.com/voxpupuli/openvox-ca/blob/main/charts/openvox-ca/README.md) for the values reference. The chart is

@@ -289,6 +289,16 @@ OpenVox Server's own (step 3) and after an import into a separate directory
 root, they leave files and lock files in the cadir that the service cannot use;
 see [file permissions](configuration.md#file-permissions).
 
+`--key-out` names a file in the cadir's `private/` directory, and `generate`
+does not create that directory: the server creates it at its first start (see
+step 4), and that is the start below. If the cadir has no `private/`, the
+command refuses before it issues anything, with `the directory for … does not
+exist`. Create it first, as the cadir's owner and closed to everyone else:
+
+```bash
+sudo -u puppet mkdir -m 0700 "$NEW_CADIR/private"
+```
+
 Two details worth copying exactly. `--cadir` is required here because this guide
 configures everything by flag and never writes a config file — without it the
 command exits with `cadir is required`. And the certificate is **not** captured
