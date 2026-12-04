@@ -66,6 +66,24 @@ func writeTempCtlConfig(content string) string {
 	return path
 }
 
+// openvox-ca#656, for openvox-ca-ctl's ctl.yaml: the shared resolver hands an
+// unreachable default path on, and the loader refuses naming it rather than
+// falling back to https://localhost:8140. ENOTDIR, so it runs under root too.
+var _ = Describe("a default ctl config path that cannot be reached", func() {
+	It("is refused by the loader, naming the path", func() {
+		const envKey = "OPENVOX_CA_CTL_CONFIG_TEST_UNREACHABLE"
+		setCtlEnv(envKey, "")
+		notADir := filepath.Join(GinkgoT().TempDir(), "openvox-ca")
+		Expect(os.WriteFile(notADir, []byte("not a directory\n"), 0o600)).To(Succeed())
+		defaultPath := filepath.Join(notADir, "ctl.yaml")
+
+		resolved := resolveConfigFile("", envKey, defaultPath)
+		cfg, err := loadCtlConfig(resolved)
+		Expect(err).To(MatchError(ContainSubstring("reading config file " + defaultPath)))
+		Expect(cfg).To(BeNil())
+	})
+})
+
 // --- resolveConfigFile ---
 
 var _ = Describe("resolveConfigFile", func() {

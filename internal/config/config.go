@@ -17,10 +17,26 @@
 
 package config
 
-import "os"
+import (
+	"errors"
+	"io/fs"
+	"os"
+)
 
 // ResolveConfigFile returns the config file path to use:
-// cliFlag → envVar → defaultPath (if it exists) → "".
+// cliFlag → envVar → defaultPath (unless it does not exist) → "".
+//
+// Only a default path that does not exist resolves to "", and so to running
+// on defaults. Any other failure to stat it -- a directory the process cannot
+// traverse, a path component that is not a directory, a symlink loop --
+// returns the path anyway, so that the caller's attempt to read it fails and
+// names the path and the reason. Treating those as absent ignored the
+// operator's configuration without a word, and the server then refused on
+// some later default (plain HTTP, say) with advice that pointed away from the
+// real fault (openvox-ca#656).
+//
+// A dangling symlink at the default path still counts as absent: os.Stat
+// follows it and reports fs.ErrNotExist.
 func ResolveConfigFile(cliFlag, envVar, defaultPath string) string {
 	if cliFlag != "" {
 		return cliFlag
@@ -28,8 +44,8 @@ func ResolveConfigFile(cliFlag, envVar, defaultPath string) string {
 	if v := os.Getenv(envVar); v != "" {
 		return v
 	}
-	if _, err := os.Stat(defaultPath); err == nil {
-		return defaultPath
+	if _, err := os.Stat(defaultPath); errors.Is(err, fs.ErrNotExist) {
+		return ""
 	}
-	return ""
+	return defaultPath
 }

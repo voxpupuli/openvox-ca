@@ -103,6 +103,12 @@ The config file is located by checking, in order:
 2. `OPENVOX_CA_CTL_CONFIG` environment variable
 3. `/etc/openvox-ca/ctl.yaml` (auto-detected if the file exists)
 
+As for the server, only a default path that does not exist means "no config
+file": one the CLI cannot reach, such as a `ctl.yaml` in a directory your user
+cannot enter, is refused with `reading config file /etc/openvox-ca/ctl.yaml`
+and the reason, rather than ignored. Pass `--config` or set
+`OPENVOX_CA_CTL_CONFIG` to use another file.
+
 The `.deb` and `.rpm` write `/etc/openvox-ca/ctl.yaml` when they provision the
 CA, so on a packaged host `openvox-ca-ctl` reaches the local CA with no flags.
 See [the CLI's configuration](systemd.md#the-clis-configuration-ctlyaml) for
