@@ -18,11 +18,14 @@
 package ca_test
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"fmt"
+	"log/slog"
 	"math/big"
 	"os"
 	"strings"
@@ -341,4 +344,89 @@ var _ = Describe("Certnames ending in '.' or '-'", func() {
 		})
 	})
 
+	Describe("WarnUnissuableSubjects", func() {
+		var logs *bytes.Buffer
+
+		BeforeEach(func() {
+			logs = &bytes.Buffer{}
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+			DeferCleanup(func() { slog.SetDefault(prev) })
+		})
+
+		It("names the stored certificates and pending requests it would now refuse, in one WARN", func() {
+			seedIssued("node.example.")
+			csrPEM, err := testutil.GenerateCSR("other.example-")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(store.SaveCSR(ctx, "other.example-", csrPEM)).To(Succeed())
+			csrPEM, err = testutil.GenerateCSR("fine.example")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(store.SaveCSR(ctx, "fine.example", csrPEM)).To(Succeed())
+			initCA()
+			logs.Reset()
+
+			myCA.WarnUnissuableSubjects(ctx)
+
+			lines := strings.Split(strings.TrimSpace(logs.String()), "\n")
+			Expect(lines).To(HaveLen(1))
+			Expect(lines[0]).To(ContainSubstring("level=WARN"))
+			Expect(lines[0]).To(ContainSubstring("certificates=[node.example.]"))
+			Expect(lines[0]).To(ContainSubstring("certificates_count=1"))
+			Expect(lines[0]).To(ContainSubstring("requests=[other.example-]"))
+			Expect(lines[0]).To(ContainSubstring("requests_count=1"))
+			Expect(lines[0]).NotTo(ContainSubstring("fine.example"))
+		})
+
+		It("lists the first ten names in order, and counts them all", func() {
+			// Listing reads only the names, so one request body serves for
+			// every one of them. This pins the order logged, but not that the
+			// sort produced it: the filesystem backend already lists in name
+			// order, so removing the sort passes here. The sort is for the
+			// backends that do not.
+			csrPEM, err := testutil.GenerateCSR("fine.example")
+			Expect(err).NotTo(HaveOccurred())
+			for _, n := range []int{12, 3, 7, 1, 11, 5, 9, 2, 10, 4, 8, 6} {
+				Expect(store.SaveCSR(ctx, fmt.Sprintf("n%02d.example.", n), csrPEM)).To(Succeed())
+			}
+			initCA()
+			logs.Reset()
+
+			myCA.WarnUnissuableSubjects(ctx)
+
+			Expect(logs.String()).To(ContainSubstring(
+				`requests="[n01.example. n02.example. n03.example. n04.example. n05.example. ` +
+					`n06.example. n07.example. n08.example. n09.example. n10.example.]"`))
+			Expect(logs.String()).To(ContainSubstring("requests_count=12"))
+			Expect(logs.String()).NotTo(ContainSubstring("n11.example."))
+		})
+
+		It("says it could not check, and nothing else, when the store cannot be listed", func() {
+			if os.Geteuid() == 0 {
+				Skip("root ignores directory permissions")
+			}
+			initCA()
+			Expect(os.Chmod(store.CSRDir(), 0o000)).To(Succeed())
+			DeferCleanup(os.Chmod, store.CSRDir(), os.FileMode(0o750))
+			logs.Reset()
+
+			myCA.WarnUnissuableSubjects(ctx)
+
+			lines := strings.Split(strings.TrimSpace(logs.String()), "\n")
+			Expect(lines).To(HaveLen(1))
+			Expect(lines[0]).To(ContainSubstring("level=WARN"))
+			Expect(lines[0]).To(ContainSubstring("Could not check stored certnames"))
+		})
+
+		It("says nothing when the store holds none", func() {
+			csrPEM, err := testutil.GenerateCSR("fine.example")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(store.SaveCSR(ctx, "fine.example", csrPEM)).To(Succeed())
+			initCA()
+			logs.Reset()
+
+			myCA.WarnUnissuableSubjects(ctx)
+
+			Expect(logs.String()).To(BeEmpty())
+		})
+	})
 })
