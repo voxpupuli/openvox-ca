@@ -33,7 +33,7 @@ import (
 // ErrImportInvalid is returned by ImportCertificate for any client-supplied
 // input problem: malformed/undecodable PEM, a signature that does not chain
 // to this CA, a CA certificate (IsCA=true), a subject that fails
-// ValidateSubject or does not match the certificate's CN/SANs, or a
+// ValidateNewSubject or does not match the certificate's CN/SANs, or a
 // malformed validity window. The wrapped message is safe to return to the
 // caller verbatim (contains no filesystem paths).
 var ErrImportInvalid = errors.New("invalid certificate for import")
@@ -90,8 +90,10 @@ func (c *CA) ImportCertificate(ctx context.Context, subject string, certPEM []by
 	if c.CACert == nil || c.CAKey == nil {
 		return nil, ErrNotInitialized
 	}
-	if err := ValidateSubject(subject); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrImportInvalid, err)
+	// The issuance grammar, not the lookup one: importing adopts a name into
+	// the inventory, where it is served and renewed like one this CA issued.
+	if err := ValidateNewSubject(subject); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrImportInvalid, err)
 	}
 
 	block, rest := pem.Decode(certPEM)

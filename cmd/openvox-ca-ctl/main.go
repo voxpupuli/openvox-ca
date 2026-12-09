@@ -299,8 +299,11 @@ func checkHTTP(code int, body []byte, method, path string) error {
 // certname the server would refuse anyway. Every request path that carries a
 // certname goes through here, so a new subcommand cannot forget either half.
 //
-// ca.ValidateSubject is the check the server applies, so this refuses exactly
-// what the server would, only before anything is sent: a "/" or ".." would
+// ca.ValidateSubject is the check the server applies to every name it looks
+// up, so this refuses what any route would, only before anything is sent. The
+// server also refuses, when it issues or imports, a name ending in '.' or '-'
+// (ca.ValidateNewSubject); that is left to its answer, so that clean and
+// revoke can still reach such a name through here. A "/" or ".." would
 // otherwise reach the server's router, which cleans the path and redirects the
 // request to a different route rather than to the server's own validation. It
 // also guards generate's key file name, which is built from the same certname.

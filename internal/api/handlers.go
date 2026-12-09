@@ -368,6 +368,14 @@ func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
 			slog.Warn("Sign failed", "subject", subject, "error", err)
 			if strings.Contains(err.Error(), "CSR not found") {
 				s.answerSignWithoutCSR(w, r, subject, err)
+			} else if errors.Is(err, ca.ErrSubjectFormat) {
+				// A request stored for a name this CA no longer issues for. 409
+				// with upstream's text, as OpenVox Server answers when
+				// validate-csr refuses the subject, plus the remedy: nothing
+				// will make this request signable, so it wants cleaning.
+				http.Error(w, ca.SubjectFormatMessage+
+					"; a certificate will not be issued for this name, so clean the request",
+					http.StatusConflict)
 			} else if errors.Is(err, ca.ErrDisallowedSubjectAltNames) {
 				// 409 rather than the 400 the CSR-submission path uses, because
 				// here the operator's request is well-formed — it is the stored
@@ -929,6 +937,18 @@ func (s *Server) handlePutRequest(w http.ResponseWriter, r *http.Request) {
 					"remedy", "clean the subject (openvox-ca-ctl clean) to let it enrol again")
 			}
 			http.Error(w, dup.Error(), http.StatusBadRequest)
+		} else if errors.Is(err, ca.ErrSubjectFormat) {
+			// A name this CA will not issue for, such as one ending in '.'.
+			// OpenVox Server answers 400 with exactly this text
+			// (handle-put-certificate-request! and validate-subject!, 8.19.0),
+			// and a 400 keeps the agent waiting rather than ending its run, as
+			// above. WARN, with the remedy, for the reason the signed and
+			// revoked duplicates above get one: the node is stuck until someone
+			// acts, and nothing on this side will ever issue for the name.
+			slog.Warn("SaveRequest refused: subject hostname format is invalid",
+				"subject", subject, "client", clientOf(r),
+				"remedy", "the agent's certname must not end in '.' or '-'; change it on the agent and let it resubmit")
+			http.Error(w, ca.SubjectFormatMessage, http.StatusBadRequest)
 		} else if errors.Is(err, ca.ErrDisallowedSubjectAltNames) {
 			// Policy refusal, not a fault: the CSR is well-formed but asks for
 			// names it may not have. 400 rather than 500, because a 500 ends the
@@ -1059,6 +1079,13 @@ func (s *Server) handlePostGenerate(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, ca.ErrCertExists) {
 			slog.Warn("Generate conflict", "subject", subject, "error", err)
 			http.Error(w, "certificate already exists", http.StatusConflict)
+		} else if errors.Is(err, ca.ErrSubjectFormat) {
+			// 400, like the invalid-subject arm above: the caller chose a name
+			// this CA will not issue for, such as one ending in '.', and no
+			// state of the CA would change that. The message names only the
+			// caller's own subject and the character it ends in.
+			slog.Warn("Generate refused: subject hostname format is invalid", "subject", subject, "client", clientOf(r))
+			http.Error(w, err.Error(), http.StatusBadRequest)
 		} else if errors.Is(err, ca.ErrInvalidDNSAltName) {
 			// Client-actionable validation failure: a malformed ?dns= value is
 			// a bad request, not a CA fault. The wrapped detail names only the

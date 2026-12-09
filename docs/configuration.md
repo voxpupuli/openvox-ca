@@ -1825,8 +1825,9 @@ seconds are unreadable at thirty days. The `2160h`-for-ninety-days wart is the
 price. A bare number is refused rather than guessed, because `ttl: 2160` could
 mean either unit.
 
-**`certname` goes through the CA's ordinary name grammar**, so a bad name is
-refused at startup rather than discovered at issuance, and each name occupies
+**`certname` goes through the CA's grammar for a name it issues**, so a bad
+name — one ending in `.` or `-` included — is refused at startup rather than
+discovered at issuance, and each name occupies
 the ordinary inventory slot for that subject. The certname `ca` is refused at
 startup as well, here and in `serving_cert`: no path that generates a private
 key accepts it, because the key `POST /generate/ca` writes would be

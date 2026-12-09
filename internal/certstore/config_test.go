@@ -339,6 +339,16 @@ managed_certs:
     renew_before: 720h
     store: {files: {cert: /c.pem, key: /k.pem}}
 `, "path traversal"),
+
+			// OpenVox Server 8.19.0 and 9.3.0 will not issue for it, so neither
+			// will a managed certificate: refused as configuration, at startup.
+			Entry("a certname ending in '.'", `
+managed_certs:
+  - certname: a.example.com.
+    names: [a]
+    renew_before: 720h
+    store: {files: {cert: /c.pem, key: /k.pem}}
+`, "subject hostname format is invalid"),
 		)
 
 		It("refuses the certname \"ca\", naming the entry and the remedy", func() {

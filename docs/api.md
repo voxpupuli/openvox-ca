@@ -10,7 +10,7 @@ All endpoints are served under both the bare path and `/puppet-ca/v1/<path>`, so
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/certificate_status/{subject}` | Get status: `signed`, `requested`, or `revoked` |
-| `PUT` | `/certificate_status/{subject}` | Change state (`signed` or `revoked`); supports `cert_ttl` (seconds). `revoked` returns `404 Not Found`, with a body naming the subject, when the inventory has no entry for it and no request is queued for it; `409 Conflict` when the subject has only an unsigned CSR, matching Puppet Server, which decides this on whether a request exists; `503 Service Unavailable` when it cannot read whether one is queued, since neither other answer would be measured; and `409 Conflict` when the stored CRL was not signed by the CA certificate this process loaded — see the note below. `signed` returns `409 Conflict` when the queued CSR requests subject alternative names policy refuses ([`allow_subject_alt_names`](configuration.md#subject-alternative-names-requested-by-a-csr)) or extensions that disallow signing; both carry a body naming the cause. With no pending CSR, `signed` decides as OpenVox Server does, on whether the subject was ever issued: `409 Conflict` with the body `Cannot sign certificate for host <subject> without a certificate request` when it holds a certificate or an inventory entry (so a revoked or cleaned one too), `404 Not Found` when it has neither, and `503 Service Unavailable`, with the cause in the server log, when storage could not say which |
+| `PUT` | `/certificate_status/{subject}` | Change state (`signed` or `revoked`); supports `cert_ttl` (seconds). `revoked` returns `404 Not Found`, with a body naming the subject, when the inventory has no entry for it and no request is queued for it; `409 Conflict` when the subject has only an unsigned CSR, matching Puppet Server, which decides this on whether a request exists; `503 Service Unavailable` when it cannot read whether one is queued, since neither other answer would be measured; and `409 Conflict` when the stored CRL was not signed by the CA certificate this process loaded — see the note below. `signed` returns `409 Conflict` when the queued CSR requests subject alternative names policy refuses ([`allow_subject_alt_names`](configuration.md#subject-alternative-names-requested-by-a-csr)) or extensions that disallow signing; both carry a body naming the cause. It also returns `409 Conflict` for a CSR queued under a subject ending in `.` or `-` before this CA refused such names: the body begins `Subject hostname format is invalid`, as OpenVox Server's does, and says to clean the request, since nothing will make it signable. With no pending CSR, `signed` decides as OpenVox Server does, on whether the subject was ever issued: `409 Conflict` with the body `Cannot sign certificate for host <subject> without a certificate request` when it holds a certificate or an inventory entry (so a revoked or cleaned one too), `404 Not Found` when it has neither, and `503 Service Unavailable`, with the cause in the server log, when storage could not say which |
 | `DELETE` | `/certificate_status/{subject}` | Revoke + delete cert and CSR (`puppet cert clean`). The delete happens even if the revocation fails, as does the deletion of any pending request — see the note below and [Authorization tiers](#authorization-tiers) |
 | `PUT` | `/certificate_status_by_serial/{serial}` | Revoke one specific serial, rather than whatever is newest for a subject — see [Revocation by serial](#revocation-by-serial); admin-only |
 
@@ -194,7 +194,9 @@ whether it was autosigned immediately or queued for manual signing. It answers
 `400 Bad Request` for a CSR that cannot be decoded or parsed, whose signature
 does not verify, or whose Common Name does not match the subject in the path,
 and for a subject that already holds a CSR or a certificate — see [duplicate
-certificate requests](#duplicate-certificate-requests) below. Those are refused
+certificate requests](#duplicate-certificate-requests) below. It also answers
+`400`, with the body `Subject hostname format is invalid`, for a subject ending
+in `.` or `-`, as OpenVox Server 8.19.0 and 9.3.0 do. Those are refused
 whatever the autosign policy, because they are decided before it. Two more are
 not, and both are signing-policy refusals: a CSR requesting subject alternative
 names it may not have, which
@@ -326,6 +328,8 @@ Either way the new certificate recreates the presented one, as OpenVox Server's 
 - basic constraints, which mark every certificate this CA renews as a leaf.
 
 The subject is re-encoded the way this CA encodes every subject it issues, so a certificate this CA issued keeps it byte for byte; one issued under an imported CA key by earlier software keeps its common attributes (CN, O, OU, C and the like) and loses any other, such as DC or emailAddress.
+
+Renewal, here and [by an operator](#renewal-by-an-operator), does not refuse a certname ending in `.` or `-`, which [CSR submission](#csr-management) and every other issuing route do. OpenVox Server's renewal behaves the same way: it reissues a name already issued rather than creating one. So a certificate issued under such a name before this CA refused them keeps renewing; to retire one, revoke or clean it rather than waiting for it to expire.
 
 A presented certificate carrying no key usage or no extended key usage at all is unrestricted in that respect. It receives the CA's default (`digitalSignature`, `keyEncipherment`; `serverAuth`, `clientAuth`) rather than staying unrestricted. Beyond the extensions listed above and that subject re-encoding, that is the only respect in which a renewal differs from its original, and it can only narrow it.
 
@@ -461,8 +465,8 @@ would authenticate the caller.
 
 This route serialises on the same per-subject lock as signing, so it can block
 while another replica holds that lock. It answers `400 Bad Request` for an
-invalid subject or a bad `?dns=` value, and `409 Conflict` when the subject
-already has a certificate.
+invalid subject, a subject ending in `.` or `-`, or a bad `?dns=` value, and
+`409 Conflict` when the subject already has a certificate.
 
 It refuses the subject `ca` with `400`, before any key is generated. The key it
 writes for a subject goes to `private/<subject>_key.pem` under the cadir, so the
@@ -489,7 +493,7 @@ uid](storage-backends.md#server-side-key-generation-and-the-uid).
 | --- | --- | --- |
 | `PUT` | `/certificate/{subject}` | Import a certificate issued outside this CA's normal signing flow into the inventory; admin-only |
 
-Shares its path with `GET /certificate/{subject}` (certificate retrieval, above) but is a distinct, admin-only operation. Request body: raw certificate PEM. `{subject}` must match the certificate's CN or one of its DNS Subject Alternative Names — this lets an operator import under a specific identity even when the certificate's SANs list several names.
+Shares its path with `GET /certificate/{subject}` (certificate retrieval, above) but is a distinct, admin-only operation. Request body: raw certificate PEM. `{subject}` must match the certificate's CN or one of its DNS Subject Alternative Names — this lets an operator import under a specific identity even when the certificate's SANs list several names. A `{subject}` ending in `.` or `-` is refused with `400`, as it is everywhere this CA adopts a name or issues one for the first time. A certificate already held under such a name can still be [renewed](#certificate-renewal).
 
 This is for certificates that were signed by this CA's key but never went through `Sign`/`Generate` — most commonly certificates migrated from a legacy CA installation that shared this CA's key material. The certificate's signature must verify against this CA's certificate (a pure cryptographic check, so an already-expired certificate is still accepted for record-keeping); CA certificates (`IsCA: true`) are rejected — use `openvox-ca-ctl import` for CA bundle import instead (or `openvox-ca import-ca-cert` when the CA key is held by a provider, which `openvox-ca-ctl import` cannot reach — see [offline subcommands on the server binary](operator-cli.md#offline-subcommands-on-the-server-binary)).
 
@@ -749,6 +753,7 @@ Deliberate, and kept. Each has a fixture that records it, except where marked *n
 - An unparseable CSR answers `400` rather than `500`.
 - A CSR whose IP SAN is an IPv4-mapped IPv6 address is unparseable to openvox-ca for the same reason as the certificate above, so it is refused when submitted (`400`), whatever [`allow_subject_alt_names`](configuration.md#subject-alternative-names-requested-by-a-csr) says. OpenVox Server's parser reads such an address (*not recorded*).
 - A CSR asking for authorisation extensions is signed with them stripped (`204`), where OpenVox Server refuses it (`409`).
+- *Not recorded:* `POST /sign` and `POST /sign/all` list a CSR queued under a subject ending in `.` or `-` in `signing-errors` rather than signing it, as `PUT /certificate_status` refuses it. OpenVox Server checks the subject only on the single-subject route, so its bulk signing would sign such a CSR, which it can only hold from before 8.19.0.
 - Responses are JSON only: a request asking for pson gets JSON.
 - `POST /certificate_renewal` without a client certificate answers `403` rather than `400`.
 - The CRL is served at `/certificate_revocation_list/ca` only. An empty `certificate_statuses` segment answers `404` and an invalid subject `400`, where OpenVox Server answers `400` and `404`. A method a route does not serve answers `405`. An `If-Modified-Since` that is not an HTTP date, which names the day of the week, is ignored.

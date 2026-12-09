@@ -339,13 +339,20 @@ func (c *CA) revokedLocked(cert *x509.Certificate) bool {
 // character must be a letter, digit, underscore, or dot.
 //
 // COMPATIBILITY: this is deliberately broader than a strict RFC 1123 DNS
-// hostname. Puppet certnames are usually FQDNs, but Puppet permits operators
-// to configure an arbitrary certname (puppet.conf `certname`), and underscores
-// in particular appear in real-world node names even though they are not legal
-// DNS labels. Tightening to strict RFC 1123 (rejecting '_', a leading '.', a
-// trailing '-', labels >63 chars, names >253 chars) would reject certnames that
-// existing deployments may already have signed, so it is held back pending a
-// deliberate compatibility decision rather than folded into this hardening pass.
+// hostname, and it is the grammar every name lookup accepts. Puppet certnames
+// are usually FQDNs, but Puppet permits operators to configure an arbitrary
+// certname (puppet.conf `certname`), and underscores in particular appear in
+// real-world node names even though they are not legal DNS labels. Tightening
+// it to strict RFC 1123 (rejecting '_', a leading '.', labels >63 chars, names
+// >253 chars) would refuse lookups of certnames that existing deployments may
+// already have signed, so it is held back pending a deliberate compatibility
+// decision.
+//
+// A trailing '.' or '-' is not part of that question any more: OpenVox Server
+// refuses both when it issues (validate-subject!, 8.19.0 and 9.3.0), and so
+// does ValidateNewSubject. This pattern still matches them, because a
+// certificate issued for such a name before that must stay reachable by name
+// to be revoked and cleaned.
 //
 // The set permitted here is still path-safe: combined with the explicit ".."
 // rejection in ValidateSubject below, a subject can never escape its storage
@@ -355,10 +362,13 @@ func (c *CA) revokedLocked(cert *x509.Certificate) bool {
 var subjectRegex = regexp.MustCompile(`^[a-z0-9_.][a-z0-9._-]*$`)
 
 // ValidateSubject returns an error if subject contains unsafe characters.
-// It is the single source of truth for subject name validation used by both
-// the CA layer and the API layer. Rejects path traversal (e.g. "..") and
-// any characters outside the safe set. See subjectRegex for the deliberate
-// compatibility tradeoff against strict RFC 1123 hostnames.
+// It is the single source of truth for whether a subject name may be looked
+// up, used by both the CA layer and the API layer. Rejects path traversal
+// (e.g. "..") and any characters outside the safe set. See subjectRegex for
+// the deliberate compatibility trade-off against strict RFC 1123 hostnames.
+//
+// It is not enough on a path that issues a certificate for a name: those use
+// ValidateNewSubject, which also refuses what OpenVox Server will not issue.
 // NIST 800-53: SI-10 (Information Input Validation)
 func ValidateSubject(subject string) error {
 	// A lone dot passes the character check and contains no "..", but it is the
@@ -369,6 +379,42 @@ func ValidateSubject(subject string) error {
 	}
 	if !subjectRegex.MatchString(subject) || strings.Contains(subject, "..") {
 		return fmt.Errorf("invalid subject name %q: must match ^[a-z0-9_.][a-z0-9._-]*$ and must not contain path traversal", subject)
+	}
+	return nil
+}
+
+// ErrSubjectFormat is returned by ValidateNewSubject for a name that passes
+// ValidateSubject but that this CA will not issue a certificate for. Its text
+// is OpenVox Server's for the same refusal, lower-cased as Go error strings
+// are; the API answers with SubjectFormatMessage, upstream's exact wording.
+var ErrSubjectFormat = errors.New("subject hostname format is invalid")
+
+// SubjectFormatMessage is OpenVox Server's response body when it refuses a
+// subject's format (validate-subject! in certificate_authority.clj).
+const SubjectFormatMessage = "Subject hostname format is invalid"
+
+// ValidateNewSubject is ValidateSubject for a path that issues a certificate
+// for subject: submitting or signing a request, generating, importing, and the
+// managed and serving certificates. On top of ValidateSubject it refuses a name
+// ending in '.' or '-', as OpenVox Server 8.19.0 and 9.3.0 do.
+//
+// The trailing '.' is the one that matters. Hostname comparison across OpenVox
+// and Puppet treats "node.example." and "node.example" as the same name, while
+// this CA keys everything — storage, the duplicate-request check, the
+// inventory — on the exact certname, so it would otherwise issue the first
+// beside an existing certificate for the second.
+//
+// Lookups keep ValidateSubject, so a certificate issued for such a name before
+// this check existed can still be found, revoked and cleaned by name. So does
+// renewal, as on OpenVox Server: it reissues a name already issued rather than
+// creating one.
+// NIST 800-53: SI-10 (Information Input Validation)
+func ValidateNewSubject(subject string) error {
+	if err := ValidateSubject(subject); err != nil {
+		return err
+	}
+	if strings.HasSuffix(subject, ".") || strings.HasSuffix(subject, "-") {
+		return fmt.Errorf("%w: %q ends in %q", ErrSubjectFormat, subject, subject[len(subject)-1:])
 	}
 	return nil
 }
@@ -670,6 +716,16 @@ func (c *CA) signWithDuration(ctx context.Context, subject string, ttl time.Dura
 	csrPEM, err := c.Storage.GetCSR(ctx, subject)
 	if err != nil {
 		return nil, fmt.Errorf("CSR not found for %s: %w", subject, err)
+	}
+
+	// Every signing of a request reaches this point — an operator's sign, a
+	// bulk sign, and autosign — so the issuance grammar is checked here rather
+	// than at each entry point. A request already pending for a name it
+	// refuses, stored before the check existed, is refused here too, and the
+	// remedy is to clean it. After the CSR is read, as OpenVox Server orders
+	// it: a name with no pending request is answered as having none.
+	if err := ValidateNewSubject(subject); err != nil {
+		return nil, err
 	}
 
 	// SECURITY: an autosign decision covers the request it was made on and no
@@ -1298,7 +1354,7 @@ func (c *CA) CleanMultiple(ctx context.Context, subjects []string) CleanResult {
 // released in turn, never across the slot wait or the autosign policy -- see
 // docs/development/locking.md.
 func (c *CA) SaveRequest(ctx context.Context, subject string, csrPEM []byte) (bool, error) {
-	if err := ValidateSubject(subject); err != nil {
+	if err := ValidateNewSubject(subject); err != nil {
 		return false, err
 	}
 

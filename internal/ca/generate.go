@@ -162,7 +162,7 @@ func (c *CA) Generate(ctx context.Context, subject string, dnsAltNames []string)
 // directly removes both, and keeps the filter exactly where it belongs -- on
 // the path that parses network input.
 func (c *CA) GenerateWithOptions(ctx context.Context, subject string, opts GenerateOptions) (*GenerateResult, error) {
-	if err := ValidateSubject(subject); err != nil {
+	if err := ValidateNewSubject(subject); err != nil {
 		return nil, err
 	}
 	// Refused whether or not the key is retained: with EmitKey the caller

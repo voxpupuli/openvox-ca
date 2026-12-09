@@ -203,7 +203,7 @@ func (c *CA) supersedeAfterFor(spec CertSpec) time.Duration {
 // impossible window is refused as configuration rather than discovered as a
 // certificate.
 func (s CertSpec) Validate() error {
-	if err := ValidateSubject(s.Subject); err != nil {
+	if err := ValidateNewSubject(s.Subject); err != nil {
 		return err
 	}
 	if err := CheckKeySubject(s.Subject); err != nil {
