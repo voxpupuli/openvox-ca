@@ -335,7 +335,7 @@ jobs:
         # it cannot see is a leg that silently goes stale.
         helm:
           # renovate: datasource=github-releases depName=helm packageName=helm/helm
-          - v3.22.1
+          - v3.22.2
           # renovate: datasource=github-releases depName=helm packageName=helm/helm
           - v4.3.2
     steps:
