@@ -10,7 +10,7 @@ require (
 	github.com/goreleaser/nfpm/v2 v2.49.0
 	github.com/magefile/mage v1.17.2
 	github.com/onsi/ginkgo/v2 v2.36.0
-	github.com/onsi/gomega v1.44.0
+	github.com/onsi/gomega v1.45.0
 	github.com/openbao/openbao/api/auth/approle/v2 v2.7.0
 	github.com/openbao/openbao/api/auth/kubernetes/v2 v2.7.0
 	github.com/openbao/openbao/api/v2 v2.7.1
