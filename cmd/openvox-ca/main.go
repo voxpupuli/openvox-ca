@@ -1616,6 +1616,10 @@ func newRootCmd() *cobra.Command {
 			if err := myCA.Init(ctx); err != nil {
 				return fmt.Errorf("failed to initialise CA: %w", err)
 			}
+			// Here rather than in Init, so the serving process says it once
+			// and the signer and offline subcommands, which also call Init, do
+			// not repeat it.
+			myCA.WarnUnissuableSubjects(ctx)
 
 			// Before anything binds, and fatal. A serving store that is absent
 			// or unreadable leaves the listener with nothing to present, which

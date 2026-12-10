@@ -130,6 +130,13 @@ inventory HMAC found on an established CA` at `WARN`, once: it is establishing
 the integrity value over OpenVox Server's `inventory.txt`, which nothing could
 verify before. That is expected here, and later starts do not repeat it.
 
+If the cadir holds certificates or pending requests for certnames ending in `.`
+or `-`, which OpenVox Server accepted before 8.19.0, every start logs a `WARN`
+naming them. openvox-ca, like OpenVox Server 8.19.0 and later, will not issue a
+certificate for such a name. The existing certificates keep working and
+renewing, and can be revoked and cleaned by name; a pending request for one can
+never be signed, so clean it with `openvox-ca-ctl clean`.
+
 [Sharing the cadir with OpenVox Server](storage-backends.md#sharing-the-cadir-with-openvox-server)
 has the details, including the one thing to do when going back to openvox-ca
 after OpenVox Server has signed on the directory again.

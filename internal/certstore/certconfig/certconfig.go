@@ -66,9 +66,9 @@ type Config []Entry
 type Entry struct {
 	// Certname is the certificate's Common Name, the inventory slot it
 	// occupies, and the subject a pending supersession is recorded against.
-	// Required. It goes through ca.ValidateSubject unchanged, so the CA's
-	// existing grammar applies and a bad name is refused at startup rather than
-	// discovered at issuance.
+	// Required. It goes through ca.ValidateNewSubject unchanged, so the CA's
+	// grammar for a name it issues applies and a bad name is refused at
+	// startup rather than discovered at issuance.
 	//
 	// Each name occupies the ordinary inventory slot for that subject. Two
 	// managed certificates sharing one is refused by ValidateIn; a managed

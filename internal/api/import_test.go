@@ -157,6 +157,18 @@ var _ = Describe("PUT /certificate/{subject} (import)", func() {
 		Expect(rr.Code).To(Equal(http.StatusBadRequest))
 	})
 
+	// As everywhere this CA adopts a name: OpenVox Server 8.19.0 and 9.3.0
+	// will not issue for one ending in '.' or '-', so it is not imported either.
+	It("returns 400 for a subject ending in '.', and imports nothing", func() {
+		certPEM := signLeaf(caKey, caCert, "node.example.", []string{"node.example."}, nil, false)
+
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, httptest.NewRequest("PUT", "/certificate/node.example.", bytes.NewReader(certPEM)))
+		Expect(rr.Code).To(Equal(http.StatusBadRequest), rr.Body.String())
+		Expect(rr.Body.String()).To(ContainSubstring(ca.ErrSubjectFormat.Error()))
+		Expect(myCA.Storage.HasCert(context.Background(), "node.example.")).To(BeFalse())
+	})
+
 	It("returns 400 for a malformed PEM body", func() {
 		req := httptest.NewRequest("PUT", "/certificate/malformed-node", bytes.NewReader([]byte("not a pem file")))
 		rr := httptest.NewRecorder()

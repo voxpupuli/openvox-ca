@@ -678,6 +678,9 @@ is easily taken for the CA key itself. `POST /generate/ca` and a managed
 certificate named `ca` are refused too, so that the name means one thing on
 every path that generates a key. Submitting a CSR for `ca` is still accepted.
 
+**It refuses a certname ending in `.` or `-`**, as every path that issues a
+certificate for a new name does, and as OpenVox Server 8.19.0 and later do.
+
 #### Where the private key goes
 
 `--key-out` writes the key to a path you choose, at mode 0600, and keeps no copy.

@@ -1977,6 +1977,109 @@ var _ = Describe("API Workflow", func() {
 		})
 	})
 
+	// OpenVox Server 8.19.0 and 9.3.0 refuse to issue for these names, with
+	// the bodies below (validate-subject! in certificate_authority.clj). The
+	// lookups keep accepting them, so a request or certificate stored for one
+	// before can still be found and cleaned.
+	Context("certnames ending in '.' or '-'", func() {
+		DescribeTable("a submitted request answers 400 with OpenVox Server's text",
+			func(subject string) {
+				// WARN with the remedy, as for the other refusals that leave a
+				// node stuck until someone acts: an operator filtering on WARN
+				// must see it, and nothing on the CA side will fix it.
+				logBuf := &bytes.Buffer{}
+				orig := slog.Default()
+				slog.SetDefault(slog.New(slog.NewTextHandler(logBuf, &slog.HandlerOptions{Level: slog.LevelWarn})))
+				DeferCleanup(func() { slog.SetDefault(orig) })
+
+				csrPEM, err := testutil.GenerateCSR(subject)
+				Expect(err).NotTo(HaveOccurred())
+				rr := httptest.NewRecorder()
+				mux.ServeHTTP(rr, httptest.NewRequest("PUT", "/certificate_request/"+subject, bytes.NewReader(csrPEM)))
+
+				Expect(rr.Code).To(Equal(http.StatusBadRequest))
+				Expect(rr.Body.String()).To(Equal(ca.SubjectFormatMessage + "\n"))
+				Expect(myCA.Storage.HasCSR(context.Background(), subject)).To(BeFalse())
+				Expect(logBuf.String()).To(ContainSubstring("SaveRequest refused: subject hostname format is invalid"))
+				Expect(logBuf.String()).To(ContainSubstring("remedy="))
+			},
+			Entry("trailing dot", "node.example."),
+			Entry("trailing hyphen", "node.example-"),
+		)
+
+		Context("with a request for one already pending", func() {
+			const subject = "node.example."
+
+			BeforeEach(func() {
+				csrPEM, err := testutil.GenerateCSR(subject)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(myCA.Storage.SaveCSR(context.Background(), subject, csrPEM)).To(Succeed())
+			})
+
+			It("answers a sign 409 with OpenVox Server's text and the remedy", func() {
+				body, _ := json.Marshal(api.PutStatusBody{DesiredState: "signed"})
+				rr := httptest.NewRecorder()
+				mux.ServeHTTP(rr, httptest.NewRequest("PUT", "/certificate_status/"+subject, bytes.NewReader(body)))
+
+				Expect(rr.Code).To(Equal(http.StatusConflict))
+				Expect(rr.Body.String()).To(HavePrefix(ca.SubjectFormatMessage))
+				Expect(rr.Body.String()).To(ContainSubstring("clean the request"))
+				Expect(myCA.Storage.HasCert(context.Background(), subject)).To(BeFalse())
+			})
+
+			It("still reports its status", func() {
+				rr := httptest.NewRecorder()
+				mux.ServeHTTP(rr, httptest.NewRequest("GET", "/certificate_status/"+subject, nil))
+				Expect(rr.Code).To(Equal(http.StatusOK), rr.Body.String())
+				Expect(rr.Body.String()).To(ContainSubstring(`"requested"`))
+			})
+
+			It("lists it in signing-errors from a bulk sign", func() {
+				body, _ := json.Marshal(map[string][]string{"certnames": {subject}})
+				rr := httptest.NewRecorder()
+				mux.ServeHTTP(rr, httptest.NewRequest("POST", "/sign", bytes.NewReader(body)))
+				Expect(rr.Code).To(Equal(http.StatusOK), rr.Body.String())
+
+				var result struct {
+					Signed        []string `json:"signed"`
+					SigningErrors []string `json:"signing-errors"`
+				}
+				Expect(json.Unmarshal(rr.Body.Bytes(), &result)).To(Succeed())
+				Expect(result.SigningErrors).To(ConsistOf(subject))
+				Expect(result.Signed).To(BeEmpty())
+				Expect(myCA.Storage.HasCert(context.Background(), subject)).To(BeFalse())
+			})
+
+			It("can still have the request deleted", func() {
+				rr := httptest.NewRecorder()
+				mux.ServeHTTP(rr, httptest.NewRequest("DELETE", "/certificate_request/"+subject, nil))
+				Expect(rr.Code).To(BeNumerically("<", 300), rr.Body.String())
+				Expect(myCA.Storage.HasCSR(context.Background(), subject)).To(BeFalse())
+			})
+		})
+
+		It("answers generate 400", func() {
+			rr := httptest.NewRecorder()
+			mux.ServeHTTP(rr, httptest.NewRequest("POST", "/generate/node.example.", nil))
+			Expect(rr.Code).To(Equal(http.StatusBadRequest), rr.Body.String())
+			Expect(rr.Body.String()).To(ContainSubstring(ca.ErrSubjectFormat.Error()))
+			Expect(myCA.Storage.HasCert(context.Background(), "node.example.")).To(BeFalse())
+		})
+
+		It("still signs the name without the trailing dot", func() {
+			csrPEM, err := testutil.GenerateCSR("node.example")
+			Expect(err).NotTo(HaveOccurred())
+			rr := httptest.NewRecorder()
+			mux.ServeHTTP(rr, httptest.NewRequest("PUT", "/certificate_request/node.example", bytes.NewReader(csrPEM)))
+			Expect(rr.Code).To(Equal(http.StatusOK), rr.Body.String())
+
+			body, _ := json.Marshal(api.PutStatusBody{DesiredState: "signed"})
+			rr = httptest.NewRecorder()
+			mux.ServeHTTP(rr, httptest.NewRequest("PUT", "/certificate_status/node.example", bytes.NewReader(body)))
+			Expect(rr.Code).To(Equal(http.StatusNoContent), rr.Body.String())
+		})
+	})
+
 	Context("PUT /certificate_status sign when no CSR exists", func() {
 		// OpenVox Server decides on whether the subject was ever issued: a
 		// certificate or an inventory entry answers 409 with the sentence
