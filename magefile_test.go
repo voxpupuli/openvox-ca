@@ -9199,6 +9199,22 @@ var _ = Describe("first-boot's provisioning steps", func() {
 
 		withCfg := func() string { return "OPENVOX_CA_CONFIG=" + cfg }
 
+		// A refusal about KEY names its line by number and prints the sed
+		// command that shows it; it never repeats the line itself, since
+		// config.yaml can hold credentials and the refusal goes to the journal.
+		namesLine := func(key string, line int) OmegaMatcher {
+			return And(
+				ContainSubstring(fmt.Sprintf("mentions %s on line %d, but not in a form this script can read", key, line)),
+				ContainSubstring(fmt.Sprintf("sed -n '%dp' %s", line, cfg)),
+			)
+		}
+		// The refusals this change rewrote -- cadir, storage_backend and both of
+		// require_readable_config's -- name both units, because each can fire
+		// on a host that already serves and restarting the oneshot alone leaves
+		// openvox-ca.service down: RequiredBy= does not pull it back up. Other
+		// refusals in the script predate this and are not covered here.
+		const restartBoth = "systemctl restart openvox-ca-first-boot openvox-ca"
+
 		// The operator is invited to move cadir, and before this the service
 		// read the new location while provisioning still wrote to the old one
 		// -- bootstrapping a second CA and pointing the serving credential at
@@ -9320,13 +9336,12 @@ var _ = Describe("first-boot's provisioning steps", func() {
 				r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
 				Expect(r.ok).To(BeFalse(),
 					"provisioning used the shipped default for a key the server reads: %s", r.output)
-				Expect(r.output).To(ContainSubstring("not in a form this script can read"))
-				// And it quotes the line it refused. The refusal used to build
-				// that quote with `grep -n '^cadir:'` -- the narrow spelling the
-				// presence test exists to see past -- so for every entry below
-				// the operator was shown a blank where the line should be.
-				Expect(r.output).To(ContainSubstring("1:"+line),
-					"the refusal does not quote the line it could not read")
+				// And it names the line it refused. The refusal used to quote it
+				// with `grep -n '^cadir:'` -- the narrow spelling the presence
+				// test exists to see past -- so for every entry below the
+				// operator was shown a blank where the line should be.
+				Expect(r.output).To(namesLine("cadir", 1),
+					"the refusal does not name the line it could not read")
 				// The consequence, not just the message: no CA at the default.
 				Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())
 			},
@@ -9337,6 +9352,15 @@ var _ = Describe("first-boot's provisioning steps", func() {
 			Entry("a single-quoted key", `'cadir': >`),
 			Entry("a space before the colon", `cadir : >`),
 			Entry("leading whitespace", `  cadir: >`),
+			// openvox-ca#568: yaml.v3 reads each of these as setting cadir, and
+			// the start-of-line pattern this guard used to apply saw none of
+			// them. The value here is an ordinary one the server would use, so
+			// a run that proceeds has provisioned the shipped default while the
+			// server reads /srv/ca.
+			Entry("a flow mapping after a document marker", `--- {cadir: /srv/ca}`),
+			Entry("an explicit key", "? cadir\n: /srv/ca"),
+			Entry("a tagged key", `!!str cadir: /srv/ca`),
+			Entry("an anchored key", `&k cadir: /srv/ca`),
 		)
 
 		// The same for storage_backend, which is the other caller of the wide
@@ -9351,17 +9375,231 @@ var _ = Describe("first-boot's provisioning steps", func() {
 				r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
 				Expect(r.ok).To(BeFalse(),
 					"provisioning assumed the filesystem backend for a key the server reads: %s", r.output)
-				Expect(r.output).To(And(
-					ContainSubstring("sets storage_backend, but not in a form this script can read"),
-					ContainSubstring("1:"+line),
-				), "the refusal did not name the key or quote the line")
+				Expect(r.output).To(namesLine("storage_backend", 1),
+					"the refusal did not name the key or its line")
 				Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())
 			},
 			Entry("a double-quoted key", `"storage_backend": etcd`),
 			Entry("a single-quoted key", `'storage_backend': etcd`),
 			Entry("a space before the colon", `storage_backend : etcd`),
 			Entry("leading whitespace", `  storage_backend: etcd`),
+			// openvox-ca#568, as for cadir above.
+			Entry("a flow mapping after a document marker", `--- {storage_backend: etcd}`),
+			Entry("an explicit key", "? storage_backend\n: etcd"),
+			Entry("a tagged key", `!!str storage_backend: etcd`),
+			Entry("an anchored key", `&k storage_backend: etcd`),
 		)
+
+		// A mention, not a parsed key, and the cost of that is a false match:
+		// the word in a value, or in an inline comment, stops provisioning too
+		// once nothing sets the key plainly. That is the price the issue chose
+		// over a fail-open, so each form is pinned for each key rather than left
+		// to look like an accident -- and so is the way out each refusal names.
+		DescribeTable("refuses on a mere mention, naming its line and the way out",
+			func(key, line, wayOut string) {
+				Expect(os.WriteFile(cfg, []byte("port: 8141\n"+line+"\n"), 0o644)).To(Succeed())
+
+				r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
+				Expect(r.ok).To(BeFalse(), "a mention of %s did not stop provisioning: %s", key, r.output)
+				Expect(r.output).To(And(namesLine(key, 2), ContainSubstring(wayOut), ContainSubstring(restartBoth)))
+				Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())
+			},
+			Entry("cadir in another key's value",
+				"cadir", "tls_cert: /srv/cadir/cert.pem", "write it out anyway"),
+			Entry("cadir in an inline comment",
+				"cadir", "host: ca.example.com # see cadir", "write it out anyway"),
+			Entry("storage_backend in another key's value",
+				"storage_backend", "note: storage_backend lives in etcd", "storage_backend: filesystem"),
+			Entry("storage_backend in an inline comment",
+				"storage_backend", "host: ca.example.com # see storage_backend", "storage_backend: filesystem"),
+		)
+
+		// config_key_line reads grep's output, not its exit status, and GNU grep
+		// prints nothing for input it classes as binary while still exiting 0;
+		// BSD grep prints a "Binary file ... matches" line with no number. One
+		// NUL byte does it. Without -a the first reads as "absent" and fails
+		// open, the second names no line; either way these specs fail. Two
+		// greps, so two places for the byte: on another line, which the first
+		// grep reads, and on the mention line itself, which only the second
+		// grep's input carries.
+		DescribeTable("finds a mention in a file grep would class as binary",
+			func(body string) {
+				Expect(os.WriteFile(cfg, []byte(body), 0o644)).To(Succeed())
+
+				r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
+				Expect(r.ok).To(BeFalse(), "provisioning used the shipped default: %s", r.output)
+				Expect(r.output).To(namesLine("cadir", 2))
+				Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())
+			},
+			Entry("with the NUL on another line", "# note\x00\n\"cadir\": /srv/ca\n"),
+			Entry("with the NUL on the mention line", "# note\n\"cadir\": /srv/ca # x\x00y\n"),
+		)
+
+		// The order inside config_key_line is the property: number every
+		// mention, drop full-line comments, THEN take the first. Taken first,
+		// a file whose first mention is a comment would answer "absent" and
+		// fail open; dropped before numbering, the named line number would be
+		// wrong. Every other refusing fixture has its mention on line 1 or
+		// after a plain line, which passes under either reordering -- so the
+		// comment comes first here, as it does in the shipped config.yaml.
+		DescribeTable("finds the real mention behind a commented one",
+			func(key, body string) {
+				Expect(os.WriteFile(cfg, []byte(body), 0o644)).To(Succeed())
+
+				r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
+				Expect(r.ok).To(BeFalse(),
+					"provisioning used the shipped default for a key the server reads: %s", r.output)
+				Expect(r.output).To(namesLine(key, 2),
+					"the refusal did not name the real line by its own number")
+				Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())
+			},
+			Entry("cadir", "cadir", "# cadir moved below\n\"cadir\": /srv/ca\n"),
+			Entry("storage_backend", "storage_backend",
+				"# storage_backend: filesystem is the default\n\"storage_backend\": etcd\n"),
+		)
+
+		// The same, on the file the packages actually ship: it mentions cadir
+		// in comments well before the key, so an operator who quotes the key
+		// is exactly the case above.
+		It("refuses the shipped config.yaml with its cadir key quoted", func() {
+			shipped, err := os.ReadFile("packaging/config/config.yaml")
+			Expect(err).NotTo(HaveOccurred())
+			lines := strings.Split(string(shipped), "\n")
+			at := -1
+			for i, l := range lines {
+				if strings.HasPrefix(l, "cadir: ") {
+					Expect(at).To(Equal(-1), "the shipped config.yaml sets cadir twice")
+					at = i
+				}
+			}
+			Expect(at).To(BeNumerically(">", 0), "the shipped config.yaml no longer sets cadir plainly")
+			Expect(strings.Join(lines[:at], "\n")).To(ContainSubstring("cadir"),
+				"the shipped config.yaml no longer mentions cadir before the key, so this spec tests nothing new")
+			lines[at] = `"cadir": ` + strings.TrimPrefix(lines[at], "cadir: ")
+			Expect(os.WriteFile(cfg, []byte(strings.Join(lines, "\n")), 0o644)).To(Succeed())
+
+			r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
+			Expect(r.ok).To(BeFalse(), "provisioning used the shipped default: %s", r.output)
+			Expect(r.output).To(namesLine("cadir", at+1))
+			Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())
+		})
+
+		// And the file as shipped still provisions: a stray mention added to it
+		// later would stop every fresh install, and the package install legs
+		// are the only other thing that would notice. Only the cadir value is
+		// pointed into the scratch tree; every other line is left as shipped.
+		It("provisions from the shipped config.yaml as it stands", func() {
+			shipped, err := os.ReadFile("packaging/config/config.yaml")
+			Expect(err).NotTo(HaveOccurred())
+			lines := strings.Split(string(shipped), "\n")
+			at := -1
+			for i, l := range lines {
+				if strings.HasPrefix(l, "cadir: ") {
+					at = i
+				}
+			}
+			Expect(at).To(BeNumerically(">", 0), "the shipped config.yaml no longer sets cadir plainly")
+			lines[at] = "cadir: " + filepath.Join(sslDir, "ca")
+			Expect(os.WriteFile(cfg, []byte(strings.Join(lines, "\n")), 0o644)).To(Succeed())
+
+			r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
+			Expect(r.ok).To(BeTrue(), "provisioning refused the shipped config.yaml: %s", r.output)
+			Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).To(BeAnExistingFile())
+		})
+
+		// A mention can sit on any line, a credential's included -- the
+		// second line of a DSN written as a block scalar, a continuation line
+		// with no key of its own, a flow mapping -- and every refusal goes to
+		// the journal. So no refusal repeats a line of config.yaml: it names
+		// the line and the command that shows it, whatever the layout.
+		DescribeTable("never repeats a line of config.yaml in a refusal",
+			func(body, names string) {
+				Expect(os.WriteFile(cfg, []byte(body+"\n"), 0o644)).To(Succeed())
+
+				r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
+				Expect(r.ok).To(BeFalse(), "provisioning did not refuse: %s", r.output)
+				Expect(r.output).To(ContainSubstring(names))
+				Expect(r.output).NotTo(ContainSubstring("hunter2"), "the refusal printed the credential")
+			},
+			Entry("a DSN naming cadir",
+				"sql_dsn: postgres://ca:hunter2@db/cadir", "mentions cadir on line 1"),
+			Entry("a DSN continued as a block scalar",
+				"sql_dsn: >-\n  postgres://ca:hunter2@db/cadir", "mentions cadir on line 2"),
+			Entry("a continuation line with no key of its own",
+				"sql_dsn: host=db user=ca\n  password=hunter2 dbname=cadir", "mentions cadir on line 2"),
+			Entry("a credential after another key in a flow mapping",
+				"--- {port: 8141, sql_dsn: postgres://ca:hunter2@db/cadir}", "mentions cadir on line 1"),
+			Entry("a flow mapping at column 0, which the structural refusal names",
+				"port: 8141\n{sql_dsn: postgres://ca:hunter2@db/cadir}",
+				"uses a flow mapping or a merge key at the top level, on line 2"),
+			Entry("a password naming storage_backend",
+				"redis_password: hunter2-storage_backend", "mentions storage_backend on line 1"),
+		)
+
+		// The line named is the one the reader declined when there is one,
+		// not merely the first mention: pointing at a stray mention above a
+		// declined `cadir: >` would send the operator to the wrong line.
+		It("names the plain key line it declined rather than an earlier mention", func() {
+			Expect(os.WriteFile(cfg, []byte("tls_cert: /srv/cadir/cert.pem\ncadir: >\n"), 0o644)).To(Succeed())
+
+			r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
+			Expect(r.ok).To(BeFalse(), "provisioning should have refused: %s", r.output)
+			Expect(r.output).To(namesLine("cadir", 2))
+		})
+
+		// docs/systemd.md says the check runs at every start of the oneshot,
+		// a host that already has a CA included. For storage_backend that holds
+		// only because ensure_ca checks the backend before the CA it finds, so
+		// pin it: a reorder would quietly make the documented upgrade hazard
+		// untrue.
+		It("refuses a mere mention on a host that already has a CA", func() {
+			existing := filepath.Join(sslDir, "ca", "ca_crt.pem")
+			Expect(os.WriteFile(existing, []byte("existing CA\n"), 0o644)).To(Succeed())
+			Expect(os.WriteFile(cfg, []byte("port: 8141\nnote: storage_backend lives in etcd\n"),
+				0o644)).To(Succeed())
+
+			r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
+			Expect(r.ok).To(BeFalse(), "provisioning ran past a mention on a host with a CA: %s", r.output)
+			Expect(r.output).To(And(namesLine("storage_backend", 2), ContainSubstring(restartBoth)))
+			Expect(os.ReadFile(existing)).To(Equal([]byte("existing CA\n")), "the existing CA was touched")
+		})
+
+		// The way out works: the same mention beside a plain cadir line is
+		// read through the plain line and never consulted.
+		It("provisions when a plain cadir line accompanies the mention", func() {
+			Expect(os.WriteFile(cfg, []byte("cadir: "+filepath.Join(sslDir, "ca")+
+				"\ntls_cert: /srv/cadir/cert.pem # not cadir\n"), 0o644)).To(Succeed())
+
+			r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
+			Expect(r.ok).To(BeTrue(), "provisioning failed: %s", r.output)
+			Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).To(BeAnExistingFile())
+		})
+
+		// Full-line comments are not mentions: the shipped config.yaml is
+		// mostly comments naming these keys, and an operator who comments a
+		// line out has said they want the default.
+		It("does not count a key that appears only in full-line comments", func() {
+			Expect(os.WriteFile(cfg, []byte(
+				"# cadir: /srv/ca\n  # storage_backend: etcd\nport: 8141\n"), 0o644)).To(Succeed())
+
+			r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
+			Expect(r.ok).To(BeTrue(), "provisioning failed: %s", r.output)
+			Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).To(BeAnExistingFile())
+		})
+
+		// Whole words: a key that only starts or ends the same way is another
+		// key, and must not stop a run.
+		It("does not count a longer word containing the key", func() {
+			Expect(os.WriteFile(cfg, []byte(
+				// One side each, so a pattern that lost either boundary
+				// matches one of these and fails the run.
+				"my_cadir: x\ncadir_note: x\nmy_storage_backend: x\nstorage_backend_hint: etcd\nport: 8141\n"),
+				0o644)).To(Succeed())
+
+			r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
+			Expect(r.ok).To(BeTrue(), "provisioning failed: %s", r.output)
+			Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).To(BeAnExistingFile())
+		})
 
 		// And the structures no line-wise reader can interpret. A flow mapping
 		// or a merge key can set either key provisioning depends on, and
@@ -9373,7 +9611,11 @@ var _ = Describe("first-boot's provisioning steps", func() {
 
 				r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
 				Expect(r.ok).To(BeFalse(), "an unreadable structure was read as an empty file: %s", r.output)
-				Expect(r.output).To(ContainSubstring("flow mapping or a merge key"))
+				Expect(r.output).To(And(
+					ContainSubstring("flow mapping or a merge key at the top level, on line 1"),
+					ContainSubstring(fmt.Sprintf("sed -n '1p' %s", cfg)),
+					ContainSubstring(restartBoth),
+				))
 				Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())
 			},
 			Entry("a flow mapping at column 0", "{cadir: /srv/ca, port: 8141}"),
@@ -9416,7 +9658,8 @@ var _ = Describe("first-boot's provisioning steps", func() {
 			Expect(r.output).To(And(
 				ContainSubstring("is not readable by"),
 				ContainSubstring(cfg),
-			), "the refusal does not name the file it could not read")
+				ContainSubstring(restartBoth),
+			), "the refusal does not name the file it could not read, or both units to restart")
 			// And it stopped before acting on the defaults it would otherwise
 			// have used: no CA at the shipped location.
 			Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())
@@ -9482,10 +9725,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 
 			r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
 			Expect(r.ok).To(BeFalse(), "provisioning should have refused: %s", r.output)
-			Expect(r.output).To(And(
-				ContainSubstring("sets cadir, but not in a form this script can read"),
-				ContainSubstring("cadir: >"),
-			), "the refusal does not quote the line it could not read")
+			Expect(r.output).To(namesLine("cadir", 1), "the refusal does not name the line it could not read")
 			Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile(),
 				"a CA was bootstrapped at the shipped default despite the unreadable cadir")
 		})
@@ -9495,7 +9735,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 
 			r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
 			Expect(r.ok).To(BeFalse(), "provisioning should have refused: %s", r.output)
-			Expect(r.output).To(ContainSubstring("sets storage_backend, but not in a form"))
+			Expect(r.output).To(namesLine("storage_backend", 1))
 			Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())
 		})
 

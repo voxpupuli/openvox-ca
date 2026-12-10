@@ -58,6 +58,8 @@ A drop-in survives an upgrade; an edit does not. The packages install their unit
 
 On a packaged install it is **both** units: the provisioning oneshot writes into `cadir` as well, under its own `ProtectSystem=strict`.
 
+Provisioning reads `cadir` and `storage_backend` from `config.yaml` line by line, not with the server's YAML parser, so write each at the start of a line with a plain or quoted value on that line: `cadir: /srv/openvox-ca`. Each key is judged on its own. If a key has no such line but the file mentions it anywhere outside a full-line comment — in a flow mapping, as an explicit `? cadir` key, behind a tag or an anchor, or only as a word in some other value or an inline comment — provisioning stops and names the line, by number, rather than assume the shipped default. It prints the `sed -n` command that shows the line rather than the line itself, because `config.yaml` can hold credentials and the refusal goes to the journal. Writing that key out plainly, even at its default, is the way past it, except for a flow mapping that starts a line (`{cadir: /srv/ca}`) or a merge key (`<<: *base`): provisioning refuses a file with either of those whatever else it says, so rewrite that structure itself as plain entries. The shipped file already writes `cadir` that way, so on a packaged install it is a stray mention of `storage_backend` that is likelier to trip this. The check runs every time `openvox-ca-first-boot.service` starts, including on a host that already has a CA, and a refusal stops `openvox-ca.service` with it, which is why the refusal asks you to restart both units once the line is fixed; so after an upgrade, check before the next reboot: `grep -nwE 'cadir|storage_backend' /etc/openvox-ca/config.yaml` lists every line that mentions either key, comments included.
+
 ### Why `puppet` and not a private account
 
 OpenVox Server creates `puppet:puppet` in its own `preinst` and chowns `/etc/puppetlabs/puppet/ssl` to it, so the tree openvox-ca needs to write is already expected to be owned by that account: running as it fits rather than intrudes. openvox-agent creates no account at all and runs as root.
@@ -446,7 +448,7 @@ and supplying the credential the shipped configuration names — `certs/openvox-
 
 On the filesystem backend the oneshot links `certs/ca.pem` and `crl.pem` into the CA directory; on another backend the CA certificate and CRL live in the store, so there is nothing there to link to. To keep those two paths current, configure a [file export](file-export.md) to them: it writes each as a regular file, replacing any link already there, and rewrites it whenever storage changes. It needs a `ReadWritePaths=` drop-in for `/etc/puppetlabs/puppet/ssl`, best paired with `ReadOnlyPaths=-/etc/puppetlabs/puppet/ssl/private_keys` so the keys under it stay read-only; [file export](file-export.md#under-systemd) has the drop-in and the one case where the second line must go.
 
-Every spelling of the filesystem backend that `openvox-ca` itself accepts — `filesystem`, `file`, `fs`, `disk`, `local` — is accepted here too, in any case.
+Every spelling of the filesystem backend that `openvox-ca` itself accepts — `filesystem`, `file`, `fs`, `disk`, `local` — is accepted here too, in any case. Write `storage_backend` the way [provisioning reads it](#using-a-different-ca-directory): at the start of a line, with its value on that line.
 
 ### The first-boot enable, and making a disable stick
 
