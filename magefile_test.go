@@ -396,6 +396,41 @@ var _ = Describe("Release.Prepare", func() {
 		err := Release{}.Prepare("v0.9.0")
 		Expect(err).To(MatchError(ContainSubstring("is not bare semver")))
 	})
+
+	// gh pr create refuses an unknown --label only after Prepare has pushed
+	// its branch, and a fork does not inherit skip-changelog, so Prepare checks
+	// for the label first. This runs it against fakes: PATH holds nothing but
+	// a git that records its calls and a gh that lists no labels, so no real
+	// git or gh can run, and an inherited GIT_* environment has nothing to
+	// reach.
+	It("refuses, naming the remedy, before it fetches, branches or pushes when the label is missing", func() {
+		bin := GinkgoT().TempDir()
+		gitLog := filepath.Join(bin, "git.log")
+		ghLog := filepath.Join(bin, "gh.log")
+		Expect(os.WriteFile(filepath.Join(bin, "git"), []byte(`#!/bin/sh
+printf '%s\n' "$*" >> '`+gitLog+`'
+if [ "$1 $2" = "remote get-url" ]; then
+	echo git@github.com:example/openvox-ca.git
+fi
+`), 0o755)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(bin, "gh"), []byte(`#!/bin/sh
+printf '%s\n' "$*" >> '`+ghLog+`'
+`), 0o755)).To(Succeed())
+		GinkgoT().Setenv("PATH", bin)
+		GinkgoT().Setenv("OPENVOX_CA_RELEASE_REMOTE", "")
+
+		err := Release{}.Prepare("0.9.0")
+		Expect(err).To(MatchError(ContainSubstring(
+			"gh label create skip-changelog --repo example/openvox-ca")))
+
+		gitCalls, err := os.ReadFile(gitLog)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(strings.Split(strings.TrimSpace(string(gitCalls)), "\n")).To(Equal(
+			[]string{"remote get-url origin", "status --porcelain"}))
+		ghCalls, err := os.ReadFile(ghLog)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(ghCalls)).To(HavePrefix("label list --repo example/openvox-ca "))
+	})
 })
 
 var _ = Describe("Build.DistVariant", func() {
