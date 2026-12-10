@@ -1,10 +1,14 @@
 # Configuration for GitHub's auto-generated release notes
 # (gh release create --generate-notes). Dependency-bot PRs are excluded
 # entirely -- they dominate the merge history and drown out real changes --
-# and everything else is grouped by PR label, with unlabelled PRs falling
-# through to "Other changes".
+# as is any PR labelled skip-changelog: the release and version-bump PRs that
+# `mage release:prepare` opens carry it, and so can any other change with
+# nothing to tell an operator. Everything else is grouped by PR label, with
+# unlabelled PRs falling through to "Other changes".
 changelog:
   exclude:
+    labels:
+      - skip-changelog
     authors:
       - renovate
       - renovate[bot]

@@ -4693,6 +4693,14 @@ func repoSlugFromURL(url string) (string, error) {
 // release versions (skipped for -dev bumps, which are the post-release step
 // returning main to a development version).
 //
+// The PR it opens carries releaseNotesSkipLabel, whichever kind it is: a
+// release PR or a -dev bump changes nothing an operator needs telling about,
+// and without the label both appear in the next release's notes. The target
+// repository must already have the label — a fork does not inherit it — and
+// Prepare checks before it creates a branch or pushes anything, because
+// `gh pr create` would otherwise refuse only after the push, stranding a
+// branch that blocks a re-run.
+//
 // The remote defaults to origin; set OPENVOX_CA_RELEASE_REMOTE to prepare a
 // release elsewhere (e.g. a fork rehearsal). Requires a clean working tree
 // and an authenticated `gh`.
@@ -4713,6 +4721,16 @@ func (Release) Prepare(ver string) error {
 		return err
 	} else if strings.TrimSpace(out) != "" {
 		return fmt.Errorf("working tree is not clean; commit or stash first")
+	}
+
+	labels, err := sh.Output("gh", "label", "list", "--repo", slug,
+		"--search", releaseNotesSkipLabel, "--json", "name", "--jq", ".[].name")
+	if err != nil {
+		return fmt.Errorf("listing %s's labels: %w", slug, err)
+	}
+	if !labelListed(labels, releaseNotesSkipLabel) {
+		return fmt.Errorf("%s has no %q label, which release:prepare puts on the PR it opens to keep it out of the release notes; create it first: gh label create %s --repo %s",
+			slug, releaseNotesSkipLabel, releaseNotesSkipLabel, slug)
 	}
 
 	if err := sh.RunV("git", "fetch", remote); err != nil {
@@ -4791,8 +4809,33 @@ func (Release) Prepare(ver string) error {
 		}
 	}
 
-	return sh.RunV("gh", "pr", "create", "--repo", slug, "--base", "main",
-		"--head", branch, "--title", title, "--body", body)
+	return sh.RunV("gh", releasePRCreateArgs(slug, branch, title, body)...)
+}
+
+// releaseNotesSkipLabel is the PR label .github/release.yml excludes from the
+// auto-generated release notes. Release.Prepare puts it on the PRs it opens,
+// and any other PR with nothing to tell an operator may carry it too.
+const releaseNotesSkipLabel = "skip-changelog"
+
+// releasePRCreateArgs is the `gh` argument list Release.Prepare opens its PR
+// with. It is separate so that a spec can pin the label on it: Prepare itself
+// pushes and talks to GitHub, so no spec runs it that far.
+func releasePRCreateArgs(slug, branch, title, body string) []string {
+	return []string{"pr", "create", "--repo", slug, "--base", "main",
+		"--head", branch, "--title", title, "--body", body,
+		"--label", releaseNotesSkipLabel}
+}
+
+// labelListed reports whether name is one of the lines of out, the output of
+// `gh label list --json name --jq '.[].name'`. The listing's --search matches
+// loosely, so a hit has to be the whole line.
+func labelListed(out, name string) bool {
+	for line := range strings.Lines(out) {
+		if strings.TrimRight(line, "\r\n") == name {
+			return true
+		}
+	}
+	return false
 }
 
 // -- chart:* -------------------------------------------------------------------
