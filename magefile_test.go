@@ -9415,18 +9415,25 @@ var _ = Describe("first-boot's provisioning steps", func() {
 		)
 
 		// config_key_line reads grep's output, not its exit status, and GNU grep
-		// prints nothing for a file it classes as binary while still exiting 0;
+		// prints nothing for input it classes as binary while still exiting 0;
 		// BSD grep prints a "Binary file ... matches" line with no number. One
 		// NUL byte does it. Without -a the first reads as "absent" and fails
-		// open, the second names no line; either way this spec fails.
-		It("finds a mention in a file grep would class as binary", func() {
-			Expect(os.WriteFile(cfg, []byte("# note\x00\n\"cadir\": /srv/ca\n"), 0o644)).To(Succeed())
+		// open, the second names no line; either way these specs fail. Two
+		// greps, so two places for the byte: on another line, which the first
+		// grep reads, and on the mention line itself, which only the second
+		// grep's input carries.
+		DescribeTable("finds a mention in a file grep would class as binary",
+			func(body string) {
+				Expect(os.WriteFile(cfg, []byte(body), 0o644)).To(Succeed())
 
-			r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
-			Expect(r.ok).To(BeFalse(), "provisioning used the shipped default: %s", r.output)
-			Expect(r.output).To(namesLine("cadir", 2))
-			Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())
-		})
+				r := runFirstBootScript(sslDir, binDir, "ca.example.com", withCfg())
+				Expect(r.ok).To(BeFalse(), "provisioning used the shipped default: %s", r.output)
+				Expect(r.output).To(namesLine("cadir", 2))
+				Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())
+			},
+			Entry("with the NUL on another line", "# note\x00\n\"cadir\": /srv/ca\n"),
+			Entry("with the NUL on the mention line", "# note\n\"cadir\": /srv/ca # x\x00y\n"),
+		)
 
 		// The order inside config_key_line is the property: number every
 		// mention, drop full-line comments, THEN take the first. Taken first,

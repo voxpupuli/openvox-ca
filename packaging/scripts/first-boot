@@ -159,14 +159,16 @@ config_key_set() {
 # that merely starts the same way is not one. Line numbers come from the file
 # itself, so comments are dropped after numbering rather than before.
 #
-# -a, because this reads grep's output rather than its exit status. GNU grep
-# prints no matching lines for a file it classes as binary -- one NUL byte is
-# enough -- while still exiting 0, so without -a such a file would answer
-# "absent" for every key and fail open; BSD grep prints a "Binary file ...
-# matches" line instead, which is no line number at all.
+# -a on BOTH greps, because this reads grep's output rather than its exit
+# status. GNU grep prints no matching lines for input it classes as binary --
+# one NUL byte is enough, or an invalid byte under a UTF-8 locale -- while
+# still exiting 0, so without -a such input would answer "absent" and fail
+# open; BSD grep prints a "Binary file ... matches" line instead, which is no
+# line number at all. The second grep sees only the matching lines, so it
+# needs -a for the case where the byte sits on the mention line itself.
 config_key_line() {
 	grep -anE "(^|[^A-Za-z0-9_])$1([^A-Za-z0-9_]|\$)" "$CONFIG" |
-		grep -vE '^[0-9]+:[[:space:]]*#' | head -n 1
+		grep -avE '^[0-9]+:[[:space:]]*#' | head -n 1
 }
 
 # config_key_lineno prints the number of the line a refusal about KEY should
