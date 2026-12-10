@@ -7,8 +7,12 @@ CA built into OpenVox/Puppet Server.
 The chart is released in lockstep with openvox-ca itself: its `version` and
 `appVersion` are always the release version, so chart `X.Y.Z` deploys
 openvox-ca `X.Y.Z`. It is published as an OCI artefact only — there is no HTTP
-chart repository to add. Omitting `--version` installs the newest published
-chart; pass `--version X.Y.Z` to pin one.
+chart repository to add. Omitting `--version` installs the newest final
+release; pass `--version X.Y.Z` to pin one. A pre-release, such as
+`1.0.0-beta1`, is installed only when `--version` names it, so the command below
+fails while every published chart is a pre-release, as before 1.0.0. `--devel`
+is not a substitute: it takes the highest version published, which is usually
+the development chart (a `-dev` version) that every push to `main` overwrites.
 
 A server TLS certificate is **required**: openvox-ca refuses to serve plain
 HTTP on a non-loopback address, so the chart refuses to render an install that
