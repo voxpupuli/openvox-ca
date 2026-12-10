@@ -76,6 +76,15 @@ The config file is located by checking, in order:
 2. `OPENVOX_CA_CONFIG` environment variable
 3. `/etc/openvox-ca/config.yaml` (auto-detected if the file exists)
 
+Only a default path that does not exist means "no config file". If it is
+there but the server cannot reach it — a directory its user cannot enter,
+such as a host directory mounted over `/etc/openvox-ca` with mode 0700 — the
+server refuses to start with `reading config file /etc/openvox-ca/config.yaml`
+and the reason, rather than starting on built-in defaults. Every `openvox-ca`
+subcommand that reads the configuration, `healthcheck` included, does the same.
+Fix the path's permissions, or name another file with `--config` or
+`OPENVOX_CA_CONFIG`.
+
 ## Config file
 
 **The `.deb` and `.rpm` ship one already.** A packaged install has

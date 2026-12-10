@@ -321,9 +321,11 @@ sed 's|^ENTRYPOINT \["/usr/local/bin/openvox-ca"\]$|ENTRYPOINT ["/usr/local/bin/
 #    Dockerfile.distroless with --label org.opencontainers.image.version=edge-alpine.
 #    -- expect "the version label is 'edge-alpine', another variant's; this variant's tags carry no suffix"
 # 18. Bake the default configuration in with COPY --chmod, which leaves
-#    /etc/openvox-ca untraversable, so the server never reads it.
+#    /etc/openvox-ca untraversable, so the server cannot read it.
 #    -- expect "the server did not answer /healthz/ready: it exited, or 60 seconds
-#    passed", followed by the server's own "refusing to start: plain HTTP"
+#    passed", followed by the server's own "reading config file
+#    /etc/openvox-ca/config.yaml" and "permission denied" (before #656 it
+#    ignored the file and refused with "refusing to start: plain HTTP" instead)
 sed 's|^COPY --from=builder /container-config/ /etc/openvox-ca/$|COPY --chmod=0644 packaging/container/config.yaml /etc/openvox-ca/config.yaml|' \
     Dockerfile.distroless > /tmp/mut
 # 19. A default configuration that serves the CA's own certificate.
