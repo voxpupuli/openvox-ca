@@ -121,11 +121,29 @@ managed_certs:
 managed_certs:
   - certname: a.example.com
     names: [a]
+    renew_before: 0s
     store: {files: {cert: /c.pem, key: /k.pem}}
 `)
 		_, err := buildManagedCerts(cfg, specCADir, specConfigPath, stubCACerts{})
 		Expect(err).To(MatchError(ContainSubstring("invalid managed_certs config")))
 		Expect(err).To(MatchError(ContainSubstring("renew_before must be positive")))
+	})
+
+	// renew_before is optional (#733), as ttl is: an entry without it used to
+	// be refused here, which left an operator one key short of a working
+	// block with nothing but a crash loop to say so.
+	It("builds an entry that leaves renew_before to its default", func() {
+		cfg := writeServerConfig(`
+managed_certs:
+  - certname: a.example.com
+    names: [a]
+    store: {files: {cert: /c.pem, key: /k.pem}}
+`)
+		managed, err := buildManagedCerts(cfg, specCADir, specConfigPath, stubCACerts{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(managed).To(HaveLen(1))
+		Expect(managed[0].Spec.RenewBefore).To(BeZero(),
+			"an absent renew_before reaches the mechanism as zero, which it reads as the default")
 	})
 
 	It("refuses a Secret that is also a kubernetes_export target", func() {
@@ -479,7 +497,7 @@ var _ = Describe("saying when a managed certificate is an admin credential", fun
 			cfg := badCfg()
 			cfg.ServingCert = &certstore.Entry{
 				Certname: "ca.example.com", Names: []string{"ca.example.com"},
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 					Cert: "/srv/serving/tls.crt", Key: "/srv/serving/tls.key"}},
 			}

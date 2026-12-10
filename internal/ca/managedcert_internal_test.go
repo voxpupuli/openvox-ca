@@ -387,6 +387,95 @@ var _ = Describe("The managed-certificate issue decision", func() {
 	})
 })
 
+// The default window for a spec that leaves renew_before unset (#733). The
+// fraction is a covered default (docs/development/releasing.md), so it is
+// pinned here as a literal, through the decision the reconcile pass makes,
+// rather than compared with the constant that supplies it.
+var _ = Describe("the default renew window", func() {
+	const subject = "managed.example.com"
+
+	var (
+		issuer    *x509.Certificate
+		issuerKey crypto.Signer
+		now       time.Time
+		spec      CertSpec
+	)
+
+	BeforeEach(func() {
+		issuer, issuerKey = selfSignedIssuer("Puppet CA: test")
+		now = time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+		spec = CertSpec{
+			Subject:  subject,
+			DNSNames: []string{subject},
+			TTL:      90 * 24 * time.Hour,
+		}
+	})
+
+	It("is a third of the certificate's forward life", func() {
+		leaf := mintLeaf(issuer, issuerKey, subject, spec.DNSNames, nil, 90*24*time.Hour, now)
+		Expect(renewWindowFor(leaf.cert, spec, fixtureBackdate)).To(Equal(30*24*time.Hour),
+			"the default renew_before is a covered default (docs/development/releasing.md): "+
+				"changing it needs a major release")
+	})
+
+	It("opens a third of the way before expiry, and not earlier", func() {
+		leaf := mintLeaf(issuer, issuerKey, subject, spec.DNSNames, nil, 90*24*time.Hour, now)
+
+		issue, reason, _ := issueDecision(leaf.certPEM, leaf.keyPEM, spec, issuer,
+			fixtureBackdate, now.Add(60*24*time.Hour).Add(-time.Minute), false)
+		Expect(issue).To(BeFalse(), "not yet due a minute before the window (reason %s)", reason)
+
+		issue, reason, _ = issueDecision(leaf.certPEM, leaf.keyPEM, spec, issuer,
+			fixtureBackdate, now.Add(60*24*time.Hour), false)
+		Expect(issue).To(BeTrue())
+		Expect(reason).To(Equal(reasonRenewWindow))
+	})
+
+	It("follows a lifetime the CA certificate's remaining life cut short", func() {
+		// Measured on the certificate in hand, not on the configured ttl: a
+		// 90-day spec issued for 21 days because the CA certificate had no
+		// more gets a 7-day window, where a third of the ttl would be 30 and
+		// fall to the half-life cap.
+		leaf := mintLeaf(issuer, issuerKey, subject, spec.DNSNames, nil, 21*24*time.Hour, now)
+		Expect(renewWindowFor(leaf.cert, spec, fixtureBackdate)).To(Equal(7 * 24 * time.Hour))
+	})
+
+	It("follows an inherited lifetime", func() {
+		// No ttl at all: the certificate's life came from leaf_validity_days
+		// or the built-in, and the window is a third of whatever that was.
+		spec.TTL = 0
+		leaf := mintLeaf(issuer, issuerKey, subject, spec.DNSNames, nil, 3*365*24*time.Hour, now)
+		Expect(renewWindowFor(leaf.cert, spec, fixtureBackdate)).To(Equal(365 * 24 * time.Hour))
+	})
+
+	It("does not count the backdate as life to serve", func() {
+		// The same reason the half-life cap excludes it: a one-hour
+		// certificate spans 25 hours, and a third of that is longer than the
+		// certificate lasts.
+		leaf := mintLeaf(issuer, issuerKey, subject, spec.DNSNames, nil, 3*time.Hour, now)
+		Expect(renewWindowFor(leaf.cert, spec, fixtureBackdate)).To(Equal(time.Hour))
+
+		issue, reason, _ := issueDecision(leaf.certPEM, leaf.keyPEM, spec, issuer, fixtureBackdate, now, false)
+		Expect(issue).To(BeFalse(), "a fresh three-hour certificate must not be due at once (reason %s)", reason)
+	})
+
+	It("gives no window to a certificate the backdate outlives", func() {
+		// The default divides the forward life, so it depends on the same
+		// guard as the explicit window: a negative forward life would give a
+		// negative window, and a renewal past expiry.
+		leaf := mintLeaf(issuer, issuerKey, subject, spec.DNSNames, nil, time.Hour, now)
+		Expect(renewWindowFor(leaf.cert, spec, 2*fixtureBackdate)).To(BeZero())
+	})
+
+	It("leaves an explicit window as it was", func() {
+		// The default fills an absence; it does not replace what an operator
+		// wrote, even where a third of the life would be wider.
+		spec.RenewBefore = 10 * 24 * time.Hour
+		leaf := mintLeaf(issuer, issuerKey, subject, spec.DNSNames, nil, 90*24*time.Hour, now)
+		Expect(renewWindowFor(leaf.cert, spec, fixtureBackdate)).To(Equal(10 * 24 * time.Hour))
+	})
+})
+
 var _ = Describe("A managed-certificate spec", func() {
 	var spec CertSpec
 
@@ -421,11 +510,22 @@ var _ = Describe("A managed-certificate spec", func() {
 		Expect(spec.Validate()).To(MatchError(ContainSubstring("must be a valid hostname")))
 	})
 
-	It("refuses a renew window of zero", func() {
-		// Zero is not "renew at expiry" -- it is a renewal loop that only ever
-		// acts on a certificate that has already stopped working.
+	It("refuses a negative renew window", func() {
+		// A negative window would put the renewal after expiry: a renewal
+		// loop that only ever acts on a certificate that has already stopped
+		// working.
+		spec.RenewBefore = -time.Hour
+		Expect(spec.Validate()).To(MatchError(ErrRenewBeforeNotPositive))
+		Expect(spec.Validate()).To(MatchError(ContainSubstring("omit it for the default")),
+			"the refusal names the remedy, now that leaving the key out is one")
+	})
+
+	It("accepts a spec with no renew window, which takes the default", func() {
+		// Zero is the default here, not a window of zero; the configuration
+		// layer is what refuses an explicit `renew_before: 0`, because only it
+		// can tell one from an absent key.
 		spec.RenewBefore = 0
-		Expect(spec.Validate()).To(MatchError(ContainSubstring("renew_before must be positive")))
+		Expect(spec.Validate()).To(Succeed())
 	})
 
 	It("accepts a spec named only by IP", func() {
