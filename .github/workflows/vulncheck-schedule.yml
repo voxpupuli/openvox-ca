@@ -1,0 +1,124 @@
+name: Scheduled vulnerability scan
+
+# A full govulncheck scan of main, daily. CI's own scan runs only when
+# something is pushed, and on a pull request it fails only on what the PR adds
+# (#758), so an advisory published against code already on main would
+# otherwise go unseen until the next push or release. This run keeps one
+# tracking issue in step with what main reaches:
+#
+#   * a reachable finding vulncheckAccepted does not accept, or an accepted
+#     entry no longer reachable: open the issue, or rewrite its body;
+#   * a clean scan: comment on the issue and close it;
+#   * a scan that could not run (vuln.go.dev unreachable, say): leave the issue
+#     as it is and let this run go red, so a network blip opens nothing.
+#
+# The issue is the open one labelled ci whose body carries the marker below.
+# mage writes its body (.test-output/govulncheck-findings.md, only when there
+# is something to track); this workflow only files it.
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Scheduled vulnerability scan of main (govulncheck)
+    # A manual run from another branch would file that branch's findings as
+    # main's. A scheduled run always checks out the default branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # issues: write for the tracking issue, and nothing else beyond reading the
+    # code. Scoped to this job so no other job in the repository gains it.
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install Mage
+        run: go install github.com/magefile/mage@v1.17.2
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+      - name: Run govulncheck (mage dev:vulncheck)
+        id: scan
+        run: |
+          set +e
+          mage dev:vulncheck
+          echo "status=$?" >>"$GITHUB_OUTPUT"
+      - name: Open, update or close the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ steps.scan.outputs.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FINDINGS: .test-output/govulncheck-findings.md
+        run: |
+          set -euo pipefail
+          marker='<!-- govulncheck-scheduled-scan -->'
+
+          # Every open issue labelled ci, filtered to the one carrying the
+          # marker. --paginate applies --jq per page, so this is one number per
+          # line; the first is taken without a pipe, which under pipefail could
+          # fail on SIGPIPE.
+          numbers="$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=ci&per_page=100" --paginate \
+            --jq '.[] | select(.pull_request == null) | select((.body // "") | contains("<!-- govulncheck-scheduled-scan -->")) | .number')"
+          number="${numbers%%$'\n'*}"
+
+          if [ -f "$FINDINGS" ]; then
+            body="$(mktemp)"
+            # shellcheck disable=SC2016 # literal Markdown backticks
+            {
+              printf '%s\n\n' "$marker"
+              printf 'The scheduled govulncheck scan of `main` found something to fix. This issue is updated by each scheduled run and closed by the first clean one. Latest run: %s\n\n' "$RUN_URL"
+              cat "$FINDINGS"
+            } >"$body"
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+              echo "Updated #$number"
+            else
+              url="$(gh issue create --repo "$GITHUB_REPOSITORY" --title "govulncheck: main reaches a vulnerability" \
+                --label ci --body-file "$body")"
+              number="${url##*/}"
+              echo "Opened #$number"
+              # Best effort: every open issue here has a type, but the token
+              # may not be allowed to set one. Say so rather than fail the run.
+              # shellcheck disable=SC2016 # GraphQL's own $variables
+              if ! ids="$(gh api graphql \
+                -f query='query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { id } issueTypes(first: 50) { nodes { id name } } } }' \
+                -f owner="${GITHUB_REPOSITORY%%/*}" -f name="${GITHUB_REPOSITORY#*/}" -F number="$number" \
+                --jq '[.data.repository.issue.id, (.data.repository.issueTypes.nodes[] | select(.name == "Bug") | .id)] | @tsv')" ||
+                ! IFS=$'\t' read -r issue_id type_id <<<"$ids" || [ -z "${type_id:-}" ] ||
+                ! gh api graphql \
+                  -f query='mutation($issue: ID!, $type: ID!) { updateIssueIssueType(input: {issueId: $issue, issueTypeId: $type}) { issue { number } } }' \
+                  -f issue="$issue_id" -f type="$type_id" >/dev/null; then
+                echo "::warning::Opened #$number, but could not set its type to Bug; set it by hand."
+              fi
+            fi
+          elif [ "$STATUS" = 0 ]; then
+            if [ -n "$number" ]; then
+              gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "The scheduled scan of \`main\` is clean again: $RUN_URL"
+              gh issue close "$number" --repo "$GITHUB_REPOSITORY"
+              echo "Closed #$number"
+            else
+              echo "Clean, and no tracking issue is open"
+            fi
+          else
+            echo "::warning::The scan failed without a finding to track (status $STATUS); the tracking issue is left as it is."
+          fi
+      - name: Fail when the scan failed
+        if: steps.scan.outputs.status != '0'
+        env:
+          STATUS: ${{ steps.scan.outputs.status }}
+        run: exit "$STATUS"

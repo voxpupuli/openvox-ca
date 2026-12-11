@@ -91,6 +91,9 @@ mage dev:check
 # Scan for known vulnerabilities the code can reach (needs network; CI runs it too)
 mage dev:vulncheck
 
+# The same scan, failing only on what your branch adds, as CI does for a PR
+mage dev:vulncheckSince "$(git merge-base origin/main HEAD)"
+
 # Run integration tests using the compose stack
 mage test:integCompose
 ```
@@ -100,9 +103,12 @@ tests, and the per-backend integration suites — is documented in
 [development/testing.md](docs/development/testing.md).
 
 The vulnerability scan fails on any reachable advisory that `vulncheckAccepted`
-in `magefile.go` does not accept for that scan. Accepting one is a reviewed
-change to that list, with a reason;
-[development/testing.md](docs/development/testing.md) says how the list works.
+in `magefile.go` does not accept for that scan. On a pull request it fails only
+on one your change adds: an advisory `main` already reaches shows up as a
+warning in the job summary rather than failing your PR. Accepting one is a
+reviewed change to that list, with a reason;
+[development/testing.md](docs/development/testing.md) says how the list works
+and where CI runs each scan.
 
 Markdown documentation is linted with
 [markdownlint-cli2](https://github.com/DavidAnson/markdownlint-cli2) against

@@ -25,7 +25,9 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,6 +46,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/goreleaser/nfpm/v2"
 	_ "github.com/goreleaser/nfpm/v2/deb"
@@ -67,7 +70,7 @@ import (
 
 type Build mg.Namespace   // build:all  build:fips  build:dist  build:distVariant  build:unit  build:packages
 type Test mg.Namespace    // test:unit  test:magefile  test:mixin  test:integcompose  test:integcomposefips  test:loadcompose  test:bench  test:failureLogHelpers  test:fixtureCommands  test:puppet  test:puppetfips  test:migrationHelpers  test:migration  test:backendsRedis  test:backendsRedisGo  test:backendsPostgres  test:backendsMySQL  test:backendsOpenBao  test:backendsEtcd
-type Dev mg.Namespace     // dev:check  dev:lint  dev:vulncheck  dev:tidy  dev:clean  dev:container
+type Dev mg.Namespace     // dev:check  dev:lint  dev:vulncheck  dev:vulncheckSince  dev:tidy  dev:clean  dev:container
 type Release mg.Namespace // release:prepare
 type Chart mg.Namespace   // chart:version  chart:lint  chart:validate  chart:test  chart:package
 
@@ -4095,14 +4098,7 @@ func stampStagedFile(path string) error {
 // the same for its own git fixtures through fixtureEnv, for the same reason.
 func gitListFiles(args []string) (string, error) {
 	cmd := exec.Command("git", args...)
-	env := make([]string, 0, len(os.Environ()))
-	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "GIT_") {
-			continue
-		}
-		env = append(env, kv)
-	}
-	cmd.Env = env
+	cmd.Env = strippedGitEnv()
 
 	out, err := cmd.Output()
 	if err != nil {
@@ -9965,8 +9961,9 @@ func (Dev) Lint() error {
 }
 
 // govulncheckInstall installs the govulncheck version ci.yml pins. Renovate's
-// custom manager for it reads this file, ci.yml and CONTRIBUTING.md, so one
-// bump moves all three, and a magefile spec fails if they disagree.
+// custom manager for it reads this file, the workflows (ci.yml and
+// vulncheck-schedule.yml) and CONTRIBUTING.md, so one bump moves every copy,
+// and a magefile spec fails if they disagree.
 const govulncheckInstall = "go install golang.org/x/vuln/cmd/govulncheck@v1.11.0"
 
 // vulncheckAcceptance is one reachable finding that Vulncheck reports without
@@ -10014,6 +10011,15 @@ var vulncheckAccepted = []vulncheckAcceptance{
 // and 1 for every other failure: a scan that could not run, output it cannot
 // read, or an accepted finding that is no longer there.
 //
+// It also writes .test-output/govulncheck-findings.md, a Markdown account of
+// what fails, when and only when something does other than a scan that could
+// not run: the scheduled scan of main turns that file into its tracking issue.
+// Under GitHub Actions the same account goes to the job summary, and each
+// finding that fails is annotated.
+//
+// VulncheckSince is the same scan for a pull request: it fails only on what
+// the change adds.
+//
 // It is not part of dev:check, which needs no network: govulncheck reads
 // vuln.go.dev, so its verdict on unchanged code changes whenever an advisory
 // is published.
@@ -10041,6 +10047,25 @@ func vulncheckInto(logDir, hostOS, hostArch string) error {
 // vulncheckWith is vulncheckInto judging the scans against accepted, so a
 // spec can supply its own list.
 func vulncheckWith(logDir, hostOS, hostArch string, accepted []vulncheckAcceptance) error {
+	return vulncheckDrive(logDir, hostOS, hostArch, accepted, nil)
+}
+
+// vulncheckBase is the tree VulncheckSince compares with: where it was
+// exported, what it was asked for and what that resolved to, and the
+// toolchains each side is scanned under.
+type vulncheckBase struct {
+	dir           string
+	name          string // the revision as given, e.g. HEAD^1
+	commit        string
+	toolchain     string
+	headDir       string
+	headToolchain string
+}
+
+// vulncheckDrive runs every scan and judges it, against base when it is set
+// and on its own otherwise, logging to govulncheck.log in logDir.
+func vulncheckDrive(logDir, hostOS, hostArch string, accepted []vulncheckAcceptance,
+	prepare func(out io.Writer) (*vulncheckBase, func(), error)) error {
 	if err := os.MkdirAll(logDir, 0755); err != nil {
 		return err
 	}
@@ -10051,6 +10076,24 @@ func vulncheckWith(logDir, hostOS, hostArch string, accepted []vulncheckAcceptan
 	defer logFile.Close()
 	out := io.MultiWriter(os.Stdout, logFile)
 	errOut := io.MultiWriter(os.Stderr, logFile)
+	findingsPath := filepath.Join(logDir, vulncheckFindingsFile)
+	if err := os.Remove(findingsPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
+	var base *vulncheckBase
+	if prepare != nil {
+		b, cleanup, err := prepare(out)
+		if cleanup != nil {
+			defer cleanup()
+		}
+		if err != nil {
+			return mg.Fatal(1, err)
+		}
+		base = b
+		fmt.Fprintf(out, "Comparing with %s (%s): this tree under %s, the base under %s\n",
+			base.name, base.commit, base.headToolchain, base.toolchain)
+	}
 
 	scans, skipped := vulncheckScans(hostOS, hostArch)
 	for _, name := range skipped {
@@ -10065,31 +10108,55 @@ func vulncheckWith(logDir, hostOS, hostArch string, accepted []vulncheckAcceptan
 
 	// Every scan runs, so one failure does not hide another's findings.
 	var errs []error
+	var outcomes []vulncheckOutcome
 	found := false
 	for _, sc := range scans {
 		fmt.Fprintf(out, "Running govulncheck over %s...\n", sc.what)
-		var report bytes.Buffer
-		if _, err := sh.Exec(sc.env, &report, errOut, "govulncheck", sc.args...); err != nil {
-			writeVulncheckOutput(out, report.Bytes())
-			errs = append(errs, fmt.Errorf("%s: %w", sc.what, err))
-			continue
+		headDir, headTC := "", ""
+		if base != nil {
+			headDir, headTC = base.headDir, base.headToolchain
 		}
-		rep, err := parseVulncheckJSON(bytes.NewReader(report.Bytes()))
+		rep, err := runVulncheckScan(out, errOut, sc, headDir, headTC)
 		if err != nil {
-			writeVulncheckOutput(out, report.Bytes())
 			errs = append(errs, fmt.Errorf("%s: %w", sc.what, err))
+			outcomes = append(outcomes, vulncheckOutcome{what: sc.what, err: err})
 			continue
 		}
-		v := judgeVulncheck(sc.target, rep, accepted)
+		var v vulncheckVerdict
+		if base == nil {
+			v = judgeVulncheck(sc.target, rep, accepted)
+		} else {
+			// A comparison with nothing on one side would read every finding
+			// as new, or every one as old, so a base that cannot be scanned
+			// fails the scan rather than being treated as clean or as equal.
+			fmt.Fprintf(out, "Running govulncheck over %s on the base...\n", sc.what)
+			baseRep, err := runVulncheckScan(out, errOut, sc, base.dir, base.toolchain)
+			if err != nil {
+				err = fmt.Errorf("on the base: %w", err)
+				errs = append(errs, fmt.Errorf("%s %w", sc.what, err))
+				outcomes = append(outcomes, vulncheckOutcome{what: sc.what, err: err})
+				continue
+			}
+			v = judgeVulncheckSince(sc.target, rep, baseRep, accepted)
+		}
 		writeVulncheckSummary(out, rep, v)
+		outcomes = append(outcomes, vulncheckOutcome{what: sc.what, target: sc.target, rep: rep, v: v})
 		for _, id := range v.failing {
 			found = true
-			errs = append(errs, fmt.Errorf("%s: %s is reachable", sc.what, id))
+			if base == nil {
+				errs = append(errs, fmt.Errorf("%s: %s is reachable", sc.what, vulncheckText(id)))
+			} else {
+				errs = append(errs, fmt.Errorf("%s: %s is reachable, and not on the base", sc.what, vulncheckText(id)))
+			}
 		}
 		for _, id := range v.stale {
 			errs = append(errs, fmt.Errorf("%s: %s is accepted for %q in vulncheckAccepted "+
 				"but no longer reachable there; remove the entry", sc.what, id, sc.target))
 		}
+	}
+
+	if err := reportVulncheck(out, findingsPath, base, outcomes); err != nil {
+		errs = append(errs, err)
 	}
 	if len(errs) == 0 {
 		return nil
@@ -10106,9 +10173,51 @@ func vulncheckWith(logDir, hostOS, hostArch string, accepted []vulncheckAcceptan
 	return mg.Fatal(status, errors.Join(errs...))
 }
 
+// runVulncheckScan runs sc's govulncheck and reads its report. dir, when set,
+// is the tree it scans in place of the working directory, and toolchain, when
+// set, the Go toolchain it loads the code with. A scan that fails, or whose
+// output cannot be read, has what it printed copied to out.
+func runVulncheckScan(out, errOut io.Writer, sc vulncheckScan, dir, toolchain string) (vulncheckReport, error) {
+	env := sc.env
+	if toolchain != "" {
+		env = map[string]string{"GOTOOLCHAIN": toolchain}
+		maps.Copy(env, sc.env)
+	}
+	args := sc.args
+	if dir != "" {
+		args = append([]string{"-C", dir}, sc.args...)
+	}
+	var report bytes.Buffer
+	if _, err := sh.Exec(env, &report, errOut, "govulncheck", args...); err != nil {
+		writeVulncheckOutput(out, report.Bytes())
+		return vulncheckReport{}, err
+	}
+	rep, err := parseVulncheckJSON(bytes.NewReader(report.Bytes()))
+	if err != nil {
+		writeVulncheckOutput(out, report.Bytes())
+		return vulncheckReport{}, err
+	}
+	return rep, nil
+}
+
 // vulncheckOutputLimit bounds how much of a failed scan's output
 // writeVulncheckOutput copies into the log.
 const vulncheckOutputLimit = 4096
+
+// vulncheckText is s as the log prints it: unchanged, unless it holds a
+// control character or "::", when it is quoted. Advisory IDs, module paths,
+// summaries and call paths come from the vulnerability database and the code
+// govulncheck read, and the log is not slog: a newline in one would otherwise
+// start a line of its own, and under GitHub Actions a line that begins with
+// "::", after any indentation, is a workflow command such as ::error:: or
+// ::stop-commands::. Quoting puts a '"' first. AGENTS.md's rule of thumb,
+// applied where the value is printed.
+func vulncheckText(s string) string {
+	if strings.IndexFunc(s, unicode.IsControl) < 0 && !strings.Contains(s, "::") {
+		return s
+	}
+	return strconv.Quote(s)
+}
 
 // writeVulncheckOutput writes what a scan printed on stdout to w, for a scan
 // that failed or whose output could not be read: that output is otherwise
@@ -10120,6 +10229,16 @@ func writeVulncheckOutput(w io.Writer, printed []byte) {
 		return
 	}
 	fmt.Fprintln(w, "govulncheck printed:")
+	// Copied as it came, so under GitHub Actions command processing is
+	// stopped around it: a line of it cannot act as a workflow command.
+	if os.Getenv("GITHUB_ACTIONS") == "true" {
+		token := make([]byte, 16)
+		if _, err := rand.Read(token); err == nil {
+			stop := hex.EncodeToString(token)
+			fmt.Fprintf(w, "::stop-commands::%s\n", stop)
+			defer fmt.Fprintf(w, "::%s::\n", stop)
+		}
+	}
 	cut := len(printed) > vulncheckOutputLimit
 	if cut {
 		printed = printed[:vulncheckOutputLimit]
@@ -10282,12 +10401,18 @@ func parseVulncheckJSON(r io.Reader) (vulncheckReport, error) {
 
 // vulncheckVerdict is one scan's report judged against vulncheckAccepted:
 // the reachable advisories that fail it, the ones accepted, and the accepted
-// ones that are no longer reachable. Each list is sorted and holds an
-// advisory once.
+// ones that are no longer reachable. Judged against a base as well, it also
+// holds the reachable advisories that do not fail because the base reaches
+// them too, the ones the base reaches that this tree no longer does, and the
+// stale entries that are stale on the base as well. Each list is sorted and
+// holds an advisory once.
 type vulncheckVerdict struct {
-	failing  []string
-	accepted map[string]string // advisory ID to the reason it is accepted
-	stale    []string
+	failing     []string
+	accepted    map[string]string // advisory ID to the reason it is accepted
+	stale       []string
+	preexisting []string
+	fixed       []string
+	staleOnBase []string
 }
 
 // judgeVulncheck judges the report of the scan answering to target.
@@ -10345,6 +10470,21 @@ func writeVulncheckSummary(w io.Writer, rep vulncheckReport, v vulncheckVerdict)
 			first[f.OSV] = f
 		}
 	}
+	defer func() {
+		if len(v.fixed) > 0 {
+			fmt.Fprintln(w, "Reachable on the base, and no longer here:")
+			for _, id := range v.fixed {
+				fmt.Fprintf(w, "  %s\n", vulncheckText(id))
+			}
+		}
+		if len(v.staleOnBase) > 0 {
+			fmt.Fprintln(w, "Accepted, but reachable neither here nor on the base "+
+				"(does not fail this comparison; the full scan of main does):")
+			for _, id := range v.staleOnBase {
+				fmt.Fprintf(w, "  %s\n", vulncheckText(id))
+			}
+		}
+	}()
 	if len(level) == 0 {
 		fmt.Fprintln(w, "No vulnerabilities found.")
 		return
@@ -10374,18 +10514,22 @@ func writeVulncheckSummary(w io.Writer, rep vulncheckReport, v vulncheckVerdict)
 			if fixed == "" {
 				fixed = "none"
 			}
-			fmt.Fprintf(w, "  %s  %s@%s  fixed in: %s\n", id, f.Trace[0].Module, f.Trace[0].Version, fixed)
+			fmt.Fprintf(w, "  %s  %s@%s  fixed in: %s\n", vulncheckText(id), vulncheckText(f.Trace[0].Module),
+				vulncheckText(f.Trace[0].Version), vulncheckText(fixed))
 			if s := rep.summaries[id]; s != "" {
-				fmt.Fprintf(w, "    %s\n", s)
+				fmt.Fprintf(w, "    %s\n", vulncheckText(s))
 			}
-			fmt.Fprintf(w, "    https://pkg.go.dev/vuln/%s\n", id)
+			fmt.Fprintf(w, "    https://pkg.go.dev/vuln/%s\n", vulncheckText(id))
 			if section.level != called {
 				continue
 			}
-			fmt.Fprintf(w, "    %s\n", vulncheckCallPath(f.Trace))
-			if reason, ok := v.accepted[id]; ok {
+			fmt.Fprintf(w, "    %s\n", vulncheckText(vulncheckCallPath(f.Trace)))
+			switch reason, ok := v.accepted[id]; {
+			case ok:
 				fmt.Fprintf(w, "    ACCEPTED (vulncheckAccepted): %s\n", reason)
-			} else {
+			case slices.Contains(v.preexisting, id):
+				fmt.Fprintln(w, "    ALSO ON THE BASE: reported, but does not fail this comparison")
+			default:
 				fmt.Fprintln(w, "    FAILS: not accepted for this scan")
 			}
 		}
@@ -10418,6 +10562,465 @@ func vulncheckCallPath(trace []vulncheckFrame) string {
 		b.WriteString(name(trace[i]))
 	}
 	return b.String()
+}
+
+// VulncheckSince is Vulncheck for a pull request: it scans this tree and the
+// one at base alike, and fails only on a reachable vulnerability this tree
+// has and base does not. A finding both reach is reported as a warning, and
+// one only base reaches as fixed. So a PR fails on a vulnerability it brings
+// in, and not on one published against code it did not touch.
+//
+// CI passes the first parent of the merge commit a pull_request run checks
+// out: that merge is the PR applied to its base as it stands, so its first
+// parent is exactly what the PR changes. Locally, compare a branch with the
+// merge-base instead (mage dev:vulncheckSince $(git merge-base origin/main
+// HEAD)): against the tip of a main that has moved on, whatever main gained
+// would read as the branch's.
+//
+// Both trees are scanned by the same govulncheck, the one on PATH, so a newer
+// scanner cannot make old findings look new. Each is loaded under its own
+// go.mod's Go toolchain, though, because govulncheck judges standard-library
+// advisories by the toolchain's version: a toolchain bump then shows those
+// advisories as fixed, and a downgrade that brings one back fails. A toolchain
+// this host lacks is downloaded, as GOTOOLCHAIN does.
+//
+// The base is exported with git archive into a temporary directory, so the
+// working tree and the repository's worktrees are left alone. A base that
+// cannot be resolved, exported or scanned fails the target (status 1): a
+// comparison with nothing on one side proves nothing.
+//
+// Accepted findings, stale entries and exit statuses are as for Vulncheck.
+func (Dev) VulncheckSince(base string) error {
+	if _, err := exec.LookPath("govulncheck"); err != nil {
+		return fmt.Errorf("govulncheck not found on PATH; install it with:\n    %s", govulncheckInstall)
+	}
+	return vulncheckSince(".", ".test-output", base, runtime.GOOS, runtime.GOARCH, vulncheckAccepted)
+}
+
+// vulncheckSince is VulncheckSince for the repository at headDir on a
+// hostOS/hostArch host, logging to govulncheck.log in logDir and judging
+// against accepted.
+func vulncheckSince(headDir, logDir, base, hostOS, hostArch string, accepted []vulncheckAcceptance) error {
+	return vulncheckDrive(logDir, hostOS, hostArch, accepted, func(out io.Writer) (*vulncheckBase, func(), error) {
+		dir, err := os.MkdirTemp("", "openvox-ca-vulncheck-base-")
+		if err != nil {
+			return nil, nil, err
+		}
+		cleanup := func() { os.RemoveAll(dir) }
+		commit, err := exportGitTree(headDir, base, dir)
+		if err != nil {
+			return nil, cleanup, fmt.Errorf("exporting the base %q: %w", base, err)
+		}
+		headTC, err := goModToolchain(filepath.Join(headDir, "go.mod"))
+		if err != nil {
+			return nil, cleanup, err
+		}
+		baseTC, err := goModToolchain(filepath.Join(dir, "go.mod"))
+		if err != nil {
+			return nil, cleanup, fmt.Errorf("the base: %w", err)
+		}
+		return &vulncheckBase{dir: dir, name: base, commit: commit, toolchain: baseTC,
+			headDir: headDir, headToolchain: headTC}, cleanup, nil
+	})
+}
+
+// strippedGitEnv is this process's environment without GIT_*: GIT_DIR and its
+// kin, which git exports to every hook it runs, outrank -C, so a run from
+// inside a hook would read another repository than the one it names. Every
+// git the magefile runs takes its environment from here (gitListFiles says
+// more), so the rule has one place to change.
+func strippedGitEnv() []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "GIT_") {
+			env = append(env, kv)
+		}
+	}
+	return env
+}
+
+// exportGitTree writes the tree of rev, in the repository at repoDir, into
+// dest, and returns the commit rev resolved to. Only directories, regular
+// files and symlinks are written, each at a path inside dest.
+func exportGitTree(repoDir, rev, dest string) (string, error) {
+	resolve := exec.Command("git", "-C", repoDir, "rev-parse", "--verify", "--quiet",
+		"--end-of-options", rev+"^{commit}")
+	resolve.Env = strippedGitEnv()
+	commit, err := resolve.Output()
+	if err != nil {
+		return "", fmt.Errorf("%q does not name a commit in %s", rev, repoDir)
+	}
+	sha := strings.TrimSpace(string(commit))
+
+	archive := exec.Command("git", "-C", repoDir, "archive", "--format=tar", sha)
+	archive.Env = strippedGitEnv()
+	var stderr bytes.Buffer
+	archive.Stderr = &stderr
+	stream, err := archive.StdoutPipe()
+	if err != nil {
+		return "", err
+	}
+	if err := archive.Start(); err != nil {
+		return "", err
+	}
+	extractErr := extractGitArchive(stream, dest)
+	// Drained either way, so git is never left blocked on a full pipe.
+	_, _ = io.Copy(io.Discard, stream)
+	if err := archive.Wait(); err != nil {
+		return "", fmt.Errorf("git archive %s: %w: %s", sha, err, strings.TrimSpace(stderr.String()))
+	}
+	if extractErr != nil {
+		return "", extractErr
+	}
+	return sha, nil
+}
+
+// extractGitArchive unpacks the tar stream git archive writes into dest.
+func extractGitArchive(r io.Reader, dest string) error {
+	tr := tar.NewReader(r)
+	for {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		name := filepath.FromSlash(hdr.Name)
+		if !filepath.IsLocal(name) {
+			return fmt.Errorf("archive entry %q is outside the tree", hdr.Name)
+		}
+		// IsLocal judges the name, not where writing it would land: an entry
+		// beneath a symlink written earlier would follow it out of dest. git
+		// archive never writes one (a path is a link or a directory, not
+		// both), so one is refused rather than resolved.
+		if link, err := symlinkAbove(dest, name); err != nil {
+			return err
+		} else if link != "" {
+			return fmt.Errorf("archive entry %q is beneath the symlink %q", hdr.Name, link)
+		}
+		path := filepath.Join(dest, name)
+		switch hdr.Typeflag {
+		case tar.TypeDir:
+			if err := os.MkdirAll(path, 0o755); err != nil {
+				return err
+			}
+		case tar.TypeReg:
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				return err
+			}
+			// Source, never key material: git records 0644 or 0755.
+			w, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, os.FileMode(hdr.Mode).Perm())
+			if err != nil {
+				return err
+			}
+			if _, err := io.Copy(w, tr); err != nil {
+				w.Close()
+				return err
+			}
+			if err := w.Close(); err != nil {
+				return err
+			}
+		case tar.TypeSymlink:
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				return err
+			}
+			if err := os.Symlink(hdr.Linkname, path); err != nil {
+				return err
+			}
+		case tar.TypeXGlobalHeader:
+			// git archive's pax header, naming the commit.
+		default:
+			return fmt.Errorf("archive entry %q has unexpected type %q", hdr.Name, string(hdr.Typeflag))
+		}
+	}
+}
+
+// symlinkAbove returns the first directory above name, inside dest, that is a
+// symlink, or "" when there is none.
+func symlinkAbove(dest, name string) (string, error) {
+	parts := strings.Split(filepath.Dir(name), string(filepath.Separator))
+	for i := range parts {
+		if parts[i] == "." {
+			break
+		}
+		above := filepath.Join(parts[:i+1]...)
+		info, err := os.Lstat(filepath.Join(dest, above))
+		if errors.Is(err, os.ErrNotExist) {
+			return "", nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return filepath.ToSlash(above), nil
+		}
+	}
+	return "", nil
+}
+
+// goModToolchainRE matches the two go.mod lines that name a toolchain.
+var goModToolchainRE = regexp.MustCompile(`(?m)^(go|toolchain)[ \t]+(\S+)[ \t]*(?://.*)?$`)
+
+// goModToolchain returns the Go toolchain the go.mod at path asks for, as a
+// GOTOOLCHAIN value: its toolchain line if it has one, and otherwise go plus
+// its go line. A go line without a patch release names no single toolchain,
+// so it is refused rather than guessed at.
+func goModToolchain(path string) (string, error) {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	var goLine, toolchain string
+	for _, m := range goModToolchainRE.FindAllStringSubmatch(string(src), -1) {
+		if m[1] == "toolchain" {
+			toolchain = m[2]
+		} else {
+			goLine = m[2]
+		}
+	}
+	switch {
+	case toolchain != "":
+		if !regexp.MustCompile(`^go\d+\.\d+\.\d+$`).MatchString(toolchain) {
+			return "", fmt.Errorf("%s: toolchain %q is not a goX.Y.Z release", path, toolchain)
+		}
+		return toolchain, nil
+	case regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(goLine):
+		return "go" + goLine, nil
+	default:
+		return "", fmt.Errorf("%s: go %q names no single Go release, and there is no toolchain line", path, goLine)
+	}
+}
+
+// judgeVulncheckSince judges head, the report of the scan answering to
+// target, against base, that scan's report on the base tree. A reachable
+// advisory fails only if head reaches it from a module and package base does
+// not, so an advisory both reach is pre-existing however it is reached, and
+// an advisory reached from a new place fails. Acceptances are judged on head
+// alone, as without a base.
+//
+// A stale entry fails only if base still reaches what it accepts: then this
+// change removed the reach, and owes the entry's removal. One stale on both
+// sides got that way without this change, most likely because the
+// vulnerability database did, and it would be stale on every open pull
+// request at once, so here it is a warning (staleOnBase). The full scan of
+// main, the scheduled scan's tracking issue and the release gate still fail
+// on it.
+func judgeVulncheckSince(target string, head, base vulncheckReport, accepted []vulncheckAcceptance) vulncheckVerdict {
+	v := judgeVulncheck(target, head, accepted)
+	headKeys, baseKeys := vulncheckReachableKeys(head), vulncheckReachableKeys(base)
+	var stale []string
+	for _, id := range v.stale {
+		if len(baseKeys[id]) > 0 {
+			stale = append(stale, id)
+		} else {
+			v.staleOnBase = append(v.staleOnBase, id)
+		}
+	}
+	v.stale = stale
+	var failing []string
+	for _, id := range v.failing {
+		onBase := true
+		for k := range headKeys[id] {
+			if !baseKeys[id][k] {
+				onBase = false
+			}
+		}
+		if onBase {
+			v.preexisting = append(v.preexisting, id)
+		} else {
+			failing = append(failing, id)
+		}
+	}
+	v.failing = failing
+	for id := range baseKeys {
+		if _, ok := headKeys[id]; !ok {
+			v.fixed = append(v.fixed, id)
+		}
+	}
+	slices.Sort(v.fixed)
+	return v
+}
+
+// vulncheckReachableKeys maps each reachable advisory in rep to the module
+// and package pairs it is reached in.
+func vulncheckReachableKeys(rep vulncheckReport) map[string]map[[2]string]bool {
+	keys := map[string]map[[2]string]bool{}
+	for _, f := range rep.findings {
+		if !f.reachable() {
+			continue
+		}
+		if keys[f.OSV] == nil {
+			keys[f.OSV] = map[[2]string]bool{}
+		}
+		keys[f.OSV][[2]string{f.Trace[0].Module, f.Trace[0].Package}] = true
+	}
+	return keys
+}
+
+// vulncheckOutcome is one scan as reportVulncheck sees it: judged, or failed.
+type vulncheckOutcome struct {
+	what   string
+	target string
+	rep    vulncheckReport
+	v      vulncheckVerdict
+	err    error
+}
+
+// vulncheckFindingsFile is the Markdown account Vulncheck leaves in its log
+// directory when something fails other than a scan that could not run.
+const vulncheckFindingsFile = "govulncheck-findings.md"
+
+// reportVulncheck writes the account of outcomes that outlives the log. For a
+// full scan with a finding that fails or a stale entry, that is the findings
+// file. Under GitHub Actions it is also the job summary, an error annotation
+// for each finding that fails and each stale entry, and a warning annotation
+// for each pre-existing finding.
+func reportVulncheck(out io.Writer, findingsPath string, base *vulncheckBase, outcomes []vulncheckOutcome) error {
+	actionable := false
+	for _, o := range outcomes {
+		actionable = actionable || len(o.v.failing) > 0 || len(o.v.stale) > 0
+	}
+	if base == nil && actionable {
+		var md bytes.Buffer
+		writeVulncheckMarkdown(&md, base, outcomes)
+		if err := os.WriteFile(findingsPath, md.Bytes(), 0o644); err != nil {
+			return err
+		}
+	}
+	if os.Getenv("GITHUB_ACTIONS") != "true" {
+		return nil
+	}
+	for _, o := range outcomes {
+		for _, id := range o.v.failing {
+			fmt.Fprintf(out, "::error title=govulncheck::%s\n", vulncheckEscape(o.what+": "+id+" is reachable"))
+		}
+		for _, id := range o.v.stale {
+			fmt.Fprintf(out, "::error title=govulncheck::%s\n", vulncheckEscape(o.what+": "+id+
+				" is accepted in vulncheckAccepted but no longer reachable; remove the entry"))
+		}
+		for _, id := range o.v.preexisting {
+			fmt.Fprintf(out, "::warning title=govulncheck::%s\n", vulncheckEscape(o.what+": "+id+
+				" is reachable here and on the base, so it does not fail this pull request"))
+		}
+		for _, id := range o.v.staleOnBase {
+			fmt.Fprintf(out, "::warning title=govulncheck::%s\n", vulncheckEscape(o.what+": "+id+
+				" is accepted in vulncheckAccepted but reachable neither here nor on the base; "+
+				"remove the entry on main"))
+		}
+	}
+	if p := os.Getenv("GITHUB_STEP_SUMMARY"); p != "" {
+		f, err := os.OpenFile(p, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
+		if err != nil {
+			return err
+		}
+		writeVulncheckMarkdown(f, base, outcomes)
+		return f.Close()
+	}
+	return nil
+}
+
+// vulncheckEscape escapes s for a GitHub Actions workflow command, so a
+// newline in it cannot end the command and start another.
+func vulncheckEscape(s string) string {
+	return strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A").Replace(s)
+}
+
+// vulncheckIDRE matches an advisory ID safe to link to.
+var vulncheckIDRE = regexp.MustCompile(`^GO-\d{4}-\d+$`)
+
+// writeVulncheckMarkdown writes outcomes to w as Markdown: a table of counts,
+// then each advisory that fails, each stale entry, each scan that failed and,
+// against a base, each pre-existing and each fixed advisory.
+//
+// Everything govulncheck reported (module paths, versions, call paths) is put
+// in code spans with backticks and line breaks removed, and an advisory ID is
+// linked only when it has the GO- form. The text lands in a job summary or an
+// issue, and must not be able to add Markdown of its own, a mention included.
+// Advisory summaries are left out for the same reason; the link has them.
+func writeVulncheckMarkdown(w io.Writer, base *vulncheckBase, outcomes []vulncheckOutcome) {
+	code := func(s string) string {
+		return "`" + strings.NewReplacer("`", "'", "\r", " ", "\n", " ").Replace(s) + "`"
+	}
+	id := func(s string) string {
+		if vulncheckIDRE.MatchString(s) {
+			return "[" + s + "](https://pkg.go.dev/vuln/" + s + ")"
+		}
+		return code(s)
+	}
+	advisory := func(o vulncheckOutcome, osv string) string {
+		line := "- " + o.what + ": " + id(osv)
+		for _, f := range o.rep.findings {
+			if f.OSV == osv && f.reachable() {
+				line += " in " + code(f.Trace[0].Module+"@"+f.Trace[0].Version)
+				if f.FixedVersion != "" {
+					line += ", fixed in " + code(f.FixedVersion)
+				}
+				line += ": " + code(vulncheckCallPath(f.Trace))
+				break
+			}
+		}
+		return line
+	}
+
+	if base == nil {
+		fmt.Fprintf(w, "## govulncheck\n\n")
+		fmt.Fprintf(w, "| Scan | Fails | Accepted | Stale entries |\n|---|---|---|---|\n")
+	} else {
+		fmt.Fprintf(w, "## govulncheck, compared with %s\n\n", code(base.name+" ("+base.commit+")"))
+		fmt.Fprintf(w, "| Scan | Fails | Accepted | Also on the base | Fixed | Stale entries |\n|---|---|---|---|---|---|\n")
+	}
+	for _, o := range outcomes {
+		switch {
+		case o.err != nil && base == nil:
+			fmt.Fprintf(w, "| %s | scan failed | | |\n", o.what)
+		case o.err != nil:
+			fmt.Fprintf(w, "| %s | scan failed | | | | |\n", o.what)
+		case base == nil:
+			fmt.Fprintf(w, "| %s | %d | %d | %d |\n", o.what, len(o.v.failing), len(o.v.accepted), len(o.v.stale))
+		default:
+			fmt.Fprintf(w, "| %s | %d | %d | %d | %d | %d |\n", o.what, len(o.v.failing), len(o.v.accepted),
+				len(o.v.preexisting), len(o.v.fixed), len(o.v.stale))
+		}
+	}
+
+	section := func(title string, lines []string) {
+		if len(lines) == 0 {
+			return
+		}
+		fmt.Fprintf(w, "\n### %s\n\n%s\n", title, strings.Join(lines, "\n"))
+	}
+	var failing, stale, failed, preexisting, fixed, staleOnBase []string
+	for _, o := range outcomes {
+		if o.err != nil {
+			failed = append(failed, "- "+o.what+": "+code(o.err.Error()))
+			continue
+		}
+		for _, osv := range o.v.failing {
+			failing = append(failing, advisory(o, osv))
+		}
+		for _, osv := range o.v.stale {
+			stale = append(stale, "- "+o.what+": "+id(osv)+" is accepted for "+code(o.target)+
+				" in `vulncheckAccepted` (`magefile.go`) but no longer reachable there; remove the entry")
+		}
+		for _, osv := range o.v.preexisting {
+			preexisting = append(preexisting, advisory(o, osv))
+		}
+		for _, osv := range o.v.fixed {
+			fixed = append(fixed, "- "+o.what+": "+id(osv))
+		}
+		for _, osv := range o.v.staleOnBase {
+			staleOnBase = append(staleOnBase, "- "+o.what+": "+id(osv)+" is accepted for "+code(o.target)+
+				" but reachable neither here nor on the base; remove the entry on `main`")
+		}
+	}
+	section("Fails: reachable and not accepted", failing)
+	section("Stale accepted entries", stale)
+	section("Scans that failed", failed)
+	section("Also reachable on the base (warning; does not fail)", preexisting)
+	section("Reachable on the base, and no longer here", fixed)
+	section("Stale on the base too (warning; does not fail)", staleOnBase)
+	fmt.Fprintln(w)
 }
 
 // Tidy runs go mod tidy and go fmt on any files that need it.

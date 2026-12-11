@@ -63,6 +63,12 @@ jobs:
   # an accepted one no longer reachable, and when a scan cannot run or be read.
   # dev:vulncheck says what it scans; docs/development/testing.md says how to
   # triage each failure.
+  #
+  # A pull request fails only on what it adds (#758): an advisory published
+  # against code already on its base is a warning here, so it cannot turn every
+  # open PR red at once. A push to main still runs the full scan, which is what
+  # the release gate's "CI success" requires, and the scheduled scan of main
+  # (vulncheck-schedule.yml) tracks what main reaches between pushes.
   vulncheck:
     name: Vulnerability scan (govulncheck)
     runs-on: ubuntu-latest
@@ -70,6 +76,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # A pull_request run checks out the merge of the PR into its base,
+          # and the PR scan compares with that merge's first parent: the base
+          # as the merge saw it. The default depth of 1 does not fetch it.
+          fetch-depth: 2
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -78,7 +88,11 @@ jobs:
         run: go install github.com/magefile/mage@v1.17.2
       - name: Install govulncheck
         run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+      - name: Run govulncheck on what this pull request adds (mage dev:vulncheckSince)
+        if: github.event_name == 'pull_request'
+        run: mage dev:vulncheckSince HEAD^1
       - name: Run govulncheck (mage dev:vulncheck)
+        if: github.event_name != 'pull_request'
         run: mage dev:vulncheck
 
   # -- Dockerfile lint (hadolint) ----------------------------------------------

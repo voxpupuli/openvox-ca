@@ -20,6 +20,9 @@ mage dev:check
 # Scan for known vulnerabilities the code can reach (needs network; CI runs it too)
 mage dev:vulncheck
 
+# The same scan, failing only on what your branch adds, as CI does for a PR
+mage dev:vulncheckSince "$(git merge-base origin/main HEAD)"
+
 # Run integration tests using the compose stack
 mage test:integCompose
 
@@ -33,13 +36,42 @@ mage test:puppetFIPS
 mage test:bench
 ```
 
-`dev:vulncheck` reads the advisory database live, so its CI job can go red on a
-tree nobody changed. It exits 3 when a scan finds a vulnerability the code can
-reach: a newly published advisory, listed under `Reachable:` in the job log with
-`FAILS` beneath it. Any other failure exits 1: a scan that could not run, such
-as vuln.go.dev being unreachable (rerunning the job is the first step), output
-it cannot read, or an accepted finding no longer reachable. For an
-advisory, the fix is to bump the affected module, or the Go toolchain for a
+`dev:vulncheck` reads the advisory database live, so its verdict can change on a
+tree nobody changed. CI therefore runs it in three places, each failing on a
+different thing:
+
+- **On a pull request**, the job runs `mage dev:vulncheckSince HEAD^1`: the
+  same scans over the merge commit CI checks out and over its first parent,
+  the base as the merge saw it. It fails only on a reachable advisory the PR
+  adds, keyed by advisory, module and package, so a PR that adds or downgrades
+  a dependency into a vulnerability fails and a PR that merely sits open while
+  an advisory is published against `main` does not. Advisories the base
+  already reaches are warnings, annotated on the run and listed in its job
+  summary, and those the PR removes are listed as fixed. Each side is scanned
+  under the Go toolchain its own `go.mod` names, since govulncheck judges
+  standard-library advisories by the toolchain's version: a toolchain bump
+  shows them as fixed. To reproduce a PR's verdict locally, compare with the
+  merge-base rather than `main`'s tip, which may have moved on:
+  `mage dev:vulncheckSince "$(git merge-base origin/main HEAD)"`. A stale
+  accepted entry fails the PR only if the base still reaches what it
+  accepts, so the PR is what removed it; one stale on the base too (a
+  database change, say) is a warning here and fails the scans of `main`.
+- **On a push to `main`**, the full `mage dev:vulncheck`, which the release
+  gate's *CI success* includes.
+- **Daily on `main`**,
+  [`vulncheck-schedule.yml`](../../.github/workflows/vulncheck-schedule.yml)
+  runs the full scan and keeps one tracking issue (labelled `ci`, found by a
+  marker in its body) in step: opened or rewritten while something fails,
+  closed by the first clean run, and left alone when the scan itself could not
+  run.
+
+The full scan exits 3 when a scan finds a vulnerability the code can reach
+(and `dev:vulncheckSince` when one is new): a newly published advisory, listed
+under `Reachable:` in the job log with `FAILS` beneath it. Any other failure
+exits 1: a scan that could not run, such as vuln.go.dev being unreachable
+(rerunning the job is the first step), output it cannot read, a base it cannot
+export or scan, or an accepted finding no longer reachable. For an advisory,
+the fix is to bump the affected module, or the Go toolchain for a
 standard-library advisory (Renovate's "Go toolchain" group).
 
 When no fixed release exists, or the advisory cannot affect what a scan covers,
