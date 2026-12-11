@@ -839,6 +839,7 @@ var _ = Describe("Dev.Vulncheck", func() {
 
 		for _, path := range []string{filepath.Join(".github", "workflows", "ci.yml"),
 			filepath.Join(".github", "workflows", "vulncheck-schedule.yml"),
+			filepath.Join(".github", "actions", "verify-release-tag", "action.yml"),
 			"magefile.go", "CONTRIBUTING.md"} {
 			src, err := os.ReadFile(path)
 			Expect(err).NotTo(HaveOccurred())

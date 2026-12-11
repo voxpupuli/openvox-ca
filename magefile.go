@@ -9962,8 +9962,8 @@ func (Dev) Lint() error {
 
 // govulncheckInstall installs the govulncheck version ci.yml pins. Renovate's
 // custom manager for it reads this file, the workflows (ci.yml and
-// vulncheck-schedule.yml) and CONTRIBUTING.md, so one bump moves every copy,
-// and a magefile spec fails if they disagree.
+// vulncheck-schedule.yml), the verify-release-tag action and CONTRIBUTING.md,
+// so one bump moves every copy, and a magefile spec fails if they disagree.
 const govulncheckInstall = "go install golang.org/x/vuln/cmd/govulncheck@v1.11.0"
 
 // vulncheckAcceptance is one reachable finding that Vulncheck reports without

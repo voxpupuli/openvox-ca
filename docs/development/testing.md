@@ -37,7 +37,7 @@ mage test:bench
 ```
 
 `dev:vulncheck` reads the advisory database live, so its verdict can change on a
-tree nobody changed. CI therefore runs it in three places, each failing on a
+tree nobody changed. CI therefore runs it in four places, each failing on a
 different thing:
 
 - **On a pull request**, the job runs `mage dev:vulncheckSince HEAD^1`: the
@@ -64,6 +64,9 @@ different thing:
   marker in its body) in step: opened or rewritten while something fails,
   closed by the first clean run, and left alone when the scan itself could not
   run.
+- **On a release tag**, the shared verify gate runs the full scan again on the
+  tagged commit, so an advisory published since that commit's push run still
+  stops all three publishing workflows.
 
 The full scan exits 3 when a scan finds a vulnerability the code can reach
 (and `dev:vulncheckSince` when one is new): a newly published advisory, listed

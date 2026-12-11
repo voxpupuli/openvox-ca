@@ -949,4 +949,28 @@ var _ = Describe("the vulnerability scans' wiring", func() {
 			}
 		}
 	})
+
+	// After the check-run lookup, so a tag that fails the cheap checks is not
+	// scanned at all.
+	It("runs a fresh full scan in the release tag gate, after the check-run lookup", func() {
+		src, err := os.ReadFile(filepath.Join(".github", "actions", "verify-release-tag", "action.yml"))
+		Expect(err).NotTo(HaveOccurred())
+		var action struct {
+			Runs struct {
+				Steps []step `yaml:"steps"`
+			} `yaml:"runs"`
+		}
+		Expect(yaml.Unmarshal(src, &action)).To(Succeed())
+		lookup, scan := -1, -1
+		for i, st := range action.Runs.Steps {
+			if strings.Contains(st.Run, "/check-runs") {
+				lookup = i
+			}
+			if strings.TrimSpace(st.Run) == "mage dev:vulncheck" {
+				scan = i
+			}
+		}
+		Expect(lookup).To(BeNumerically(">=", 0))
+		Expect(scan).To(BeNumerically(">", lookup))
+	})
 })
