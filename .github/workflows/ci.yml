@@ -58,8 +58,11 @@ jobs:
   # -- Vulnerability scan (govulncheck) ----------------------------------------
   # Its own job rather than a dev:check phase: it reads vuln.go.dev, so a new
   # advisory can fail it on code nobody changed, and that should show up as
-  # this job going red, not as the static gate doing so. It fails only on a
-  # vulnerability the code can reach; dev:vulncheck says what it scans.
+  # this job going red, not as the static gate doing so. It fails on a
+  # vulnerability the code can reach that vulncheckAccepted does not accept, on
+  # an accepted one no longer reachable, and when a scan cannot run or be read.
+  # dev:vulncheck says what it scans; docs/development/testing.md says how to
+  # triage each failure.
   vulncheck:
     name: Vulnerability scan (govulncheck)
     runs-on: ubuntu-latest

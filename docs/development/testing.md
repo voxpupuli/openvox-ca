@@ -35,13 +35,24 @@ mage test:bench
 
 `dev:vulncheck` reads the advisory database live, so its CI job can go red on a
 tree nobody changed. It exits 3 when a scan finds a vulnerability the code can
-reach: a newly published advisory, listed under `=== Symbol Results ===` in the
-job log. Any other failure, such as vuln.go.dev being unreachable, exits 1, and
-rerunning the job is the first step. For an advisory, the fix is to bump the
-affected module, or the Go toolchain for a standard-library advisory (Renovate's
-"Go toolchain" group). When no fixed release exists yet, the maintainers decide
-between making the vulnerable symbol unreachable and overriding the required
-check, since govulncheck has no per-advisory allowlist.
+reach: a newly published advisory, listed under `Reachable:` in the job log with
+`FAILS` beneath it. Any other failure exits 1: a scan that could not run, such
+as vuln.go.dev being unreachable (rerunning the job is the first step), output
+it cannot read, or an accepted finding no longer reachable. For an
+advisory, the fix is to bump the affected module, or the Go toolchain for a
+standard-library advisory (Renovate's "Go toolchain" group).
+
+When no fixed release exists, or the advisory cannot affect what a scan covers,
+the maintainers can accept it in `vulncheckAccepted` in `magefile.go`: the
+advisory's ID, the one scan target it is accepted in (a release variant's name,
+or `magefile`), and the reason. An accepted advisory still fails in every other
+target, and an entry whose advisory is no longer reachable in its target fails
+the scan until it is removed, so the list cannot outlive the reason for it. The
+exception is a target the host cannot load: an entry for it is logged as not
+checked and judged neither way. CI's linux/amd64 runner cannot load
+`linux_arm64_fips`, so CI would neither apply nor retire an entry for that
+variant. Imported-only and module-only findings are listed but never fail, so
+they are never accepted.
 
 `test:unit` runs under `-race`. Several specs exist only to prove concurrency
 guarantees — the storage lock serialising CA bootstrap and key creation, the CRL
