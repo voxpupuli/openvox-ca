@@ -355,6 +355,7 @@ func (l *fileLocks) acquireInstance() (Unlocker, error) {
 		local.Unlock()
 		return nil, l.unwritableStore(err, "creating same-host lock directory "+l.dir)
 	}
+	//nolint:gosec // G302: lockFilePerm is group-accessible by design, never world; see its declaration (#493)
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|lockOpenFlags, lockFilePerm)
 	if err != nil {
 		local.Unlock()
