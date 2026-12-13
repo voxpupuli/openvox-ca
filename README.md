@@ -1,13 +1,16 @@
 # openvox-ca
 
 > [!NOTE]
-> openvox-ca is in beta. From v1.0.0-beta1, releases follow
+> openvox-ca is in beta. From v1.0.0-beta2, releases follow
 > [semantic versioning](https://semver.org/) over the public API
 > [declared here](docs/development/releasing.md#what-the-version-number-promises):
 > no release before 2.0.0 will break it, except under the one reservation for
 > security fixes. Until 1.0.0 is tagged, releases carry fixes only.
-> v1.0.0-alpha1 predates this promise. As with any beta, test it before you
-> rely on it for your production fleet.
+> v1.0.0-alpha1 predates this promise. v1.0.0-beta1 made it, and it was
+> withdrawn so that the project could be renamed
+> ([#738](https://github.com/voxpupuli/openvox-ca/issues/738)); beta2's
+> release notes list every name that changed. As with any beta, test it before
+> you rely on it for your production fleet.
 >
 > If you are trying it out, and especially if you are adopting it early, come
 > and find us in the `#openvox-ca` channel on the

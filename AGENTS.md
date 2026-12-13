@@ -301,18 +301,18 @@ the inventory, in-memory caches) must follow
   name only a non-SQL backend takes must *not* be registered, since that would
   claim a key nothing uses. The ordinals and the
   derivation are protocol; changing either needs a full cluster restart, not a
-  rolling one, and from v1.0.0-beta1 a major release
+  rolling one, and from v1.0.0-beta2 a major release
   ([what the version number promises](docs/development/releasing.md#what-the-version-number-promises)).
 - Lock ordering is `subject:<name>` → `crl` → `c.mu`, plus `bootstrap` → `crl`
   on the CA-import path and `bootstrap` → `hmac-key` on the migration path; all
   are one-way and `bootstrap` is never held with a subject lock. Lock names are a
   stable cross-replica protocol — never invent or rename one casually, and from
-  v1.0.0-beta1 renaming one, or changing which named lock guards a mutation, needs a
+  v1.0.0-beta2 renaming one, or changing which named lock guards a mutation, needs a
   major release.
 - Holding two *different* named locks at once is protocol as well, not just the
   names. Such a pair must appear in locking.md's **Lock ordering** section and
   in `allowedLockNesting` (`internal/ca/lockorder_test.go`), added together, and
-  from v1.0.0-beta1 reversing a listed pair's order needs a major release. A
+  from v1.0.0-beta2 reversing a listed pair's order needs a major release. A
   spec catches an unlisted pair *when it drives the caller that takes it* — it
   drives a minority of them, so a green suite is not confirmation you had
   nothing to add. One documented exception: `bootstrap` → `hmac-key` is taken
@@ -503,11 +503,18 @@ published names, which existing deployments are bound to just as firmly:
 - Config-file location `/etc/openvox-ca`
 
 These are the names; the whole public API that semantic versioning covers from
-v1.0.0-beta1 is declared in
+v1.0.0-beta2 is declared in
 [releasing.md](docs/development/releasing.md#what-the-version-number-promises).
-From v1.0.0-beta1, a breaking change to anything that declaration covers (whatever the
+From v1.0.0-beta2, a breaking change to anything that declaration covers (whatever the
 documentation tells an operator to depend on, not only what its list names)
 needs a new major version, except as its security-fix reservation allows.
+
+One sanctioned exception is in progress: the project is being renamed before
+v1.0.0-beta2 ([#738](https://github.com/voxpupuli/openvox-ca/issues/738)), so
+this project's own names above, and the others that declaration covers, are
+changing in that series of pull requests. Each of them updates its own bullet
+here. The Puppet-compatibility names (`/puppet-ca/v1`, the `puppet-ca` storage
+prefixes, the `puppet_ca_*` SQL tables, the Puppet cadir layout) stay.
 
 ## Helm chart
 
