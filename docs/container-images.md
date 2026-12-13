@@ -283,13 +283,13 @@ server's config file, but not the arguments the server was started with:
   server answers in plain HTTP, so TLS enabled anywhere the check cannot see,
   such as `--tls-cert` on the command line under `OPENVOX_CA_CONFIG=/dev/null`,
   needs nothing repeated.
-- **Certificate.** It does not verify the server's certificate. It sends no
-  credentials, and reads only the status code and, on a failure, the
+- **Certificate.** It does not verify the certificate openvox-ca serves. It
+  sends no credentials, and reads only the status code and, on a failure, the
   `not_ready` reason, which it prints quoted and which cannot change its
   result. It also has no way to know which name or CA a deployment's
-  certificate should verify against: openvox-ca
-  serving its own certificate, which cannot be verified at all, is still
-  reported healthy.
+  certificate should verify against: openvox-ca serving its CA certificate as
+  its TLS certificate, which no verifying client accepts, is still reported
+  healthy.
 
 It exits 0 when the endpoint answers 200, and 1 otherwise with a one-line
 reason, which `docker inspect --format '{{json .State.Health}}' openvox-ca`

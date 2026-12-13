@@ -133,8 +133,8 @@ var _ = Describe("setup subcommand output", func() {
 		// The verb, pinned on this path as well as on the load path. Without
 		// the pair below the CN and the cadir are all that is asserted, and
 		// both appear in the other branch's line too -- so collapsing the two
-		// branches into an unconditional "Existing CA found" would satisfy
-		// every other assertion in this file.
+		// branches into an unconditional "Existing CA certificate found" would
+		// satisfy every other assertion in this file.
 		Expect(out).To(ContainSubstring("CA certificate and key created"),
 			"the bootstrap path must report an initialisation:\n%s", out)
 		Expect(out).NotTo(ContainSubstring("Existing CA certificate found"),

@@ -9277,7 +9277,8 @@ var _ = Describe("first-boot's provisioning steps", func() {
 		// `openvox-ca-ctl setup` is filesystem-only while `openvox-ca
 		// generate` mints through the configured backend, so on any other
 		// backend the two address different stores. Refuse rather than leave
-		// two CAs and nothing to say which one agents should trust.
+		// two CA certificates and keys and nothing to say which one agents
+		// should trust.
 		DescribeTable("refuses to bootstrap when another storage backend is configured",
 			func(backend string) {
 				Expect(os.WriteFile(cfg,
@@ -10114,7 +10115,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 		r := runFirstBootScript(sslDir, binDir, "ca.example.com")
 		Expect(r.ok).To(BeTrue(), "second run failed: %s", r.output)
 		Expect(r.output).To(And(
-			ContainSubstring("a CA already exists"),
+			ContainSubstring("a CA certificate already exists"),
 			ContainSubstring("adopting the existing certificate"),
 		))
 

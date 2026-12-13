@@ -134,7 +134,7 @@ identically whether the key is a local PEM file or lives in OpenBao Transit.`,
 				// one Init refuses to start from.
 				if createKey && !hadCert {
 					if nowHasKey, keyErr := myCA.HasCAKey(cmd.Context()); keyErr == nil && nowHasKey {
-						return fmt.Errorf("%w\n\nA CA key now exists with no certificate, so the server "+
+						return fmt.Errorf("%w\n\nA CA key now exists with no certificate, so openvox-ca "+
 							"will refuse to start. Fix the cause and re-run 'openvox-ca csr' (without "+
 							"--create-key, which is no longer needed), then install the signed chain "+
 							"with 'openvox-ca import-ca-cert'", err)

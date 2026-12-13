@@ -73,7 +73,8 @@ func (f failingWriter) Write([]byte) (int, error) { return 0, f.err }
 
 // logRecord decodes the JSON log record carrying msg, so a spec can assert on
 // its fields. A configured logfile receives every record the run emits, and the
-// one under test is not the first: Init logs "Loaded existing CA" ahead of it.
+// one under test is not the first: Init logs
+// "Loaded the existing CA certificate and key" ahead of it.
 func logRecord(data []byte, msg string) map[string]any {
 	GinkgoHelper()
 	for _, line := range bytes.Split(data, []byte("\n")) {

@@ -177,8 +177,8 @@ func (c *CA) upstreamCRLs(ctx context.Context, storedBlob []byte, pass upstreamP
 		if c.ownsCRL(crl) {
 			// Ours is assembled from the inventory on every re-sign; taking it
 			// from a file would let a stale copy supersede live revocations.
-			slog.Warn("Ignoring a CRL in crl_chain.file that openvox-ca issued; "+
-				"its own CRL is always rebuilt from the inventory", "path", c.CRLChainFile)
+			slog.Warn("Ignoring a CRL in crl_chain.file signed by the CA certificate; "+
+				"that CRL is always rebuilt from the inventory", "path", c.CRLChainFile)
 			continue
 		}
 		if !signedByAny(issuers, crl) {

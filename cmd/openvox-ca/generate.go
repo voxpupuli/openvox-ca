@@ -248,7 +248,7 @@ before a server exists.`,
 			noteRenewOnline(out, force, enforced, certname)
 
 			if err := myCA.Init(ctx); err != nil {
-				return fmt.Errorf("loading the CA key and certificate: %w", err)
+				return fmt.Errorf("loading the store and CA key: %w", err)
 			}
 
 			if ppCliAuth {

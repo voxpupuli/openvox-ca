@@ -26,11 +26,12 @@ Description: Unusable certificate name
 Template: openvox-ca/purge_ca_data
 Type: boolean
 Default: false
-Description: Remove openvox-ca's data?
- Purging openvox-ca can also delete /etc/puppetlabs/puppet/ssl/ca: the CA
- private key and certificate, and the record of everything openvox-ca has
- issued and revoked, along with the links provisioning created to them.
+Description: Delete the CA key, certificate and issuance records?
+ Purging openvox-ca can also delete /etc/puppetlabs/puppet/ssl/ca, along with
+ the links provisioning created to it. That directory holds the CA private key
+ and certificate, and the record of every certificate issued and revoked under
+ them, including any issued before openvox-ca took the directory over.
  .
- Every certificate openvox-ca has issued stops being verifiable, and this
+ Every certificate signed by that CA key stops being verifiable, and this
  cannot be undone. The rest of /etc/puppetlabs/puppet/ssl, which may belong to
  openvox-agent or OpenVox Server, is left alone.

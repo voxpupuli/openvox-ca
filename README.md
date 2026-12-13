@@ -351,7 +351,7 @@ user cannot write: see [running under systemd](docs/systemd.md) and the
 ```
 
 On first run openvox-ca bootstraps a new CA under `--cadir` and begins serving
-plain HTTP on port 8140. The server refuses plain HTTP on a non-loopback
+plain HTTP on port 8140. openvox-ca refuses plain HTTP on a non-loopback
 address unless `--no-tls-required` is set — only do that behind a trusted
 TLS-terminating proxy or in test environments. For anything reachable from the
 network, serve HTTPS as below.
@@ -373,7 +373,7 @@ saying so at every start.
 `--tls-cert` needs a serving certificate openvox-ca has issued to itself. The CA
 certificate, `ca_crt.pem`, is not one — its `keyUsage` is `certSign, cRLSign`
 and it carries no `subjectAltName`, so a server presenting it completes the handshake
-and is then rejected by every agent, and the server says so at startup. Issue
+and is then rejected by every agent, and openvox-ca says so at startup. Issue
 one by starting openvox-ca on loopback with TLS off and asking it for a
 certificate:
 
@@ -511,16 +511,17 @@ revocation included — plus an escape hatch that makes the route public rather
 than authenticated. Denials are logged, with the string to grep for, in
 [authorisation parity](docs/migrating-from-puppet-server.md#authorisation-parity).
 
-`POST /certificate_renewal` accepts only certificates openvox-ca issued and has
-not revoked. The issuer requirement is a defence in depth that no shipped
-configuration reaches: the authorisation middleware has already refused a
-certificate from another issuer with `403 access denied` (TLS requests but does
-not verify a client certificate — see [HTTPS with mTLS](#https-with-mtls)),
-including one issued by a `client_ca` entry, because renewal stays scoped to
-openvox-ca's own namespace. The revocation requirement is reached: on a replica
-that has not yet reloaded the CRL, the middleware lets a revoked certificate
-through and renewal refuses it, with the same `403`. There is no opt-out: an
-agent holding a certificate from a replaced CA must re-enrol. See [renewal
+`POST /certificate_renewal` accepts only certificates signed by the CA
+certificate that have not been revoked. The issuer requirement is a defence in
+depth that no shipped configuration reaches: the authorisation middleware has
+already refused a certificate from another issuer with `403 access denied` (TLS
+requests but does not verify a client certificate — see [HTTPS with
+mTLS](#https-with-mtls)), including one issued by a `client_ca` entry, because
+renewal stays scoped to the CA certificate's own namespace. The revocation
+requirement is reached: on a replica that has not yet reloaded the CRL, the
+middleware lets a revoked certificate through and renewal refuses it, with the
+same `403`. There is no opt-out: an agent holding a certificate from a replaced
+CA must re-enrol. See [renewal
 eligibility](docs/migrating-from-puppet-server.md#renewal-eligibility).
 
 ## Getting help

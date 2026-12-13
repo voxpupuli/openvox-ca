@@ -642,8 +642,8 @@ or disable provisioning and bootstrap by hand:
 	done
 	fail "$CONFIG sets storage_backend: $backend, and first-boot provisioning only supports
 \"filesystem\". Bootstrapping here would write a CA certificate and key to $CADIR while openvox-ca
-reads its own from the $backend store, leaving two CAs and nothing to say which one agents should
-trust.
+reads its own from the $backend store, leaving two CA certificates and keys and nothing to say
+which one agents should trust.
 
 Create the CA certificate and key in that store yourself, then start the service:
 
@@ -662,11 +662,11 @@ and $SSLDIR/private_keys/openvox-ca-server.pem -- or point tls_cert and tls_key 
 ensure_ca() {
 	require_filesystem_backend
 	if [ -f "$CADIR/ca_crt.pem" ]; then
-		info "a CA already exists in $CADIR; leaving it alone"
+		info "a CA certificate already exists in $CADIR; leaving it alone"
 		return 0
 	fi
 
-	info "bootstrapping a new CA in $CADIR as \"$NAME\""
+	info "creating the CA certificate and key in $CADIR as \"$NAME\""
 	"$OPENVOX_CA_CTL" setup --cadir "$CADIR" --hostname "$NAME"
 }
 

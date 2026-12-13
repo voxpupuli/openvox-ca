@@ -356,10 +356,10 @@ $ bao read -format=json pki-root/cert/ca | jq -r '.data.certificate' > root.pem
 $ cat signed.pem root.pem > signed-chain.pem
 ```
 
-The bundle must be **nearest first**: openvox-ca's certificate, then each issuer,
-ending with the self-signed root. A partial chain is rejected — without the root
-nothing can verify the root's CRL, which is what agents need for full-chain
-revocation checking.
+The bundle must be **nearest first**: the CA certificate itself, then each
+issuer, ending with the self-signed root. A partial chain is rejected — without
+the root nothing can verify the root's CRL, which is what agents need for
+full-chain revocation checking.
 
 ### 3. Install the chain
 

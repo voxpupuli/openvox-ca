@@ -43,7 +43,7 @@ helm.sh/chart: {{ include "openvox-ca.chart" . | quote }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
 app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
-app.kubernetes.io/component: certificate-service
+app.kubernetes.io/component: certificate-authority
 app.kubernetes.io/part-of: openvox
 {{- with .Values.commonLabels }}
 {{ toYaml . }}

@@ -449,7 +449,7 @@ func (c *CA) planUpstreamMerge(issuers []*x509.Certificate, published []*x509.Re
 			// names no ancestor, so it says nothing about which ones the list
 			// covers. Still a failure, so the alert names the URL to fix.
 			ignored[i] = true
-			verdicts[i] = errors.New("it serves openvox-ca's own CRL, which is always rebuilt from the inventory")
+			verdicts[i] = errors.New("it serves the CA certificate's own CRL, which is always rebuilt from the inventory")
 			continue
 		}
 		s := signerOf(issuers, f.CRL)
@@ -606,7 +606,7 @@ func (c *CA) planUpstreamMerge(issuers []*x509.Certificate, published []*x509.Re
 			case !authenticated:
 				reason = "an entry is fetched over plain http://"
 			case !noneOwn:
-				reason = "an entry serves openvox-ca's own CRL"
+				reason = "an entry serves the CA certificate's own CRL"
 			}
 			plan.events = append(plan.events, mergeEvent{slog.LevelWarn,
 				"No crl_chain.urls entry serves a published ancestor, but the round may not remove it; " +

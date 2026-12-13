@@ -421,7 +421,7 @@ func ValidateNewSubject(subject string) error {
 
 // ErrForeignCertificate is returned when an operation that is only meaningful
 // for a certificate this CA issued is attempted with one it did not issue.
-var ErrForeignCertificate = errors.New("certificate was not issued by openvox-ca")
+var ErrForeignCertificate = errors.New("certificate was not signed by the CA certificate")
 
 // ErrRenewalSubjectMismatch is returned when the presented certificate is a
 // live one of ours, but for a different subject than the one being renewed.

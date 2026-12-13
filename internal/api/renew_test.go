@@ -255,7 +255,7 @@ var _ = Describe("POST /renew/{subject}", func() {
 		Entry("a certificate this CA did not sign", func() (string, []byte, string) {
 			mint("foreign-node", 2048, true, time.Now().Add(time.Hour))
 			return "/renew/foreign-node", nil, "foreign-node"
-		}, http.StatusConflict, "not issued by openvox-ca"),
+		}, http.StatusConflict, "not signed by the CA certificate"),
 		Entry("a re-key onto a CSR key below policy", func() (string, []byte, string) {
 			issue("weak-csr-node")
 			key, err := rsa.GenerateKey(rand.Reader, 1024)

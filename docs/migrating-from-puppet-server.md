@@ -547,7 +547,8 @@ CRL are both public and need no grant at all.
 
 **First check which trust domain the caller was attributed to**, because it
 decides whether either remedy below can work at all. Both are scoped to
-certificates **openvox-ca issued**. If the caller holds a certificate from a
+certificates **signed by the CA certificate**. If the caller holds a
+certificate from a
 [`client_ca`](configuration.md#trusting-client-certificates-from-another-ca)
 issuer — the usual shape when the servers and operators administering openvox-ca
 sit under a sibling intermediate — then neither `--puppet-server` nor
@@ -555,8 +556,8 @@ sit under a sibling intermediate — then neither `--puppet-server` nor
 `allow_pp_cli_auth`. The denial log line carries a `client.domain` field naming the
 domain the certificate was attributed to, beside `client.cn` and `reason`.
 
-For a caller openvox-ca issued, two ways to restore authenticated access, in
-order of preference:
+For a caller whose certificate the CA certificate signed, two ways to restore
+authenticated access, in order of preference:
 
 1. **Add the caller's CN to the admin allow list** — `--puppet-server`, or
    `--puppet-server-file` for one CN per line. Authentication is preserved and
@@ -589,21 +590,23 @@ escape hatch, not the way to restore agent access.
 ### Renewal eligibility
 
 `POST /certificate_renewal` additionally requires that the presented
-certificate is one openvox-ca issued, has not revoked, and is for the subject
-being renewed. The revocation requirement bites in ordinary operation: renewal
-re-reads the CRL from storage rather than trusting the copy the mTLS layer
-holds, so on a replica that has not yet synced a revoked certificate gets past
-the middleware and is refused here instead — `403 access denied` either way.
+certificate is signed by the CA certificate, has not been revoked, and is for
+the subject being renewed. The revocation requirement bites in ordinary
+operation: renewal re-reads the CRL from storage rather than trusting the copy
+the mTLS layer holds, so on a replica that has not yet synced a revoked
+certificate gets past the middleware and is refused here instead —
+`403 access denied` either way.
 That is deliberate, and it is why revoking cannot be outrun by renewing.
 
 The issuer requirement is a defence in depth that no shipped configuration
 reaches. With a `client_ca` entry the middleware trusts a second issuer for
-authentication, but renewal stays scoped to openvox-ca's own namespace: a
-foreign certificate authenticates, may be an administrator of its own domain,
+authentication, but renewal stays scoped to the CA certificate's own namespace:
+a foreign certificate authenticates, may be an administrator of its own domain,
 and is refused renewal by the middleware with `403 access denied`, logged as
 `Auth: rejecting a foreign client certificate for an own-domain operation` —
-renewal reissues under our authority using the presented certificate's subject,
-which is only safe for names we assigned.
+renewal reissues under the CA certificate's authority using the presented
+certificate's subject, which is only safe for names assigned under the CA
+certificate.
 
 The third is a defence-in-depth invariant on the internal API rather than
 something a request can trip: the HTTP handler derives the subject from the
@@ -611,24 +614,24 @@ presented certificate, so the two always agree. It guards against a future
 caller that passes them separately, and a second trust anchor does not make it
 reachable.
 
-Renewal reissues under
-the CA certificate's authority using the presented certificate's own subject, so
-it is only meaningful for names openvox-ca assigned. Both forms carry its
-extensions forward too, authorization-arc ones included, and the CSR form takes
-only the new public key from its CSR; see [certificate
-renewal](api.md#certificate-renewal).
+Renewal reissues under the CA certificate's authority using the presented
+certificate's own subject, so it is only meaningful for names assigned under
+the CA certificate. Both forms carry its extensions forward too,
+authorisation-arc ones included, and the CSR form takes only the new public key
+from its CSR; see [certificate renewal](api.md#certificate-renewal).
 
-In the default topology every certificate an agent holds was issued by
-openvox-ca, so nothing changes. A certificate issued by a *previous* CA whose
-material was replaced without re-issuing agent certificates cannot be renewed —
-but note that such a certificate already fails the middleware's own chain check,
-so it is locked out of every mTLS route anyway, not just renewal.
+In the default topology every certificate an agent holds was signed by the CA
+certificate, including those OpenVox Server issued before the migration, so
+nothing changes. A certificate issued by a *previous* CA whose material was
+replaced without re-issuing agent certificates cannot be renewed — but note
+that such a certificate already fails the middleware's own chain check, so it
+is locked out of every mTLS route anyway, not just renewal.
 Those agents must re-enrol.
 
 **There is no opt-out**, and none is planned: the gate is what stops openvox-ca
-reissuing under its own authority for a name it never assigned, so re-enrolment
-is the resolution. openvox-ca's own issuer refusal, which no shipped
-configuration reaches (see above), would log
+reissuing under the CA certificate's authority a name another issuer assigned,
+so re-enrolment is the resolution. openvox-ca's own issuer refusal, which no
+shipped configuration reaches (see above), would log
 `Renewal rejected: certificate not eligible`, or
 `Auto-renewal rejected: certificate not eligible` for the empty-body form, each
 with the `subject` and the reason in `error`.
@@ -672,7 +675,8 @@ sequential integers. This is a security improvement (CA/Browser Forum
 guidance) but means serial numbers will look different from what you're
 used to. The `serial` file from old Puppet CAs is ignored and left as it is, so
 OpenVox Server carries on from its own counter if the directory is handed back.
-`inventory.txt` then holds both kinds side by side, and both read it.
+`inventory.txt` then holds both kinds side by side, and OpenVox Server and
+openvox-ca both read it.
 
 The status endpoints still send `serial_number` as a JSON number, as OpenVox
 Server does, but a 128-bit value is too large for a parser that reads JSON

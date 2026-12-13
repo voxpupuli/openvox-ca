@@ -146,8 +146,8 @@ is the safe way to inspect an openvox-ca that will not start.`,
 				if rep.StoredHead != nil {
 					return fmt.Errorf("no inventory HMAC key is stored, but an integrity value is. " +
 						"No key can reproduce that value, so it cannot be verified or rebuilt, and starting " +
-						"the server would mint a key and then refuse with an integrity error. Acknowledge the " +
-						"lost baseline by removing the stored integrity value, then start the server, which " +
+						"openvox-ca would mint a key and then refuse with an integrity error. Acknowledge the " +
+						"lost baseline by removing the stored integrity value, then start openvox-ca, which " +
 						"will establish a new one")
 				}
 				return fmt.Errorf("no inventory HMAC key is stored, so there is no integrity value to rebuild. " +

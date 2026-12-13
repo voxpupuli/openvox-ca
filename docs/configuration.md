@@ -23,7 +23,7 @@ re-asserting inventory integrity when openvox-ca will not start.
 | `--puppet-server` | `""` | Comma-separated CNs granted admin API access (mTLS only) |
 | `--puppet-server-file` | `""` | Path to a file of CNs granted admin API access (one per line; `#` comments and blank lines ignored) |
 | `--client-revocation-policy` | `require` | Revocation checking for `client_ca` domains: `require`, `check` or `skip`. Scoped to foreign issuers; openvox-ca always checks its own CRL. See [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca). |
-| `--no-pp-cli-auth` | `false` | Disable `pp_cli_auth` extension as an admin credential **for certificates openvox-ca issued**; require CN allow list only. It does not reach `client_ca` entries, which each carry their own `allow_pp_cli_auth` and default to off — see [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca) |
+| `--no-pp-cli-auth` | `false` | Disable `pp_cli_auth` extension as an admin credential **for certificates signed by the CA certificate**; require CN allow list only. It does not reach `client_ca` entries, which each carry their own `allow_pp_cli_auth` and default to off — see [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca) |
 | `--no-tls-required` | `false` | Allow plain HTTP on non-loopback addresses; use only behind a trusted TLS proxy or in test environments |
 | `--allow-public-status` | `false` | Allow unauthenticated `GET /certificate_status`; by default this endpoint is admin-only, matching Puppet Server's shipped `auth.conf`. "Admin" means an admin CN of the trust domain that verified the client, or `pp_cli_auth` where that domain honours it — see [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca) |
 | `--ocsp-url` | `""` | OCSP responder URL to embed in issued certificates. Does not serve the responder; see `--enable-ocsp` |
@@ -1153,9 +1153,9 @@ discarded on every refresh. That is visible rather than silent:
 `openvoxca_crl_chain_discarded_total` counts it and the shipped mixin alerts on
 it as `OpenVoxCAUpstreamCRLDiscarded`.
 
-A CRL openvox-ca issued is ignored if found in the file — its own is always rebuilt
-from the inventory, and a stale copy must not be able to supersede live
-revocations.
+A CRL signed by the CA certificate is ignored if found in the file — openvox-ca
+always rebuilds that one from the inventory, and a stale copy must not be able
+to supersede live revocations.
 
 Refreshing the chain re-signs openvox-ca's own CRL, so its number advances even
 when no certificate was revoked. That is harmless (the number need only
@@ -1392,7 +1392,7 @@ Everything in this section applies only while `enable_ocsp` serves the
 responder.
 
 The responder answers from a second per-process copy of shared state: an index
-of every serial openvox-ca has issued, built from the inventory. A serial the index
+of every serial in the inventory. A serial the index
 does not hold is answered `unknown` — before the CRL is consulted at all — so
 the index decides whether the responder will speak about a certificate, and the
 CRL decides what it says.
@@ -1891,9 +1891,9 @@ under.
 
 **Displacement is reported, not prevented, and that is the one case `reuse_key`
 does not protect against.** The key-reuse check asks whether the stored key
-belongs to a certificate openvox-ca issued for this certname — so another
-subject's material is rejected, but a certificate openvox-ca issued for *this*
-certname which the entry did not issue satisfies it. If such a certificate and
+belongs to a certificate issued under the CA certificate for this certname —
+so another subject's material is rejected, but a certificate issued under the
+CA certificate for *this* certname which the entry did not issue satisfies it. If such a certificate and
 its key are in the store, `reuse_key` will reuse that key. openvox-ca logs the
 displaced serial and the command that retires it rather than revoking anything
 on its own, because the certificate is a legitimate one for that name and
@@ -1964,9 +1964,10 @@ key-based selector, or an SPKI pin, names the key, and re-keying breaks it.
 Five things it does not mean, each of which the obvious reading gets wrong:
 
 - **It does not mean "reuse whatever key is in the store".** The key is reused
-  only when it is the private half of a certificate openvox-ca issued for this
-  certname — openvox-ca verifies the signature on the stored certificate
-  and checks that the key matches it, before any other reasoning. Anything else
+  only when it is the private half of a certificate issued under the CA
+  certificate for this certname — openvox-ca verifies the stored certificate's
+  signature against the CA certificate and checks that the key matches it,
+  before any other reasoning. Anything else
   is replaced with a fresh key and warned about: a key someone else wrote there,
   a key that does not match the certificate beside it, or a self-consistent
   certificate and key minted by a different CA. Without that check, being able
@@ -2153,8 +2154,8 @@ another entry's chain. Within one entry, all three paths must differ.
 
 **openvox-ca's own paths are refused at startup.** A file store rewrites its files
 on every issuance, so an entry pointed at the CA directory would destroy
-the key that signed every certificate openvox-ca has issued — which no backup of
-the certificates can undo. The server refuses to start when a `cert`, `key` or
+the key that signed every certificate in the inventory — which no backup of
+the certificates can undo. openvox-ca refuses to start when a `cert`, `key` or
 `ca` path is any of:
 
 | Setting | What is reserved |
@@ -2244,6 +2245,8 @@ reconcile on that process failed, and the mixin's
 `managedCertReissueFailingFor` (30m by default). See
 [metrics & monitoring](metrics.md#managed-certificates).
 
+<a id="the-certificate-that-administers-this-ca"></a>
+
 ### The certificate that administers openvox-ca
 
 > **Warning:** admin access to openvox-ca is granted by listing a certname in
@@ -2294,6 +2297,8 @@ who missed that line finds it as a second row under one certname:
 ```bash
 openvox-ca-ctl revoke --serial <hex>
 ```
+
+<a id="the-cas-own-serving-certificate"></a>
 
 ## openvox-ca's own serving certificate
 
@@ -2586,7 +2591,7 @@ an operator will recognise in an alert.
 Every CA has its own namespace of names it has signed, and a name means nothing
 outside the one it was issued in. So:
 
-| Grant | Certificates openvox-ca issued | A `client_ca` entry |
+| Grant | Certificates signed by the CA certificate | A `client_ca` entry |
 | --- | --- | --- |
 | Admin CNs | `puppet_server` / `puppet_server_file` — unchanged | that entry's `admin_cns` |
 | `pp_cli_auth` | honoured unless `no_pp_cli_auth` — unchanged | honoured only if that entry sets `allow_pp_cli_auth: true` |
@@ -3288,7 +3293,7 @@ store the same logical state elsewhere.
 Blob modes — the private keys, the CRL, the supersession list, the inventory
 and the public data — are set on each file as it is created and your umask
 cannot widen them. The inventory is `0600` because it names every certificate
-openvox-ca has issued.
+signed by the CA certificate.
 Directories and the lock files under `locks/` are created at the modes above and
 a tighter umask narrows them further. The shipped systemd unit sets `UMask=0077`,
 so under it the directories `openvox-ca` creates are `0700`; see
@@ -3310,13 +3315,14 @@ umask — see [storage backends](storage-backends.md#sqlite-backend).
 
 The user running `openvox-ca` must own (or have write access to) `--cadir` —
 and so must anything else that touches the store. `openvox-ca-ctl` and the
-offline `openvox-ca` subcommands take the same locks the server does, so run
-them as that user rather than under `sudo`: a root-owned lock file left in
-`locks/` will fail the server's next acquisition of that name. They also require
-the server to be stopped before they write, because the filesystem backend
-supports a single running instance. `rebuild-inventory-hmac` is the one
-exception, and only in its reporting mode, which takes no store-wide
-instance lock, so openvox-ca's store can be inspected while it runs. See [running a second process against a live
+offline `openvox-ca` subcommands take the same locks the openvox-ca server
+does, so run them as that user rather than under `sudo`: a root-owned lock file
+left in `locks/` will fail the openvox-ca server's next acquisition of that
+name. They also require the openvox-ca server to be stopped before they write,
+because the filesystem backend supports a single running instance.
+`rebuild-inventory-hmac` is the one exception, and only in its reporting mode,
+which takes no store-wide instance lock, so the store can be inspected while
+openvox-ca is running. See [running a second process against a live
 store](storage-backends.md#running-a-second-process-against-a-live-store).
 
 ## Memory budget

@@ -489,14 +489,23 @@ does not take on.
 
 - The program is "openvox-ca", "it" or "every replica". It is never "the CA",
   "this CA", "the CA server" or "certificate authority". Avoid bare "the
-  server" too, which reads as OpenVox Server.
+  server" in text you write or touch, which reads as OpenVox Server.
 - X.509 objects and roles keep their names: "the CA certificate", "the CA
   key", "CA bundle", "the parent CA", "an external root". So do Puppet's and
   OpenVox's own terms and the compatibility framing around them: "the Puppet
-  CA API", `/puppet-ca/v1`, "a drop-in replacement for the OpenVox Server CA",
-  `cadir`, `ca_server`.
-- Go comments, spec names and `internal/ca` are not swept for this. Fix them
-  when you touch them for another reason.
+  CA API", `/puppet-ca/v1`, "a drop-in replacement for the OpenVox/Puppet
+  Server CA", `cadir`, `ca_server`.
+- **Issuer sense is not program sense.** Where text says which certificates
+  are trusted, renewable, granted admin or lost on deletion, the test is a
+  signature against the CA certificate, which also covers certificates
+  OpenVox Server signed with the same key before a migration. Write "signed by
+  the CA certificate", never "issued by openvox-ca", which is narrower and
+  false for a migrated estate.
+- Operator-facing strings follow this wherever they live, `internal/ca`'s
+  error and log messages included. Go comments, spec names, the `internal/ca`
+  package name, the `ca_*` configuration keys and the contributor docs under
+  `docs/development/` are not swept for it: fix them when you touch them for
+  another reason, and keep any message they quote in step with the code.
 
 ## Compatibility contracts (do not rename)
 

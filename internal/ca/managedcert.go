@@ -1547,7 +1547,7 @@ func (c *CA) issuanceKeyFor(m ManagedCert, issuer, current *x509.Certificate,
 			// below: until this holds, `revocation` does not describe this key
 			// at all. See "The key must be one we issued" above.
 			slog.Warn("Not reusing the stored private key for a managed certificate: it is "+
-				"not the key of a certificate openvox-ca issued for the subject, so nothing "+
+				"not the key of a certificate issued under the CA certificate for the subject, so nothing "+
 				"about it has been established. Generating a new one, which breaks any "+
 				"pin on the old key",
 				"subject", subject)

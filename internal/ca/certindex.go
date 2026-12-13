@@ -137,7 +137,8 @@ func (c *CA) rebuildCertIndex(ctx context.Context) {
 	// StatusFingerprintAlgorithms, legitimately takes a while on a large
 	// fleet. Announce the work up front and report progress, so the operator
 	// watching that first start sees a moving backfill rather than an apparent
-	// hang between "Loaded existing CA" and the listener coming up.
+	// hang between "Loaded the existing CA certificate and key" and the listener
+	// coming up.
 	var missing int
 	for _, rec := range records {
 		if rec.State != storage.CertStateUnknown && c.needsProjection(rec) {

@@ -1612,9 +1612,9 @@ func newRootCmd() *cobra.Command {
 				myCA.KeyProvider = rt.KeyProvider
 			}
 
-			notifier.Status("Initialising the CA key, certificate and CRL")
+			notifier.Status("Initialising")
 			if err := myCA.Init(ctx); err != nil {
-				return fmt.Errorf("failed to initialise the CA key, certificate and CRL: %w", err)
+				return fmt.Errorf("initialisation failed: %w", err)
 			}
 			// Here rather than in Init, so the serving process says it once
 			// and the signer and offline subcommands, which also call Init, do
@@ -2068,7 +2068,7 @@ func registerOpenBaoFlags(f *pflag.FlagSet, v *openBaoFlagValues) {
 	f.StringVar(&v.caKeyProvider, "ca-key-provider", "", "CA private key custody: 'file' (default) or 'openbao' (delegate key custody and signing to an OpenBao Transit key)")
 	f.StringVar(&v.addr, "openbao-addr", "", "OpenBao server address as a full URI including scheme and port, e.g. https://openbao.example.com:8200 (http:// also accepted); used when --ca-key-provider openbao")
 	f.StringVar(&v.transitMount, "openbao-transit-mount", "", "OpenBao Transit secrets engine mount path (default 'transit')")
-	f.StringVar(&v.keyName, "openbao-key-name", "", "Name of the OpenBao Transit key backing the CA's private key")
+	f.StringVar(&v.keyName, "openbao-key-name", "", "Name of the OpenBao Transit key that holds the CA private key")
 	f.StringVar(&v.tlsCAFile, "openbao-tls-ca-file", "", "PEM CA bundle to verify the OpenBao server's certificate")
 	f.StringVar(&v.tlsCertFile, "openbao-tls-cert-file", "", "Client certificate PEM for mTLS to OpenBao")
 	f.StringVar(&v.tlsKeyFile, "openbao-tls-key-file", "", "Client private key PEM for mTLS to OpenBao")

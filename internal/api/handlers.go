@@ -2060,7 +2060,7 @@ func (s *Server) handlePostRenew(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, ca.ErrRenewalExpired):
 			status, msg = http.StatusConflict, "certificate has expired; clean it and generate a new one"
 		case errors.Is(err, ca.ErrForeignCertificate):
-			status, msg = http.StatusConflict, "stored certificate was not issued by openvox-ca"
+			status, msg = http.StatusConflict, "stored certificate was not signed by the CA certificate"
 		case errors.Is(err, ca.ErrKeyPolicy):
 			status, msg = http.StatusUnprocessableEntity, "key does not meet policy; renew with a new key"
 		case errors.Is(err, ca.ErrNotInitialized):

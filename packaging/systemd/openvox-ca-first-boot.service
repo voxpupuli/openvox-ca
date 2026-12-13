@@ -15,8 +15,8 @@
 # Every step is guarded on absence, so this adopts rather than replaces:
 # nothing already on disk is overwritten, moved or re-signed. A takeover -- a
 # host that already has a CA certificate and key, or an openvox-agent
-# certificate to adopt --
-# leaves what it finds alone and fills in only what is missing around it.
+# certificate to adopt -- leaves what it finds alone and fills in only what is
+# missing around it.
 
 [Unit]
 Description=openvox-ca first-boot provisioning

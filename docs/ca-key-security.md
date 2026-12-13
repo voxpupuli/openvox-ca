@@ -27,7 +27,7 @@ as anywhere.
 
 The isolation holds only while the frontend's own TLS key is something else. A `tls_key`
 (or `--tls-key`) naming `ca_key.pem` loads the CA key straight into the
-frontend to serve TLS with, and the server warns at startup that it has.
+frontend to serve TLS with, and openvox-ca warns at startup that it has.
 [`serving_cert`](configuration.md#openvox-cas-own-serving-certificate), which the
 container images use by default, has openvox-ca issue the listener a certificate
 and key of its own instead.
@@ -71,7 +71,7 @@ anything else is refused, and the signer writes the
 with the reason in `error`. The frontend never builds such a request itself, so
 one in the log means a frontend that is broken or no longer yours; see
 [Monitoring destructive operations](#monitoring-destructive-operations).
-Those three are every hash openvox-ca signs with: SHA-256 for any RSA key, and
+Those three are every hash the CA key signs with: SHA-256 for any RSA key, and
 SHA-256, SHA-384 or SHA-512 for ECDSA P-256, P-384 or P-521. This takes away
 what a compromised frontend could otherwise get from an RSA key: a raw signature
 over arbitrary bytes, with no hash at all, or a signature under a legacy hash
@@ -146,7 +146,7 @@ Two things change that:
 
 ### The signer is a shared resource, and how it is bounded
 
-Every signature openvox-ca makes crosses the socketpair to this one process:
+Every signature made with the CA key crosses the socketpair to this one process:
 certificate issuance, CRL re-signing, **and OCSP responses**. Isolation decides
 *where* the key lives; on its own it does nothing to limit how much work
 reaches it.
@@ -290,13 +290,13 @@ openvox-ca-ctl setup --cadir /srv/openvox-ca --encrypt-ca-key \
 
 ### Encrypting a key that already exists
 
-A CA key stored unencrypted works without changes, and the server's
-`--encrypt-ca-key` (`encrypt_ca_key`) affects new CA bootstraps only:
-the server does not re-encrypt a key that already exists. The offline
-`openvox-ca-ctl` commands below can. If openvox-ca starts with `encrypt_ca_key`
-set and the stored key is plaintext, it logs a warning saying so, once per
-start, from the process that loads the key. A key held by OpenBao Transit is not
-in the store, so it never triggers one.
+A CA key stored unencrypted works without changes, and the openvox-ca server's
+`--encrypt-ca-key` (`encrypt_ca_key`) affects new CA bootstraps only: it does
+not re-encrypt a key that already exists. The offline `openvox-ca-ctl` commands
+below can. If openvox-ca starts with `encrypt_ca_key` set and the stored key is
+plaintext, it logs a warning saying so, once per start, from the process that
+loads the key. A key held by OpenBao Transit is not in the store, so it never
+triggers one.
 
 To encrypt an existing key where it is, stop openvox-ca and re-import the CA
 certificate and key with `openvox-ca-ctl import --encrypt-ca-key`. `import`
@@ -356,7 +356,7 @@ new store: set `encrypt_ca_key` and `ca_key_passphrase_file` in
 `--dest-config`, and the copy is written encrypted under that passphrase. The
 same works between two stores of the same backend kind, so a CA key in a
 database can be encrypted by migrating it into a fresh database and pointing
-the server at that. `migrate` keeps an encrypted key encrypted whatever the
+openvox-ca at that. `migrate` keeps an encrypted key encrypted whatever the
 destination sets. It decrypts it with the source's passphrase
 (`ca_key_passphrase_file` in `--source-config`) and encrypts it again under the
 destination's, which makes it the way to change the passphrase too. It refuses,
@@ -469,13 +469,14 @@ Contributions welcome.
 
 ## Monitoring destructive operations
 
-The server counts every subject revoked or cleaned through the API in
+openvox-ca counts every subject revoked or cleaned through the API in
 [`openvoxca_destructive_operations_total{operation}`](metrics.md#revocation-and-cleaning),
 and the shipped mixin's `OpenVoxCADestructiveOperationsHigh` warns when more
-than 25 are taken out of service across every replica in five minutes. That is
-the signal to alert on. To say *who*, the server also tracks the rate per
-authenticated client, and when a single client exceeds **5 destructive
-operations per minute** on one replica, it logs a warning naming it:
+than 25 are taken out of service across the replicas of one openvox-ca
+deployment in five minutes. That is the signal to alert on. To say *who*, it
+also tracks the rate per authenticated client, and when a single client exceeds
+**5 destructive operations per minute** on one replica, it logs a warning
+naming it:
 
 ```text
 level=WARN msg="High rate of destructive operations detected" role=frontend client.cn=admin.example.com client.domain="this CA" operation=revoke
@@ -484,7 +485,7 @@ level=WARN msg="High rate of destructive operations detected" role=frontend clie
 A client is identified by its common name *and* the trust domain that vouched for
 it. With [`client_ca`](configuration.md#trusting-client-certificates-from-another-ca)
 configured, an `ops-admin` issued by a partner CA is therefore counted separately
-from an `ops-admin` openvox-ca issued: they are different principals, so neither
+from an `ops-admin` the CA certificate signed: they are different principals, so neither
 can spend the other's allowance or raise an alert against it.
 
 Every log line in the API that names a client does it the same way, as a
@@ -496,11 +497,11 @@ CAs may each have an `ops-admin`, and a record naming only the name cannot say
 which of them acted.
 
 > **`client.domain` takes one of three shapes.** `this CA` for a certificate
-> openvox-ca issued; `client_ca "<name>"` — quoted — for one attributed to a
-> configured entry; and **`unattributed`** where the request never passed
-> through the authorisation middleware, so nothing vouched for the name. The
-> last is not an error and is the normal value on a deployment with no mTLS
-> configured, but on one that does have it, an `unattributed` record is a
+> signed by the CA certificate; `client_ca "<name>"` — quoted — for one
+> attributed to a configured entry; and **`unattributed`** where the request
+> never passed through the authorisation middleware, so nothing vouched for the
+> name. The last is not an error and is the normal value on a deployment with no
+> mTLS configured, but on one that does have it, an `unattributed` record is a
 > request that reached a handler without being attributed, and is worth looking
 > at.
 
@@ -511,10 +512,10 @@ operators to potentially anomalous administrative activity. Operators should:
   Elasticsearch, Splunk)
 - Alert on `openvoxca_destructive_operations_total`, as the shipped mixin's
   `OpenVoxCADestructiveOperationsHigh` does, and use the warnings above to find
-  the client. Its default, more than 25 across every replica in five minutes,
-  matches the warning's rate on average but not a short burst: one client
-  revoking up to 25 subjects within a minute and stopping stays under it, where
-  the warning fires at the sixth. Lower `destructiveOpsThreshold` or shorten
+  the client. Its default, more than 25 across the replicas of one openvox-ca
+  deployment in five minutes, matches the warning's rate on average but not a
+  short burst: one client revoking up to 25 subjects within a minute and
+  stopping stays under it, where the warning fires at the sixth. Lower `destructiveOpsThreshold` or shorten
   `destructiveOpsWindow` in the mixin's `_config` if a burst that size matters
   to you
 - Alert on the [audit record](configuration.md#audit-events)

@@ -640,7 +640,7 @@ recorded so the control is not credited with more than it does.
    inventory with no CRL stored — the state `CA.Init` verifies on its very first
    start, before it bootstraps or seeds the CA — logs `No inventory HMAC found;
    initializing integrity baseline` at `Info`. Anything else logs `No inventory
-   HMAC found on an established CA` at `Warn`, a CA that has signed nothing
+   HMAC found on an established store` at `Warn`, a CA that has signed nothing
    included, since bootstrapping writes the CRL. That makes the bypass visible,
    not closed: an attacker who also empties the inventory and deletes the CRL
    gets the `Info` line, and the value is re-baselined either way. The `Warn` is

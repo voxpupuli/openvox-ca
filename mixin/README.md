@@ -6,11 +6,11 @@ alerting rules for the openvox-ca exporter. It alerts on:
 - the exporter being down or unable to read from storage, and openvox-ca not
   being ready;
 - **administrative activity**: more than 25 subjects revoked or cleaned across
-  every openvox-ca replica in five minutes, which is a compromised administrator
-  credential or an operational mistake (`OpenVoxCADestructiveOperationsHigh`, a
-  warning; a bulk clean counts every subject it removes), and a clean that
-  reported success while one of its steps failed (`OpenVoxCACleanIncomplete`, a
-  warning, by step);
+  the replicas of one openvox-ca deployment in five minutes, which is a
+  compromised administrator credential or an operational mistake
+  (`OpenVoxCADestructiveOperationsHigh`, a warning; a bulk clean counts every
+  subject it removes), and a clean that reported success while one of its steps
+  failed (`OpenVoxCACleanIncomplete`, a warning, by step);
 - an **OpenBao Transit** signer that has been unable to log in for five minutes
   (`OpenVoxCAOpenBaoUnauthenticated`, critical, and only where the CA key is in
   [OpenBao](../docs/openbao-transit.md)). Once the token in hand expires,
@@ -307,7 +307,7 @@ jsonnet -J vendor -m . mixin.jsonnet
 | `leafExpiryWarningSeconds` | 7 days | Leaf certificate expiry warning threshold. A managed certificate with no `renew_before` and a lifetime under 21 days, whether from its `ttl` or inherited, renews inside it; see [configuration.md](../docs/configuration.md#the-certificate). |
 | `leafExpiryCriticalSeconds` | 1 day | Leaf certificate expiry critical threshold. |
 | `pendingFor` | `1h` | How long a request may stay pending before alerting. |
-| `destructiveOpsWindow` | `5m` | Window over which `OpenVoxCADestructiveOperationsHigh` sums revocations and cleans across every openvox-ca replica. |
+| `destructiveOpsWindow` | `5m` | Window over which `OpenVoxCADestructiveOperationsHigh` sums revocations and cleans across the replicas of one openvox-ca deployment. |
 | `destructiveOpsThreshold` | `25` | Subjects revoked or cleaned within `destructiveOpsWindow` above which `OpenVoxCADestructiveOperationsHigh` fires: openvox-ca's per-client warning rate (more than 5 a minute) carried over to the whole deployment on average. A burst of up to 25 in one minute stays under it, where the per-client warning fires at the sixth; lower it, or shorten `destructiveOpsWindow`, if that matters. Raise it where routine work cleans nodes in bulk. |
 | `cleanFailureWindow` | `1h` | How long one failed clean step keeps `OpenVoxCACleanIncomplete` firing. |
 | `signerUnresponsiveFor` | `5m` | `for:` dwell for `OpenVoxCASignerUnresponsive`. The frontend asks the signer once per scrape and waits five seconds, so one slow answer costs one scrape; this keeps that from paging. |

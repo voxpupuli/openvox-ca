@@ -583,6 +583,8 @@ The 30-second default `terminationGracePeriodSeconds` nests the server's
 `shutdown_timeout_sec`, raise the grace period to at least that plus three —
 see [graceful shutdown](configuration.md#graceful-shutdown).
 
+<a id="exposing-the-ca"></a>
+
 ## Exposing openvox-ca
 
 ### Service
@@ -1386,7 +1388,7 @@ policy](#network-policy).
 
 `client_ca` is the topology where the servers and operators administering
 openvox-ca hold certificates from a sibling intermediate rather than ones
-openvox-ca issued.
+signed by the CA certificate.
 Without it they cannot authenticate at all. It is a mount plus an entry plus a
 deliberate decision about authority, in that order.
 

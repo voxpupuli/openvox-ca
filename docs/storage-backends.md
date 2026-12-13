@@ -46,7 +46,7 @@ on one replica stops working against the others within `crl_sync_interval_sec`
 [Revocation across replicas](configuration.md#revocation-across-replicas).
 
 While [`enable_ocsp`](configuration.md#serving-ocsp) serves it, the responder
-keeps a second such copy: the set of serials openvox-ca has issued, which
+keeps a second such copy: the set of serials in the inventory, which
 decides whether it will speak about a certificate at all. On the shared backends
 it is reloaded on its own timer, so a certificate signed on one replica
 stops being reported `unknown` by the others within `ocsp_index_sync_interval_sec`

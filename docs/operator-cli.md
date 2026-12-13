@@ -349,12 +349,12 @@ openvox-ca-ctl import \
 # with encrypt_ca_key would store it. The passphrase comes from
 # --ca-key-passphrase-file or OPENVOX_CA_KEY_PASSPHRASE, the sources the server
 # reads, and is required. --private-key may itself be encrypted in openvox-ca's
-# own form (the stored key of such a CA): import decrypts it with the same
-# passphrase to check it against the certificate, and stores it encrypted
-# whether or not --encrypt-ca-key is given. A key encrypted by OpenSSL is not in
-# that form and is refused; decrypt it with `openssl pkey` and import the
-# plaintext key with --encrypt-ca-key. A plaintext key is refused over an
-# encrypted one already stored, unless --encrypt-ca-key encrypts it or
+# own form (the stored key of a store bootstrapped with encrypt_ca_key): import
+# decrypts it with the same passphrase to check it against the certificate, and
+# stores it encrypted whether or not --encrypt-ca-key is given. A key encrypted
+# by OpenSSL is not in that form and is refused; decrypt it with `openssl pkey`
+# and import the plaintext key with --encrypt-ca-key. A plaintext key is refused
+# over an encrypted one already stored, unless --encrypt-ca-key encrypts it or
 # --allow-plaintext-ca-key says the CA key is meant to stay in plaintext
 # from now on. See "Encrypting a key that already exists" in
 # ca-key-security.md for encrypting an existing key this way.
@@ -500,7 +500,7 @@ party.
 
 `--create-key` creates the CA key when it does not exist, and never replaces one
 that does. Between `csr --create-key` and `import-ca-cert` there is a CA key but
-no CA certificate, and **the server will refuse to start** in that window rather
+no CA certificate, and **openvox-ca will refuse to start** in that window rather
 than bootstrap over the key your parent CA is in the middle of signing. This
 holds for every `ca_key_provider`, including the default. Run the two steps
 together, or stop the service while you do.
@@ -1282,10 +1282,10 @@ new (an empty inventory and no CRL).
 
 If **no HMAC key is stored but an integrity value still is**, the command
 refuses differently, and the difference matters: no key can reproduce that
-value, so starting the server would mint a fresh key, disagree with the retained
+value, so starting openvox-ca would mint a fresh key, disagree with the retained
 value, and refuse with an integrity error for something openvox-ca itself just
 did. Acknowledge the lost baseline by removing the stored integrity value first,
-then start the server. Where that value lives depends on the backend —
+then start openvox-ca. Where that value lives depends on the backend —
 `.inventory.hmac` in a filesystem cadir, the `inventory/hmac` key under etcd, the
 `inventory:hmac` key under Redis, and the `inventory_hmac` blob row on the SQL
 backends.

@@ -1140,7 +1140,7 @@ var _ = Describe("serving_cert colliding with managed_certs", func() {
 // This is the stated mitigation for a deliberate decision -- the serving
 // certificate carries clientAuth by default, so the CA's own certname in
 // puppet_server makes its store an admin credential -- and docs/configuration.md
-// promises an operator that "The CA says so once at startup". Its managed_certs
+// promises an operator that "It says so once at startup". Its managed_certs
 // twin carries six specs including one that pins its call site; this had none,
 // so deleting the call left the promise unkept with the suite green.
 var _ = Describe("the serving certificate's admin-credential warning", func() {

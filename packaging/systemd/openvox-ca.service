@@ -163,8 +163,9 @@ Group=puppet
 # with OpenVox Server" in docs/storage-backends.md.
 ReadWritePaths=/etc/puppetlabs/puppet/ssl/ca
 
-# Hardening. openvox-ca holds the CA private key, which signs every certificate
-# in the estate, so it should reach as little of the system as possible.
+# Hardening. openvox-ca signs with the CA private key, the key behind every
+# certificate in the estate, so it should reach as little of the system as
+# possible.
 #
 # The signer holds the decrypted CA private key in memory for its whole life,
 # so a core dump would write that key to /var/lib/systemd/coredump -- defeating
