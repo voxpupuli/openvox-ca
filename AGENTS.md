@@ -1,7 +1,8 @@
 # AGENTS.md
 
-Guidance for AI agents and human contributors working on **openvox-ca**, a
-Puppet-compatible X.509 Certificate Authority written in Go.
+Guidance for AI agents and human contributors working on **openvox-ca**, which
+issues and revokes the X.509 certificates that OpenVox and Puppet agents and
+servers use to authenticate to each other. It is written in Go.
 
 This file is authoritative for repository conventions. Where it is silent, match
 the surrounding code.
@@ -476,6 +477,26 @@ the two overlap in function**, so that an operator who knows one can write the
 other. Add the difference to the docs table if it behaves differently. An inline
 credential stays out: the configuration is often a ConfigMap, and the
 `*_file` forms are the ones the chart never has to refuse.
+
+## Describing the project: not "a CA"
+
+openvox-ca is not a general-purpose certificate authority, and operator-facing
+text never calls it one. It issues and revokes the X.509 certificates that
+OpenVox and Puppet agents and servers use to authenticate to each other. That
+covers documentation, help, error and log messages, package and chart text, and
+mixin descriptions. "CA" carries a meaning to some readers that this project
+does not take on.
+
+- The program is "openvox-ca", "it" or "every replica". It is never "the CA",
+  "this CA", "the CA server" or "certificate authority". Avoid bare "the
+  server" too, which reads as OpenVox Server.
+- X.509 objects and roles keep their names: "the CA certificate", "the CA
+  key", "CA bundle", "the parent CA", "an external root". So do Puppet's and
+  OpenVox's own terms and the compatibility framing around them: "the Puppet
+  CA API", `/puppet-ca/v1`, "a drop-in replacement for the OpenVox Server CA",
+  `cadir`, `ca_server`.
+- Go comments, spec names and `internal/ca` are not swept for this. Fix them
+  when you touch them for another reason.
 
 ## Compatibility contracts (do not rename)
 
