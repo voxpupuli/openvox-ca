@@ -50,7 +50,7 @@ var _ = Describe("Establishing an inventory baseline when none is stored", func(
 	ctx := context.Background()
 
 	const infoLine = `level=INFO msg="No inventory HMAC found; initializing integrity baseline"`
-	const warnLine = `level=WARN msg="No inventory HMAC found on an established CA`
+	const warnLine = `level=WARN msg="No inventory HMAC found on an established store`
 
 	var logs *bytes.Buffer
 

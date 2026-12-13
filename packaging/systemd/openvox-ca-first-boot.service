@@ -14,11 +14,12 @@
 #
 # Every step is guarded on absence, so this adopts rather than replaces:
 # nothing already on disk is overwritten, moved or re-signed. A takeover -- a
-# host that already has a CA, or an openvox-agent certificate to adopt --
+# host that already has a CA certificate and key, or an openvox-agent
+# certificate to adopt --
 # leaves what it finds alone and fills in only what is missing around it.
 
 [Unit]
-Description=OpenVox Certificate Authority first-boot provisioning
+Description=openvox-ca first-boot provisioning
 Documentation=https://github.com/voxpupuli/openvox-ca/blob/main/docs/systemd.md
 After=network-online.target
 Wants=network-online.target
@@ -43,18 +44,20 @@ EnvironmentFile=-/etc/sysconfig/openvox-ca
 
 # Records this run's name in that file, once per host, after provisioning has
 # succeeded. `+` runs it as root and outside every directive below:
-# /etc/sysconfig is root's, and a file that grants CA administration must not
-# be writable by the account it grants it to -- so the alternative, widening
-# ReadWritePaths= and handing it to `puppet`, is the one thing this must not
-# do. The script reads only a marker's presence and a symlink's text from the
-# tree `puppet` writes, never a file's content, and never fails the unit.
+# /etc/sysconfig is root's, and a file that grants openvox-ca administration
+# must not be writable by the account it grants it to -- so the alternative,
+# widening ReadWritePaths= and handing it to `puppet`, is the one thing this
+# must not do. The script reads only a marker's presence and a symlink's text
+# from the tree `puppet` writes, never a file's content, and never fails the
+# unit.
 ExecStartPost=+/usr/libexec/openvox-ca/record-environment
 
 # Writes /etc/openvox-ca/ctl.yaml on the same run and under the same rule, so
-# the packaged openvox-ca-ctl reaches this CA without flags. Root for the same
-# reason: /etc/openvox-ca is root's, and the file tells root's CLI which key to
-# load, so `puppet` must not be able to write it. It reads only the marker's
-# presence and the serving link's text, and never fails the unit.
+# the packaged openvox-ca-ctl reaches this host's openvox-ca without flags.
+# Root for the same reason: /etc/openvox-ca is root's, and the file tells
+# root's CLI which key to load, so `puppet` must not be able to write it. It
+# reads only the marker's presence and the serving link's text, and never
+# fails the unit.
 ExecStartPost=+/usr/libexec/openvox-ca/write-ctl-config
 
 # Where first-boot leaves that marker. Created afresh by systemd, owned by
@@ -68,8 +71,8 @@ User=puppet
 Group=puppet
 
 # The parent ssl tree, not just the CA directory: the last step links
-# certs/ca.pem and crl.pem into the tree above the CA, which is where an agent
-# on this host looks for them. openvox-ca.service gets the narrower
+# certs/ca.pem and crl.pem into the tree above the CA directory, which is where
+# an agent on this host looks for them. openvox-ca.service gets the narrower
 # /etc/puppetlabs/puppet/ssl/ca, because the long-running service never writes
 # outside it.
 ReadWritePaths=/etc/puppetlabs/puppet/ssl
@@ -77,8 +80,8 @@ ReadWritePaths=/etc/puppetlabs/puppet/ssl
 # The same figure as openvox-ca.service, kept equal so the two cannot drift,
 # though not for the same reason. This unit provisions the filesystem backend
 # only and runs no launcher, so neither the schema migration's ceiling nor the
-# frontend's wait for the signer is inside it. What it does have is the CA's
-# key generation, an RSA-4096 key by default, which has no ceiling of its own
+# frontend's wait for the signer is inside it. What it does have is generating
+# the CA key, an RSA-4096 key by default, which has no ceiling of its own
 # and is slow on an entropy-starved machine; 900s covers it with room to spare.
 TimeoutStartSec=900s
 
@@ -113,10 +116,11 @@ UMask=0077
 # the service ran as a private `puppet-ca` account. It is not once the account
 # is `puppet`, which is shared with openvox-agent and openvox-server by design
 # -- openvox-ca.service argues that case where it sets User=, and
-# docs/systemd.md states it for operators -- because a co-located CA and Server
-# is exactly the deployment that sharing exists for. The `User=puppet` above in
-# THIS file only says the oneshot matches the service; it does not make the
-# argument, so do not read the reference as pointing at it.
+# docs/systemd.md states it for operators -- because openvox-ca co-located with
+# OpenVox Server is exactly the deployment that sharing exists for. The
+# `User=puppet` above in THIS file only says the oneshot matches the service;
+# it does not make the argument, so do not read the reference as pointing at
+# it.
 #
 # It is dropped rather than justified, because it protects nothing here.
 # openvox-ca creates no System V or POSIX IPC object at all: its only IPC is
@@ -151,12 +155,12 @@ AmbientCapabilities=
 #
 # It is pulled in by openvox-ca.service and never on its own. There is no
 # WantedBy=multi-user.target, so enabling it at install time does not provision
-# anything by itself -- a CA is minted the first time openvox-ca starts. On EL
-# that is the operator's `enable --now`: installing a package is not consent to
-# create a certificate authority there, except where a site preset enables
-# openvox-ca.service, when the next boot starts it. On Debian it is the
-# install's own start, by Debian's convention (openvox-ca#251), or the next
-# boot where policy-rc.d declined that start.
+# anything by itself -- the CA certificate and key are minted the first time
+# openvox-ca starts. On EL that is the operator's `enable --now`: installing a
+# package is not consent to mint a CA certificate and key there, except where a
+# site preset enables openvox-ca.service, when the next boot starts it. On
+# Debian it is the install's own start, by Debian's convention
+# (openvox-ca#251), or the next boot where policy-rc.d declined that start.
 #
 # And provisioning that fails stops the service, rather than letting it start
 # against a CA directory that provisioning did not finish. That edge carries

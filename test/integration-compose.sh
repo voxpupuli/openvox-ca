@@ -849,7 +849,7 @@ _IMP_SETUP_OUT=$(openvox-ca-ctl setup --cadir "$_IMP_DEST" --hostname "existing"
     && pass "CA directory usable after import (cert file still present)" \
     || fail "CA directory usable after import (cert file still present)"
 
-grep -qF "Existing CA found" <<< "$_IMP_SETUP_OUT" \
+grep -qF "Existing CA certificate found" <<< "$_IMP_SETUP_OUT" \
     && pass "openvox-ca-ctl setup reports an existing CA rather than claiming to initialise one" \
     || fail "openvox-ca-ctl setup reports an existing CA rather than claiming to initialise one" \
            "output: $_IMP_SETUP_OUT"

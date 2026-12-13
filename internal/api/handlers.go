@@ -663,7 +663,7 @@ func (s *Server) handlePutStatusBySerial(w http.ResponseWriter, r *http.Request)
 			// answering a storage fault with 409 as well would leave force the
 			// likeliest thing an operator reaches for, disarming the
 			// live-certificate guard for a reason that was never that guard.
-			http.Error(w, "the CA could not service this request; see the server log",
+			http.Error(w, "openvox-ca could not service this request; see the server log",
 				http.StatusServiceUnavailable)
 		}
 		return
@@ -765,7 +765,7 @@ func (s *Server) handlePutCert(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, ca.ErrNotInitialized):
-			http.Error(w, "CA not ready", http.StatusServiceUnavailable)
+			http.Error(w, "openvox-ca not ready", http.StatusServiceUnavailable)
 		case errors.Is(err, ca.ErrImportInvalid):
 			slog.Warn("Import rejected", "subject", subject, "error", err)
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -1021,7 +1021,7 @@ func (s *Server) handleDeleteRequest(w http.ResponseWriter, r *http.Request) {
 		// whose record cannot say who asked for it is a weaker record than the
 		// documentation claims.
 		slog.Error("DeleteRequest failed", "subject", subject, "client", clientOf(r), "error", err)
-		http.Error(w, "the CA could not service this request; see the server log",
+		http.Error(w, "openvox-ca could not service this request; see the server log",
 			http.StatusServiceUnavailable)
 		return
 	}
@@ -1701,7 +1701,7 @@ func (s *Server) handleGetExpirations(w http.ResponseWriter, r *http.Request) {
 	// Without this guard a request that reaches the handler before Init()
 	// finishes would dereference a nil CACert below and panic the server.
 	if !s.CA.IsReady() {
-		http.Error(w, "CA not ready", http.StatusServiceUnavailable)
+		http.Error(w, "openvox-ca not ready", http.StatusServiceUnavailable)
 		return
 	}
 	certExp := s.CA.CACert.NotAfter.UTC().Format(s.timeFormat())
@@ -1711,9 +1711,9 @@ func (s *Server) handleGetExpirations(w http.ResponseWriter, r *http.Request) {
 	// fails leaves the maps short, and says so in the log.
 	caCerts := map[string]string{s.CA.CACert.Subject.CommonName: certExp}
 	if bundlePEM, err := s.CA.Storage.GetCACert(r.Context()); err != nil {
-		slog.Warn("expirations: reading the CA bundle failed; ca-certs lists this CA alone", "error", err)
+		slog.Warn("expirations: reading the CA bundle failed; ca-certs lists the CA certificate alone", "error", err)
 	} else if bundle, err := ca.ParseCABundle(bundlePEM); err != nil {
-		slog.Warn("expirations: parsing the CA bundle failed; ca-certs lists this CA alone", "error", err)
+		slog.Warn("expirations: parsing the CA bundle failed; ca-certs lists the CA certificate alone", "error", err)
 	} else {
 		for _, cert := range bundle {
 			caCerts[cert.Subject.CommonName] = cert.NotAfter.UTC().Format(s.timeFormat())
@@ -1915,7 +1915,7 @@ func (s *Server) handlePostCertificateRenewal(w http.ResponseWriter, r *http.Req
 			if errors.Is(err, ca.ErrNotInitialized) {
 				// Same answer as the import path: not ready is a retryable
 				// condition, not a server fault.
-				http.Error(w, "CA not ready", http.StatusServiceUnavailable)
+				http.Error(w, "openvox-ca not ready", http.StatusServiceUnavailable)
 				return
 			}
 			slog.Warn("Auto-renewal failed", "subject", sanitiseForLog(cn), "error", err)
@@ -1990,7 +1990,7 @@ func (s *Server) handlePostCertificateRenewal(w http.ResponseWriter, r *http.Req
 			}
 			if errors.Is(err, ca.ErrNotInitialized) {
 				// See the auto-renewal branch.
-				http.Error(w, "CA not ready", http.StatusServiceUnavailable)
+				http.Error(w, "openvox-ca not ready", http.StatusServiceUnavailable)
 				return
 			}
 			slog.Warn("Renewal failed", "subject", sanitiseForLog(cn), "error", err)
@@ -2047,7 +2047,7 @@ func (s *Server) handlePostRenew(w http.ResponseWriter, r *http.Request) {
 			// Names only what the caller's own CSR holds, so it is safe to echo.
 			status, msg = http.StatusBadRequest, err.Error()
 		case errors.Is(err, ca.ErrManagedSubject):
-			status, msg = http.StatusConflict, "certificate is managed by this CA and renewed by it"
+			status, msg = http.StatusConflict, "certificate is managed by openvox-ca and renewed by it"
 		case errors.Is(err, ca.ErrRekeyAuthorised):
 			status, msg = http.StatusConflict, "certificate carries authorisation extensions; "+
 				"renew it over its own key, without a CSR"
@@ -2060,11 +2060,11 @@ func (s *Server) handlePostRenew(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, ca.ErrRenewalExpired):
 			status, msg = http.StatusConflict, "certificate has expired; clean it and generate a new one"
 		case errors.Is(err, ca.ErrForeignCertificate):
-			status, msg = http.StatusConflict, "stored certificate was not issued by this CA"
+			status, msg = http.StatusConflict, "stored certificate was not issued by openvox-ca"
 		case errors.Is(err, ca.ErrKeyPolicy):
 			status, msg = http.StatusUnprocessableEntity, "key does not meet policy; renew with a new key"
 		case errors.Is(err, ca.ErrNotInitialized):
-			status, msg = http.StatusServiceUnavailable, "CA not ready"
+			status, msg = http.StatusServiceUnavailable, "openvox-ca not ready"
 		}
 		if status == http.StatusInternalServerError {
 			slog.Error("Renew failed", "subject", subject, "client", client, "error", err)

@@ -27,18 +27,18 @@ using the pod's **in-cluster ServiceAccount** credentials. It is therefore only
 available when openvox-ca itself runs inside a Kubernetes cluster.
 
 Objects are reconciled with **server-side apply** (field manager `cadno` by
-default), which makes every export an idempotent create-or-update and lets the CA
-co-exist with other managers of the same object. Apply uses `force`, so fields
-owned by the exporter are reclaimed if something else overwrites them.
+default), which makes every export an idempotent create-or-update and lets
+openvox-ca co-exist with other managers of the same object. Apply uses `force`,
+so fields owned by the exporter are reclaimed if something else overwrites them.
 
 Every managed object carries the label `app.kubernetes.io/managed-by: cadno`
 so you can find the objects openvox-ca owns. **It does not
 distinguish them from a [managed certificate](configuration.md#managed-certificates)
-Secret, nor from the Secret holding [the CA's own serving
-certificate](configuration.md#the-cas-own-serving-certificate)**. Both carry the
+Secret, nor from the Secret holding [openvox-ca's own serving
+certificate](configuration.md#openvox-cas-own-serving-certificate)**. Both carry the
 same label, and both hold a private key nothing else has a copy of — a
-component's, or the one this CA's listener presents. So this is a safe selector
-to list with and not to delete
+component's, or the one openvox-ca's listener presents. So this is a safe
+selector to list with and not to delete
 with:
 
 ```sh
@@ -111,7 +111,7 @@ much of one it wants:
 | Scope | Publishes |
 | --- | --- |
 | `chain` (default) | The stored bundle or CRL chain verbatim |
-| `self` | Only this CA's own certificate or CRL |
+| `self` | Only openvox-ca's own CA certificate or CRL |
 | `root` | The last certificate in the bundle — the trust anchor. Certificates only |
 
 `root` publishes the last certificate in the stored bundle without inspecting
@@ -135,13 +135,14 @@ The default is `chain`: an unset scope publishes the stored blobs verbatim.
 Narrowing is something you opt into, per target.
 
 Opt in where a consumer wants exactly one block — a trust bundle that should
-carry this CA alone, or a CRL a consumer expects to parse as a single list. The
-two scopes are applied independently, to different material, so the number of
-certificates in the bundle governs `cert_scope` and tells you nothing about
-`crl_scope`: a CA that issued its own root has one certificate in its bundle,
-where `cert_scope` is a no-op, and can still hold a multi-block CRL blob from
-`import --crl-chain` or from the `crl_chain` block (`crl_chain.urls` or
-`crl_chain.file`), where `crl_scope` is not.
+carry openvox-ca's CA certificate alone, or a CRL a consumer expects to parse as
+a single list. The two scopes are applied independently, to different material,
+so the number of certificates in the bundle governs `cert_scope` and tells you
+nothing about `crl_scope`: a deployment whose CA certificate is a self-signed
+root has one certificate in its bundle, where `cert_scope` is a no-op, and can
+still hold a multi-block CRL blob from `import --crl-chain` or from the
+`crl_chain` block (`crl_chain.urls` or `crl_chain.file`), where `crl_scope` is
+not.
 
 Setting `crl_scope: self` on a target that feeds agents doing full-chain
 revocation checking drops every ancestor CRL from what they receive, which is
@@ -197,7 +198,7 @@ metadata:
   namespace: puppet
 subjects:
   - kind: ServiceAccount
-    name: openvox-ca           # the SA your CA pod runs as
+    name: openvox-ca           # the SA your openvox-ca pod runs as
     namespace: puppet
 roleRef:
   kind: Role
@@ -222,14 +223,15 @@ refuses to create its `rbac.scope: ClusterRole` grant for this reason unless
 
 - The export is **auxiliary**: if the Kubernetes client cannot be constructed
   (e.g. openvox-ca is not running in a cluster, or the namespace cannot be
-  resolved), the error is logged and the CA continues serving normally. **This
-  is true of the export alone.** A
+  resolved), the error is logged and openvox-ca continues serving normally.
+  **This is true of the export alone.** A
   [managed certificate](configuration.md#managed-certificates) with a
   `store.secret` makes the same failure fatal at startup, because a component
-  is waiting on a certificate that would never be issued — and so does [the CA's
-  own serving certificate](configuration.md#the-cas-own-serving-certificate),
-  for a stronger reason still: the CA has no certificate to present. So a CA
-  configured for exports alongside either of those refuses to start where it
+  is waiting on a certificate that would never be issued — and so does
+  [openvox-ca's own serving
+  certificate](configuration.md#openvox-cas-own-serving-certificate), for a stronger
+  reason still: openvox-ca has no certificate to present. So with exports
+  configured alongside either of those, openvox-ca refuses to start where it
   cannot build a client, rather than logging and carrying on.
 - A failure applying one target is logged and does not prevent the other targets
   from being applied.
@@ -239,9 +241,9 @@ refuses to create its `rbac.scope: ClusterRole` grant for this reason unless
   recorded either way, which is what the alerting below depends on.
 - A cycle in which any target failed is retried two minutes later, and keeps
   being retried until one succeeds completely. Without that, the next attempt
-  would wait for the next CRL update, which on a low-churn CA can be weeks —
-  long enough for a momentary storage blip to leave every target holding a stale
-  CA certificate or CRL. The interval is fixed and not configurable.
+  would wait for the next CRL update, which on a low-churn deployment can be
+  weeks — long enough for a momentary storage blip to leave every target holding
+  a stale CA certificate or CRL. The interval is fixed and not configurable.
 - Because two minutes sits inside the mixin's fifteen-minute alert debounce, a
   failure that clears on the first retry or two never pages; one that takes
   longer than the debounce to clear still does. The deliberate gap is a target
@@ -265,17 +267,18 @@ series is the recommended way to catch a target that persistently fails; the
 that fires while a target's most recent apply attempt failed.
 
 That alert matches on the `last_error` gauge, so it can only report on a target
-the CA has recorded a result for. The mixin pairs it with
+openvox-ca has recorded a result for. The mixin pairs it with
 `OpenVoxCAKubernetesExportNotRunning`, which fires when a configured target's
 `applies_total` has stayed at zero for thirty minutes — the export job wedged
 before attempting anything, or never started at all.
 
-"Never started" is covered because the CA publishes those counters at zero even
-when it gives up on the export: if the in-cluster client cannot be built, or the
-pod namespace cannot be resolved, the CA logs the error, carries on serving, and
-still exports the zeroed counters. That case is otherwise entirely silent —
-readiness stays green and the exported objects simply stop being updated — so
-without the zeroed series neither alert could report it. Deploy both.
+"Never started" is covered because openvox-ca publishes those counters at zero
+even when it gives up on the export: if the in-cluster client cannot be built,
+or the pod namespace cannot be resolved, openvox-ca logs the error, carries on
+serving, and still exports the zeroed counters. That case is otherwise entirely
+silent — readiness stays green and the exported objects simply stop being
+updated — so without the zeroed series neither alert could report it. Deploy
+both.
 
 When the export never started, a target that relies on the pod namespace shows
 a blank namespace in that alert. That is not a glitch, and it does tell you
@@ -288,7 +291,7 @@ say which startup failure occurred: the placeholder is used for both, including
 the case where the client could not be built and the namespace file was never
 read. RBAC and the API server are ruled out, since nothing was attempted; to
 tell the remaining causes apart, read the `Kubernetes export disabled: failed
-to initialise client` line in the CA log, which names the actual error.
+to initialise client` line in openvox-ca's log, which names the actual error.
 
 ## Limitations
 
@@ -300,8 +303,8 @@ to initialise client` line in the CA log, which names the actual error.
   [upgrading](upgrading.md#kubernetes-the-managed-by-label-and-field-managers)) — but
   **that label alone is not a safe delete selector**: a
   [managed certificate](configuration.md#managed-certificates) Secret, and the
-  one holding [the CA's own serving
-  certificate](configuration.md#the-cas-own-serving-certificate), each carry the
+  one holding [openvox-ca's own serving
+  certificate](configuration.md#openvox-cas-own-serving-certificate), each carry the
   identical label and hold a private key nothing else has a copy of. Name the
   exported objects, or give them a label of your own under
   `metadata.labels` and select on that. See

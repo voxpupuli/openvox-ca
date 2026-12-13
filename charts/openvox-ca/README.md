@@ -1,8 +1,9 @@
 # openvox-ca Helm chart
 
-Deploys [openvox-ca](https://github.com/voxpupuli/openvox-ca), a
-Puppet-compatible X.509 certificate authority and a drop-in replacement for the
-CA built into OpenVox/Puppet Server.
+Deploys [openvox-ca](https://github.com/voxpupuli/openvox-ca), which issues and
+revokes the X.509 certificates that OpenVox and Puppet agents and servers use to
+authenticate to each other. It is a drop-in replacement for the CA built into
+OpenVox/Puppet Server.
 
 The chart is released in lockstep with openvox-ca itself: its `version` and
 `appVersion` are always the release version, so chart `X.Y.Z` deploys
@@ -142,7 +143,7 @@ tested floor rather than a ceiling; naming them here would go stale on its own.
 | Key | Default | Description |
 | --- | --- | --- |
 | `persistence.enabled` | `true` | Back `cadir` with a PersistentVolumeClaim. **Required** for the filesystem and sqlite backends |
-| `persistence.mountPath` | `/var/lib/openvox-ca` | The CA's `cadir` |
+| `persistence.mountPath` | `/var/lib/openvox-ca` | openvox-ca's `cadir` |
 | `persistence.existingClaim` | `""` | Use a PVC you created yourself |
 | `persistence.storageClass` | `""` | |
 | `persistence.accessModes` | `[ReadWriteOnce]` | |
@@ -189,7 +190,7 @@ The certificates themselves live under `config.managed_certs` and
 `config.serving_cert`; this block only creates the RBAC for the ones kept in a
 Secret. See
 [managed certificates](https://github.com/voxpupuli/openvox-ca/blob/main/docs/configuration.md#managed-certificates)
-and [the CA's own serving certificate](https://github.com/voxpupuli/openvox-ca/blob/main/docs/configuration.md#the-cas-own-serving-certificate).
+and [openvox-ca's own serving certificate](https://github.com/voxpupuli/openvox-ca/blob/main/docs/configuration.md#openvox-cas-own-serving-certificate).
 
 | Key | Default | Description |
 | --- | --- | --- |
@@ -214,7 +215,7 @@ and [the CA's own serving certificate](https://github.com/voxpupuli/openvox-ca/b
 | `deploymentAnnotations` | `{}` | Annotations on the Deployment rather than the pods |
 | `podSecurityContext` | non-root uid/gid 65532, `fsGroup` 65532, `RuntimeDefault` | |
 | `securityContext` | no privilege escalation, read-only rootfs, all capabilities dropped | |
-| `livenessProbe` / `readinessProbe` / `startupProbe` | probes on `/healthz/*` | Set `enabled: false` to drop one; other keys are the probe spec. `httpGet.scheme` defaults to HTTPS or HTTP to match whether the server has a certificate. `startupProbe.failureThreshold x periodSeconds` is the entire budget the CA gets before the probe path is served. The default 60s does not cover `CA.Init`'s worst case (two `internal/ca.LockTimeout` waits plus CA key generation); raise it if you run several replicas against a fresh shared backend, where both locks can be contended. **With `config.serving_cert` the window also has to cover issuing that certificate**, which runs after Init and before the listener binds and is bounded at one further `LockTimeout` plus the store read that follows it (up to 30s for a Secret store) — so raise it when self-provisioning, particularly against a remote key provider or a Secret store. **On a SQL backend the window also contains the schema migration**, bounded at `config.sql_migration_timeout_sec` (600s by default) and spent in milliseconds when the schema is current — so raise it past that for the first start of an upgrade that adds a migration on a large inventory, or a migration that runs longer is cut off and restarted. **Two starts also rewrite every stored certificate's index row inside Init**: the first after a backend migration, and the first after adding a digest to `config.status_fingerprint_algorithms` — so raise it for that start on a large fleet; see [Status fingerprints](https://github.com/voxpupuli/openvox-ca/blob/main/docs/configuration.md#status-fingerprints) |
+| `livenessProbe` / `readinessProbe` / `startupProbe` | probes on `/healthz/*` | Set `enabled: false` to drop one; other keys are the probe spec. `httpGet.scheme` defaults to HTTPS or HTTP to match whether the server has a certificate. `startupProbe.failureThreshold x periodSeconds` is the entire budget openvox-ca gets before the probe path is served. The default 60s does not cover `CA.Init`'s worst case (two `internal/ca.LockTimeout` waits plus CA key generation); raise it if you run several replicas against a fresh shared backend, where both locks can be contended. **With `config.serving_cert` the window also has to cover issuing that certificate**, which runs after Init and before the listener binds and is bounded at one further `LockTimeout` plus the store read that follows it (up to 30s for a Secret store) — so raise it when self-provisioning, particularly against a remote key provider or a Secret store. **On a SQL backend the window also contains the schema migration**, bounded at `config.sql_migration_timeout_sec` (600s by default) and spent in milliseconds when the schema is current — so raise it past that for the first start of an upgrade that adds a migration on a large inventory, or a migration that runs longer is cut off and restarted. **Two starts also rewrite every stored certificate's index row inside Init**: the first after a backend migration, and the first after adding a digest to `config.status_fingerprint_algorithms` — so raise it for that start on a large fleet; see [Status fingerprints](https://github.com/voxpupuli/openvox-ca/blob/main/docs/configuration.md#status-fingerprints) |
 | `lifecycle` | `{}` | |
 | `terminationGracePeriodSeconds` | `30` | Must exceed `shutdown_timeout_sec` by ≥ 3s |
 | `nodeSelector` / `tolerations` / `affinity` | `{}` / `[]` / `{}` | |
@@ -222,7 +223,7 @@ and [the CA's own serving certificate](https://github.com/voxpupuli/openvox-ca/b
 | `priorityClassName` / `runtimeClassName` / `schedulerName` | `""` | |
 | `dnsPolicy` / `dnsConfig` / `hostAliases` | `""` / `{}` / `[]` | |
 | `enableServiceLinks` | `false` | Keep false: a Service named `openvox-ca` would set `OPENVOX_CA_PORT=tcp://…`, which the server refuses as a port. Refused at install when it is this release's own Service |
-| `automountServiceAccountToken` | `null` | `null` mounts the token when the pod needs the API — Kubernetes export (`kubernetesExport.enabled` or `config.kubernetes_export.targets`), a managed certificate or the CA's own serving certificate in a Secret (`config.managed_certs` or `config.serving_cert` with a `store.secret`), or OpenBao Kubernetes auth (`config.openbao.auth_method`, `OPENVOX_CA_OPENBAO_AUTH_METHOD` in `env`/`extraEnv`, or `--openbao-auth-method=kubernetes` in `extraArgs`) — and whenever the chart cannot tell: `existingConfigMap`, `args`, `envFrom`, a `--config` in `extraArgs`, an `extraEnv` `valueFrom` for that variable, or a bare `--openbao-auth-method` in `extraArgs`. See [the guide](https://github.com/voxpupuli/openvox-ca/blob/main/docs/helm-chart.md) for the full table |
+| `automountServiceAccountToken` | `null` | `null` mounts the token when the pod needs the API — Kubernetes export (`kubernetesExport.enabled` or `config.kubernetes_export.targets`), a managed certificate or openvox-ca's own serving certificate in a Secret (`config.managed_certs` or `config.serving_cert` with a `store.secret`), or OpenBao Kubernetes auth (`config.openbao.auth_method`, `OPENVOX_CA_OPENBAO_AUTH_METHOD` in `env`/`extraEnv`, or `--openbao-auth-method=kubernetes` in `extraArgs`) — and whenever the chart cannot tell: `existingConfigMap`, `args`, `envFrom`, a `--config` in `extraArgs`, an `extraEnv` `valueFrom` for that variable, or a bare `--openbao-auth-method` in `extraArgs`. See [the guide](https://github.com/voxpupuli/openvox-ca/blob/main/docs/helm-chart.md) for the full table |
 | `initContainers` / `extraContainers` | `[]` | Templated, so they can reference `.Values` |
 | `extraVolumes` | `[]` | Templated |
 | `extraVolumeMounts` | `[]` | Passed through as written |
@@ -268,7 +269,7 @@ certificate, so the controller **must** pass TLS through untouched.
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `gateway.tlsRoute.enabled` | `false` | TLS passthrough — preserves client certificates, and the right choice for a CA |
+| `gateway.tlsRoute.enabled` | `false` | TLS passthrough — preserves client certificates, and the right choice for openvox-ca |
 | `gateway.tlsRoute.apiVersion` | `gateway.networking.k8s.io/v1alpha2` | TLSRoute is in the experimental channel |
 | `gateway.tlsRoute.parentRefs` / `.hostnames` | `[]` | Templated |
 | `gateway.tlsRoute.backendPort` | `https` | `https` or `metrics`; `metrics` requires `metrics.enabled` |

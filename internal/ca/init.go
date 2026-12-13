@@ -172,7 +172,7 @@ func (c *CA) Init(ctx context.Context) error {
 	// never bootstrap a new CA (that's the signer's responsibility). If the
 	// cert/CRL aren't on disk yet, the signer hasn't finished bootstrapping.
 	if c.ExternalSigner != nil {
-		return fmt.Errorf("failed to load CA in frontend mode (signer should have bootstrapped): %w", loadErr)
+		return fmt.Errorf("failed to load the CA certificate and key in frontend mode (signer should have bootstrapped them): %w", loadErr)
 	}
 
 	// Slow path: another replica may be bootstrapping right now. Acquire the
@@ -183,7 +183,7 @@ func (c *CA) Init(ctx context.Context) error {
 	defer cancel()
 	return c.Storage.WithLock(ctx, lockNameBootstrap, func() error {
 		if err := c.loadCA(ctx); err == nil {
-			slog.Info("Loaded CA bootstrapped by another replica", "cert", c.Storage.CACertPath())
+			slog.Info("Loaded the CA certificate and key another replica bootstrapped", "cert", c.Storage.CACertPath())
 			// ...Locked: we are inside the bootstrap critical section, and
 			// WithLock is not reentrant. See finishLoadExisting's comment.
 			return c.finishLoadExisting(ctx, c.seedSupportingStateLocked)
@@ -238,18 +238,18 @@ func (c *CA) Init(ctx context.Context) error {
 			}
 			return fmt.Errorf("a CA certificate exists but its key is missing %s: refusing to bootstrap, "+
 				"as that would discard the certificate every certificate issued so far is verified against. "+
-				"Restore the key, or remove the CA certificate to bootstrap afresh — which retires this CA "+
-				"and requires every agent to be re-enrolled: %w", where, loadErr)
+				"Restore the key, or remove the CA certificate to bootstrap afresh — which retires the current "+
+				"CA certificate and requires every agent to be re-enrolled: %w", where, loadErr)
 		}
 		if !hasCert || !hasKey {
 			if c.NoBootstrap {
-				return fmt.Errorf("no CA exists in the configured storage, and this caller "+
-					"will not create one: %w", loadErr)
+				return fmt.Errorf("no CA certificate or key exists in the configured storage, and this caller "+
+					"will not create them: %w", loadErr)
 			}
-			slog.Info("No existing CA found, bootstrapping new CA")
+			slog.Info("No existing CA certificate found, bootstrapping a new CA certificate and key")
 			return c.bootstrapCA(ctx)
 		}
-		return fmt.Errorf("failed to load existing CA: %w", loadErr)
+		return fmt.Errorf("failed to load the existing CA certificate and key: %w", loadErr)
 	})
 }
 
@@ -275,7 +275,7 @@ func (c *CA) Init(ctx context.Context) error {
 // does not fail at LockTimeout, it hangs startup outright. The slow path used
 // to call the acquiring variant from inside the lock, which is #201.
 func (c *CA) finishLoadExisting(ctx context.Context, seed func(context.Context) error) error {
-	slog.Info("Loaded existing CA", "cert", c.Storage.CACertPath())
+	slog.Info("Loaded the existing CA certificate and key", "cert", c.Storage.CACertPath())
 	if err := c.buildSerialIndex(ctx); err != nil {
 		slog.Warn("Failed to build OCSP serial index", "error", err)
 	}
@@ -642,7 +642,7 @@ func (c *CA) bootstrapCA(ctx context.Context) error {
 		return fmt.Errorf("failed to create inventory: %w", err)
 	}
 
-	slog.Info("CA bootstrapped",
+	slog.Info("CA certificate and key bootstrapped",
 		"cn", template.Subject.CommonName,
 		"algo", string(keyCfg.Algo),
 		"size", keyCfg.Size,
@@ -712,14 +712,14 @@ func (c *CA) loadCRLCache(ctx context.Context) error {
 		// A chain that will not decode keeps block 0, warned about below if it is
 		// also foreign. The blob is served without parsing and the cache answers
 		// from block 0, so neither is affected by a malformed ancestor.
-		slog.Warn("Could not decode the stored CRL chain to look for this CA's own block; "+
+		slog.Warn("Could not decode the stored CRL chain to look for the CA certificate's own block; "+
 			"continuing with block 0", "error", decodeErr)
 	case newest == nil:
 		// Nothing in the blob is ours. There is nothing better to cache, so the
 		// foreign block stays: the same outcome as an empty CRL, and the
 		// deliberate availability trade-off described above.
 	case position > 0:
-		slog.Warn("Using this CA's own CRL found later in the stored chain",
+		slog.Warn("Using the CA certificate's own CRL found later in the stored chain",
 			"position", position, "crl_number", newest.Number)
 		crl = newest
 	case newerCRL(newest, crl):
@@ -730,8 +730,8 @@ func (c *CA) loadCRLCache(ctx context.Context) error {
 	}
 
 	if !leadIsOurs {
-		slog.Warn("Stored CRL does not lead with this CA's own CRL; revocation checks may be using the wrong list. "+
-			"Re-import the CRL chain with this CA's own CRL first",
+		slog.Warn("Stored CRL does not lead with the CA certificate's own CRL; revocation checks may be using the wrong list. "+
+			"Re-import the CRL chain with the CA certificate's own CRL first",
 			"crl_authority_key_id", fmt.Sprintf("%x", crl.AuthorityKeyId),
 			"ca_subject_key_id", fmt.Sprintf("%x", c.CACert.SubjectKeyId))
 	}

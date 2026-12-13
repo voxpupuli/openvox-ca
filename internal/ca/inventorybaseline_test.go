@@ -38,7 +38,7 @@ import (
 // let a CA that has signed nothing re-baseline a deleted value at Info.
 var _ = Describe("Inventory baseline level across CA.Init", func() {
 	const infoLine = `level=INFO msg="No inventory HMAC found; initializing integrity baseline"`
-	const warnLine = `level=WARN msg="No inventory HMAC found on an established CA`
+	const warnLine = `level=WARN msg="No inventory HMAC found on an established store`
 
 	var (
 		ctx  context.Context
@@ -64,7 +64,7 @@ var _ = Describe("Inventory baseline level across CA.Init", func() {
 	It("logs at Info, not Warn, when it bootstraps a brand-new CA", func() {
 		initCA()
 
-		Expect(logs.String()).To(ContainSubstring("No existing CA found, bootstrapping new CA"),
+		Expect(logs.String()).To(ContainSubstring("No existing CA certificate found, bootstrapping a new CA certificate and key"),
 			"fixture: this start did not bootstrap")
 		Expect(logs.String()).To(ContainSubstring(infoLine))
 		Expect(logs.String()).NotTo(ContainSubstring(warnLine))

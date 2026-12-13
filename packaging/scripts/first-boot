@@ -242,7 +242,7 @@ entries, cadir and storage_backend among them, then start both units again:
 
     systemctl restart openvox-ca-first-boot openvox-ca
 
-or provision the CA yourself and disable the oneshot:
+or do the provisioning yourself and disable the oneshot:
 
     systemctl disable --now openvox-ca-first-boot"
 	fi
@@ -251,7 +251,8 @@ or provision the CA yourself and disable the oneshot:
 
 Provisioning reads cadir and storage_backend from it, and every guard that consults it would
 otherwise see an empty file and fall back on the shipped defaults -- which is how a host
-configured for another CA, or another storage backend, gets a second CA it never asked for.
+configured for another CA directory, or another storage backend, gets a second CA certificate and
+key it never asked for.
 
 Fix the ownership or the mode, then start again:
 
@@ -290,7 +291,7 @@ see it (not repeated here, since config.yaml can hold credentials and this goes 
 
     sed -n '${cadir_line}p' $CONFIG
 
-Provisioning has to agree with the server about where the CA lives, and it will not guess. Write
+Provisioning has to agree with openvox-ca about where cadir is, and it will not guess. Write
 cadir at the start of a line, with a plain or quoted value on that line -- cadir: /srv/openvox-ca.
 If that line does not set cadir at all, write it out anyway: the shipped default is
 cadir: $SSLDIR/ca. Then start both units again:
@@ -454,7 +455,7 @@ Names may contain only letters, digits, dots, dashes and underscores, and may no
 	#    reaches it by the same short name and for nothing else.
 	if name="$(hostname -s 2>/dev/null || hostname 2>/dev/null)" && [ -n "$name" ] &&
 		is_safe_certname "$name" && ! is_localhost_name "$name"; then
-		warn "this host has no fully qualified domain name; the CA will be issued as \"$name\"."
+		warn "this host has no fully qualified domain name; openvox-ca will be provisioned as \"$name\"."
 		warn "Agents configured with a dotted server name will not accept it. To re-mint under the"
 		warn "right name: set the name in /etc/puppetlabs/puppet/puppet.conf or in a drop-in for"
 		warn "openvox-ca-first-boot.service, remove $SSLDIR/certs/$name.pem,"
@@ -468,7 +469,7 @@ Names may contain only letters, digits, dots, dashes and underscores, and may no
 	#    under no name any agent uses -- which looks healthy, so it leaves a
 	#    marker as well as a warning.
 	warn "could not determine this host's name; falling back to \"localhost\"."
-	warn "The CA will start and appear healthy while being unusable by any agent."
+	warn "openvox-ca will start and appear healthy while being unusable by any agent."
 	warn "See $UNRESOLVED_MARKER."
 	echo "localhost"
 }
@@ -583,10 +584,10 @@ not own. Two ways forward:
   Only the directories change owner, but owning them is owning the right to replace what is in
   them -- including $SSLDIR/certs/ca.pem, the CA certificate a root-running agent on this host
   trusts. Anything running as \`puppet\` could then choose which CA that agent believes in. Do this
-  only where that agent is meant to trust THIS CA, or where there is no agent.
+  only where that agent is meant to trust the CA certificate in $CADIR, or where there is no agent.
 
-  Or keep the CA off the agent's tree: a CA that matters is better on a host of its own, which is
-  what docs/systemd.md recommends."
+  Or keep openvox-ca off the agent's tree: where the estate matters, it is better on a host of its
+  own, which is what docs/systemd.md recommends."
 }
 
 # The bootstrap in ensure_ca is filesystem-only: `openvox-ca-ctl setup` builds
@@ -640,10 +641,11 @@ or disable provisioning and bootstrap by hand:
 		fi
 	done
 	fail "$CONFIG sets storage_backend: $backend, and first-boot provisioning only supports
-\"filesystem\". Bootstrapping here would write a CA to $CADIR while the server reads its own from
-the $backend store, leaving two CAs and nothing to say which one agents should trust.
+\"filesystem\". Bootstrapping here would write a CA certificate and key to $CADIR while openvox-ca
+reads its own from the $backend store, leaving two CAs and nothing to say which one agents should
+trust.
 
-Provision that CA yourself, then start the service:
+Create the CA certificate and key in that store yourself, then start the service:
 
   systemctl disable --now openvox-ca-first-boot
   openvox-ca-ctl setup   # against your configured backend, per
@@ -767,10 +769,10 @@ ensure_node_certificate() {
   script leaves behind when it refused as this one has."
 			fi
 			fail "found an existing credential for \"$NAME\" ($cert), but the CA in $CADIR has no
-record of issuing it -- so it was issued by a different CA and this one cannot serve it.
+record of issuing it -- so it was issued by a different CA and openvox-ca cannot serve it.
 
 That usually means this host already belongs to another CA, which is the estate's real one. Pick
-the CA this service should be:
+the CA this service should use:
 
   Use the existing CA -- point cadir in $CONFIG at it, make that directory writable for both units
   with a drop-in (unit files are replaced on every package upgrade, so do not edit them), $discard
@@ -783,8 +785,8 @@ the CA this service should be:
         ReadWritePaths=<the existing CA's directory>
 ${predates:-}
 
-  Or run a new, separate CA here -- move $cert and $key aside, and provisioning will mint this
-  host a certificate from the CA in $CADIR.
+  Or use the separate CA in $CADIR -- move $cert and $key aside, and provisioning will mint this
+  host a certificate from it.
 
 Nothing has been linked, and the existing credential is untouched."
 		fi
@@ -896,7 +898,7 @@ mark_serving_credential_linked() {
 	# exits the shell before `|| warn` can run.
 	printf '' >"$RUNTIME_DIRECTORY/serving-credential-linked" || warn \
 		"could not leave a marker in $RUNTIME_DIRECTORY, so this run's name will not be recorded" \
-		"in /etc/sysconfig/openvox-ca. The CA serves without it."
+		"in /etc/sysconfig/openvox-ca. openvox-ca serves without it."
 }
 
 # name_is_explicit reports whether resolve_certname answered from tier 1. It
@@ -933,7 +935,7 @@ link_if_absent() {
 write_unresolved_marker() {
 	printf '%s\n' \
 		"openvox-ca could not determine this host's fully qualified domain name during first-boot" \
-		"provisioning, and issued its CA and node certificate as \"localhost\"." \
+		"provisioning, and issued its CA certificate and node certificate as \"localhost\"." \
 		"" \
 		"The service will start and look healthy. No agent will be able to use it: agents verify the" \
 		"name they connected to against the certificate, and none of them connects to \"localhost\"." \
@@ -953,12 +955,14 @@ write_unresolved_marker() {
 		"belongs to something this package did not install -- an agent's own credential, most" \
 		"likely -- and deleting it would cost that host its enrolment." \
 		"" \
-		"Re-minting replaces the CA, so every certificate it has already issued stops being trusted." \
+		"Re-minting replaces the CA certificate and key, so every certificate openvox-ca has already" \
+		"issued stops being trusted." \
 		"On a host that has served agents, migrate instead -- see" \
 		"/usr/share/doc/openvox-ca/docs/migrating-from-puppet-server.md, which this package installs." \
 		>"$UNRESOLVED_MARKER" || warn \
-		"could not write $UNRESOLVED_MARKER. The CA has been created under the name \"localhost\", which" \
-		"no agent can use; see the openvox-ca documentation for how to re-mint it under a resolvable name."
+		"could not write $UNRESOLVED_MARKER. openvox-ca has been provisioned under the name" \
+		"\"localhost\", which no agent can use; see the openvox-ca documentation for how to re-mint" \
+		"it under a resolvable name."
 }
 
 # -- Run ---------------------------------------------------------------------

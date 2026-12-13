@@ -253,7 +253,7 @@ tmp=$(mktemp "$SYSCONFIG_DIR/.openvox-ca.XXXXXX") || {
 		"# if you add credentials to it." \
 		"#" \
 		"# OPENVOX_CA_CERTNAME is the name provisioning mints this host's certificate under." \
-		"# OPENVOX_CA_PUPPET_SERVER is the CA's admin allow-list, and replaces puppet_server" \
+		"# OPENVOX_CA_PUPPET_SERVER is openvox-ca's admin allow-list, and replaces puppet_server" \
 		"# in the configuration file rather than adding to it." \
 		"#" \
 		"# See /usr/share/doc/openvox-ca/docs/systemd.md." &&
@@ -266,7 +266,7 @@ if [ "$written" -eq 0 ]; then
 	info "recorded \"$name\" in $TARGET"
 	record_decision
 else
-	warn "could not write $TARGET. The CA serves without it; its node certificate is not an" \
+	warn "could not write $TARGET. openvox-ca serves without it; its node certificate is not an" \
 		"admin until puppet_server names \"$name\"."
 fi
 exit 0

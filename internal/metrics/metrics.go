@@ -96,19 +96,19 @@ func NewExporter(c *ca.CA, role string, opts ...Option) *Exporter {
 			Namespace: namespace,
 			Subsystem: "http",
 			Name:      "requests_in_flight",
-			Help:      "Number of HTTP requests currently being served by the CA API.",
+			Help:      "Number of HTTP requests currently being served by the Puppet CA API.",
 		}),
 		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Namespace: namespace,
 			Subsystem: "http",
 			Name:      "requests_total",
-			Help:      "Total number of HTTP requests handled by the CA API, by method and response code.",
+			Help:      "Total number of HTTP requests handled by the Puppet CA API, by method and response code.",
 		}, []string{"method", "code"}),
 		duration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Namespace: namespace,
 			Subsystem: "http",
 			Name:      "request_duration_seconds",
-			Help:      "HTTP request latency for the CA API, by method and response code.",
+			Help:      "HTTP request latency for the Puppet CA API, by method and response code.",
 			Buckets:   prometheus.DefBuckets,
 		}, []string{"method", "code"}),
 	}
@@ -281,7 +281,7 @@ func (e *Exporter) newServer(addr string, timeouts httpserver.Timeouts) *http.Se
 	// endpoint when probed by a human or a liveness check.
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = w.Write([]byte("OpenVox CA metrics exporter\nSee /metrics\n"))
+		_, _ = w.Write([]byte("openvox-ca metrics exporter\nSee /metrics\n"))
 	})
 	return httpserver.New(addr, mux, timeouts)
 }

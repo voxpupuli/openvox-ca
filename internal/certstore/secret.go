@@ -270,9 +270,9 @@ func (s *SecretStore) Save(ctx context.Context, certPEM, keyPEM []byte) error {
 		// to take. Refuse, and give both remedies -- the next pass retries and
 		// will refuse again until one of them is applied.
 		// NIST 800-53: AC-3 (Access Enforcement), AC-6 (Least Privilege)
-		return fmt.Errorf("%s already holds material this CA does not own, so it was not "+
+		return fmt.Errorf("%s already holds material openvox-ca does not own, so it was not "+
 			"overwritten. Either set store.secret.adopt_existing: true for this certificate, "+
-			"or delete the Secret and let the CA create it: %w", s, err)
+			"or delete the Secret and let openvox-ca create it: %w", s, err)
 	}
 	return fmt.Errorf("writing %s: %w", s, err)
 }

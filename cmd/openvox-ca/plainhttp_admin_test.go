@@ -114,7 +114,7 @@ var _ = Describe("the serve command's unauthenticated admin API warning", func()
 		startServe(config(true))
 
 		log := serverLog()
-		Expect(log).To(ContainSubstring("Starting Puppet CA"),
+		Expect(log).To(ContainSubstring("Starting openvox-ca"),
 			"precondition: the log holds the startup this spec judges")
 		Expect(log).NotTo(ContainSubstring(plainHTTPAdminWarning))
 	})

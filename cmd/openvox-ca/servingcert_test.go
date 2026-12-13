@@ -811,7 +811,7 @@ serving_cert:
 
 		_, err := buildServingCert(writeServerConfig(secretStore), specCADir,
 			specConfigPath, stubCACerts{})
-		Expect(err).To(MatchError(ContainSubstring("the CA's own serving certificate")))
+		Expect(err).To(MatchError(ContainSubstring("openvox-ca's own serving certificate")))
 	})
 
 	It("says which setting needs the namespace it could not resolve", func() {
@@ -824,7 +824,7 @@ serving_cert:
 
 		_, err := buildServingCert(writeServerConfig(secretStore), specCADir,
 			specConfigPath, stubCACerts{})
-		Expect(err).To(MatchError(ContainSubstring("resolving the namespace for the CA's own")))
+		Expect(err).To(MatchError(ContainSubstring("resolving the namespace for openvox-ca's own")))
 		Expect(err).To(MatchError(ContainSubstring("no such file")))
 	})
 

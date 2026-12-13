@@ -62,13 +62,13 @@ func newCSRCmdWith(resolve runtimeResolver) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "csr",
-		Short: "Emit a certificate signing request for this CA's own key",
-		Long: `Emit a PKCS#10 certificate signing request for this CA's own key, for an
-external parent CA to sign.
+		Short: "Emit a certificate signing request for the CA key",
+		Long: `Emit a PKCS#10 certificate signing request for the CA key, for an external
+parent CA to sign.
 
-The request carries the same subject this CA would otherwise self-sign, so the
-certificate that comes back is a drop-in replacement. Sign it with the parent,
-then load the resulting chain with "openvox-ca import-ca-cert".
+The request carries the same subject openvox-ca would otherwise self-sign, so
+the certificate that comes back is a drop-in replacement. Sign it with the
+parent, then load the resulting chain with "openvox-ca import-ca-cert".
 
 The CA key is reached through the configured ca_key_provider, so this works
 identically whether the key is a local PEM file or lives in OpenBao Transit.`,
@@ -145,7 +145,7 @@ identically whether the key is a local PEM file or lives in OpenBao Transit.`,
 
 			if !hadCert {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
-					"This CA has a key but no certificate, so the server will refuse to start until "+
+					"The CA key has no certificate, so openvox-ca will refuse to start until "+
 						"'openvox-ca import-ca-cert' installs the chain the parent signs.\n")
 			}
 

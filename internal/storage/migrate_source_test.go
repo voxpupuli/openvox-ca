@@ -233,7 +233,7 @@ var _ = Describe("MigrateService source verification", func() {
 		slog.SetDefault(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelInfo})))
 		DeferCleanup(func() { slog.SetDefault(orig) })
 		Expect(dst.InitHMAC(ctx)).To(Succeed())
-		Expect(logs.String()).To(ContainSubstring(`level=WARN msg="No inventory HMAC found on an established CA`))
+		Expect(logs.String()).To(ContainSubstring(`level=WARN msg="No inventory HMAC found on an established store`))
 	})
 
 	It("rebuilds a never-recorded source's value at once under --force into a destination with a key", func() {

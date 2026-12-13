@@ -226,7 +226,7 @@ var _ = Describe("MergeFetchedUpstreamCRLs", func() {
 				ca.UpstreamFetch{URL: urlRoot, CRL: own},
 				ca.UpstreamFetch{URL: urlSub, CRL: crlOf(sub, subKey, 5)},
 			)
-			Expect(verdicts[0]).To(MatchError(ContainSubstring("this CA's own CRL")))
+			Expect(verdicts[0]).To(MatchError(ContainSubstring("openvox-ca's own CRL")))
 			Expect(status(urlRoot).Failures).To(BeEquivalentTo(1))
 		})
 
@@ -581,7 +581,7 @@ var _ = Describe("MergeFetchedUpstreamCRLs", func() {
 				{URL: ownURL, CRL: own},
 			})
 			Expect(err).NotTo(HaveOccurred())
-			Expect(res.Verdicts[2]).To(MatchError(ContainSubstring("this CA's own CRL")))
+			Expect(res.Verdicts[2]).To(MatchError(ContainSubstring("openvox-ca's own CRL")))
 			Expect(buf.String()).To(ContainSubstring("may not remove it"),
 				"the entry names no ancestor, so it is ignored and the round stays complete")
 			Expect(buf.String()).To(ContainSubstring(`issuer="CN=Retired CA"`))
@@ -624,11 +624,11 @@ var _ = Describe("MergeFetchedUpstreamCRLs", func() {
 				{URL: urlSub, CRL: own},
 			})
 			Expect(err).NotTo(HaveOccurred())
-			Expect(res.Verdicts[1]).To(MatchError(ContainSubstring("this CA's own CRL")))
+			Expect(res.Verdicts[1]).To(MatchError(ContainSubstring("openvox-ca's own CRL")))
 			Expect(buf.String()).To(ContainSubstring("may not remove it"),
 				"precondition: the own-CRL entry is ignored, not partial")
 			Expect(buf.String()).To(ContainSubstring(`issuer="CN=Upstream Sub CA"`))
-			Expect(buf.String()).To(ContainSubstring("an entry serves this CA's own CRL"))
+			Expect(buf.String()).To(ContainSubstring("an entry serves openvox-ca's own CRL"))
 			Expect(upstream()).To(HaveKeyWithValue("Upstream Sub CA", int64(7)))
 			Expect(myCA.CRLChainRemoved()).To(Equal(removed))
 
@@ -999,7 +999,7 @@ var _ = Describe("MergeFetchedUpstreamCRLs", func() {
 			Entry("because an entry serves this CA's own CRL",
 				[]string{urlRoot, urlSub},
 				func() *x509.RevocationList { return crlBlocks(mustGetCRL(ctx, store))[0] },
-				"an entry serves this CA's own CRL"),
+				"an entry serves openvox-ca's own CRL"),
 		)
 
 		It("says nothing of it in a partial round, which never removes anything", func() {

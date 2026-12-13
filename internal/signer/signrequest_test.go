@@ -109,7 +109,7 @@ var _ = Describe("Signer request checks", func() {
 		err := (&Service{key: rsaKey}).Sign(&SignRequest{Digest: digest[:], HashFunc: crypto.SHA1}, resp)
 
 		Expect(err).To(MatchError(errSignRequestRefused))
-		Expect(err.Error()).To(ContainSubstring("hash function SHA-1 is not one the CA signs with"))
+		Expect(err.Error()).To(ContainSubstring("hash function SHA-1 is not one the CA key signs with"))
 		Expect(resp.Signature).To(BeNil())
 	})
 
@@ -118,7 +118,7 @@ var _ = Describe("Signer request checks", func() {
 		err := (&Service{key: rsaKey}).Sign(&SignRequest{Digest: []byte("arbitrary bytes"), HashFunc: 0}, resp)
 
 		Expect(err).To(MatchError(errSignRequestRefused))
-		Expect(err.Error()).To(ContainSubstring("hash function unknown hash value 0 is not one the CA signs with"))
+		Expect(err.Error()).To(ContainSubstring("hash function unknown hash value 0 is not one the CA key signs with"))
 		Expect(resp.Signature).To(BeNil())
 	})
 
@@ -147,7 +147,7 @@ var _ = Describe("Signer request checks", func() {
 
 		Expect(buf.String()).To(ContainSubstring("level=WARN"))
 		Expect(buf.String()).To(ContainSubstring(`msg="Refused a signing request"`))
-		Expect(buf.String()).To(ContainSubstring("hash function unknown hash value 0 is not one the CA signs with"))
+		Expect(buf.String()).To(ContainSubstring("hash function unknown hash value 0 is not one the CA key signs with"))
 		// The audit event is what the operator alerts on, not the message:
 		// a literal, because from v1.0.0-beta2 the value is public API, and
 		// renaming audit.SignerRequestRefused must fail here.
@@ -230,7 +230,7 @@ var _ = DescribeTable("Signer request checks accept exactly SHA-256, SHA-384 and
 			Expect(err).NotTo(HaveOccurred())
 		} else {
 			Expect(err).To(MatchError(errSignRequestRefused))
-			Expect(err.Error()).To(ContainSubstring("is not one the CA signs with"))
+			Expect(err.Error()).To(ContainSubstring("is not one the CA key signs with"))
 		}
 	},
 	everyHashEntry(),

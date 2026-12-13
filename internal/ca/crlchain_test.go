@@ -1876,7 +1876,7 @@ var _ = Describe("CRL cache loading", func() {
 		restarted := ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		restarted.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
 		Expect(restarted.Init(ctx)).To(Succeed(), "a foreign block 0 must not stop the CA starting")
-		Expect(buf.String()).To(ContainSubstring("does not lead with this CA's own CRL"))
+		Expect(buf.String()).To(ContainSubstring("does not lead with the CA certificate's own CRL"))
 	})
 
 	It("emits no such warning on a healthy chain", func() {
@@ -1897,7 +1897,7 @@ var _ = Describe("CRL cache loading", func() {
 		restarted := ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		restarted.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
 		Expect(restarted.Init(ctx)).To(Succeed())
-		Expect(buf.String()).NotTo(ContainSubstring("does not lead with this CA's own CRL"))
+		Expect(buf.String()).NotTo(ContainSubstring("does not lead with the CA certificate's own CRL"))
 	})
 
 	It("answers revocation from our own block when a foreign one leads", func() {
@@ -1942,7 +1942,7 @@ var _ = Describe("CRL cache loading", func() {
 		// correctly, but every write path still fails closed on this blob, so the
 		// remedy has to survive the repair -- and it must stay distinguishable
 		// from the stale-duplicate case, which needs no operator action.
-		Expect(buf.String()).To(ContainSubstring("does not lead with this CA's own CRL"),
+		Expect(buf.String()).To(ContainSubstring("does not lead with the CA certificate's own CRL"),
 			"the remedy must be named on the shape where writes are refused")
 		Expect(buf.String()).To(ContainSubstring("found later in the stored chain"))
 	})
@@ -1983,7 +1983,7 @@ var _ = Describe("CRL cache loading", func() {
 		restarted.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
 		Expect(restarted.Init(ctx)).To(Succeed(),
 			"an undecodable chain behind a foreign block 0 must not stop the CA starting")
-		Expect(buf.String()).To(ContainSubstring("does not lead with this CA's own CRL"))
+		Expect(buf.String()).To(ContainSubstring("does not lead with the CA certificate's own CRL"))
 		Expect(buf.String()).To(ContainSubstring("Could not decode the stored CRL chain"))
 
 		// The consequence, recorded rather than implied: it is answering from the

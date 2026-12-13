@@ -4481,7 +4481,7 @@ func (Release) Prepare(ver string) error {
 	body := fmt.Sprintf(`Sets the release version to %s. Once this merges, cut the release by pushing the tag (see docs/development/releasing.md):
 
     git fetch %s
-    git tag -a v%s %s/main -m "OpenVox CA %s"
+    git tag -a v%s %s/main -m "openvox-ca %s"
     git push %s v%s
 `, ver, remote, ver, remote, ver, remote, ver)
 	if isDev {
@@ -6428,7 +6428,7 @@ config:
       renew_before: 720h
       store: {secret: {name: puppetserver-tls, namespace: openvox}}
 `,
-			wants: []string{"CA admin credential"},
+			wants: []string{"openvox-ca admin credential"},
 		},
 		{
 			// The new apiAccessReason arm. Without a case, removing it makes an

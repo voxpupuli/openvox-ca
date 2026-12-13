@@ -8,7 +8,7 @@ Description: Certificate name for this host:
  .
  Unless an admin list is already configured (puppet_server in
  /etc/openvox-ca/config.yaml, or a systemd drop-in), the certificate is also
- made a CA administrator, so that this host can sign, revoke and clean
+ made an openvox-ca administrator, so that this host can sign, revoke and clean
  certificates through the API.
  .
  Leave this empty to let provisioning choose: the certname in puppet.conf if
@@ -26,11 +26,11 @@ Description: Unusable certificate name
 Template: openvox-ca/purge_ca_data
 Type: boolean
 Default: false
-Description: Remove the certificate authority's data?
- Purging openvox-ca can also delete /etc/puppetlabs/puppet/ssl/ca: the CA's
- private key, its certificate, and the record of everything it has issued and
- revoked, along with the links provisioning created to them.
+Description: Remove openvox-ca's data?
+ Purging openvox-ca can also delete /etc/puppetlabs/puppet/ssl/ca: the CA
+ private key and certificate, and the record of everything openvox-ca has
+ issued and revoked, along with the links provisioning created to them.
  .
- Every certificate this CA has issued stops being verifiable, and this cannot
- be undone. The rest of /etc/puppetlabs/puppet/ssl, which may belong to
+ Every certificate openvox-ca has issued stops being verifiable, and this
+ cannot be undone. The rest of /etc/puppetlabs/puppet/ssl, which may belong to
  openvox-agent or OpenVox Server, is left alone.

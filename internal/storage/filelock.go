@@ -229,7 +229,7 @@ func (l *fileLocks) acquire(ctx context.Context, name string) (Unlocker, error) 
 		}
 		if locked {
 			if waiting {
-				slog.Info("Acquired the CA lock the other process was holding", "name", name)
+				slog.Info("Acquired the openvox-ca lock the other process was holding", "name", name)
 			}
 			return &fileUnlocker{f: f, local: local, path: path}, nil
 		}
@@ -242,7 +242,7 @@ func (l *fileLocks) acquire(ctx context.Context, name string) (Unlocker, error) 
 			// from a hang. Mirrors the announcement EnsureReady makes before its
 			// own migration lock.
 			waiting = true
-			slog.Info("Waiting for the CA lock: another process on this host holds it",
+			slog.Info("Waiting for the openvox-ca lock: another process on this host holds it",
 				"name", name, "lock_file", path)
 		}
 
@@ -253,7 +253,7 @@ func (l *fileLocks) acquire(ctx context.Context, name string) (Unlocker, error) 
 			_ = f.Close()
 			local.Unlock()
 			return nil, fmt.Errorf(
-				"another process on this host holds the CA lock %q (%s): %w", name, path, ctx.Err())
+				"another process on this host holds the openvox-ca lock %q (%s): %w", name, path, ctx.Err())
 		case <-timer.C:
 		}
 		backoff = min(backoff*2, fileLockRetryMax)

@@ -178,7 +178,7 @@ var _ = Describe("POST /renew/{subject}", func() {
 		rr := httptest.NewRecorder()
 		early.ServeHTTP(rr, httptest.NewRequest("POST", "/renew/early-node", nil))
 		Expect(rr.Code).To(Equal(http.StatusServiceUnavailable), rr.Body.String())
-		Expect(rr.Body.String()).To(ContainSubstring("CA not ready"))
+		Expect(rr.Body.String()).To(ContainSubstring("openvox-ca not ready"))
 	})
 
 	It("reissues a pp_cli_auth certificate over its own key", func() {
@@ -226,7 +226,7 @@ var _ = Describe("POST /renew/{subject}", func() {
 			issue("managed-node")
 			myCA.ManagedCerts = []ca.ManagedCert{{Spec: ca.CertSpec{Subject: "managed-node"}}}
 			return "/renew/managed-node", nil, "managed-node"
-		}, http.StatusConflict, "managed by this CA"),
+		}, http.StatusConflict, "managed by openvox-ca"),
 		Entry("a revoked certificate", func() (string, []byte, string) {
 			issue("revoked-node")
 			Expect(myCA.Revoke(ctx, "revoked-node")).To(Succeed())
@@ -255,7 +255,7 @@ var _ = Describe("POST /renew/{subject}", func() {
 		Entry("a certificate this CA did not sign", func() (string, []byte, string) {
 			mint("foreign-node", 2048, true, time.Now().Add(time.Hour))
 			return "/renew/foreign-node", nil, "foreign-node"
-		}, http.StatusConflict, "not issued by this CA"),
+		}, http.StatusConflict, "not issued by openvox-ca"),
 		Entry("a re-key onto a CSR key below policy", func() (string, []byte, string) {
 			issue("weak-csr-node")
 			key, err := rsa.GenerateKey(rand.Reader, 1024)

@@ -169,7 +169,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 		ocspResponder: true,
 		scrapeSuccess: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "collector", "scrape_success"),
-			"1 if the most recent CA metrics scrape succeeded, 0 otherwise.",
+			"1 if the most recent gather from storage succeeded, 0 otherwise.",
 			nil, nil),
 		scrapeDuration: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "collector", "scrape_duration_seconds"),
@@ -186,7 +186,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 			nil, nil),
 		caReady: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "", "ca_ready"),
-			"1 when the CA has finished initialising and can serve requests, 0 otherwise.",
+			"1 when openvox-ca has finished initialising and can serve requests, 0 otherwise.",
 			nil, nil),
 		crlUpdateFailures: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "crl", "update_failures_total"),
@@ -198,7 +198,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 				"inventory read while resolving the subject's serial. Not every revocation that "+
 				"missed the CRL lands here: one refused at a cross-node lock acquisition, or at a "+
 				"same-host one on filesystem and SQLite, fails ahead of any CRL work and is not "+
-				"counted here, so this is a lower bound (where the CA swallows such a failure, the "+
+				"counted here, so this is a lower bound (where openvox-ca swallows such a failure, the "+
 				"renewal and reissue retire steps count it on openvoxca_supersede_failures_total and "+
 				"a clean's revoke step on openvoxca_clean_failures_total), while on filesystem and "+
 				"SQLite a revocation that queued past lockTimeout behind another goroutine in this "+
@@ -209,8 +209,9 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 		crlSyncFailures: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "crl", "sync_failures_total"),
 			"Total failures to reload the stored CRL into the copy this replica's revocation checks "+
-				"read — an unreadable or unparseable CRL, or one this CA did not sign. While it is "+
-				"rising, a certificate revoked on another replica may still be accepted here.",
+				"read — an unreadable or unparseable CRL, or one not signed by the current CA "+
+				"certificate. While it is rising, a certificate revoked on another replica may "+
+				"still be accepted here.",
 			nil, nil),
 		ocspIndexSyncFailures: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "ocsp_index", "sync_failures_total"),
@@ -223,7 +224,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 			prometheus.BuildFQName(namespace, "inventory_verify", "failures_total"),
 			"Total failed periodic inventory verifications, by reason. reason=\"tampered\" is a "+
 				"pass whose integrity value no longer matched the inventory: an edit made behind "+
-				"the CA's back, and the one to alert on. reason=\"read_error\" is a pass that "+
+				"openvox-ca's back, and the one to alert on. reason=\"read_error\" is a pass that "+
 				"could not read the inventory at all. Every replica verifies on every backend, "+
 				"once per inventory_verify_interval_sec.",
 			[]string{"reason"}, nil),
@@ -242,7 +243,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 			"Total certificate requests refused because the subject already held something, by "+
 				"state: requested (a pending CSR), signed or revoked (a certificate). An agent "+
 				"waiting to be signed resubmits its CSR on every poll, so state=\"requested\" "+
-				"rises steadily on a healthy CA with unsigned requests; signed and revoked mean "+
+				"rises steadily on a healthy deployment with unsigned requests; signed and revoked mean "+
 				"a node that will not enrol until it is cleaned. Always 0 with "+
 				"allow_duplicate_certs, which accepts these.",
 			[]string{"state"}, nil),
@@ -294,7 +295,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 		supersedePending: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "supersede", "pending"),
 			"Certificates a renewal has replaced that are still inside their overlap window and "+
-				"not yet revoked. Each one is a credential this CA still accepts even though "+
+				"not yet revoked. Each one is a credential openvox-ca still accepts even though "+
 				"something newer has taken its place, so this measures the exposure "+
 				"superseded_cert_revoke_after_sec buys. Read from storage, so after a failed gather "+
 				"it is the last successful one's value, for up to an hour. It returns to zero as the sweep drains "+
@@ -337,14 +338,14 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 			nil, nil),
 		crlChainNextUpdate: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "crl_chain", "next_update_timestamp_seconds"),
-			"NextUpdate (expiry) time of each upstream CRL published alongside this CA's own, "+
+			"NextUpdate (expiry) time of each upstream CRL published alongside openvox-ca's own, "+
 				"labelled by issuer, in seconds since the Unix epoch. Deliberately a separate series "+
 				"from openvoxca_crl_next_update_timestamp_seconds: an expiring upstream CRL is fixed at "+
 				"the parent CA, not here, so it needs its own alert and its own runbook.",
 			[]string{"issuer"}, nil),
 		crlChainThisUpdate: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "crl_chain", "this_update_timestamp_seconds"),
-			"ThisUpdate (issue) time of each upstream CRL published alongside this CA's own, "+
+			"ThisUpdate (issue) time of each upstream CRL published alongside openvox-ca's own, "+
 				"labelled by issuer, in seconds since the Unix epoch. Taken from the same CRL as "+
 				"openvoxca_crl_chain_next_update_timestamp_seconds for that issuer, so the two give "+
 				"its lifetime, which the upstream expiry warning is measured against.",
@@ -387,10 +388,10 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 			"Total ancestors whose published CRL has been dropped from the chain: because "+
 				"crl_chain.file stopped listing them, because an authoritative crl_chain.urls "+
 				"round (every entry yielding its issuer's full CRL from the CA bundle, every "+
-				"entry over https:// or file:///, none serving this CA's own CRL, no two naming "+
+				"entry over https:// or file:///, none serving openvox-ca's own CRL, no two naming "+
 				"the same ancestor) no longer served them, or because their certificate has left "+
 				"the stored CA bundle, so nothing signs that CRL any more. The removal is honoured "+
-				"but cannot be undone here, because this CA cannot re-sign another CA's list. A "+
+				"but cannot be undone here, because openvox-ca cannot re-sign another CA's list. A "+
 				"deliberate removal increments this on the pass that applies it; a `cat` glob "+
 				"that matched one file fewer, or a URL list missing an entry, increments it the "+
 				"same way, which is why it is worth an alert. The log line names which cause "+
@@ -414,7 +415,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 				"CRL: a transport or HTTP failure, a response that is not exactly one CRL, one over "+
 				"4 MiB as received, a CRL over 4 MiB as PEM, a CRL no certificate in the CA bundle "+
 				"signed, a delta or IDP-scoped CRL, one older than the CRL already published, an "+
-				"expired one, or this CA's own CRL; or, in a round whose CRLs together would push "+
+				"expired one, or openvox-ca's own CRL; or, in a round whose CRLs together would push "+
 				"the published upstream chain past 4 MiB, every entry that would otherwise have "+
 				"succeeded. The log line names the reason. A merge that fails on the lock or "+
 				"storage counts in openvoxca_crl_update_failures_total instead, not here. A "+
@@ -429,7 +430,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 				"from a crl_chain.urls entry once per fetch round, which also counts as a fetch "+
 				"failure. The published CRL is kept, so revocation is unaffected; a rising value "+
 				"means the source is stale, rolled back or replayed. Check whatever refreshes "+
-				"the file, or the upstream behind the URL, not the CA bundle. On a CA with several "+
+				"the file, or the upstream behind the URL, not the CA bundle. With several openvox-ca "+
 				"replicas and mirror entries, a short burst just after an upstream republishes is a "+
 				"lagging mirror and harmless; a rise that persists is not.",
 			nil, nil),
@@ -675,10 +676,10 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	if err != nil {
 		ch <- prometheus.MustNewConstMetric(c.scrapeSuccess, prometheus.GaugeValue, 0)
 		if published == nil {
-			slog.Warn("Prometheus CA metrics scrape failed", "error", err)
+			slog.Warn("Prometheus metrics scrape failed", "error", err)
 			return
 		}
-		slog.Warn("Prometheus CA metrics scrape failed; republishing the last successful gather",
+		slog.Warn("Prometheus metrics scrape failed; republishing the last successful gather",
 			"error", err, "gathered_at", lastSuccess.UTC().Format(time.RFC3339))
 	} else {
 		ch <- prometheus.MustNewConstMetric(c.scrapeSuccess, prometheus.GaugeValue, 1)

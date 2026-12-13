@@ -6653,7 +6653,7 @@ var _ = Describe("first-boot's node-certificate step", func() {
 				// joining the estate's existing CA.
 				Expect(r.output).To(And(
 					ContainSubstring("Use the existing CA"),
-					ContainSubstring("Or run a new, separate CA here"),
+					ContainSubstring("Or use the separate CA in"),
 				))
 			},
 			// The compile-master shape: the CA has issued nothing at all.

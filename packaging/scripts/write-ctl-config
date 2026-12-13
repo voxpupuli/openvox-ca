@@ -208,13 +208,13 @@ tmp=$(mktemp "$ETCDIR/.ctl.yaml.XXXXXX") || {
 {
 	printf '%s\n' \
 		"# Written by openvox-ca's first-boot provisioning, on the run that linked this" \
-		"# host's serving certificate, so that openvox-ca-ctl reaches this host's CA" \
-		"# without flags. It is not part of the package and is never rewritten: it is" \
-		"# yours to edit. Delete it and the next run that relinks the serving" \
-		"# certificate -- a re-mint -- writes a fresh one." \
+		"# host's serving certificate, so that openvox-ca-ctl reaches this host's" \
+		"# openvox-ca without flags. It is not part of the package and is never" \
+		"# rewritten: it is yours to edit. Delete it and the next run that relinks the" \
+		"# serving certificate -- a re-mint -- writes a fresh one." \
 		"#" \
 		"# The client certificate is this host's node certificate, which can sign," \
-		"# revoke and clean while the server's admin allow-list names it -- as" \
+		"# revoke and clean while openvox-ca's admin allow-list names it -- as" \
 		"# provisioning arranges on a default install. Its key is readable by root and" \
 		"# puppet only, so run openvox-ca-ctl as root." \
 		"#" \
@@ -229,7 +229,7 @@ rm -f "$tmp"
 if [ "$written" -eq 0 ]; then
 	info "wrote $TARGET for https://$name:$port"
 else
-	warn "could not write $TARGET. The CA serves without it; give openvox-ca-ctl" \
+	warn "could not write $TARGET. openvox-ca serves without it; give openvox-ca-ctl" \
 		"--server-url, --ca-cert, --client-cert and --client-key instead."
 fi
 exit 0

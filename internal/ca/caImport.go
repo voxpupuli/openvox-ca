@@ -397,7 +397,7 @@ func importCAMaterial(ctx context.Context, store *storage.StorageService, certBu
 		// to validate before anything is written, once under the lock -- so a
 		// warning inside it reported one problem as two.
 		if superseded > 0 {
-			slog.Warn("Discarding superseded copies of this CA's own CRL from the imported chain",
+			slog.Warn("Discarding superseded copies of the CA certificate's own CRL from the imported chain",
 				"discarded", superseded, "kept_crl_number", plan[0].Number)
 		}
 		// Checked before the early return, so every import shape gets it --
@@ -474,7 +474,7 @@ func planCRLImport(ctx context.Context, store *storage.StorageService, crlPEM []
 			if !foundOurs {
 				return nil, 0, false, fmt.Errorf("the stored CRL chain contains no CRL signed by the CA certificate "+
 					"being imported, and no --crl-chain was supplied to replace it: pass --crl-chain "+
-					"with this CA's own CRL, or remove the stored CRL to have a fresh empty one generated "+
+					"with that CA certificate's own CRL, or remove the stored CRL to have a fresh empty one generated "+
 					"(%d block(s) currently stored)", len(stored))
 			}
 			if sameCRLOrder(stored, ordered) {
@@ -519,7 +519,7 @@ func planCRLImport(ctx context.Context, store *storage.StorageService, crlPEM []
 		//
 		// So the same newest-wins rule applies across the two sources.
 		if stale := ownCRLIn(stored, caCert); stale != nil && newerCRL(stale, ordered[0]) {
-			slog.Warn("The supplied chain's copy of this CA's CRL is older than the stored one; "+
+			slog.Warn("The supplied chain's copy of the CA certificate's CRL is older than the stored one; "+
 				"keeping the stored copy",
 				"supplied_crl_number", ordered[0].Number, "stored_crl_number", stale.Number)
 			ordered[0] = stale

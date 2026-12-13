@@ -14,15 +14,15 @@
 # with the substitution already applied.
 
 [Unit]
-Description=OpenVox Certificate Authority
+Description=openvox-ca, the OpenVox certificate service
 Documentation=https://github.com/voxpupuli/openvox-ca/blob/main/docs/systemd.md
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 # openvox-ca reports READY=1 once its listener is accepting connections, so
-# anything ordered after this unit starts against a CA that is genuinely
-# serving rather than one that has merely been forked.
+# anything ordered after this unit starts against an openvox-ca that is
+# genuinely serving rather than one that has merely been forked.
 Type=notify
 
 # Readiness is reported by the frontend child process, not the launcher: only
@@ -46,7 +46,7 @@ ExecStart=@BINDIR@/openvox-ca
 # not a backend health check -- see docs/systemd.md for what it does and does
 # not catch.
 #
-# 90s, not 60s: composing the status text takes the CA's read lock, and a
+# 90s, not 60s: composing the status text takes openvox-ca's read lock, and a
 # storage operation holding the write lock is bounded by a 60s cluster-lock
 # timeout. An equal budget would leave no headroom between "slow backend" and
 # "kill the service".
@@ -129,8 +129,9 @@ User=puppet
 Group=puppet
 
 # The only writable path under ProtectSystem=strict below, and it is the CA
-# directory alone. A filesystem-backend CA writes a signed certificate, a
-# serial and a CRL under here, so without this the service cannot issue.
+# directory alone. On the filesystem backend openvox-ca writes a signed
+# certificate, a serial and a CRL under here, so without this the service
+# cannot issue.
 #
 # Deliberately narrower than openvox-ca-first-boot.service, which gets the
 # parent /etc/puppetlabs/puppet/ssl because it links certs/ca.pem and crl.pem
@@ -146,24 +147,24 @@ Group=puppet
 #
 # Three more writers outside cadir need the same drop-in. A managed certificate
 # with a `files` store writes outside cadir by definition; see "managed
-# certificates" in docs/configuration.md. The CA's own serving certificate --
-# `serving_cert` -- always does too, because its `files` store must sit
-# outside cadir, which the CA reserves against every file store, and cadir is
-# the only path this unit makes writable. The difference is the consequence:
-# a managed certificate that cannot be written is logged and retried on the
-# next pass, but the serving certificate is what the listener presents, so an
-# unwritable store is fatal and the CA refuses to start. A file_export target
-# (docs/file-export.md) needs its directory granted too; one that cannot be
-# written is logged and retried every interval, and OpenVoxCAFileExportStale
-# fires, but the CA keeps serving.
+# certificates" in docs/configuration.md. openvox-ca's own serving certificate
+# -- `serving_cert` -- always does too, because its `files` store must sit
+# outside cadir, which openvox-ca reserves against every file store, and
+# cadir is the only path this unit makes writable. The difference is the
+# consequence: a managed certificate that cannot be written is logged and
+# retried on the next pass, but the serving certificate is what the listener
+# presents, so an unwritable store is fatal and openvox-ca refuses to start.
+# A file_export target (docs/file-export.md) needs its directory granted too;
+# one that cannot be written is logged and retried every interval, and
+# OpenVoxCAFileExportStale fires, but openvox-ca keeps serving.
 #
 # A cadir OpenVox Server may take back needs this unit to run as OpenVox
 # Server's user, which User=puppet above already does; see "Sharing the cadir
 # with OpenVox Server" in docs/storage-backends.md.
 ReadWritePaths=/etc/puppetlabs/puppet/ssl/ca
 
-# Hardening. The CA holds a private key that signs every certificate in the
-# estate, so it should reach as little of the system as possible.
+# Hardening. openvox-ca holds the CA private key, which signs every certificate
+# in the estate, so it should reach as little of the system as possible.
 #
 # The signer holds the decrypted CA private key in memory for its whole life,
 # so a core dump would write that key to /var/lib/systemd/coredump -- defeating
@@ -211,8 +212,8 @@ UMask=0077
 # the unit stops -- the UID, not this unit's processes. That was harmless while
 # the service ran as a private `puppet-ca` account. It is not once the account
 # is `puppet`, which is shared with openvox-agent and openvox-server by design
-# (see above), because a co-located CA and Server is exactly the deployment
-# that sharing exists for.
+# (see above), because openvox-ca co-located with OpenVox Server is exactly the
+# deployment that sharing exists for.
 #
 # It is dropped rather than justified, because it protects nothing here.
 # openvox-ca creates no System V or POSIX IPC object at all: its only IPC is

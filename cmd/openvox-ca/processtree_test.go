@@ -170,9 +170,9 @@ func jsonRecordRole(data []byte, msg string) string {
 // connections; nothing orders the signer's ready line before that, so the
 // specs wait for each record rather than reading once.
 var recordPerRole = []struct{ msg, role string }{
-	{"CA processes started", roleLauncher},
+	{"Signer and frontend processes started", roleLauncher},
 	{"Signer process ready", roleSigner},
-	{"Starting Puppet CA", roleFrontend},
+	{"Starting openvox-ca", roleFrontend},
 }
 
 // scrape fetches /metrics from addr and parses it. It asserts through g, so
@@ -249,7 +249,7 @@ var _ = Describe("the single-process server's role", func() {
 
 		data, err := os.ReadFile(logPath)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(jsonRecordRole(data, "Starting Puppet CA")).To(Equal(roleSingleProcess))
+		Expect(jsonRecordRole(data, "Starting openvox-ca")).To(Equal(roleSingleProcess))
 	})
 })
 

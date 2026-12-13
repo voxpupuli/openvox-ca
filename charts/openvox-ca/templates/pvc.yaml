@@ -12,7 +12,7 @@ metadata:
   {{- if or .Values.persistence.retain .Values.commonAnnotations .Values.persistence.annotations }}
   annotations:
     {{- if .Values.persistence.retain }}
-    # A filesystem-backend CA keeps its private key here; do not let `helm
+    # On the filesystem backend the CA private key lives here; do not let `helm
     # uninstall` take the volume with it.
     helm.sh/resource-policy: keep
     {{- end }}

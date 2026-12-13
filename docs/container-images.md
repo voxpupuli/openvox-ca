@@ -89,8 +89,8 @@ are appended to the entrypoint, exactly like running the binary, and replace
 that command entirely, so restate `--cadir` in them. While the default command
 runs, its `--cadir` also outranks a `cadir` set in a configuration file.
 
-Mount a volume at `/etc/puppetlabs/puppet/ssl` so the CA survives container
-restarts, and publish port 8140:
+Mount a volume at `/etc/puppetlabs/puppet/ssl` so openvox-ca's state survives
+container restarts, and publish port 8140:
 
 ```console
 $ docker run -d --name openvox-ca \
@@ -100,23 +100,24 @@ $ docker run -d --name openvox-ca \
 ```
 
 On first run this bootstraps a new CA under `/etc/puppetlabs/puppet/ssl/ca`, and
-the CA issues its own serving certificate, for the names `puppet` and
+openvox-ca issues its own serving certificate, for the names `puppet` and
 `localhost`, into `/etc/puppetlabs/puppet/ssl` beside it. Its certname, the
 inventory slot it occupies, is `openvox-ca` rather than `puppet`, so on a CA
-carried over from Puppet it does not displace an existing `puppet` certificate. The volume keeps both,
-and the CA renews the certificate before it expires. A volume mounted somewhere
-else, with `--cadir` pointed into it, keeps the CA but not the certificate,
-which the baked configuration always writes to `/etc/puppetlabs/puppet/ssl`:
-the CA issues a new one whenever the container is recreated. Give such a
-deployment its own configuration, with the `store` paths on that volume. An
-agent left at its default server name, `puppet`, verifies that certificate as it stands, and the CA's
-private key stays in the signer process rather than on the listener (see
+directory carried over from Puppet it does not displace an existing `puppet`
+certificate. The volume keeps both, and openvox-ca renews the certificate before
+it expires. A volume mounted somewhere else, with `--cadir` pointed into it,
+keeps the CA directory but not the certificate, which the baked configuration
+always writes to `/etc/puppetlabs/puppet/ssl`: openvox-ca issues a new one
+whenever the container is recreated. Give such a deployment its own
+configuration, with the `store` paths on that volume. An agent left at its
+default server name, `puppet`, verifies that certificate as it stands, and the
+CA's private key stays in the signer process rather than on the listener (see
 [process isolation](ca-key-security.md#process-isolation)).
 
 That comes from the configuration baked into the image at
 `/etc/openvox-ca/config.yaml`
 ([its source](https://github.com/voxpupuli/openvox-ca/blob/main/packaging/container/config.yaml)),
-which sets [`serving_cert`](configuration.md#the-cas-own-serving-certificate)
+which sets [`serving_cert`](configuration.md#openvox-cas-own-serving-certificate)
 and nothing else. To serve another name, or to configure anything else (mTLS,
 a storage backend, autosigning), mount your own file over it, or set
 `OPENVOX_CA_CONFIG` to where you mounted it. The [health check](#health-check)
@@ -195,7 +196,7 @@ kubelet cannot verify that a name is non-root, and the container stops at
 
 A named volume like the one above is created with the right ownership
 automatically. A bind mount is not, so `chown` the host directory to
-`65532:65532` before starting the container, or the CA cannot write its state. Under rootless Podman
+`65532:65532` before starting the container, or openvox-ca cannot write its state. Under rootless Podman
 the container's uid maps to a subordinate uid on the host, so a plain `chown`
 leaves the directory unwritable — use `podman unshare chown <uid>:<gid> <dir>`,
 or mount with the `:U` suffix. Under Kubernetes, `fsGroup` on the pod covers
@@ -206,7 +207,7 @@ PersistentVolumeClaims and `emptyDir`, but the kubelet does not apply it to a
 itself. The private keys are written `0600`, readable by their owner alone, and
 openvox-ca never changes the owner or mode of an existing file. Re-own a Docker
 or Podman volume or bind mount to `65532:65532` before starting the container,
-and do it for every volume the CA reads, not only its `--cadir`: a
+and do it for every volume openvox-ca reads, not only its `--cadir`: a
 `crl_chain.file` kept on another volume and left unreadable fails every chain
 refresh. Under Kubernetes the Helm chart runs the pod as `65532:65532` through
 `podSecurityContext`. Where the kubelet applies `fsGroup` to the volume, as it
@@ -232,8 +233,8 @@ not work, and needs another route:
   --target=openvox-ca -- kill -HUP 1`. It must run as the server's uid, which a
   pod-level `runAsUser` gives it, and `--profile=restricted` lets a namespace
   that enforces the `restricted` Pod Security standard admit it. That container
-  can read the CA's private keys through the server's `/proc/1/root`, so pin the
-  image by digest and give it the trust you give the CA image itself.
+  can read openvox-ca's private keys through the server's `/proc/1/root`, so pin
+  the image by digest and give it the trust you give the openvox-ca image itself.
 - **Healthchecks.** A Docker or Compose healthcheck that runs `curl` or `wget`
   cannot run here. The image's own [health check](#health-check), `openvox-ca
   healthcheck`, needs neither, and Kubernetes `httpGet` probes are unaffected,
@@ -286,7 +287,7 @@ server's config file, but not the arguments the server was started with:
   credentials, and reads only the status code and, on a failure, the
   `not_ready` reason, which it prints quoted and which cannot change its
   result. It also has no way to know which name or CA a deployment's
-  certificate should verify against: a CA
+  certificate should verify against: openvox-ca
   serving its own certificate, which cannot be verified at all, is still
   reported healthy.
 

@@ -92,8 +92,8 @@ func newGenerateCmd() *cobra.Command {
 		Long: `Mint a certificate directly against the configured storage backend and CA key
 provider. No running server, no API, and no admin client certificate.
 
-The certificate is issued through the CA's own signing path, so it takes a
-serial from the CA's generator, is written to the inventory, appears in
+The certificate is issued through openvox-ca's own signing path, so it takes a
+serial from its generator, is written to the inventory, appears in
 "openvox-ca-ctl list --all", is swept by the expiry job, and can be revoked by
 name -- unlike one signed out of band with openssl.
 
@@ -156,7 +156,7 @@ before a server exists.`,
 				return fmt.Errorf("--certname: %w", err)
 			}
 			if ppCliAuth && cfg.NoPpCliAuth {
-				return fmt.Errorf("this CA is configured with no_pp_cli_auth, so a pp_cli_auth " +
+				return fmt.Errorf("openvox-ca is configured with no_pp_cli_auth, so a pp_cli_auth " +
 					"certificate would grant nothing. Add the certname to the admin allow list " +
 					"with --puppet-server instead, or unset no_pp_cli_auth")
 			}
@@ -248,7 +248,7 @@ before a server exists.`,
 			noteRenewOnline(out, force, enforced, certname)
 
 			if err := myCA.Init(ctx); err != nil {
-				return fmt.Errorf("loading the CA: %w", err)
+				return fmt.Errorf("loading the CA key and certificate: %w", err)
 			}
 
 			if ppCliAuth {
@@ -316,7 +316,7 @@ before a server exists.`,
 	f.StringVar(&caDir, "cadir", "", "CA storage directory (overrides the config file)")
 	f.StringVar(&certname, "certname", "", "Subject name for the certificate")
 	f.StringSliceVar(&dnsNames, "dns", nil, "DNS alt names (repeatable, or comma-separated)")
-	f.BoolVar(&ppCliAuth, "pp-cli-auth", false, "Grant CA administrator access via the pp_cli_auth extension")
+	f.BoolVar(&ppCliAuth, "pp-cli-auth", false, "Grant openvox-ca administrator access via the pp_cli_auth extension")
 	f.StringVar(&keyOut, "key-out", "", "Write the private key here (default: the cadir's private directory)")
 	f.StringVar(&certOut, "cert-out", "", "Write the certificate here instead of stdout")
 	f.DurationVar(&ttl, "ttl", 0, "Certificate lifetime, e.g. 8760h for one year")
@@ -399,8 +399,8 @@ func assertCAUsable(ctx context.Context, myCA *ca.CA, store *storage.StorageServ
 
 	switch {
 	case !hasCert && !hasKey:
-		return fmt.Errorf("no CA exists in %s: refusing to create one. This command issues from an "+
-			"existing CA -- start the server once to bootstrap, or complete 'openvox-ca csr' and "+
+		return fmt.Errorf("no CA certificate or key exists in %s: refusing to create them. This command "+
+			"issues under an existing CA key -- start openvox-ca once to bootstrap, or complete 'openvox-ca csr' and "+
 			"'openvox-ca import-ca-cert' to run under an external root", cfg.CADir)
 	case !hasCert:
 		return fmt.Errorf("a CA key exists but its certificate is missing from %s: install the signed "+
@@ -551,14 +551,14 @@ func probeBackendCapabilities(ctx context.Context, store *storage.StorageService
 // each replica does within crl_sync_interval_sec unless its sync is failing.
 func warnAdminCredential(w io.Writer, certname, keyPath string) {
 	_, _ = fmt.Fprintf(w, `
-WARNING: --pp-cli-auth mints a full CA administrator credential.
+WARNING: --pp-cli-auth mints a full openvox-ca administrator credential.
 
   Whoever holds the private key
     %s
   will be able to sign any pending request, sign all of them, generate a
   certificate for any name, revoke and clean any certificate, import
-  certificates, and re-sign the CRL -- on this CA, without being listed in the
-  admin allow list.
+  certificates, and re-sign the CRL -- on openvox-ca, without being listed
+  in the admin allow list.
 
   Withdrawing it is not one step:
     1. openvox-ca-ctl revoke --certname %s
@@ -644,12 +644,12 @@ func reportSuccess(w io.Writer, store *storage.StorageService, result *ca.Genera
 		_, _ = fmt.Fprintf(w, "The previous certificate for %s was revoked. A running server honours it "+
 			"until it reloads the CRL.\n", certname)
 		if cfg.Hostname != "" && certname == cfg.Hostname {
-			_, _ = fmt.Fprintf(w, "  That name is this CA's own hostname: if it is serving with that "+
+			_, _ = fmt.Fprintf(w, "  That name is openvox-ca's own hostname: if it is serving with that "+
 				"certificate, restart it with the new pair now.\n")
 		}
 	}
 	if ppCliAuth {
-		_, _ = fmt.Fprintf(w, "This certificate is a CA administrator credential. Treat the private key "+
+		_, _ = fmt.Fprintf(w, "This certificate is an openvox-ca administrator credential. Treat the private key "+
 			"accordingly.\n")
 	}
 }

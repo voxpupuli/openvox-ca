@@ -660,7 +660,7 @@ func (s *SecretConfig) validate(block Block, where string, secrets *[]secretRef,
 			// two entries that both spell one out describes a mistake the
 			// operator did not make, and offers a remedy they have already
 			// applied.
-			msg += ". An omitted namespace resolves to the CA pod's own, so it is treated " +
+			msg += ". An omitted namespace resolves to the openvox-ca pod's own, so it is treated " +
 				"as possibly naming the same Secret; spell both namespaces out if they " +
 				"genuinely differ"
 		}
@@ -790,7 +790,7 @@ func cleanPath(p string) string {
 // rather than printing nothing.
 func nsOrPod(ns string) string {
 	if ns == "" {
-		return "<the CA pod's namespace>"
+		return "<the openvox-ca pod's namespace>"
 	}
 	return ns
 }
@@ -836,7 +836,7 @@ func (c Config) CheckExportOverlapIn(block Block, exportTargets [][2]string) err
 				// The conservative arm. The two namespaces may render as
 				// visibly different, so say why they are being treated as one
 				// and give the cheap remedy before the structural ones.
-				remedy = "One of them omits its namespace, which resolves to the CA pod's own " +
+				remedy = "One of them omits its namespace, which resolves to the openvox-ca pod's own " +
 					"-- not known before the Kubernetes client exists -- so the pair is " +
 					"refused rather than risked. Spell both namespaces out if they genuinely " +
 					"differ; otherwise " + "give the managed certificate a Secret of its own, " +
@@ -938,7 +938,7 @@ func (c Config) CheckReservedPathsIn(block Block, reserved []ReservedPath) error
 				// which is the exact failure the Block type was added to stop.
 				return fmt.Errorf("%s stores its %s at %q, which %s %s (%s): "+
 					"this file store is overwritten on every issuance, and "+
-					"these are the CA's own files. Give the certificate a path of its own",
+					"these are openvox-ca's own files. Give the certificate a path of its own",
 					block.WithCertname(i, c[i].Certname), p.field, p.path, scope,
 					r.Setting, root)
 			}

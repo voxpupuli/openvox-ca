@@ -43,7 +43,7 @@ helm.sh/chart: {{ include "openvox-ca.chart" . | quote }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
 app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
-app.kubernetes.io/component: certificate-authority
+app.kubernetes.io/component: certificate-service
 app.kubernetes.io/part-of: openvox
 {{- with .Values.commonLabels }}
 {{ toYaml . }}
@@ -1040,7 +1040,7 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- $mount := trimSuffix "/" .Values.persistence.mountPath -}}
 {{- $cfgCadir := dig "cadir" "" $config | toString | trimSuffix "/" -}}
 {{- if and $cfgCadir (ne $cfgCadir $mount) (not (hasPrefix (printf "%s/" $mount) $cfgCadir)) -}}
-{{- fail (printf "config.cadir is %q, which is outside the volume mounted at %q, and the root filesystem is read-only by default so the CA could not write there. Point cadir inside the mount, or set persistence.mountPath to a parent of it." $cfgCadir $mount) -}}
+{{- fail (printf "config.cadir is %q, which is outside the volume mounted at %q, and the root filesystem is read-only by default so openvox-ca could not write there. Point cadir inside the mount, or set persistence.mountPath to a parent of it." $cfgCadir $mount) -}}
 {{- end -}}
 {{/*
   serving_cert makes the CA issue the certificate its own listener presents, and
@@ -1072,7 +1072,7 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- $conflict := dig "cert" "" $src -}}
 {{- if not $conflict }}{{ $conflict = dig "key" "" $src }}{{ end -}}
 {{- if $conflict -}}
-{{- fail (printf "config.serving_cert makes the CA issue and renew the certificate its own listener presents, but %s also supplies one — and openvox-ca refuses to start with both, because they are two answers to which certificate the listener presents. Self-provisioning never writes to the paths tls_cert/tls_key name, so it cannot take them over. Remove %s to let the CA issue its own, or drop config.serving_cert to keep supplying one." $conflict $conflict) -}}
+{{- fail (printf "config.serving_cert makes openvox-ca issue and renew the certificate its own listener presents, but %s also supplies one — and openvox-ca refuses to start with both, because they are two answers to which certificate the listener presents. Self-provisioning never writes to the paths tls_cert/tls_key name, so it cannot take them over. Remove %s to let openvox-ca issue its own, or drop config.serving_cert to keep supplying one." $conflict $conflict) -}}
 {{- end -}}
 {{/*
   A serving_cert file store has to satisfy two constraints at once, and under
@@ -1103,10 +1103,10 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- $path := dig $field "" $files | toString | trimSuffix "/" -}}
 {{- if $path -}}
 {{- if and (ne $path $mount) (not (hasPrefix (printf "%s/" $mount) $path)) -}}
-{{- fail (printf "config.serving_cert.store.files.%s is %q, which is outside the volume mounted at %q, and the root filesystem is read-only by default so the CA could not write there — unless you mounted that path yourself through extraVolumes, which this check cannot see. Unlike a managed certificate, an unwritable serving store is fatal: the CA refuses to start rather than retrying. Use a Secret store, which is the better fit in Kubernetes and needs no volume — or put the pair at the mount root and set config.cadir to a subdirectory of it, since the CA also refuses a store inside its cadir and will not create a directory of its own." $field $path $mount) -}}
+{{- fail (printf "config.serving_cert.store.files.%s is %q, which is outside the volume mounted at %q, and the root filesystem is read-only by default so openvox-ca could not write there — unless you mounted that path yourself through extraVolumes, which this check cannot see. Unlike a managed certificate, an unwritable serving store is fatal: openvox-ca refuses to start rather than retrying. Use a Secret store, which is the better fit in Kubernetes and needs no volume — or put the pair at the mount root and set config.cadir to a subdirectory of it, since openvox-ca also refuses a store inside its cadir and will not create a directory of its own." $field $path $mount) -}}
 {{- end -}}
 {{- if and $cadir (or (eq $path $cadir) (hasPrefix (printf "%s/" $cadir) $path)) -}}
-{{- fail (printf "config.serving_cert.store.files.%s is %q, which is inside the cadir (%q) — and openvox-ca refuses any file store there, because a store overwrites its paths on every issuance and those are the CA's own files. By default this chart sets cadir to persistence.mountPath (%q), which is also the only writable path in the pod, so a file store needs config.cadir narrowed (for example %q/ca) and the pair kept at the mount root (%q/tls.crt, %q/tls.key) — the root rather than a subdirectory, because the CA will not create one and an unwritable serving store stops it starting. A Secret store avoids all of this and is the better fit in Kubernetes." $field $path $cadir $mount $mount $mount $mount) -}}
+{{- fail (printf "config.serving_cert.store.files.%s is %q, which is inside the cadir (%q) — and openvox-ca refuses any file store there, because a store overwrites its paths on every issuance and those are openvox-ca's own files. By default this chart sets cadir to persistence.mountPath (%q), which is also the only writable path in the pod, so a file store needs config.cadir narrowed (for example %q/ca) and the pair kept at the mount root (%q/tls.crt, %q/tls.key) — the root rather than a subdirectory, because openvox-ca will not create one and an unwritable serving store stops it starting. A Secret store avoids all of this and is the better fit in Kubernetes." $field $path $cadir $mount $mount $mount $mount) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -1154,7 +1154,7 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- $host := dig "host" "" $config | toString -}}
 {{- $loopback := or (hasPrefix "127." $host) (eq $host "localhost") -}}
 {{- if and (ne (include "openvox-ca.tlsConfigured" .) "true") (not (dig "no_tls_required" false $config)) (not $loopback) -}}
-{{- fail (printf "openvox-ca will refuse to start: no server TLS certificate is configured and the listen address (%s) is not loopback, which the server rejects as vulnerable to certificate injection.\n\nSet one of:\n  tls.existingSecret       a kubernetes.io/tls Secret holding the server certificate (recommended; Puppet agents require HTTPS)\n  config.tls_cert/tls_key  paths to a certificate you mount yourself\n  config.serving_cert      let the CA issue and renew its own, into a Secret or a file pair\n  env/extraEnv             OPENVOX_CA_TLS_CERT and OPENVOX_CA_TLS_KEY, to feed those paths in from a Secret\n  config.no_tls_required   true, only behind a trusted TLS proxy that re-originates TLS\n  listen.host              127.0.0.1 or localhost, for a sidecar-only deployment" $host) -}}
+{{- fail (printf "openvox-ca will refuse to start: no server TLS certificate is configured and the listen address (%s) is not loopback, which it rejects as vulnerable to certificate injection.\n\nSet one of:\n  tls.existingSecret       a kubernetes.io/tls Secret holding the server certificate (recommended; Puppet agents require HTTPS)\n  config.tls_cert/tls_key  paths to a certificate you mount yourself\n  config.serving_cert      let openvox-ca issue and renew its own, into a Secret or a file pair\n  env/extraEnv             OPENVOX_CA_TLS_CERT and OPENVOX_CA_TLS_KEY, to feed those paths in from a Secret\n  config.no_tls_required   true, only behind a trusted TLS proxy that re-originates TLS\n  listen.host              127.0.0.1 or localhost, for a sidecar-only deployment" $host) -}}
 {{- end -}}
 {{- end -}}
 
@@ -1329,9 +1329,9 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- $kind := include "openvox-ca.storageBackend" . -}}
 {{- if has $kind (list "filesystem" "sqlite") -}}
 {{- if and .Values.autoscaling.enabled (gt (int .Values.autoscaling.maxReplicas) 1) -}}
-{{- fail (printf "autoscaling.maxReplicas is %d, but the %s storage backend supports exactly one running instance: a second replica crash-loops on the store lock, cannot attach a ReadWriteOnce volume, or on an emptyDir starts a separate CA. Set autoscaling.enabled: false with replicaCount: 1, or move the CA to postgres, mysql, etcd or redis — see https://github.com/voxpupuli/openvox-ca/blob/main/docs/storage-backends.md. The chart reads the backend from config.storage_backend, OPENVOX_CA_STORAGE_BACKEND in env or extraEnv, and --storage-backend in extraArgs, and an unset one is filesystem; if a command wrapper supplies it some other way, set config.storage_backend too." (int .Values.autoscaling.maxReplicas) $kind) -}}
+{{- fail (printf "autoscaling.maxReplicas is %d, but the %s storage backend supports exactly one running instance: a second replica crash-loops on the store lock, cannot attach a ReadWriteOnce volume, or on an emptyDir bootstraps a CA certificate and key of its own. Set autoscaling.enabled: false with replicaCount: 1, or move openvox-ca to postgres, mysql, etcd or redis — see https://github.com/voxpupuli/openvox-ca/blob/main/docs/storage-backends.md. The chart reads the backend from config.storage_backend, OPENVOX_CA_STORAGE_BACKEND in env or extraEnv, and --storage-backend in extraArgs, and an unset one is filesystem; if a command wrapper supplies it some other way, set config.storage_backend too." (int .Values.autoscaling.maxReplicas) $kind) -}}
 {{- else if and (not .Values.autoscaling.enabled) (gt (int .Values.replicaCount) 1) -}}
-{{- fail (printf "replicaCount is %d, but the %s storage backend supports exactly one running instance: a second replica crash-loops on the store lock, cannot attach a ReadWriteOnce volume, or on an emptyDir starts a separate CA. Set replicaCount: 1, or move the CA to postgres, mysql, etcd or redis — see https://github.com/voxpupuli/openvox-ca/blob/main/docs/storage-backends.md. The chart reads the backend from config.storage_backend, OPENVOX_CA_STORAGE_BACKEND in env or extraEnv, and --storage-backend in extraArgs, and an unset one is filesystem; if a command wrapper supplies it some other way, set config.storage_backend too." (int .Values.replicaCount) $kind) -}}
+{{- fail (printf "replicaCount is %d, but the %s storage backend supports exactly one running instance: a second replica crash-loops on the store lock, cannot attach a ReadWriteOnce volume, or on an emptyDir bootstraps a CA certificate and key of its own. Set replicaCount: 1, or move openvox-ca to postgres, mysql, etcd or redis — see https://github.com/voxpupuli/openvox-ca/blob/main/docs/storage-backends.md. The chart reads the backend from config.storage_backend, OPENVOX_CA_STORAGE_BACKEND in env or extraEnv, and --storage-backend in extraArgs, and an unset one is filesystem; if a command wrapper supplies it some other way, set config.storage_backend too." (int .Values.replicaCount) $kind) -}}
 {{- end -}}
 {{- end -}}
 
@@ -1353,7 +1353,7 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- if ne (dig "podSelector" "matchLabels" "k8s-app" "" $peer | toString) "kube-dns" }}{{ $onlyKubeDNS = false }}{{ end -}}
 {{- end -}}
 {{- if $onlyKubeDNS -}}
-{{- fail "dnsPolicy is Default, so the pod resolves names through the node's own resolvers, but networkPolicy.egress.dns.to names only the kube-dns pods, which such a pod never queries, so every lookup the CA makes would be dropped. Replace them under networkPolicy.egress.dns.to with the node's resolvers (an ipBlock for each), set it to [] to allow DNS to any destination, or leave dnsPolicy at the cluster default." -}}
+{{- fail "dnsPolicy is Default, so the pod resolves names through the node's own resolvers, but networkPolicy.egress.dns.to names only the kube-dns pods, which such a pod never queries, so every lookup openvox-ca makes would be dropped. Replace them under networkPolicy.egress.dns.to with the node's resolvers (an ipBlock for each), set it to [] to allow DNS to any destination, or leave dnsPolicy at the cluster default." -}}
 {{- end -}}
 {{- end -}}
 
@@ -1626,11 +1626,12 @@ tls.existingSecret to a kubernetes.io/tls Secret to serve TLS directly.
 {{- end }}
 {{- if and (has $backend (list "filesystem" "sqlite")) (not .Values.persistence.enabled) }}
 
-WARNING: the {{ $backend }} backend keeps the entire CA — including its private
-key — in {{ .Values.persistence.mountPath }}, but persistence is disabled, so
-that directory is an emptyDir. The CA will be regenerated from scratch on every
-restart and previously issued certificates will stop verifying. Set
-persistence.enabled: true, or switch to an external storage backend.
+WARNING: the {{ $backend }} backend keeps all of openvox-ca's state — including
+the CA private key — in {{ .Values.persistence.mountPath }},
+but persistence is disabled, so that directory is an emptyDir. The CA key and
+certificate will be regenerated from scratch on every restart and previously
+issued certificates will stop verifying. Set persistence.enabled: true, or
+switch to an external storage backend.
 {{- end }}
 {{- /*
   Where the chart can see the backend, openvox-ca.validate has already refused
@@ -1650,8 +1651,8 @@ https://github.com/voxpupuli/openvox-ca/blob/main/docs/storage-backends.md
 {{- end }}
 {{- if eq $autosign "true" }}
 
-WARNING: autosigning is set to "true", so every CSR that reaches the CA is
-signed without review. Anyone who can reach the API can obtain a valid
+WARNING: autosigning is set to "true", so every CSR that reaches openvox-ca
+is signed without review. Anyone who can reach the API can obtain a valid
 certificate for any name. Use this in development only.
 {{- end }}
 {{- if .Values.gateway.httpRoute.enabled }}
@@ -1703,7 +1704,7 @@ have to create its Role by hand. The chart cannot read the configuration{{ if .V
 extraArgs){{ end }}, so no Role was created for managed certificates, and openvox-ca
 will be refused by RBAC when it tries to write that Secret — while readiness
 stays green. If it has a serving_cert with a Secret store, the consequence is the
-opposite and worse: that Secret holds the certificate the CA's own listener
+opposite and worse: that Secret holds the certificate openvox-ca's own listener
 presents, so the refusal is fatal and the pod never starts at all. Create a Role
 yourself, in each of those namespaces, with two rules: one granting create on
 secrets, which cannot be narrowed because an object has no name at admission
@@ -1718,10 +1719,10 @@ WARNING: openvox-ca is configured to issue certificates into Secrets. It can
 read and overwrite every Secret those entries name, and — because a Secret has
 no name at admission time, so `create` cannot be narrowed — it can also create
 any Secret that does not yet exist in each of those namespaces. A certificate
-for a certname listed in puppetServers — a component's, or the CA's own serving
-certificate — is a CA admin credential,
+for a certname listed in puppetServers — a component's, or openvox-ca's own
+serving certificate — is an openvox-ca admin credential,
 because that listing is what grants administrative access — so treat those
-Secrets and their namespaces with the care you would give the CA's own key.
+Secrets and their namespaces with the care you would give the CA key.
 {{- end }}
 {{- if and .Values.metrics.enabled (not .Values.networkPolicy.enabled) }}
 

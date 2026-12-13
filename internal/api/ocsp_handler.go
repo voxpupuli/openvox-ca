@@ -119,7 +119,7 @@ func (s *Server) handleOCSP(w http.ResponseWriter, r *http.Request) {
 			// fires. The client is already told — its `unauthorized` is where a
 			// misconfigured -issuer surfaces — so this line only adds which
 			// client sent it, and the error carries the serial and hash.
-			slog.Debug("OCSP request names an issuer this CA does not answer for",
+			slog.Debug("OCSP request names an issuer openvox-ca does not answer for",
 				"error", err, "client_ip", clientIP(r))
 		default:
 			slog.Warn("OCSP request error", "error", err)

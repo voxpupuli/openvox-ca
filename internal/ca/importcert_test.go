@@ -265,7 +265,7 @@ var _ = Describe("ImportCertificate", func() {
 		_, err = myCA.ImportCertificate(ctx, "foreign-node", foreignCert)
 		Expect(err).To(HaveOccurred())
 		Expect(err).To(MatchError(ca.ErrImportInvalid))
-		Expect(err.Error()).To(ContainSubstring("not signed by this CA"))
+		Expect(err.Error()).To(ContainSubstring("not signed by the CA certificate"))
 
 		Expect(store.HasCert(ctx, "foreign-node")).To(BeFalse())
 	})

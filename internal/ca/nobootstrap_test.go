@@ -41,7 +41,7 @@ var _ = Describe("CA Init with NoBootstrap", func() {
 
 		err := myCA.Init(ctx)
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("will not create one"))
+		Expect(err.Error()).To(ContainSubstring("will not create them"))
 
 		// The point of the flag: a mistyped cadir must not leave a brand-new CA
 		// behind, under which certificates would be issued that nothing in the

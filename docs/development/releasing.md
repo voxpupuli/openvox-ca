@@ -1,7 +1,7 @@
 # Cutting a release
 
 > This is a maintainer reference. It describes how to publish a tagged release
-> of OpenVox CA, what the automation does, and how to rehearse the whole thing
+> of openvox-ca, what the automation does, and how to rehearse the whole thing
 > on a personal fork before touching the upstream repository. It also declares
 > [what the version number promises](#what-the-version-number-promises): the
 > public API that semantic versioning covers from v1.0.0-beta2.
@@ -438,7 +438,7 @@ commit `main` never built, and the gate refuses it.
 
 ```console
 $ git fetch origin
-$ git tag -a v0.9.0 <commit-sha> -m "OpenVox CA 0.9.0"
+$ git tag -a v0.9.0 <commit-sha> -m "openvox-ca 0.9.0"
 $ git show v0.9.0                      # sanity-check the target and signature
 $ git push origin v0.9.0
 ```

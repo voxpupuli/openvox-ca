@@ -35,7 +35,7 @@ import (
 // certificate. The reconcile loop holds that certificate's key and renews it on
 // its own schedule, so a renewal by hand would leave the stored certificate and
 // the key the loop delivers out of step.
-var ErrManagedSubject = errors.New("certificate is managed by this CA")
+var ErrManagedSubject = errors.New("certificate is managed by openvox-ca")
 
 // ErrRekeyAuthorised is returned by RenewStored for a re-key of a certificate
 // carrying an extension in the Puppet authorisation arc, pp_cli_auth among
@@ -101,7 +101,7 @@ func (c *CA) RenewStored(ctx context.Context, subject string, csrPEM []byte) ([]
 	// The managed set is configuration, fixed for the life of the process, so
 	// it needs no lock to read.
 	if slices.ContainsFunc(c.ManagedCerts, func(m ManagedCert) bool { return m.Spec.Subject == subject }) {
-		return nil, fmt.Errorf("%w: %s is renewed by this CA's own reconcile loop", ErrManagedSubject, subject)
+		return nil, fmt.Errorf("%w: %s is renewed by openvox-ca's own reconcile loop", ErrManagedSubject, subject)
 	}
 
 	var csr *x509.CertificateRequest

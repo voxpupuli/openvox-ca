@@ -10,14 +10,15 @@
     alertLabels: {},
 
     // --- CA certificate expiry ---
-    // Warn well ahead of CA expiry (re-keying a CA is disruptive); page when it
-    // becomes urgent. Values are in seconds.
+    // Warn well ahead of CA certificate expiry (re-keying it is disruptive);
+    // page when it becomes urgent. Values are in seconds.
     caExpiryWarningSeconds: 30 * 24 * 3600,  // 30 days
     caExpiryCriticalSeconds: 7 * 24 * 3600,  // 7 days
 
     // --- CRL expiry ---
-    // The CA auto-refreshes its CRL, so an approaching NextUpdate usually means
-    // the refresher is wedged. Warn a few days out; page once it has lapsed.
+    // openvox-ca auto-refreshes its CRL, so an approaching NextUpdate usually
+    // means the refresher is wedged. Warn a few days out; page once it has
+    // lapsed.
     crlExpiryWarningSeconds: 3 * 24 * 3600,  // 3 days
 
     // --- Upstream CRL expiry ---
@@ -73,12 +74,13 @@
     upstreamCRLExpiryWarningSeconds: 0,
 
     // --- Upstream CRL chain health ---
-    // Calibrated to the CA's crl_chain.refresh_interval_sec. All four chain
+    // Calibrated to openvox-ca's crl_chain.refresh_interval_sec. All four chain
     // counters increment per *evaluation*, and the file is evaluated on every
-    // CRL amendment as well as on each refresh pass, so on a busy CA they track
-    // revocation rate. What the window is sized against is the floor they
-    // share: a quiet CA evaluates the file once per refresh pass, so raise this
-    // alongside any increase to crl_chain.refresh_interval_sec.
+    // CRL amendment as well as on each refresh pass, so on a busy deployment
+    // they track revocation rate. What the window is sized against is the floor
+    // they share: on a quiet deployment the file is evaluated once per refresh
+    // pass, so raise this alongside any increase to
+    // crl_chain.refresh_interval_sec.
     //
     // Twice the interval, not equal to it. At exactly one interval a persistent
     // fault flaps: consecutive increments sit one window apart, so the last
@@ -99,7 +101,7 @@
     // How long a crl_chain.urls entry may go without a usable, current CRL
     // before OpenVoxCAUpstreamCRLFetchStale fires.
     //
-    // Sized against the CA's crl_chain.refresh_interval_sec (default 1h). A
+    // Sized against openvox-ca's crl_chain.refresh_interval_sec (default 1h). A
     // healthy entry is never older than about one interval, and the rule's for:
     // adds crlChainFor before it fires, so it fires only once the interval
     // exceeds this plus crlChainFor; what the margin above one interval buys is
@@ -107,10 +109,10 @@
     // backed-off retries after it, stay quiet, while an entry that has
     // delivered nothing usable for three intervals does not. Keep it at least
     // twice refresh_interval_sec, and raise it with that setting: the mixin
-    // cannot see the CA's configuration. At the default here, an interval above
-    // about 97 minutes lets one failed round fire it (two intervals of age,
-    // held for crlChainFor), and one above about 3h15m fires it between healthy
-    // rounds.
+    // cannot see openvox-ca's configuration. At the default here, an interval
+    // above about 97 minutes lets one failed round fire it (two intervals of
+    // age, held for crlChainFor), and one above about 3h15m fires it between
+    // healthy rounds.
     //
     // This is the alert that does not depend on the failure counter moving,
     // and the only timely one when it does not: the expiry warning above waits
@@ -133,22 +135,22 @@
     // The window OpenVoxCAUpstreamCRLFetchFailing counts failed rounds over.
     // Its own, not crlChainWindow, because it is sized against a threshold.
     //
-    // Under a persistent fault the fetch job's backoff is capped at the CA's
-    // crl_chain.refresh_interval_sec (default 1h), so a failing entry counts at
-    // least once per interval. increase() over a range sees the steps *after*
-    // its first sample, so to see crlChainFetchFailureThreshold of them it must
-    // span one more interval than that: crlChainFetchWindow >=
+    // Under a persistent fault the fetch job's backoff is capped at
+    // openvox-ca's crl_chain.refresh_interval_sec (default 1h), so a failing
+    // entry counts at least once per interval. increase() over a range sees the
+    // steps *after* its first sample, so to see crlChainFetchFailureThreshold
+    // of them it must span one more interval than that: crlChainFetchWindow >=
     // (crlChainFetchFailureThreshold + 1) x refresh_interval_sec. At the
     // defaults that is (2 + 1) x 1h = 3h. At threshold x interval or less, a
     // fault that never clears flaps -- mixin/tests.yaml drives exactly that
     // case, at 2h -- and the extra interval is margin for retries that land a
     // little more than an interval apart. Raise it if you raise either the
-    // threshold or the interval: the mixin cannot see the CA's configuration.
-    // A fault that starts after a clean round still fires at any interval --
-    // the backoff restarts at 30 seconds, so the first retries land within
-    // minutes -- but the alert cannot hold. At the default here, an interval
-    // above an hour has used up the margin, one of 90 minutes or more flaps,
-    // and one of three hours or more resolves while the fault persists.
+    // threshold or the interval: the mixin cannot see openvox-ca's
+    // configuration. A fault that starts after a clean round still fires at any
+    // interval -- the backoff restarts at 30 seconds, so the first retries land
+    // within minutes -- but the alert cannot hold. At the default here, an
+    // interval above an hour has used up the margin, one of 90 minutes or more
+    // flaps, and one of three hours or more resolves while the fault persists.
     crlChainFetchWindow: '3h',
 
     // --- Leaf certificate expiry ---
@@ -159,21 +161,23 @@
 
     // --- Pending requests ---
     // How long a certificate request may sit unsigned before alerting. Set to a
-    // larger value (or silence the alert) on CAs that sign manually by policy.
+    // larger value (or silence the alert) on deployments that sign manually by
+    // policy.
     pendingFor: '1h',
 
     // --- Destructive operations ---
     // OpenVoxCADestructiveOperationsHigh fires when more than
-    // destructiveOpsThreshold subjects are revoked or cleaned across the CA's
-    // replicas within destructiveOpsWindow. The defaults carry the server's
-    // own per-client warning (more than 5 in a minute) over to the whole CA at
-    // the same average rate, but not the same sensitivity to a short burst: up
-    // to 25 in one minute and then nothing stays under this, where the
-    // warning fires at the sixth. Shorten the window or lower the threshold
-    // if a burst that size matters to you; the warning still names the
-    // client. A bulk clean counts every subject it removes, so a single
-    // request that empties the CA fires this too. Raise the threshold on a CA
-    // whose routine work cleans nodes in bulk, such as autoscaled fleets.
+    // destructiveOpsThreshold subjects are revoked or cleaned across every
+    // openvox-ca replica within destructiveOpsWindow. The defaults carry
+    // openvox-ca's own per-client warning (more than 5 in a minute) over to the
+    // whole deployment at the same average rate, but not the same sensitivity
+    // to a short burst: up to 25 in one minute and then nothing stays under
+    // this, where the warning fires at the sixth. Shorten the window or lower
+    // the threshold if a burst that size matters to you; the warning still
+    // names the client. A bulk clean counts every subject it removes, so a
+    // single request that cleans every node fires this too. Raise the threshold
+    // on a deployment whose routine work cleans nodes in bulk, such as
+    // autoscaled fleets.
     destructiveOpsWindow: '5m',
     destructiveOpsThreshold: 25,
 
@@ -202,11 +206,11 @@
     signerUnresponsiveFor: '5m',
 
     // --- CRL update failures ---
-    // The CA may fail to amend its CRL (a revocation it cannot record, or a CRL
-    // it cannot re-sign or write). Some of these are best-effort and swallowed
-    // — e.g. the revoke step of a clean, or of a renewal on a deployment that
-    // has set superseded_cert_revoke_after_sec to 0 — leaving the old
-    // certificate valid for its key. Each of those is also counted on a
+    // openvox-ca may fail to amend its CRL (a revocation it cannot record, or a
+    // CRL it cannot re-sign or write). Some of these are best-effort and
+    // swallowed — e.g. the revoke step of a clean, or of a renewal on a
+    // deployment that has set superseded_cert_revoke_after_sec to 0 — leaving
+    // the old certificate valid for its key. Each of those is also counted on a
     // counter of its own that alerts on one failure: OpenVoxCACleanIncomplete
     // and OpenVoxCASupersedeFailing. With a window configured, the default, a
     // renewal records the supersession instead and only the latter counts it.
@@ -236,12 +240,13 @@
     // CRL lock and reads the stored CRL on every replica on every pass
     // (crl_refresh_interval_sec, 1h by default) and counts a failure, so a CRL
     // that cannot be read, or whose lock cannot be taken, fails at least once
-    // an hour even on a CA revoking nothing, and sooner on a busy one. Not
-    // where disable_crl_refresh is set: there is no refresh pass then, and only
-    // the amendments the CA attempts count. Nor for a CRL that reads but cannot
-    // be signed or written: the pass signs and writes only when the CRL is due
-    // for re-signing (a third of its validity, about every 20 days at the
-    // defaults), so such a fault counts once per amendment the CA attempts.
+    // an hour even on a deployment revoking nothing, and sooner on a busy one.
+    // Not where disable_crl_refresh is set: there is no refresh pass then, and
+    // only the amendments openvox-ca attempts count. Nor for a CRL that reads
+    // but cannot be signed or written: the pass signs and writes only when the
+    // CRL is due for re-signing (a third of its validity, about every 20 days
+    // at the defaults), so such a fault counts once per amendment openvox-ca
+    // attempts.
     //
     // Size the window to hold threshold + 1 refresh intervals. A persisting
     // fault adds one per interval, and increase() needs a sample from before
@@ -251,13 +256,13 @@
     // crl_refresh_interval_sec: a window too short to hold the threshold never
     // fires at all.
     //
-    // What the threshold gives up is a single failure the CA does not retry:
-    // the best-effort revocation in a clean, or of a certificate a renewal or
-    // a managed certificate's reissue replaced where its revocation is
-    // immediate (superseded_cert_revoke_after_sec, or the entry's revoke_after,
-    // is 0). Failing once, either leaves the certificate valid — under a sign-
-    // or write-only fault as well as a transient one, since the refresh pass
-    // does not count that fault — so neither is left to this rule:
+    // What the threshold gives up is a single failure openvox-ca does not
+    // retry: the best-effort revocation in a clean, or of a certificate a
+    // renewal or a managed certificate's reissue replaced where its revocation
+    // is immediate (superseded_cert_revoke_after_sec, or the entry's
+    // revoke_after, is 0). Failing once, either leaves the certificate valid —
+    // under a sign- or write-only fault as well as a transient one, since the
+    // refresh pass does not count that fault — so neither is left to this rule:
     // OpenVoxCACleanIncomplete and OpenVoxCASupersedeFailing each fire on one.
     // A revocation an operator asked for is not in this list: it fails with an
     // error to the caller.
@@ -373,10 +378,11 @@
     // --- Kubernetes export ---
     // A target alerts while its most recent apply attempt failed (last-error
     // newer than last-success). Exports are event-driven and can be days apart
-    // on a quiet CA, so the alert is stateful and stays firing until a retry
-    // succeeds; 'for' only debounces a failure that is corrected moments later.
+    // on a quiet deployment, so the alert is stateful and stays firing until a
+    // retry succeeds; 'for' only debounces a failure that is corrected moments
+    // later.
     //
-    // Keep it comfortably above the CA's export retry interval, which is a
+    // Keep it comfortably above openvox-ca's export retry interval, which is a
     // compile-time constant of two minutes and not configurable. Lowering this
     // below that pages on every blip the retry would have cleared by itself;
     // raising it leaves a persistently failing target unreported for longer.
@@ -397,20 +403,20 @@
     k8sExportNotRunningFor: '30m',
 
     // How long a file export target may go without a successful sync before
-    // OpenVoxCAFileExportStale considers it stale, in seconds. The CA syncs
+    // OpenVoxCAFileExportStale considers it stale, in seconds. openvox-ca syncs
     // every file_export.interval_sec (60s by default, 300s at most) and a
-    // success is stamped whether or not the file needed rewriting, so this
-    // only has to outlast a couple of attempts at the longest interval the CA
-    // accepts. Keep it at least twice that ceiling; internal/fileexport's
-    // specs fail if it drops below.
+    // success is stamped whether or not the file needed rewriting, so this only
+    // has to outlast a couple of attempts at the longest interval openvox-ca
+    // accepts. Keep it at least twice that ceiling; internal/fileexport's specs
+    // fail if it drops below.
     fileExportStaleAfterSeconds: 600,
 
     // Dwell on top of that. Short, because the threshold above already
     // tolerates several failed attempts; together they page fifteen minutes
-    // after the last confirmed-current sync, and five minutes into a CA whose
-    // targets have never synced at all. A CRL copy has days of validity left
-    // when this fires on the default crl_validity_days, which is the headroom
-    // the alert exists to spend.
+    // after the last confirmed-current sync, and five minutes after openvox-ca
+    // starts when its targets have never synced at all. A CRL copy has days of
+    // validity left when this fires on the default crl_validity_days, which is
+    // the headroom the alert exists to spend.
     fileExportStaleFor: '5m',
 
     // A configured managed certificate that has never been issued at all. The

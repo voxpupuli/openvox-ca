@@ -37,7 +37,7 @@ names do not carry the project's name.
   `app.kubernetes.io/managed-by=cadno` rather than `=openvox-ca`. That covers
   the [Kubernetes export](kubernetes-export.md) targets, the Secrets of
   [managed certificates](configuration.md#managed-certificates) and the
-  Secret of the [serving certificate](configuration.md#the-cas-own-serving-certificate).
+  Secret of the [serving certificate](configuration.md#openvox-cas-own-serving-certificate).
   Export targets are relabelled at the first export after the upgrade, and the
   Secrets at the first reconcile pass, whether or not the certificate is due
   for renewal. Objects that nothing applies to any more, such as a target you

@@ -199,7 +199,7 @@ func BuildIn(c Config, block Block, deps Deps) ([]ca.ManagedCert, error) {
 			}
 			if ns == "" {
 				return nil, fmt.Errorf("%s: no namespace for Secret %q, "+
-					"and the CA pod's own could not be resolved",
+					"and the openvox-ca pod's own could not be resolved",
 					block.WithCertname(i, e.Certname), e.Store.Secret.Name)
 			}
 			store := NewSecretStore(deps.Client, *e.Store.Secret, ns, deps.CACerts)

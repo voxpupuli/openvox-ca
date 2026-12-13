@@ -193,7 +193,7 @@ var _ = Describe("--sql-dsn and --sql-dsn-file", func() {
 
 				logged, readErr := os.ReadFile(logFile)
 				Expect(readErr).NotTo(HaveOccurred())
-				Expect(string(logged)).To(ContainSubstring("Starting Puppet CA"),
+				Expect(string(logged)).To(ContainSubstring("Starting openvox-ca"),
 					"the frontend must have reached its logger for its silence to mean anything")
 				Expect(string(logged)).NotTo(ContainSubstring(warning))
 				Expect(buf.String()).NotTo(ContainSubstring(warning), "nor before its logger existed")
@@ -210,7 +210,7 @@ var _ = Describe("--sql-dsn and --sql-dsn-file", func() {
 				Expect(buf.String()).NotTo(ContainSubstring(warning))
 				logged, readErr := os.ReadFile(logFile)
 				Expect(readErr).NotTo(HaveOccurred())
-				Expect(string(logged)).To(ContainSubstring("Starting CA signer process"),
+				Expect(string(logged)).To(ContainSubstring("Starting the signer process"),
 					"the signer must have reached its logger for its silence to mean anything")
 				Expect(string(logged)).NotTo(ContainSubstring(warning))
 			})

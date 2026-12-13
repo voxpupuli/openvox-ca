@@ -1,9 +1,9 @@
 # CA key security
 
-This page covers how the CA private key is protected while the CA is running and
-at rest, the options for moving key custody off the CA host entirely, the
-detective control that watches for anomalous destructive operations, and where
-inventory integrity's own key lives.
+This page covers how the CA private key is protected while openvox-ca is running
+and at rest, the options for moving key custody off the openvox-ca host
+entirely, the detective control that watches for anomalous destructive
+operations, and where inventory integrity's own key lives.
 
 ## Process isolation
 
@@ -26,10 +26,10 @@ the default three processes, because the isolation matters in a container as muc
 as anywhere.
 
 The isolation holds only while the frontend's own TLS key is something else. A `tls_key`
-(or `--tls-key`) naming the CA's `ca_key.pem` loads the CA key straight into the
+(or `--tls-key`) naming `ca_key.pem` loads the CA key straight into the
 frontend to serve TLS with, and the server warns at startup that it has.
-[`serving_cert`](configuration.md#the-cas-own-serving-certificate), which the
-container images use by default, has the CA issue the listener a certificate
+[`serving_cert`](configuration.md#openvox-cas-own-serving-certificate), which the
+container images use by default, has openvox-ca issue the listener a certificate
 and key of its own instead.
 
 The signer answers one other request over the socketpair: `Metrics`, which
@@ -57,33 +57,34 @@ socketpair descriptor can impersonate neither side, and a child whose fd 4 is no
 the launcher's pipe refuses to start rather than proceeding unauthenticated.
 
 The signer sends its first handshake message only once it has initialised the
-CA, so the frontend's wait for it covers the signer's whole start. That wait is
-bounded at `sql_migration_timeout_sec` plus 60 seconds, 11 minutes by default
-and never less than 3; when it expires the frontend logs `Gave up waiting for
-the signer process` and exits, and the signer's own log lines say where it
-stopped. See [how long startup may wait](storage-backends.md#how-long-startup-may-wait).
+CA key, certificate and CRL, so the frontend's wait for it covers the signer's
+whole start. That wait is bounded at `sql_migration_timeout_sec` plus 60
+seconds, 11 minutes by default and never less than 3; when it expires the
+frontend logs `Gave up waiting for the signer process` and exits, and the
+signer's own log lines say where it stopped. See [how long startup may
+wait](storage-backends.md#how-long-startup-may-wait).
 
-**The signer makes only the kinds of signature the CA makes.** A request must
-name SHA-256, SHA-384 or SHA-512 and carry a digest of that hash's length;
+**The signer makes only the kinds of signature openvox-ca makes.** A request
+must name SHA-256, SHA-384 or SHA-512 and carry a digest of that hash's length;
 anything else is refused, and the signer writes the
 [audit record](configuration.md#audit-events) `event=signer.request_refused`,
 with the reason in `error`. The frontend never builds such a request itself, so
 one in the log means a frontend that is broken or no longer yours; see
 [Monitoring destructive operations](#monitoring-destructive-operations).
-Those three are every hash the
-CA signs with: SHA-256 for any RSA key, and SHA-256, SHA-384 or SHA-512 for
-ECDSA P-256, P-384 or P-521. This takes away what a compromised frontend could
-otherwise get from an RSA key: a raw signature over arbitrary bytes, with no
-hash at all, or a signature under a legacy hash such as SHA-1.
+Those three are every hash openvox-ca signs with: SHA-256 for any RSA key, and
+SHA-256, SHA-384 or SHA-512 for ECDSA P-256, P-384 or P-521. This takes away
+what a compromised frontend could otherwise get from an RSA key: a raw signature
+over arbitrary bytes, with no hash at all, or a signature under a legacy hash
+such as SHA-1.
 
 It does not stop a compromised frontend from obtaining CA signatures. The signer
 sees a digest, not the certificate, CRL or OCSP response it was computed over,
-so a frontend that has passed the handshake can still have the CA sign anything
-it builds itself, a certificate the CSR path would refuse included. For an ECDSA
-key the check constrains only the digest's length. What keeping the key out of
-the frontend buys is that the key itself cannot be copied out: an attacker can
-sign only while they hold the frontend, although anything signed in that time
-stays valid until it is revoked or expires.
+so a frontend that has passed the handshake can still have the CA key sign
+anything it builds itself, a certificate the CSR path would refuse included. For
+an ECDSA key the check constrains only the digest's length. What keeping the key
+out of the frontend buys is that the key itself cannot be copied out: an
+attacker can sign only while they hold the frontend, although anything signed in
+that time stays valid until it is revoked or expires.
 
 The CA key must therefore be RSA or ECDSA. An Ed25519 key signs with no hash,
 which this signer refuses, so such a key is refused at startup, at import and by
@@ -145,13 +146,13 @@ Two things change that:
 
 ### The signer is a shared resource, and how it is bounded
 
-Every signature the CA makes crosses the socketpair to this one process:
+Every signature openvox-ca makes crosses the socketpair to this one process:
 certificate issuance, CRL re-signing, **and OCSP responses**. Isolation decides
 *where* the key lives; on its own it does nothing to limit how much work
 reaches it.
 
 **OCSP signing does not serialise, and `/ocsp` is unauthenticated.** Issuance
-holds the CA's process-wide lock across its signing call, so it proceeds at
+holds a process-wide lock across its signing call, so it proceeds at
 roughly one round trip at a time. The OCSP responder does not
 ([#197](https://github.com/voxpupuli/openvox-ca/issues/197)) — that was the
 point of the change — so concurrent OCSP requests become concurrent signer
@@ -250,17 +251,18 @@ would hold both halves.
 A passphrase file readable by every local account makes the server **refuse to
 start** as well, whichever backend you run: it unlocks the encrypted key, so
 world access to it is world access to the key. Group access is reported and does
-not stop the CA. `insecure_allow_world_readable_keys` downgrades the world-access
-refusal to a loud warning — it does not cover a missing passphrase source, which
-is not a risk to be weighed but a configuration that cannot proceed. The
-permission check and its remedy are described in full under [the filesystem
-backend](storage-backends.md#filesystem-backend-default).
+not stop openvox-ca. `insecure_allow_world_readable_keys` downgrades the
+world-access refusal to a loud warning — it does not cover a missing passphrase
+source, which is not a risk to be weighed but a configuration that cannot
+proceed. The permission check and its remedy are described in full under [the
+filesystem backend](storage-backends.md#filesystem-backend-default).
 
 Worth being precise about what this protects, because the two are easy to
 conflate: encryption at rest defends **copies** of the stored key — a backup, a
 snapshot, a restored tarball. It does not defend the key from the service user,
-which has to be able to decrypt it in order to sign. A passphrase the CA can
-read unattended is a passphrase an attacker who is already that user can read.
+which has to be able to decrypt it in order to sign. A passphrase openvox-ca
+can read unattended is a passphrase an attacker who is already that user can
+read.
 
 ### Example usage
 
@@ -288,15 +290,15 @@ openvox-ca-ctl setup --cadir /srv/openvox-ca --encrypt-ca-key \
 
 ### Encrypting a key that already exists
 
-A CA whose key is stored unencrypted works without changes, and the server's
+A CA key stored unencrypted works without changes, and the server's
 `--encrypt-ca-key` (`encrypt_ca_key`) affects new CA bootstraps only:
 the server does not re-encrypt a key that already exists. The offline
-`openvox-ca-ctl` commands below can. A CA started with `encrypt_ca_key` set
-whose stored key is plaintext logs a warning saying so, once per start, from
-the process that loads the key. A key held by OpenBao Transit is not in the
-store, so it never triggers one.
+`openvox-ca-ctl` commands below can. If openvox-ca starts with `encrypt_ca_key`
+set and the stored key is plaintext, it logs a warning saying so, once per
+start, from the process that loads the key. A key held by OpenBao Transit is not
+in the store, so it never triggers one.
 
-To encrypt an existing key where it is, stop the CA and re-import its own
+To encrypt an existing key where it is, stop openvox-ca and re-import the CA
 certificate and key with `openvox-ca-ctl import --encrypt-ca-key`. `import`
 addresses a local directory, so this is the route on the `filesystem` backend.
 It writes the cadir's own key file (`ca_key.pem`) and does not read the server's
@@ -352,20 +354,20 @@ plaintext key with `--encrypt-ca-key`.
 On any backend, `openvox-ca-ctl migrate` encrypts the key on its way into a
 new store: set `encrypt_ca_key` and `ca_key_passphrase_file` in
 `--dest-config`, and the copy is written encrypted under that passphrase. The
-same works between two stores of the same backend kind, so a database CA can
-be encrypted by migrating it into a fresh database and pointing the server at
-that. `migrate` keeps an encrypted key encrypted whatever the destination
-sets. It decrypts it with the source's passphrase (`ca_key_passphrase_file` in
-`--source-config`) and encrypts it again under the destination's, which makes
-it the way to change the passphrase too. It refuses, before writing anything,
-when either end has no passphrase it needs. Both ends fall back to
-`OPENVOX_CA_KEY_PASSPHRASE` when their file names none, so with only the
-variable set they share one passphrase. `migrate` reads `encrypt_ca_key` and
-`ca_key_passphrase_file` from the files themselves, not from the
-`OPENVOX_CA_ENCRYPT_CA_KEY` or `OPENVOX_CA_KEY_PASSPHRASE_FILE` variables,
-which could not tell the two ends apart. It honours `ca_key_file` at both ends,
-so it is also the route for a `filesystem` CA whose key `ca_key_file` keeps
-outside the cadir, where `import` does not reach.
+same works between two stores of the same backend kind, so a CA key in a
+database can be encrypted by migrating it into a fresh database and pointing
+the server at that. `migrate` keeps an encrypted key encrypted whatever the
+destination sets. It decrypts it with the source's passphrase
+(`ca_key_passphrase_file` in `--source-config`) and encrypts it again under the
+destination's, which makes it the way to change the passphrase too. It refuses,
+before writing anything, when either end has no passphrase it needs. Both ends
+fall back to `OPENVOX_CA_KEY_PASSPHRASE` when their file names none, so with
+only the variable set they share one passphrase. `migrate` reads
+`encrypt_ca_key` and `ca_key_passphrase_file` from the files themselves, not
+from the `OPENVOX_CA_ENCRYPT_CA_KEY` or `OPENVOX_CA_KEY_PASSPHRASE_FILE`
+variables, which could not tell the two ends apart. It honours `ca_key_file` at
+both ends, so it is also the route for a `filesystem` store whose CA key
+`ca_key_file` keeps outside the cadir, where `import` does not reach.
 
 `migrate` copies and never deletes, so the source store still holds the key as
 it was, in plaintext if it was plaintext. Once the server is running on the
@@ -432,12 +434,12 @@ ever supplants key custody, never CSR/certificate/CRL/inventory storage. See
 [OpenBao Transit-engine CA key](openbao-transit.md) for full configuration
 reference and setup instructions.
 
-Whatever holds the key, the CA can run as an intermediate under an external root
-rather than as its own root: `openvox-ca csr` emits a signing request bound to
-the key the configured provider holds, and `openvox-ca import-ca-cert` installs
-the chain the parent signs. No key material is passed on the command line at any
-point, which is what lets the same procedure work for a Transit key that never
-leaves the vault. See [offline subcommands on the server
+Whatever holds the key, the CA certificate can be an intermediate under an
+external root rather than its own root: `openvox-ca csr` emits a signing request
+bound to the key the configured provider holds, and `openvox-ca import-ca-cert`
+installs the chain the parent signs. No key material is passed on the command
+line at any point, which is what lets the same procedure work for a Transit key
+that never leaves the vault. See [offline subcommands on the server
 binary](operator-cli.md#offline-subcommands-on-the-server-binary).
 
 This integration is built and tested against OpenBao specifically, against current
@@ -470,8 +472,8 @@ Contributions welcome.
 The server counts every subject revoked or cleaned through the API in
 [`openvoxca_destructive_operations_total{operation}`](metrics.md#revocation-and-cleaning),
 and the shipped mixin's `OpenVoxCADestructiveOperationsHigh` warns when more
-than 25 are taken out of service across the CA in five minutes. That is the
-signal to alert on. To say *who*, the server also tracks the rate per
+than 25 are taken out of service across every replica in five minutes. That is
+the signal to alert on. To say *who*, the server also tracks the rate per
 authenticated client, and when a single client exceeds **5 destructive
 operations per minute** on one replica, it logs a warning naming it:
 
@@ -482,8 +484,8 @@ level=WARN msg="High rate of destructive operations detected" role=frontend clie
 A client is identified by its common name *and* the trust domain that vouched for
 it. With [`client_ca`](configuration.md#trusting-client-certificates-from-another-ca)
 configured, an `ops-admin` issued by a partner CA is therefore counted separately
-from an `ops-admin` this CA issued: they are different principals, so neither can
-spend the other's allowance or raise an alert against it.
+from an `ops-admin` openvox-ca issued: they are different principals, so neither
+can spend the other's allowance or raise an alert against it.
 
 Every log line in the API that names a client does it the same way, as a
 `client` group rendering as the two fields shown above, `client.cn` and
@@ -493,13 +495,14 @@ common name is not an identity once more than one issuer is trusted, because two
 CAs may each have an `ops-admin`, and a record naming only the name cannot say
 which of them acted.
 
-> **`client.domain` takes one of three shapes.** `this CA` for a certificate we
-> issued; `client_ca "<name>"` — quoted — for one attributed to a configured
-> entry; and **`unattributed`** where the request never passed through the
-> authorisation middleware, so nothing vouched for the name. The last is not an
-> error and is the normal value on a deployment with no mTLS configured, but on
-> one that does have it, an `unattributed` record is a request that reached a
-> handler without being attributed, and is worth looking at.
+> **`client.domain` takes one of three shapes.** `this CA` for a certificate
+> openvox-ca issued; `client_ca "<name>"` — quoted — for one attributed to a
+> configured entry; and **`unattributed`** where the request never passed
+> through the authorisation middleware, so nothing vouched for the name. The
+> last is not an error and is the normal value on a deployment with no mTLS
+> configured, but on one that does have it, an `unattributed` record is a
+> request that reached a handler without being attributed, and is worth looking
+> at.
 
 This is a detective control, not a preventive one. It does not block the operation, but alerts
 operators to potentially anomalous administrative activity. Operators should:
@@ -508,27 +511,27 @@ operators to potentially anomalous administrative activity. Operators should:
   Elasticsearch, Splunk)
 - Alert on `openvoxca_destructive_operations_total`, as the shipped mixin's
   `OpenVoxCADestructiveOperationsHigh` does, and use the warnings above to find
-  the client. Its default, more than 25 across the CA in five minutes, matches
-  the warning's rate on average but not a short burst: one client revoking up
-  to 25 subjects within a minute and stopping stays under it, where the
-  warning fires at the sixth. Lower `destructiveOpsThreshold` or shorten
+  the client. Its default, more than 25 across every replica in five minutes,
+  matches the warning's rate on average but not a short burst: one client
+  revoking up to 25 subjects within a minute and stopping stays under it, where
+  the warning fires at the sixth. Lower `destructiveOpsThreshold` or shorten
   `destructiveOpsWindow` in the mixin's `_config` if a burst that size matters
   to you
 - Alert on the [audit record](configuration.md#audit-events)
   `event=certificate.auth_grant_issued`. It is written by `openvox-ca generate
   --pp-cli-auth` (see [operator-cli.md](operator-cli.md#administrator-credentials))
-  and marks the minting of a CA administrator credential — the only record that
+  and marks the minting of an administrator credential — the only record that
   distinguishes one from an ordinary node certificate, since the inventory line
   keeps the Puppet-compatible format and says nothing about the grant. A
   renewal that carries a grant forward writes it too. It is the counterpart to
   the alert above: this one fires when the privilege is handed out, that one
   when it is used destructively
 - Alert on the audit record `event=signer.request_refused`, which only the
-  signer process writes. The frontend only ever asks for the signatures the CA
-  makes, so a refusal means the frontend is broken or has been compromised;
-  see [Process isolation](#process-isolation). Neither audit event has a
-  metric: the offline `generate` has no `/metrics`, and the frontend is the
-  party a refusal is about
+  signer process writes. The frontend only ever asks for the signatures
+  openvox-ca makes, so a refusal means the frontend is broken or has been
+  compromised; see [Process isolation](#process-isolation). Neither audit event
+  has a metric: the offline `generate` has no `/metrics`, and the frontend is
+  the party a refusal is about
 - Investigate any alerts promptly. A burst of revocations may indicate a
   compromised admin certificate or an operational error
 - Consider whether the allow list that granted the client should be tightened

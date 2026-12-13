@@ -176,7 +176,7 @@ prefix instead, since there's no flat-file nesting for those).
 | `ca_key_provider` | `OPENVOX_CA_CA_KEY_PROVIDER` | `--ca-key-provider` | `file` (default) or `openbao` |
 | `openbao.addr` | `OPENVOX_CA_OPENBAO_ADDR` | `--openbao-addr` | OpenBao server address as a full URI, including scheme and port, e.g. `https://openbao.example.com:8200`. `http://` is also accepted for a plain-HTTP listener in development only — never against a non-loopback or production OpenBao, because the client token and all signing traffic then cross the network in cleartext |
 | `openbao.transit_mount` | `OPENVOX_CA_OPENBAO_TRANSIT_MOUNT` | `--openbao-transit-mount` | Transit engine mount path (default `transit`) |
-| `openbao.key_name` | `OPENVOX_CA_OPENBAO_KEY_NAME` | `--openbao-key-name` | Name of the Transit key backing the CA's private key |
+| `openbao.key_name` | `OPENVOX_CA_OPENBAO_KEY_NAME` | `--openbao-key-name` | Name of the Transit key backing the CA private key |
 | `openbao.tls_ca_file` | `OPENVOX_CA_OPENBAO_TLS_CA_FILE` | `--openbao-tls-ca-file` | PEM CA bundle to verify OpenBao's server certificate |
 | `openbao.tls_cert_file` | `OPENVOX_CA_OPENBAO_TLS_CERT_FILE` | `--openbao-tls-cert-file` | Client certificate PEM for mTLS to OpenBao |
 | `openbao.tls_key_file` | `OPENVOX_CA_OPENBAO_TLS_KEY_FILE` | `--openbao-tls-key-file` | Client private key PEM for mTLS to OpenBao |
@@ -213,8 +213,8 @@ openbao:
 | --- | --- | --- | --- |
 | `openbao.token_file` | `OPENVOX_CA_OPENBAO_TOKEN_FILE` | `--openbao-token-file` | Path to a file containing a pre-issued OpenBao token |
 
-This file holds a bearer credential that can sign arbitrary certificates as
-the CA, so — like the AppRole `secret_id` file and the encryption passphrase
+This file holds a bearer credential that can sign arbitrary certificates with
+the CA key, so — like the AppRole `secret_id` file and the encryption passphrase
 file — it must be owned by the user `openvox-ca` runs as and mode `0600`.
 
 Simplest to set up, at the cost of needing something else to keep that
@@ -294,7 +294,7 @@ certificate variables can hold secrets:
 - a separate `WARN` line, beginning `OpenBao server certificate verification
   is OFF`, when `BAO_SKIP_VERIFY` (or `VAULT_SKIP_VERIFY`) has turned off
   server certificate verification, since the connection it affects carries
-  the login credentials and the token that signs as the CA;
+  the login credentials and the token that signs with the CA key;
 - a `WARN` line for each other variable in effect, saying what it changes and
   which `openbao` setting, if any, it overrides. A variable with no
   `openvox-ca` equivalent, such as `BAO_NAMESPACE`, still warns: it changes
@@ -313,10 +313,10 @@ names that variable and withholds the address, since it may carry a password.
 
 ## Running under an external root CA
 
-By default openvox-ca generates a self-signed root and issues everything from
-it. It can instead be an *intermediate* CA, with its certificate signed by an
-external root — an OpenBao PKI mount, an offline root, or any other CA — while
-its private key stays in Transit and is never exportable.
+By default openvox-ca generates a self-signed root CA certificate and issues
+everything from it. Its CA certificate can instead be an *intermediate*, signed
+by an external root — an OpenBao PKI mount, an offline root, or any other CA —
+while its private key stays in Transit and is never exportable.
 
 Two subcommands on the `openvox-ca` binary do this. They read the server's own
 configuration, so they reach the Transit key and the configured storage backend
@@ -328,7 +328,7 @@ exactly as the running server does.
 $ openvox-ca csr --hostname puppet.example.com --create-key --out ca-request.pem
 Using config file: /etc/openvox-ca/config.yaml
 Storage backend: postgres; CA key provider: openbao; cadir: /etc/puppetlabs/puppet/ssl/ca
-This CA has a key but no certificate, so the server will refuse to start until
+The CA key has no certificate, so openvox-ca will refuse to start until
 'openvox-ca import-ca-cert' installs the chain the parent signs.
 Certificate signing request written to ca-request.pem
 ```
@@ -370,7 +370,7 @@ Imported CA certificate "Puppet CA: puppet.example.com" (2 certificates in chain
 
 The key material never leaves Transit. Instead the command proves the
 certificate binds the key Transit holds, refusing the import otherwise — a
-certificate this CA could not sign under would leave every issuance failing.
+certificate openvox-ca could not sign under would leave every issuance failing.
 
 The bundle must contain only certificates. One carrying a private key is
 rejected outright: the CA certificate is stored world-readable and served
@@ -467,15 +467,15 @@ spec:
           # Deployment's own ServiceAccount, whose policy deliberately excludes
           # create on transit/keys. Add the flag only if you must create the
           # key here, and grant create for the duration of the Job alone --
-          # leaving it on the steady-state policy widens the running CA's
-          # credential to key creation for good.
+          # leaving it on the steady-state policy widens the credential the
+          # running openvox-ca holds to key creation for good.
           args: ["csr"]
           volumeMounts:
             - { name: config, mountPath: /etc/openvox-ca }
             # Only needed on the filesystem backend, which keeps the CA
             # certificate in the cadir: csr reads it from there to reproduce an
             # established subject. It must be the same volume the Deployment
-            # uses, or the Job reads an empty ephemeral layer instead of the CA.
+            # uses, or the Job reads an empty ephemeral layer, not the store.
             # The key is not in play here -- under ca_key_provider: openbao it
             # lives in Transit, and only the default file provider would put it
             # in the cadir.
@@ -511,7 +511,7 @@ the result as a new CA, with every issued certificate reissued under it.
 Re-issuance needs an ordered procedure, because `--force` re-signs the stored
 CRL and every replica caches the CA certificate for its process lifetime.
 
-> **Stop the CA first, on any backend.** `--force` is a read-modify-write
+> **Stop openvox-ca first, on any backend.** `--force` is a read-modify-write
 > spanning the certificate and the CRL, and it takes the bootstrap and CRL locks
 > to keep a concurrent revocation from being lost. On `filesystem` and `sqlite`
 > this is not advice you can weigh up: those backends support one running
@@ -519,8 +519,8 @@ CRL and every replica caches the CA certificate for its process lifetime.
 > naming the process that holds it. On the backends that do coordinate across
 > nodes the command can run, but the import is a read-modify-write over the
 > certificate and CRL that no lock covers end to end, so one racing issuance can
-> still interleave with it. Stopping the CA is a one-line step; the import is not the
-> place to economise. See [running a second process against a live
+> still interleave with it. Stopping openvox-ca is a one-line step; the import
+> is not the place to economise. See [running a second process against a live
 > store](storage-backends.md#running-a-second-process-against-a-live-store).
 
 1. Keep a copy of the bundle you are about to replace:
@@ -540,7 +540,7 @@ and write it to a file, load that into the Secret, restart, then run
 `openvox-ca-ctl reissue-crl` to bring the CRL under the new certificate.
 `--out` and `--force` are mutually exclusive for that reason: `--out` writes no
 CRL, and moving the CRL to a certificate that is not yet installed would leave
-the CA serving a CRL that does not match itself.
+openvox-ca serving a CRL that does not match its CA certificate.
 
 ## Token lifecycle
 
@@ -585,29 +585,29 @@ up the current token.
 
 ## Performance and outage behaviour
 
-Choosing `ca_key_provider: openbao` moves every CA signing operation from a
+Choosing `ca_key_provider: openbao` moves every CA-key signing operation from a
 local in-memory key to a network round trip to OpenBao, and puts OpenBao's
-availability directly on the CA's critical path. This changes the CA's
+availability directly on openvox-ca's critical path. This changes openvox-ca's
 failure and throughput profile; plan for it:
 
 - **OpenBao must be reachable at startup.** If OpenBao is down when
   `openvox-ca` boots, the initial login fails and the process exits rather
-  than starting a CA it cannot sign with. In the isolated-signer deployment
-  this is the signer child failing to come up.
+  than starting without a key it can sign with. In the isolated-signer
+  deployment this is the signer child failing to come up.
 - **Signing fails while OpenBao is unreachable.** An in-flight issuance whose
   Transit `sign` call cannot reach OpenBao returns an error to the requesting
   agent; the background loop keeps trying to re-authenticate on roughly a
-  5-second cadence, so the CA recovers on its own once OpenBao comes back,
+  5-second cadence, so openvox-ca recovers on its own once OpenBao comes back,
   without a restart. Nothing is queued or retried on the agent's behalf.
 - **Throughput serialises at roughly one OpenBao round trip per certificate.**
-  Issuance holds the CA's process-wide lock across the signing call, so under
+  Issuance holds a process-wide lock across the signing call, so under
   a large Puppet check-in burst certificates are signed one OpenBao round trip
   at a time rather than in parallel. For most fleets this is fine; if you
   issue at very high rates, keep OpenBao close (network-wise) and sized for the
   request rate.
 - **OCSP signs against the same backend, and it does not serialise.** The
   serialisation above is a property of *issuance*, not of every signature. The
-  OCSP responder signs outside the CA's process-wide lock
+  OCSP responder signs outside that process-wide lock
   ([#197](https://github.com/voxpupuli/openvox-ca/issues/197)), so concurrent
   OCSP requests produce concurrent Transit `sign` calls against the same
   backend that issuance uses. This applies only while
@@ -615,7 +615,7 @@ failure and throughput profile; plan for it:
   is off by default. Two consequences worth planning for:
 
   - `/ocsp` is **unauthenticated**, and its rate limit (`ocsp_rate_limit`, 300
-    a minute by default) is per client address and per replica, so the CA
+    a minute by default) is per client address and per replica, so openvox-ca
     bounds what one address can make each replica sign but not the total
     across many addresses or replicas. A response that
     misses the cache signs, and an RFC 8954 nonced request misses on every
@@ -629,7 +629,7 @@ failure and throughput profile; plan for it:
   ([#274](https://github.com/voxpupuli/openvox-ca/issues/274)); the bullet
   below says why you should set it explicitly here rather than take its
   default.
-- **A stalled backend cannot pin the CA indefinitely.** Each signing round
+- **A stalled backend cannot pin openvox-ca indefinitely.** Each signing round
   trip is bounded by the OpenBao client's fixed 10-second login timeout,
   roughly twice that (about 20 seconds) in the worst case where a
   re-authentication waits on a login already in progress, so a hung Transit
@@ -652,13 +652,14 @@ failure and throughput profile; plan for it:
   `tryLater` and counted in `openvoxca_ca_signing_shed_total`.
 
 In short, `ca_key_provider: openbao` makes OpenBao's availability and HA a
-hard dependency of CA availability. This is the intended trade-off — the key
-never touching the CA host — but it is a real operational change from
-local-key custody, where the CA can sign with no external dependency at all.
+hard dependency of openvox-ca's availability. This is the intended trade-off —
+the key never touching the openvox-ca host — but it is a real operational change
+from local-key custody, where openvox-ca can sign with no external dependency at
+all.
 
 ## Troubleshooting and monitoring
 
-- **CA won't start, logs "initial OpenBao login failed".** OpenBao is
+- **openvox-ca won't start, logs "initial OpenBao login failed".** OpenBao is
   unreachable, the credential is wrong/expired, or the auth role/policy
   doesn't grant `read` on `transit/keys/<key_name>`. Check connectivity to
   `openbao.addr`, that the `secret_id`/token/JWT file is present and current,
@@ -679,19 +680,19 @@ local-key custody, where the CA can sign with no external dependency at all.
   the source. While one persists, most issuance errors say re-authentication
   was throttled: `openvox-ca` logs in again at most once every 30 seconds for
   a `403`. See [token lifecycle](#token-lifecycle).
-- **What to monitor.** Because OpenBao availability is now on the CA's
-  critical path, alert on OpenBao reachability/health from the CA hosts and on
-  certificate-issuance error rates. Watch OCSP request rates too, if `/ocsp` is
-  reachable by untrusted clients: those signatures hit the same backend and are
-  not serialised, so they can crowd out issuance without issuance itself
-  looking abnormal until it starts failing. Three CA-side metrics cover exactly
-  this: `openvoxca_ca_signing_in_flight` against `openvoxca_ca_signing_limit`
-  shows how close the shared bound is to saturation, and
-  `openvoxca_ca_signing_shed_total` rising means OCSP requests are being refused
-  at it. Sustained shedding while Transit has capacity to spare means
-  `ca_signing_concurrency` is set below what this deployment needs. Watch the
-  OpenBao side too — the CA metrics show contention for the bound, not the
-  health of the backend behind it. Alert on
+- **What to monitor.** Because OpenBao availability is now on openvox-ca's
+  critical path, alert on OpenBao reachability/health from the openvox-ca hosts
+  and on certificate-issuance error rates. Watch OCSP request rates too, if
+  `/ocsp` is reachable by untrusted clients: those signatures hit the same
+  backend and are not serialised, so they can crowd out issuance without
+  issuance itself looking abnormal until it starts failing. Three openvox-ca
+  metrics cover exactly this: `openvoxca_ca_signing_in_flight` against
+  `openvoxca_ca_signing_limit` shows how close the shared bound is to
+  saturation, and `openvoxca_ca_signing_shed_total` rising means OCSP requests
+  are being refused at it. Sustained shedding while Transit has capacity to
+  spare means `ca_signing_concurrency` is set below what this deployment needs.
+  Watch the OpenBao side too — openvox-ca's metrics show contention for the
+  bound, not the health of the backend behind it. Alert on
   [`openvoxca_openbao_authenticated`](metrics.md#openbao-transit-session) at
   `0`, as the shipped mixin's `OpenVoxCAOpenBaoUnauthenticated` does after five
   minutes: the signer's most recent login failed, so the source credential can
@@ -729,9 +730,10 @@ certificate is assembled from the Transit signature.
 If you do intend to rotate the Transit key, reissue the CA certificate to match
 afterwards — see [Re-issuing the CA certificate
 later](#re-issuing-the-ca-certificate-later) — rather than rotating it in place
-underneath a running CA. Note that `openvox-ca-ctl import` cannot do this job
-under Transit: it requires a `--private-key` a Transit-held key can never yield,
-and refuses with a message naming `openvox-ca import-ca-cert` instead.
+underneath a running openvox-ca. Note that `openvox-ca-ctl import` cannot do
+this job under Transit: it requires a `--private-key` a Transit-held key can
+never yield, and refuses with a message naming `openvox-ca import-ca-cert`
+instead.
 
 ## Process isolation
 
@@ -741,7 +743,7 @@ discussion) keeps working unchanged in OpenBao
 mode: the OpenBao client and its token live inside the isolated
 `openvox-ca [signer]` child process, exactly where a local private key lives
 today. An OpenBao token scoped to `sign`+`read` on one Transit key is still a
-credential capable of signing arbitrary certificates on the CA's behalf, so
+credential capable of signing arbitrary certificates with the CA key, so
 it gets the same process isolation a local key would. The frontend process
 is unaffected either way — it talks to the signer the same way whether the
 signer holds a local key or an OpenBao client. The launcher withholds every
