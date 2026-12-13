@@ -1612,7 +1612,7 @@ func newRootCmd() *cobra.Command {
 				myCA.KeyProvider = rt.KeyProvider
 			}
 
-			notifier.Status("Initialising")
+			notifier.Status("Loading the inventory, CA certificate and CRL")
 			if err := myCA.Init(ctx); err != nil {
 				return fmt.Errorf("initialisation failed: %w", err)
 			}

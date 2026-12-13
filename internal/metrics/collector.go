@@ -338,15 +338,15 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 			nil, nil),
 		crlChainNextUpdate: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "crl_chain", "next_update_timestamp_seconds"),
-			"NextUpdate (expiry) time of each upstream CRL published alongside openvox-ca's own, "+
-				"labelled by issuer, in seconds since the Unix epoch. Deliberately a separate series "+
-				"from openvoxca_crl_next_update_timestamp_seconds: an expiring upstream CRL is fixed at "+
-				"the parent CA, not here, so it needs its own alert and its own runbook.",
+			"NextUpdate (expiry) time of each upstream CRL published alongside the CA certificate's "+
+				"own, labelled by issuer, in seconds since the Unix epoch. Deliberately a separate "+
+				"series from openvoxca_crl_next_update_timestamp_seconds: an expiring upstream CRL is "+
+				"fixed at the parent CA, not here, so it needs its own alert and its own runbook.",
 			[]string{"issuer"}, nil),
 		crlChainThisUpdate: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "crl_chain", "this_update_timestamp_seconds"),
-			"ThisUpdate (issue) time of each upstream CRL published alongside openvox-ca's own, "+
-				"labelled by issuer, in seconds since the Unix epoch. Taken from the same CRL as "+
+			"ThisUpdate (issue) time of each upstream CRL published alongside the CA certificate's "+
+				"own, labelled by issuer, in seconds since the Unix epoch. Taken from the same CRL as "+
 				"openvoxca_crl_chain_next_update_timestamp_seconds for that issuer, so the two give "+
 				"its lifetime, which the upstream expiry warning is measured against.",
 			[]string{"issuer"}, nil),
@@ -388,13 +388,13 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 			"Total ancestors whose published CRL has been dropped from the chain: because "+
 				"crl_chain.file stopped listing them, because an authoritative crl_chain.urls "+
 				"round (every entry yielding its issuer's full CRL from the CA bundle, every "+
-				"entry over https:// or file:///, none serving openvox-ca's own CRL, no two naming "+
-				"the same ancestor) no longer served them, or because their certificate has left "+
-				"the stored CA bundle, so nothing signs that CRL any more. The removal is honoured "+
-				"but cannot be undone here, because openvox-ca cannot re-sign another CA's list. A "+
-				"deliberate removal increments this on the pass that applies it; a `cat` glob "+
-				"that matched one file fewer, or a URL list missing an entry, increments it the "+
-				"same way, which is why it is worth an alert. The log line names which cause "+
+				"entry over https:// or file:///, none serving the CA certificate's own CRL, no two "+
+				"naming the same ancestor) no longer served them, or because their certificate has "+
+				"left the stored CA bundle, so nothing signs that CRL any more. The removal is "+
+				"honoured but cannot be undone here, because openvox-ca cannot re-sign another CA's "+
+				"list. A deliberate removal increments this on the pass that applies it; a `cat` "+
+				"glob that matched one file fewer, or a URL list missing an entry, increments it "+
+				"the same way, which is why it is worth an alert. The log line names which cause "+
 				"fired, and the remedies differ: fix the file or the URL list, or re-import the "+
 				"CA bundle. An incomplete bundle moves this counter and "+
 				"openvoxca_crl_chain_discarded_total together.",
@@ -415,10 +415,10 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 				"CRL: a transport or HTTP failure, a response that is not exactly one CRL, one over "+
 				"4 MiB as received, a CRL over 4 MiB as PEM, a CRL no certificate in the CA bundle "+
 				"signed, a delta or IDP-scoped CRL, one older than the CRL already published, an "+
-				"expired one, or openvox-ca's own CRL; or, in a round whose CRLs together would push "+
-				"the published upstream chain past 4 MiB, every entry that would otherwise have "+
-				"succeeded. The log line names the reason. A merge that fails on the lock or "+
-				"storage counts in openvoxca_crl_update_failures_total instead, not here. A "+
+				"expired one, or the CA certificate's own CRL; or, in a round whose CRLs together "+
+				"would push the published upstream chain past 4 MiB, every entry that would "+
+				"otherwise have succeeded. The log line names the reason. A merge that fails on the "+
+				"lock or storage counts in openvoxca_crl_update_failures_total instead, not here. A "+
 				"failing entry never blocks revocation or shrinks the published chain; only an "+
 				"authoritative round can remove an ancestor, counted by "+
 				"openvoxca_crl_chain_removed_total.",

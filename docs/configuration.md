@@ -118,8 +118,9 @@ cadir: /etc/puppetlabs/puppet/ssl/ca
 host: 0.0.0.0
 port: 8140
 hostname: puppet.example.com
-# A serving certificate issued by openvox-ca — not its own ca_crt.pem and
-# ca_key.pem, which cannot serve TLS. See "Serving certificate" below.
+# A serving certificate signed by the CA certificate — not ca_crt.pem and
+# ca_key.pem themselves, which cannot serve TLS. See "Serving certificate"
+# below.
 tls_cert: /etc/puppetlabs/puppet/ssl/ca/signed/puppet.example.com.pem
 tls_key:  /etc/puppetlabs/puppet/ssl/ca/private/puppet.example.com_key.pem
 puppet_server: puppet.example.com
@@ -432,9 +433,9 @@ and refuses.
 > hand, but nothing then renews it — and it is mutually exclusive with the pair
 > described here.
 
-`tls_cert` and `tls_key` name a **serving certificate issued by openvox-ca**, not
-its own `ca_crt.pem` and `ca_key.pem`. The CA certificate exists to sign
-other certificates, not to identify a server: its `keyUsage` is
+`tls_cert` and `tls_key` name a **serving certificate signed by the CA
+certificate**, not `ca_crt.pem` and `ca_key.pem` themselves. The CA certificate
+exists to sign other certificates, not to identify a server: its `keyUsage` is
 `certSign, cRLSign` — neither of the two bits a TLS server needs — and it has
 no `subjectAltName`. Pointed at it, openvox-ca starts, logs `TLS enabled`, and
 completes the handshake, and then every client that verifies the certificate
@@ -878,7 +879,7 @@ What each entry's result does:
 | a CRL no certificate in the CA bundle signed | nothing from this entry | failure; also `openvoxca_crl_chain_discarded_total` |
 | a delta CRL, or one with an issuing distribution point | the published one, unchanged: such a CRL is genuinely signed but is not its issuer's full list, so it cannot stand in for one — which is what keeps an attacker on a plain `http://` entry to withholding, as they cannot substitute a partial list | failure; also `openvoxca_crl_chain_discarded_total` |
 | an expired CRL | the CRL, if it is newer than the published one, since it is still better than what agents hold | failure |
-| openvox-ca's own CRL | nothing: openvox-ca's own is rebuilt from the inventory, and the entry is otherwise ignored, though the round may then not remove an ancestor | failure |
+| the CA certificate's own CRL | nothing: openvox-ca rebuilds that CRL from the inventory, and the entry is otherwise ignored, though the round may then not remove an ancestor | failure |
 | no CRL: a connection or TLS failure, an HTTP status other than 200, a body that is not exactly one CRL, more than 4 MiB as received, a CRL over 4 MiB as PEM, or no answer within `fetch_timeout_sec` | unchanged | failure |
 
 So a success is a **usable, current** CRL. A response that arrives with a 200
@@ -896,8 +897,8 @@ when all four of these hold:
 1. **Complete:** every entry yielded its issuer's full CRL, signed by a
    certificate in the CA bundle, so the round knows which ancestors the list
    covers. An entry serving a delta or IDP-scoped CRL names no ancestor, so it
-   leaves the round incomplete. An entry serving openvox-ca's own CRL is ignored
-   here, but see rule 3.
+   leaves the round incomplete. An entry serving the CA certificate's own CRL is
+   ignored here, but see rule 3.
 2. **Authenticated:** every entry was fetched over `https://` or read from a
    `file:///` path. Nothing ties an entry to the ancestor it is meant to serve,
    so over plain `http://` an attacker on the path could answer one entry with
@@ -905,12 +906,12 @@ when all four of these hold:
    ancestor dropped. Once dropped, there is nothing published to compare a
    later CRL against, and an older one from before a revocation could be
    published as though the ancestor were new.
-3. **No entry served openvox-ca's own CRL.** Such an entry is a misconfiguration
-   and fails, but is ignored for completeness so that it does not leave every
-   round partial. It still may not let a round remove: openvox-ca's CRL is public,
-   so whoever controls an entry's origin could serve it in place of the
-   ancestor's and have that ancestor dropped, with the consequence rule 2
-   describes.
+3. **No entry served the CA certificate's own CRL.** Such an entry is a
+   misconfiguration and fails, but is ignored for completeness so that it does
+   not leave every round partial. It still may not let a round remove:
+   openvox-ca's CRL is public, so whoever controls an entry's origin could serve
+   it in place of the ancestor's and have that ancestor dropped, with the
+   consequence rule 2 describes.
 4. **Unambiguous:** no two entries named the same ancestor. Two that do may be
    mirrors, or one may be pointed at the wrong CA; either way the round cannot
    tell which ancestors the list meant.
@@ -1392,10 +1393,9 @@ Everything in this section applies only while `enable_ocsp` serves the
 responder.
 
 The responder answers from a second per-process copy of shared state: an index
-of every serial in the inventory. A serial the index
-does not hold is answered `unknown` — before the CRL is consulted at all — so
-the index decides whether the responder will speak about a certificate, and the
-CRL decides what it says.
+of every serial in the inventory. A serial the index does not hold is answered
+`unknown` — before the CRL is consulted at all — so the index decides whether
+the responder will speak about a certificate, and the CRL decides what it says.
 
 Like the CRL cache, that index is built at startup, and a process adds only its
 own issuances to it. On the shared backends a replica would therefore answer
@@ -1891,13 +1891,14 @@ under.
 
 **Displacement is reported, not prevented, and that is the one case `reuse_key`
 does not protect against.** The key-reuse check asks whether the stored key
-belongs to a certificate issued under the CA certificate for this certname —
-so another subject's material is rejected, but a certificate issued under the
-CA certificate for *this* certname which the entry did not issue satisfies it. If such a certificate and
-its key are in the store, `reuse_key` will reuse that key. openvox-ca logs the
-displaced serial and the command that retires it rather than revoking anything
-on its own, because the certificate is a legitimate one for that name and
-openvox-ca cannot tell an operator's deliberate hand-off from a mistake.
+belongs to a certificate issued under the CA certificate for this certname — so
+another subject's material is rejected, but a certificate for *this* certname,
+signed by the CA certificate but not written by this entry, satisfies it. If
+such a certificate and its key are in the store, `reuse_key` will reuse that
+key. openvox-ca logs the displaced serial and the command that retires it rather
+than revoking anything on its own, because the certificate is a legitimate one
+for that name and openvox-ca cannot tell an operator's deliberate hand-off from
+a mistake.
 
 **A certificate can be named four ways**, and at least one name of some kind is
 required. `names` carries the DNS entries, and `ip_addresses`,
@@ -1967,23 +1968,23 @@ Five things it does not mean, each of which the obvious reading gets wrong:
   only when it is the private half of a certificate issued under the CA
   certificate for this certname — openvox-ca verifies the stored certificate's
   signature against the CA certificate and checks that the key matches it,
-  before any other reasoning. Anything else
-  is replaced with a fresh key and warned about: a key someone else wrote there,
-  a key that does not match the certificate beside it, or a self-consistent
-  certificate and key minted by a different CA. Without that check, being able
-  to **write** the store would be enough to have a key of your choosing
-  certified under this certname. Write access is the point: anyone who can
-  *read* the store already holds the key openvox-ca put there and gains nothing.
+  before any other reasoning. Anything else is replaced with a fresh key and
+  warned about: a key someone else wrote there, a key that does not match the
+  certificate beside it, or a self-consistent certificate and key minted by a
+  different CA. Without that check, being able to **write** the store would be
+  enough to have a key of your choosing certified under this certname. Write
+  access is the point: anyone who can *read* the store already holds the key
+  openvox-ca put there and gains nothing.
 - **A revoked certificate is re-keyed anyway**, and openvox-ca warns. Reissuing over
   the same key would hand back — on a fresh serial, with a full lifetime, and on
   no CRL — exactly the material an operator revoking for key disclosure was
   retiring.
 - **A *reused* key below openvox-ca's key-strength policy is refused, not
   replaced.** The entry fails every pass until it is fixed, because silently
-  re-keying would defeat the pin entirely. That applies to a key openvox-ca has
-  established as its own — the pin is real and cannot be honoured. A weak key
-  that is *not* openvox-ca's never reaches that check: the ownership test above
-  replaces it first and the pass succeeds.
+  re-keying would defeat the pin entirely. That applies to a key that passes the
+  ownership test above — the pin is real and cannot be honoured. A weak key that
+  does not pass that ownership test never reaches the strength check: it is
+  replaced first and the pass succeeds.
 - **`key_algo` and `key_size` describe what to *generate*.** A reused key keeps
   whatever it already has, so the settings do not interact: changing them under
   `reuse_key` takes effect only when there is no key to reuse.
@@ -2506,12 +2507,13 @@ The file pair itself needs no rule here: `serving_cert.store.files.cert` and
 Setting `serving_cert` alongside either of those is refused at startup.
 
 Self-provisioning never writes to the paths they name, and cannot be made to:
-the issuance decision reissues whenever the stored certificate is not openvox-ca's,
-so aiming it at an operator-supplied path would clobber a certificate from
-another CA. Those two paths are also reserved against `managed_certs`, and so is
-the serving store's own file pair — a component certificate written over the one
-openvox-ca is presenting would replace the listener's certificate, and then the two
-would replace each other on every pass for ever.
+the issuance decision reissues whenever the stored certificate is not signed by
+the CA certificate, so aiming it at an operator-supplied path would clobber a
+certificate from another CA. Those two paths are also reserved against
+`managed_certs`, and so is the serving store's own file pair — a component
+certificate written over the one openvox-ca is presenting would replace the
+listener's certificate, and then the two would replace each other on every pass
+for ever.
 
 Enabling `serving_cert` enables TLS on its own. A deployment with neither it nor
 `tls_cert` / `tls_key` is still refused on a non-loopback address unless

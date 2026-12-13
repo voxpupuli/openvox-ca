@@ -496,11 +496,13 @@ does not take on.
   CA API", `/puppet-ca/v1`, "a drop-in replacement for the OpenVox/Puppet
   Server CA", `cadir`, `ca_server`.
 - **Issuer sense is not program sense.** Where text says which certificates
-  are trusted, renewable, granted admin or lost on deletion, the test is a
-  signature against the CA certificate, which also covers certificates
-  OpenVox Server signed with the same key before a migration. Write "signed by
-  the CA certificate", never "issued by openvox-ca", which is narrower and
-  false for a migrated estate.
+  are trusted, renewable, granted admin, valid for serving or lost on
+  deletion, or which CRL counts as the deployment's own, the test is a
+  signature against the CA certificate. That also covers whatever OpenVox
+  Server signed with the same key before a migration. Write "signed by the CA
+  certificate" or "issued under the CA certificate", and "the CA certificate's
+  own CRL"; never "issued by openvox-ca" or "openvox-ca's own CRL", which are
+  narrower and false for a migrated estate.
 - Operator-facing strings follow this wherever they live, `internal/ca`'s
   error and log messages included. Go comments, spec names, the `internal/ca`
   package name, the `ca_*` configuration keys and the contributor docs under

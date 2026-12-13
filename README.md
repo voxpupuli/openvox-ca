@@ -370,12 +370,12 @@ saying so at every start.
   --puppet-server puppet.example.com
 ```
 
-`--tls-cert` needs a serving certificate openvox-ca has issued to itself. The CA
-certificate, `ca_crt.pem`, is not one — its `keyUsage` is `certSign, cRLSign`
-and it carries no `subjectAltName`, so a server presenting it completes the handshake
-and is then rejected by every agent, and openvox-ca says so at startup. Issue
-one by starting openvox-ca on loopback with TLS off and asking it for a
-certificate:
+`--tls-cert` needs a serving certificate signed by the CA certificate and issued
+to this host. The CA certificate, `ca_crt.pem`, is not one — its `keyUsage` is
+`certSign, cRLSign` and it carries no `subjectAltName`, so a server presenting
+it completes the handshake and is then rejected by every agent, and openvox-ca
+says so at startup. Issue one by starting openvox-ca on loopback with TLS off
+and asking it for a certificate:
 
 ```bash
 # Stop anything already listening on 8140 first, or this one cannot bind.

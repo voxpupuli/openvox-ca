@@ -248,7 +248,7 @@ against a copied backup, disk image or snapshot, and a copy of the cadir would
 then carry the ciphertext and the passphrase together: anyone holding the copy
 would hold both halves.
 
-A passphrase file readable by every local account makes the server **refuse to
+A passphrase file readable by every local account makes openvox-ca **refuse to
 start** as well, whichever backend you run: it unlocks the encrypted key, so
 world access to it is world access to the key. Group access is reported and does
 not stop openvox-ca. `insecure_allow_world_readable_keys` downgrades the
@@ -515,9 +515,9 @@ operators to potentially anomalous administrative activity. Operators should:
   the client. Its default, more than 25 across the replicas of one openvox-ca
   deployment in five minutes, matches the warning's rate on average but not a
   short burst: one client revoking up to 25 subjects within a minute and
-  stopping stays under it, where the warning fires at the sixth. Lower `destructiveOpsThreshold` or shorten
-  `destructiveOpsWindow` in the mixin's `_config` if a burst that size matters
-  to you
+  stopping stays under it, where the warning fires at the sixth. Lower
+  `destructiveOpsThreshold` or shorten `destructiveOpsWindow` in the mixin's
+  `_config` if a burst that size matters to you
 - Alert on the [audit record](configuration.md#audit-events)
   `event=certificate.auth_grant_issued`. It is written by `openvox-ca generate
   --pp-cli-auth` (see [operator-cli.md](operator-cli.md#administrator-credentials))

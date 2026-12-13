@@ -204,17 +204,17 @@ are not stored, because the blob is served
 to every agent and Puppet's default `certificate_revocation = chain` makes an
 agent parse all of it.
 
-openvox-ca's own CRL is moved to the front, since every reader takes the first
-block as ours, and every other CRL is preserved through subsequent re-signing —
-so `certificate_revocation = chain` keeps working after a revocation or a CRL
-refresh. Which CRL is "ours" is decided by verifying the signature against the
-CA certificate, not by comparing issuer names or key identifiers: a CRL from
-`openssl ca -gencrl` carries no Authority Key Identifier under the stock
-`openssl.cnf`, and a shared root can issue two sub-CAs with the same name. If
-the bundle contains no CRL signed by the CA key, the one already in storage is
-kept at the front, and only if there is none is an empty CRL generated.
-Re-running the import with a newer ancestor bundle therefore refreshes the
-ancestor CRLs, without exporting and concatenating your own first.
+The CA certificate's own CRL is moved to the front, since every reader takes the
+first block as its own, and every other CRL is preserved through subsequent
+re-signing — so `certificate_revocation = chain` keeps working after a
+revocation or a CRL refresh. Which CRL is "ours" is decided by verifying the
+signature against the CA certificate, not by comparing issuer names or key
+identifiers: a CRL from `openssl ca -gencrl` carries no Authority Key Identifier
+under the stock `openssl.cnf`, and a shared root can issue two sub-CAs with the
+same name. If the bundle contains no CRL signed by the CA key, the one already
+in storage is kept at the front, and only if there is none is an empty CRL
+generated. Re-running the import with a newer ancestor bundle therefore
+refreshes the ancestor CRLs, without exporting and concatenating your own first.
 
 Ancestor CRLs cannot be re-signed by openvox-ca, so they have to be replaced
 before they lapse. There are two ways. Re-importing is one, and its limits are
@@ -547,14 +547,13 @@ CRL are both public and need no grant at all.
 
 **First check which trust domain the caller was attributed to**, because it
 decides whether either remedy below can work at all. Both are scoped to
-certificates **signed by the CA certificate**. If the caller holds a
-certificate from a
-[`client_ca`](configuration.md#trusting-client-certificates-from-another-ca)
+certificates **signed by the CA certificate**. If the caller holds a certificate
+from a [`client_ca`](configuration.md#trusting-client-certificates-from-another-ca)
 issuer — the usual shape when the servers and operators administering openvox-ca
 sit under a sibling intermediate — then neither `--puppet-server` nor
 `pp_cli_auth` reaches them: their admin grant is that entry's `admin_cns` and
-`allow_pp_cli_auth`. The denial log line carries a `client.domain` field naming the
-domain the certificate was attributed to, beside `client.cn` and `reason`.
+`allow_pp_cli_auth`. The denial log line carries a `client.domain` field naming
+the domain the certificate was attributed to, beside `client.cn` and `reason`.
 
 For a caller whose certificate the CA certificate signed, two ways to restore
 authenticated access, in order of preference:

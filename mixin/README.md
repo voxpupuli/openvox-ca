@@ -46,8 +46,8 @@ alerting rules for the openvox-ca exporter. It alerts on:
   been opened at all (wrong path, or a mount that never landed). They are five
   rules rather than one because a responder sent to the wrong one of those
   remedies finds nothing wrong. The per-issuer gauges appear only where the
-  stored blob holds a CRL openvox-ca did not issue — including a chain brought
-  in by `import --crl-chain`, with no `crl_chain.file` in sight. The four
+  stored blob holds a CRL not signed by the CA certificate — including a chain
+  brought in by `import --crl-chain`, with no `crl_chain.file` in sight. The four
   unlabelled counters are always exported and read zero without one, while the
   per-URL fetch series exist only for configured `crl_chain.urls` entries and
   `openvoxca_crl_chain_last_read_timestamp_seconds` only where `crl_chain.file`

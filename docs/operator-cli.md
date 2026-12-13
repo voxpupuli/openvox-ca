@@ -253,10 +253,11 @@ openvox-ca-ctl generate --certname agent.example.com --dns a.example.com --dns b
 
 # Renew a certificate whose holder runs no agent to renew it -- a host that runs
 # only openvox-ca, or a component certificate made with generate. It goes
-# through the running server (POST /renew/{subject}, admin only), and the new
-# certificate carries the same subject and extensions as the one it replaces.
-# That one stays valid for the server's superseded_cert_revoke_after_sec (24
-# hours by default), so whatever holds it can pick up the replacement first.
+# through the running openvox-ca (POST /renew/{subject}, admin only), and the
+# new certificate carries the same subject and extensions as the one it
+# replaces. That one stays valid for openvox-ca's
+# superseded_cert_revoke_after_sec (24 hours by default), so whatever holds it
+# can pick up the replacement first.
 #
 # By default a new key of the same algorithm as the current one is generated
 # here (an RSA key below 2048 bits comes back at 2048), written to
@@ -347,17 +348,18 @@ openvox-ca-ctl import \
 #
 # --encrypt-ca-key writes the key encrypted at rest, exactly as bootstrapping
 # with encrypt_ca_key would store it. The passphrase comes from
-# --ca-key-passphrase-file or OPENVOX_CA_KEY_PASSPHRASE, the sources the server
+# --ca-key-passphrase-file or OPENVOX_CA_KEY_PASSPHRASE, the sources openvox-ca
 # reads, and is required. --private-key may itself be encrypted in openvox-ca's
-# own form (the stored key of a store bootstrapped with encrypt_ca_key): import
-# decrypts it with the same passphrase to check it against the certificate, and
-# stores it encrypted whether or not --encrypt-ca-key is given. A key encrypted
-# by OpenSSL is not in that form and is refused; decrypt it with `openssl pkey`
-# and import the plaintext key with --encrypt-ca-key. A plaintext key is refused
-# over an encrypted one already stored, unless --encrypt-ca-key encrypts it or
-# --allow-plaintext-ca-key says the CA key is meant to stay in plaintext
-# from now on. See "Encrypting a key that already exists" in
-# ca-key-security.md for encrypting an existing key this way.
+# own form (the form encrypt_ca_key stores, whether written by a bootstrap,
+# import or migrate): import decrypts it with the same passphrase to check it
+# against the certificate, and stores it encrypted whether or not
+# --encrypt-ca-key is given. A key encrypted by OpenSSL is not in that form and
+# is refused; decrypt it with `openssl pkey` and import the plaintext key with
+# --encrypt-ca-key. A plaintext key is refused over an encrypted one already
+# stored, unless --encrypt-ca-key encrypts it or --allow-plaintext-ca-key says
+# the CA key is meant to stay in plaintext from now on. See "Encrypting a key
+# that already exists" in ca-key-security.md for encrypting an existing key
+# this way.
 #
 # Only X509 CRL blocks are read from --crl-chain, and only the parsed CRLs are
 # stored -- so a certificate or a key concatenated into the file is dropped
@@ -366,9 +368,9 @@ openvox-ca-ctl import \
 #
 # When neither --crl-chain nor the store holds the imported CA's own CRL,
 # import signs an empty one, valid for --crl-validity-days (default 30). import
-# cannot read the server's configuration, so pass its crl_validity_days if you
-# set one; otherwise the CRL keeps the default until the server next
-# re-signs it.
+# cannot read openvox-ca's configuration, so pass its crl_validity_days if you
+# set one; otherwise the CRL keeps the default until openvox-ca next re-signs
+# it.
 #
 # import writes no inventory integrity value, so the server's next start logs
 # "No inventory HMAC found on an established store" at WARN, once, as it
