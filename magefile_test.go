@@ -441,6 +441,40 @@ var _ = Describe("Build.DistVariant", func() {
 	})
 })
 
+// vulncheckConfig is the config message govulncheck -format json opens a
+// symbol-level scan with, as v1.10.0 writes it.
+const vulncheckConfig = `{"config":{"protocol_version":"v1.0.0","scanner_name":"govulncheck",` +
+	`"scanner_version":"v1.10.0","db":"https://vuln.go.dev","go_version":"go1.27.4",` +
+	`"scan_level":"symbol","scan_mode":"source"}}`
+
+// vulncheckReachable is a stream reporting id as reachable: an osv message,
+// then the module-, package- and symbol-level findings govulncheck writes in
+// that order, the last with a three-frame trace from this module's entry
+// point to the vulnerable function.
+func vulncheckReachable(id string) string {
+	return vulncheckConfig + "\n" +
+		`{"osv":{"id":"` + id + `","summary":"Summary of ` + id + `"}}` + "\n" +
+		`{"finding":{"osv":"` + id + `","fixed_version":"v1.2.4","trace":[{"module":"example.com/vuln","version":"v1.2.3"}]}}` + "\n" +
+		`{"finding":{"osv":"` + id + `","fixed_version":"v1.2.4","trace":[{"module":"example.com/vuln","version":"v1.2.3","package":"example.com/vuln/pkg"}]}}` + "\n" +
+		`{"finding":{"osv":"` + id + `","fixed_version":"v1.2.4","trace":[` +
+		`{"module":"example.com/vuln","version":"v1.2.3","package":"example.com/vuln/pkg","function":"Read","receiver":"*Reader","position":{"filename":"reader.go","line":10,"column":1}},` +
+		`{"module":"example.com/mid","version":"v0.1.0","package":"example.com/mid/deb","function":"init","position":{"filename":"deb/deb.go","line":24,"column":2}},` +
+		`{"module":"github.com/voxpupuli/openvox-ca","package":"github.com/voxpupuli/openvox-ca","function":"init","position":{"filename":"magefile.go","line":49,"column":2}}]}}` + "\n"
+}
+
+// vulncheckImported is a stream reporting id as imported but not called.
+func vulncheckImported(id string) string {
+	return vulncheckConfig + "\n" +
+		`{"finding":{"osv":"` + id + `","trace":[{"module":"example.com/vuln","version":"v1.2.3"}]}}` + "\n" +
+		`{"finding":{"osv":"` + id + `","trace":[{"module":"example.com/vuln","version":"v1.2.3","package":"example.com/vuln/pkg"}]}}` + "\n"
+}
+
+// vulncheckRequired is a stream reporting id as a required module only.
+func vulncheckRequired(id string) string {
+	return vulncheckConfig + "\n" +
+		`{"finding":{"osv":"` + id + `","trace":[{"module":"example.com/vuln","version":"v1.2.3"}]}}` + "\n"
+}
+
 var _ = Describe("Dev.Vulncheck", func() {
 	// CI's vulnerability gate is this target, so a skip here would be a gate
 	// that passes having scanned nothing. The lookup is the target's first
@@ -450,38 +484,56 @@ var _ = Describe("Dev.Vulncheck", func() {
 		Expect(Dev{}.Vulncheck()).To(MatchError(ContainSubstring(govulncheckInstall)))
 	})
 
-	// Driven through vulncheckInto, which is Vulncheck past the PATH lookup,
+	// Driven through vulncheckWith, which is Vulncheck past the PATH lookup,
 	// so the target's log goes to a temporary directory rather than over the
-	// repository's .test-output/govulncheck.log.
+	// repository's .test-output/govulncheck.log, and a spec can supply its
+	// own accepted list.
 	Context("with a stub govulncheck on PATH", func() {
-		var logPath, logDir string
+		var logPath, logDir, reportDir string
 
-		// The stub records each call's build environment and arguments, writes
-		// a marker to stdout and to stderr as govulncheck writes its report,
-		// and exits 3 -- govulncheck's status for a reachable finding -- for
-		// the pure-Go release scan of each architecture STUB_FAIL lists, or 1,
-		// its status for any other failure, for each one STUB_OPFAIL lists. PATH
-		// holds the stub alone, so no real govulncheck can answer instead, and
-		// the stub uses shell builtins only.
+		// The stub records each call's build environment and arguments and
+		// writes a marker to stderr. On stdout it writes the report the spec
+		// left for that scan in reportDir, line by line, keeping a last line
+		// that has no newline, named by GOARCH and CGO_ENABLED
+		// (amd64-0 is linux_amd64, amd64-1 linux_amd64_fips, and "-" the
+		// magefile, which keeps the host's blanked environment), or a clean
+		// scan's config message when there is none. It exits 1, govulncheck's
+		// status for a scan that failed, for the pure-Go release scan of each
+		// architecture STUB_OPFAIL lists. PATH holds the stub alone, so no real
+		// govulncheck can answer instead, and the stub uses shell builtins only.
 		BeforeEach(func() {
 			dir := GinkgoT().TempDir()
 			logPath = filepath.Join(dir, "calls.log")
 			logDir = GinkgoT().TempDir()
+			reportDir = GinkgoT().TempDir()
 			stub := "#!/bin/sh\n" +
 				`printf '%s|%s|%s|%s|%s\n' "$GOOS" "$GOARCH" "$CGO_ENABLED" "$GOEXPERIMENT" "$*" >>"$STUB_LOG"` + "\n" +
-				`echo stub-out` + "\n" +
 				`echo stub-err >&2` + "\n" +
-				`if [ -n "$GOARCH" ] && [ "$CGO_ENABLED" = 0 ]; then case " $STUB_FAIL " in *" $GOARCH "*) exit 3;; esac; fi` + "\n" +
-				`if [ -n "$GOARCH" ] && [ "$CGO_ENABLED" = 0 ]; then case " $STUB_OPFAIL " in *" $GOARCH "*) exit 1;; esac; fi` + "\n"
+				`if [ -n "$GOARCH" ] && [ "$CGO_ENABLED" = 0 ]; then case " $STUB_OPFAIL " in *" $GOARCH "*) exit 1;; esac; fi` + "\n" +
+				`report="$STUB_REPORTS/$GOARCH-$CGO_ENABLED.json"` + "\n" +
+				`if [ -f "$report" ]; then while IFS= read -r line || [ -n "$line" ]; do printf '%s\n' "$line"; done <"$report"; ` +
+				`else printf '%s\n' "$STUB_CLEAN"; fi` + "\n"
 			Expect(os.WriteFile(filepath.Join(dir, "govulncheck"), []byte(stub), 0o755)).To(Succeed())
 			GinkgoT().Setenv("PATH", dir)
 			GinkgoT().Setenv("STUB_LOG", logPath)
-			GinkgoT().Setenv("STUB_FAIL", "")
+			GinkgoT().Setenv("STUB_REPORTS", reportDir)
+			GinkgoT().Setenv("STUB_CLEAN", vulncheckConfig)
 			GinkgoT().Setenv("STUB_OPFAIL", "")
 			for _, name := range []string{"GOOS", "GOARCH", "CGO_ENABLED", "GOEXPERIMENT"} {
 				GinkgoT().Setenv(name, "")
 			}
 		})
+
+		// report leaves stream as the report of the scan keyed key.
+		report := func(key, stream string) {
+			Expect(os.WriteFile(filepath.Join(reportDir, key+".json"), []byte(stream), 0o644)).To(Succeed())
+		}
+
+		readLog := func() string {
+			src, err := os.ReadFile(filepath.Join(logDir, "govulncheck.log"))
+			Expect(err).NotTo(HaveOccurred())
+			return string(src)
+		}
 
 		expectedCalls := func() []string {
 			scans, _ := vulncheckScans(runtime.GOOS, runtime.GOARCH)
@@ -499,46 +551,6 @@ var _ = Describe("Dev.Vulncheck", func() {
 			return strings.Split(strings.TrimSuffix(string(src), "\n"), "\n")
 		}
 
-		It("runs every scan in its own environment and passes when none finds anything", func() {
-			Expect(vulncheckInto(logDir, runtime.GOOS, runtime.GOARCH)).To(Succeed())
-			Expect(recordedCalls()).To(Equal(expectedCalls()))
-		})
-
-		// The log is where a reader finds the advisory IDs, which govulncheck
-		// writes, and which variants this host left unscanned, so each scan's
-		// own output has to reach it, on both streams, along with each skip.
-		It("logs each scan it runs, what each scan prints, and each variant it skips", func() {
-			Expect(vulncheckInto(logDir, runtime.GOOS, runtime.GOARCH)).To(Succeed())
-			src, err := os.ReadFile(filepath.Join(logDir, "govulncheck.log"))
-			Expect(err).NotTo(HaveOccurred())
-			scans, skipped := vulncheckScans(runtime.GOOS, runtime.GOARCH)
-			Expect(strings.Count(string(src), "stub-out\n")).To(Equal(len(scans)))
-			Expect(strings.Count(string(src), "stub-err\n")).To(Equal(len(scans)))
-			for _, sc := range scans {
-				Expect(string(src)).To(ContainSubstring("Running govulncheck over " + sc.what + "...\n"))
-			}
-			for _, name := range skipped {
-				Expect(string(src)).To(ContainSubstring("SKIP: the " + name + " release build "))
-			}
-		})
-
-		It("fails on a reachable finding, naming the scan, and still runs the scans after it", func() {
-			GinkgoT().Setenv("STUB_FAIL", "amd64")
-			err := vulncheckInto(logDir, runtime.GOOS, runtime.GOARCH)
-			Expect(err).To(MatchError(ContainSubstring("the linux_amd64 release build:")))
-			Expect(err.Error()).NotTo(ContainSubstring("the linux_arm64 release build:"))
-			Expect(err.Error()).NotTo(ContainSubstring("the magefile:"))
-			Expect(recordedCalls()).To(Equal(expectedCalls()))
-		})
-
-		It("names every scan that finds something, not only the first", func() {
-			GinkgoT().Setenv("STUB_FAIL", "amd64 arm64")
-			err := vulncheckInto(logDir, runtime.GOOS, runtime.GOARCH)
-			Expect(err).To(MatchError(ContainSubstring("the linux_amd64 release build:")))
-			Expect(err).To(MatchError(ContainSubstring("the linux_arm64 release build:")))
-			Expect(err.Error()).NotTo(ContainSubstring("the magefile:"))
-		})
-
 		// mageExitStatus is the status mage's generated main exits with for
 		// err: it asserts ExitStatus on the error itself and does not unwrap.
 		// mg.ExitStatus unwraps, so it would read 3 off a joined error that
@@ -550,35 +562,249 @@ var _ = Describe("Dev.Vulncheck", func() {
 			return 1
 		}
 
+		It("runs every scan in its own environment and passes when none finds anything", func() {
+			Expect(vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, nil)).To(Succeed())
+			Expect(recordedCalls()).To(Equal(expectedCalls()))
+		})
+
+		// The log is where a reader finds the advisory IDs and which variants
+		// this host left unscanned, so each scan's summary and its stderr have
+		// to reach it, along with each skip.
+		It("logs each scan it runs, its summary and stderr, and each variant it skips", func() {
+			Expect(vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, nil)).To(Succeed())
+			src := readLog()
+			scans, skipped := vulncheckScans(runtime.GOOS, runtime.GOARCH)
+			Expect(strings.Count(src, "No vulnerabilities found.\n")).To(Equal(len(scans)))
+			Expect(strings.Count(src, "stub-err\n")).To(Equal(len(scans)))
+			for _, sc := range scans {
+				Expect(src).To(ContainSubstring("Running govulncheck over " + sc.what + "...\n"))
+			}
+			for _, name := range skipped {
+				Expect(src).To(ContainSubstring("SKIP: the " + name + " release build "))
+			}
+		})
+
 		// That status is the job's own, and docs/development/testing.md tells
 		// a reader to triage a red job by it: 3 for a finding, 1 for anything
-		// else. Each scan's own status stays in the message as well.
-		It("exits 3 when a scan finds something", func() {
-			GinkgoT().Setenv("STUB_FAIL", "amd64")
-			err := vulncheckInto(logDir, runtime.GOOS, runtime.GOARCH)
+		// else.
+		It("fails with status 3 on a reachable finding, naming the scan, and still runs the scans after it", func() {
+			report("amd64-0", vulncheckReachable("GO-2099-0001"))
+			err := vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, nil)
 			Expect(mageExitStatus(err)).To(Equal(3))
-			Expect(err).To(MatchError(ContainSubstring(
-				`the linux_amd64 release build: running "govulncheck -show verbose ./..." failed with exit code 3`)))
+			Expect(err).To(MatchError(ContainSubstring("the linux_amd64 release build: GO-2099-0001 is reachable")))
+			Expect(err.Error()).NotTo(ContainSubstring("the linux_arm64 release build:"))
+			Expect(err.Error()).NotTo(ContainSubstring("the magefile:"))
+			Expect(recordedCalls()).To(Equal(expectedCalls()))
+		})
+
+		It("names every scan that finds something, not only the first", func() {
+			report("amd64-0", vulncheckReachable("GO-2099-0001"))
+			report("arm64-0", vulncheckReachable("GO-2099-0001"))
+			err := vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, nil)
+			Expect(err).To(MatchError(ContainSubstring("the linux_amd64 release build: GO-2099-0001 is reachable")))
+			Expect(err).To(MatchError(ContainSubstring("the linux_arm64 release build: GO-2099-0001 is reachable")))
+			Expect(err.Error()).NotTo(ContainSubstring("the magefile:"))
+		})
+
+		It("logs a reachable finding with its summary, versions and call path", func() {
+			report("amd64-0", vulncheckReachable("GO-2099-0001"))
+			Expect(vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, nil)).NotTo(Succeed())
+			Expect(readLog()).To(ContainSubstring(
+				"Reachable: the code calls the vulnerable symbol:\n" +
+					"  GO-2099-0001  example.com/vuln@v1.2.3  fixed in: v1.2.4\n" +
+					"    Summary of GO-2099-0001\n" +
+					"    https://pkg.go.dev/vuln/GO-2099-0001\n" +
+					"    magefile.go:49:2: openvox-ca.init calls deb.init, which calls pkg.Reader.Read\n" +
+					"    FAILS: not accepted for this scan\n"))
+		})
+
+		// govulncheck writes module, package and symbol findings in that order,
+		// but the summary must not depend on it: a symbol-level finding read
+		// first still places the advisory under Reachable, with its call path.
+		It("logs an advisory at the deepest level it reaches, whatever order the findings arrive in", func() {
+			stream := vulncheckReachable("GO-2099-0001")
+			lines := strings.Split(strings.TrimSuffix(stream, "\n"), "\n")
+			// config, osv, then the symbol-level finding ahead of the other two
+			reordered := []string{lines[0], lines[1], lines[4], lines[2], lines[3]}
+			report("amd64-0", strings.Join(reordered, "\n")+"\n")
+			Expect(vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, nil)).NotTo(Succeed())
+			src := readLog()
+			Expect(src).To(ContainSubstring("Reachable: the code calls the vulnerable symbol:\n" +
+				"  GO-2099-0001  example.com/vuln@v1.2.3  fixed in: v1.2.4\n"))
+			Expect(src).To(ContainSubstring(
+				"    magefile.go:49:2: openvox-ca.init calls deb.init, which calls pkg.Reader.Read\n"))
+			Expect(src).NotTo(ContainSubstring("Imported, not called"))
+			Expect(src).NotTo(ContainSubstring("Required module only"))
 		})
 
 		It("exits 1 when a scan fails without finding anything", func() {
 			GinkgoT().Setenv("STUB_OPFAIL", "arm64")
-			err := vulncheckInto(logDir, runtime.GOOS, runtime.GOARCH)
+			err := vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, nil)
 			Expect(mageExitStatus(err)).To(Equal(1))
 			Expect(err).To(MatchError(ContainSubstring(
-				`the linux_arm64 release build: running "govulncheck -show verbose ./..." failed with exit code 1`)))
+				`the linux_arm64 release build: running "govulncheck -format json ./..." failed with exit code 1`)))
 		})
 
 		// The finding is in the first scan and the other failure in a later
 		// one, so a status taken from the last failing scan reads 1.
 		It("exits 3 when one scan finds something and another fails otherwise", func() {
-			GinkgoT().Setenv("STUB_FAIL", "amd64")
+			report("amd64-0", vulncheckReachable("GO-2099-0001"))
 			GinkgoT().Setenv("STUB_OPFAIL", "arm64")
-			err := vulncheckInto(logDir, runtime.GOOS, runtime.GOARCH)
+			err := vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, nil)
 			Expect(mageExitStatus(err)).To(Equal(3))
 			Expect(err).To(MatchError(ContainSubstring("the linux_amd64 release build:")))
 			Expect(err).To(MatchError(ContainSubstring("the linux_arm64 release build:")))
 		})
+
+		// A scan whose output cannot be read has checked nothing anyone can
+		// see, so it fails rather than reading as clean.
+		It("exits 1 when a scan's output is not govulncheck's JSON", func() {
+			report("-", "not json\n")
+			err := vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, nil)
+			Expect(mageExitStatus(err)).To(Equal(1))
+			Expect(err).To(MatchError(ContainSubstring("the magefile: reading govulncheck's JSON output:")))
+		})
+
+		// The output is otherwise only parsed, so without this the log would
+		// name the parse error and not what govulncheck printed to cause it.
+		// It stops mid-line, as a killed scan's would.
+		It("logs what a scan printed when its output cannot be read", func() {
+			report("-", "Scanning your code and 7 packages...")
+			Expect(vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, nil)).NotTo(Succeed())
+			Expect(readLog()).To(ContainSubstring("govulncheck printed:\nScanning your code and 7 packages...\n"))
+		})
+
+		It("cuts that output short, and says so, when it is long", func() {
+			report("-", strings.Repeat("x", vulncheckOutputLimit+100)+"\n")
+			Expect(vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, nil)).NotTo(Succeed())
+			src := readLog()
+			Expect(src).To(ContainSubstring("govulncheck printed:\n" + strings.Repeat("x", vulncheckOutputLimit) +
+				"\n[cut at " + strconv.Itoa(vulncheckOutputLimit) + " bytes]\n"))
+			Expect(src).NotTo(ContainSubstring(strings.Repeat("x", vulncheckOutputLimit+1)))
+		})
+
+		DescribeTable("lists a finding the code does not call without failing",
+			func(stream, section string) {
+				report("amd64-0", stream)
+				Expect(vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, nil)).To(Succeed())
+				Expect(readLog()).To(ContainSubstring(section + ":\n  GO-2099-0001  example.com/vuln@v1.2.3  fixed in: none\n"))
+			},
+			Entry("imported only", vulncheckImported("GO-2099-0001"), "Imported, not called (does not fail)"),
+			Entry("a required module only", vulncheckRequired("GO-2099-0001"), "Required module only (does not fail)"),
+		)
+
+		Context("with an accepted finding", func() {
+			accepted := []vulncheckAcceptance{{osv: "GO-2099-0001", target: "magefile", reason: "the stated reason"}}
+
+			It("passes when the finding is reachable in its own target, logging why", func() {
+				report("-", vulncheckReachable("GO-2099-0001"))
+				Expect(vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, accepted)).To(Succeed())
+				Expect(readLog()).To(ContainSubstring(
+					"    magefile.go:49:2: openvox-ca.init calls deb.init, which calls pkg.Reader.Read\n" +
+						"    ACCEPTED (vulncheckAccepted): the stated reason\n"))
+			})
+
+			// Accepting a finding in the build tooling must never accept it in
+			// a shipped binary.
+			It("still fails with status 3 on the same advisory in another target", func() {
+				report("-", vulncheckReachable("GO-2099-0001"))
+				report("amd64-0", vulncheckReachable("GO-2099-0001"))
+				err := vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, accepted)
+				Expect(mageExitStatus(err)).To(Equal(3))
+				Expect(err).To(MatchError(ContainSubstring("the linux_amd64 release build: GO-2099-0001 is reachable")))
+				Expect(err.Error()).NotTo(ContainSubstring("the magefile:"))
+			})
+
+			It("still fails with status 3 on another advisory in its own target", func() {
+				report("-", vulncheckReachable("GO-2099-0001")+
+					strings.TrimPrefix(vulncheckReachable("GO-2099-0002"), vulncheckConfig+"\n"))
+				err := vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, accepted)
+				Expect(mageExitStatus(err)).To(Equal(3))
+				Expect(err).To(MatchError(ContainSubstring("the magefile: GO-2099-0002 is reachable")))
+				Expect(err.Error()).NotTo(ContainSubstring("GO-2099-0001"))
+			})
+
+			// The list cannot rot: an entry whose finding has gone, or is no
+			// longer reachable, fails until someone removes it. Not a finding,
+			// so status 1.
+			DescribeTable("fails with status 1 when the accepted finding is no longer reachable in its target",
+				func(stream string) {
+					report("-", stream)
+					err := vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, accepted)
+					Expect(mageExitStatus(err)).To(Equal(1))
+					Expect(err).To(MatchError(ContainSubstring(`the magefile: GO-2099-0001 is accepted for "magefile" ` +
+						"in vulncheckAccepted but no longer reachable there; remove the entry")))
+				},
+				Entry("gone altogether", vulncheckConfig+"\n"),
+				Entry("imported only", vulncheckImported("GO-2099-0001")),
+			)
+
+			It("reports a stale advisory once, however many entries name it", func() {
+				report("-", vulncheckConfig+"\n")
+				twice := append(slices.Clone(accepted), accepted...)
+				err := vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, twice)
+				Expect(err).To(HaveOccurred())
+				Expect(strings.Count(err.Error(), "GO-2099-0001 is accepted")).To(Equal(1))
+			})
+
+			// linux_arm64_fips cannot be loaded on a linux/amd64 host, so its
+			// entry can be neither honoured nor found stale there.
+			It("does not judge an entry for a target this host skips, and says so", func() {
+				fips := []vulncheckAcceptance{{osv: "GO-2099-0001", target: "linux_arm64_fips", reason: "r"}}
+				Expect(vulncheckWith(logDir, "linux", "amd64", fips)).To(Succeed())
+				Expect(readLog()).To(ContainSubstring(
+					"SKIP: GO-2099-0001, accepted for linux_arm64_fips, is not checked on this host\n"))
+			})
+		})
+	})
+
+	// vulncheckInto is what binds the reviewed list, and every spec above
+	// supplies its own. So this one makes each real entry reachable in its own
+	// target and drives vulncheckInto: dropping or swapping the list fails it.
+	It("judges the scans against vulncheckAccepted", func() {
+		dir := GinkgoT().TempDir()
+		reportDir := GinkgoT().TempDir()
+		stub := "#!/bin/sh\n" +
+			`report="$STUB_REPORTS/$GOARCH-$CGO_ENABLED.json"` + "\n" +
+			`if [ -f "$report" ]; then while IFS= read -r line || [ -n "$line" ]; do printf '%s\n' "$line"; done <"$report"; ` +
+			`else printf '%s\n' "$STUB_CLEAN"; fi` + "\n"
+		Expect(os.WriteFile(filepath.Join(dir, "govulncheck"), []byte(stub), 0o755)).To(Succeed())
+		GinkgoT().Setenv("PATH", dir)
+		GinkgoT().Setenv("STUB_REPORTS", reportDir)
+		GinkgoT().Setenv("STUB_CLEAN", vulncheckConfig)
+		for _, name := range []string{"GOOS", "GOARCH", "CGO_ENABLED", "GOEXPERIMENT"} {
+			GinkgoT().Setenv(name, "")
+		}
+		Expect(vulncheckAccepted).NotTo(BeEmpty(), "nothing to bind")
+
+		scans, _ := vulncheckScans(runtime.GOOS, runtime.GOARCH)
+		streams := map[string]string{}
+		var judged []vulncheckAcceptance
+		for _, a := range vulncheckAccepted {
+			for _, sc := range scans {
+				if sc.target != a.target {
+					continue
+				}
+				key := sc.env["GOARCH"] + "-" + sc.env["CGO_ENABLED"]
+				if streams[key] == "" {
+					streams[key] = vulncheckConfig + "\n"
+				}
+				streams[key] += strings.TrimPrefix(vulncheckReachable(a.osv), vulncheckConfig+"\n")
+				judged = append(judged, a)
+			}
+		}
+		Expect(judged).NotTo(BeEmpty(), "no entry's target is scanned on this host")
+		for key, stream := range streams {
+			Expect(os.WriteFile(filepath.Join(reportDir, key+".json"), []byte(stream), 0o644)).To(Succeed())
+		}
+
+		logDir := GinkgoT().TempDir()
+		Expect(vulncheckInto(logDir, runtime.GOOS, runtime.GOARCH)).To(Succeed())
+		src, err := os.ReadFile(filepath.Join(logDir, "govulncheck.log"))
+		Expect(err).NotTo(HaveOccurred())
+		for _, a := range judged {
+			Expect(string(src)).To(ContainSubstring("ACCEPTED (vulncheckAccepted): "+a.reason+"\n"), a.osv)
+		}
 	})
 
 	// The hint is only worth printing if it installs what CI runs. Renovate
@@ -629,6 +855,56 @@ var _ = Describe("Dev.Vulncheck", func() {
 	})
 })
 
+var _ = Describe("vulncheckAccepted", func() {
+	// An entry naming a target nothing scans would never apply and never be
+	// found stale, so it would sit in the list unread.
+	It("names an advisory, a scan target and a reason in every entry, each pair once", func() {
+		targets := []string{"magefile"}
+		for _, v := range distVariants() {
+			targets = append(targets, v.name)
+		}
+		seen := map[[2]string]bool{}
+		for _, a := range vulncheckAccepted {
+			Expect(seen[[2]string{a.osv, a.target}]).To(BeFalse(), "%s is listed twice for %s", a.osv, a.target)
+			seen[[2]string{a.osv, a.target}] = true
+			Expect(a.osv).To(MatchRegexp(`^GO-\d{4}-\d{4,}$`))
+			Expect(targets).To(ContainElement(a.target), a.osv)
+			Expect(a.reason).NotTo(BeEmpty(), a.osv)
+		}
+	})
+})
+
+var _ = Describe("parseVulncheckJSON", func() {
+	It("reads every finding and advisory summary in the stream", func() {
+		rep, err := parseVulncheckJSON(strings.NewReader(vulncheckReachable("GO-2099-0001")))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(rep.findings).To(HaveLen(3))
+		Expect(rep.findings[2].reachable()).To(BeTrue())
+		Expect(rep.findings[1].reachable()).To(BeFalse())
+		Expect(rep.summaries).To(HaveKeyWithValue("GO-2099-0001", "Summary of GO-2099-0001"))
+	})
+
+	// Each of these would otherwise read as a scan that found nothing.
+	DescribeTable("refuses a stream that is not a symbol-level scan it can read",
+		func(stream, want string) {
+			_, err := parseVulncheckJSON(strings.NewReader(stream))
+			Expect(err).To(MatchError(ContainSubstring(want)))
+		},
+		Entry("empty", "", "has no config message"),
+		Entry("not JSON", "Scanning your code...\n", "reading govulncheck's JSON output"),
+		Entry("truncated", vulncheckConfig[:40], "reading govulncheck's JSON output"),
+		Entry("findings with no config", strings.TrimPrefix(vulncheckReachable("GO-2099-0001"), vulncheckConfig+"\n"),
+			"has no config message"),
+		Entry("another protocol", strings.Replace(vulncheckConfig, `"v1.0.0"`, `"v2.0.0"`, 1), `protocol "v2.0.0"`),
+		Entry("a package-level scan", strings.Replace(vulncheckConfig, `"symbol"`, `"package"`, 1), `"package"-level scan`),
+		Entry("a finding with no trace", vulncheckConfig+"\n"+`{"finding":{"osv":"GO-2099-0001","trace":[]}}`,
+			"a finding with no advisory or trace"),
+		Entry("a finding with no advisory", vulncheckConfig+"\n"+
+			`{"finding":{"trace":[{"module":"m","package":"m/p","function":"F"}]}}`,
+			"a finding with no advisory or trace"),
+	)
+})
+
 var _ = Describe("vulncheckScans", func() {
 	scanned := func(scans []vulncheckScan) []string {
 		var whats []string
@@ -674,15 +950,26 @@ var _ = Describe("vulncheckScans", func() {
 		Expect(scans[2].env).To(HaveKeyWithValue("GOEXPERIMENT", "boringcrypto"))
 	})
 
+	// An accepted finding matches by target, so each scan has to answer to
+	// the name vulncheckAccepted uses for it.
+	It("answers each scan to its variant's name, and the magefile to \"magefile\"", func() {
+		scans, _ := vulncheckScans("linux", "amd64")
+		var targets []string
+		for _, sc := range scans {
+			targets = append(targets, sc.target)
+		}
+		Expect(targets).To(Equal([]string{"linux_amd64", "linux_arm64", "linux_amd64_fips", "magefile"}))
+	})
+
 	// Pinned in full, because a scan whose pattern narrowed would still pass
-	// in CI, scanning less under the same name. -show verbose is what lists
-	// imported-only and module findings by ID rather than as counts.
+	// in CI, scanning less under the same name. -format json is what lets a
+	// finding be matched exactly; it carries every level of finding.
 	It("scans the whole module for each release build and the magefile by its tag", func() {
 		scans, _ := vulncheckScans("linux", "amd64")
 		for _, sc := range scans[:len(scans)-1] {
-			Expect(sc.args).To(Equal([]string{"-show", "verbose", "./..."}), sc.what)
+			Expect(sc.args).To(Equal([]string{"-format", "json", "./..."}), sc.what)
 		}
-		Expect(scans[len(scans)-1].args).To(Equal([]string{"-show", "verbose", "-tags", "mage", "."}))
+		Expect(scans[len(scans)-1].args).To(Equal([]string{"-format", "json", "-tags", "mage", "."}))
 	})
 })
 

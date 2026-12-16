@@ -10266,12 +10266,50 @@ func (Dev) Lint() error {
 // bump moves all three, and a magefile spec fails if they disagree.
 const govulncheckInstall = "go install golang.org/x/vuln/cmd/govulncheck@v1.10.0"
 
+// vulncheckAcceptance is one reachable finding that Vulncheck reports without
+// failing: the advisory, the one scan target it is accepted in, and why.
+type vulncheckAcceptance struct {
+	osv    string // the advisory's GO- ID, as govulncheck reports it
+	target string // a release variant's name, or "magefile"
+	reason string // why the finding does not affect what that target builds
+}
+
+// vulncheckAccepted lists the reachable findings Vulncheck tolerates. Each
+// entry is a reviewed decision, and is narrow on purpose:
+//
+//   - It covers its own scan target only. The same advisory reached from any
+//     other target still fails, so accepting a finding in the build tooling
+//     never accepts it in a shipped binary.
+//   - It must keep matching. An entry whose advisory is no longer reachable in
+//     its target fails the scan, so a fixed or removed dependency takes its
+//     acceptance with it rather than leaving an exemption nobody re-reads.
+//     A target this host does not scan (a FIPS variant off its own
+//     architecture) is not judged.
+//
+// Imported-only and module-only findings never fail, so they are never listed.
+var vulncheckAccepted = []vulncheckAcceptance{
+	{
+		osv:    "GO-2026-7043",
+		target: "magefile",
+		reason: "github.com/blakesmith/ar is reached only through nfpm's deb " +
+			"packager, which the magefile uses to write .deb archives; the flaw " +
+			"is in reading an archive, which nothing here does. The advisory " +
+			"lists no symbols, so govulncheck counts the import as reachable. " +
+			"The magefile is build tooling and ships in no release artefact. " +
+			"No fixed version exists.",
+	},
+}
+
 // Vulncheck runs govulncheck over every release variant this host can load
-// and over the magefile, teeing its output to .test-output/govulncheck.log. It
-// fails on a vulnerability the code can reach -- govulncheck's own exit status
-// -- and lists, without failing on, one that is only in an imported package or
-// a required module. -show verbose is what lists those by ID; without it they
-// appear only as counts, and the exit status is the same either way.
+// and over the magefile, teeing a summary of each scan to
+// .test-output/govulncheck.log. It fails on a vulnerability the code can
+// reach, unless vulncheckAccepted accepts that advisory for that scan, and
+// lists, without failing on, one that is only in an imported package or a
+// required module.
+//
+// It exits 3 when a scan finds a reachable vulnerability it does not accept,
+// and 1 for every other failure: a scan that could not run, output it cannot
+// read, or an accepted finding that is no longer there.
 //
 // It is not part of dev:check, which needs no network: govulncheck reads
 // vuln.go.dev, so its verdict on unchanged code changes whenever an advisory
@@ -10290,9 +10328,16 @@ func (Dev) Vulncheck() error {
 }
 
 // vulncheckInto is Vulncheck for a hostOS/hostArch host, writing its log to
-// govulncheck.log in logDir. It is separate so a spec can drive it with a stub
-// govulncheck and a temporary logDir, leaving the repository's log alone.
+// govulncheck.log in logDir and judging the scans against the reviewed
+// vulncheckAccepted list. It is separate so a spec can pin that binding with a
+// stub govulncheck and a temporary logDir, leaving the repository's log alone.
 func vulncheckInto(logDir, hostOS, hostArch string) error {
+	return vulncheckWith(logDir, hostOS, hostArch, vulncheckAccepted)
+}
+
+// vulncheckWith is vulncheckInto judging the scans against accepted, so a
+// spec can supply its own list.
+func vulncheckWith(logDir, hostOS, hostArch string, accepted []vulncheckAcceptance) error {
 	if err := os.MkdirAll(logDir, 0755); err != nil {
 		return err
 	}
@@ -10308,39 +10353,91 @@ func vulncheckInto(logDir, hostOS, hostArch string) error {
 	for _, name := range skipped {
 		fmt.Fprintf(out, "SKIP: the %s release build is a cgo build for another platform, "+
 			"which this host cannot load\n", name)
+		for _, a := range accepted {
+			if a.target == name {
+				fmt.Fprintf(out, "SKIP: %s, accepted for %s, is not checked on this host\n", a.osv, name)
+			}
+		}
 	}
 
 	// Every scan runs, so one failure does not hide another's findings.
 	var errs []error
+	found := false
 	for _, sc := range scans {
 		fmt.Fprintf(out, "Running govulncheck over %s...\n", sc.what)
-		if _, err := sh.Exec(sc.env, out, errOut, "govulncheck", sc.args...); err != nil {
+		var report bytes.Buffer
+		if _, err := sh.Exec(sc.env, &report, errOut, "govulncheck", sc.args...); err != nil {
+			writeVulncheckOutput(out, report.Bytes())
 			errs = append(errs, fmt.Errorf("%s: %w", sc.what, err))
+			continue
+		}
+		rep, err := parseVulncheckJSON(bytes.NewReader(report.Bytes()))
+		if err != nil {
+			writeVulncheckOutput(out, report.Bytes())
+			errs = append(errs, fmt.Errorf("%s: %w", sc.what, err))
+			continue
+		}
+		v := judgeVulncheck(sc.target, rep, accepted)
+		writeVulncheckSummary(out, rep, v)
+		for _, id := range v.failing {
+			found = true
+			errs = append(errs, fmt.Errorf("%s: %s is reachable", sc.what, id))
+		}
+		for _, id := range v.stale {
+			errs = append(errs, fmt.Errorf("%s: %s is accepted for %q in vulncheckAccepted "+
+				"but no longer reachable there; remove the entry", sc.what, id, sc.target))
 		}
 	}
 	if len(errs) == 0 {
 		return nil
 	}
 	// mage exits with the status of the error a target returns, but only one
-	// that carries ExitStatus itself: it does not unwrap. So the scans'
-	// statuses are lifted here, and the job exits 3 -- govulncheck's status
-	// for a reachable finding -- if any scan found one, and 1 when every
-	// failure was something else, such as vuln.go.dev being unreachable.
+	// that carries ExitStatus itself: it does not unwrap. So the status is
+	// set here: 3, govulncheck's own status for a reachable finding, if any
+	// scan found one it does not accept, and 1 when every failure was
+	// something else, such as vuln.go.dev being unreachable.
 	status := 1
-	for _, err := range errs {
-		if mg.ExitStatus(err) == 3 {
-			status = 3
-		}
+	if found {
+		status = 3
 	}
 	return mg.Fatal(status, errors.Join(errs...))
 }
 
-// vulncheckScan is one govulncheck invocation: what it covers, the build
-// environment it loads the code under, and its arguments.
+// vulncheckOutputLimit bounds how much of a failed scan's output
+// writeVulncheckOutput copies into the log.
+const vulncheckOutputLimit = 4096
+
+// writeVulncheckOutput writes what a scan printed on stdout to w, for a scan
+// that failed or whose output could not be read: that output is otherwise
+// only parsed, so without it the log would hold the error and not what caused
+// it. It is bounded, since a stream that parses badly may be long, and says
+// when it was cut.
+func writeVulncheckOutput(w io.Writer, printed []byte) {
+	if len(printed) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "govulncheck printed:")
+	cut := len(printed) > vulncheckOutputLimit
+	if cut {
+		printed = printed[:vulncheckOutputLimit]
+	}
+	fmt.Fprintf(w, "%s", printed)
+	if printed[len(printed)-1] != '\n' {
+		fmt.Fprintln(w)
+	}
+	if cut {
+		fmt.Fprintf(w, "[cut at %d bytes]\n", vulncheckOutputLimit)
+	}
+}
+
+// vulncheckScan is one govulncheck invocation: what it covers, the
+// vulncheckAccepted target it answers to, the build environment it loads the
+// code under, and its arguments.
 type vulncheckScan struct {
-	what string
-	env  map[string]string
-	args []string
+	what   string
+	target string
+	env    map[string]string
+	args   []string
 }
 
 // vulncheckScans returns the scans Vulncheck runs on a hostOS/hostArch host,
@@ -10363,6 +10460,10 @@ type vulncheckScan struct {
 // The magefile builds and packages every release artefact. Its build tag
 // hides it from ./..., and it runs on the host, so it keeps the host's
 // environment.
+//
+// Every scan asks for JSON, which is what lets a finding be matched exactly
+// against vulncheckAccepted; with it govulncheck exits 0 whatever it finds,
+// so a non-zero status means the scan itself failed.
 func vulncheckScans(hostOS, hostArch string) (scans []vulncheckScan, skipped []string) {
 	for _, v := range distVariants() {
 		if v.env["CGO_ENABLED"] == "1" && (hostOS != "linux" || hostArch != v.env["GOARCH"]) {
@@ -10370,16 +10471,250 @@ func vulncheckScans(hostOS, hostArch string) (scans []vulncheckScan, skipped []s
 			continue
 		}
 		scans = append(scans, vulncheckScan{
-			what: "the " + v.name + " release build",
-			env:  v.env,
-			args: []string{"-show", "verbose", "./..."},
+			what:   "the " + v.name + " release build",
+			target: v.name,
+			env:    v.env,
+			args:   []string{"-format", "json", "./..."},
 		})
 	}
 	scans = append(scans, vulncheckScan{
-		what: "the magefile",
-		args: []string{"-show", "verbose", "-tags", "mage", "."},
+		what:   "the magefile",
+		target: "magefile",
+		args:   []string{"-format", "json", "-tags", "mage", "."},
 	})
 	return scans, skipped
+}
+
+// vulncheckFrame is one frame of a govulncheck finding's trace, in its JSON
+// protocol: the first frame is the vulnerable code, the last is the entry
+// point in this module.
+type vulncheckFrame struct {
+	Module   string `json:"module"`
+	Version  string `json:"version"`
+	Package  string `json:"package"`
+	Function string `json:"function"`
+	Receiver string `json:"receiver"`
+	Position *struct {
+		Filename string `json:"filename"`
+		Line     int    `json:"line"`
+		Column   int    `json:"column"`
+	} `json:"position"`
+}
+
+// vulncheckFinding is one govulncheck finding. Its first frame says how far
+// the code reaches the advisory: a function means the code calls a vulnerable
+// symbol, a package without one that it only imports the vulnerable package,
+// and a module alone that it only requires the module.
+type vulncheckFinding struct {
+	OSV          string           `json:"osv"`
+	FixedVersion string           `json:"fixed_version"`
+	Trace        []vulncheckFrame `json:"trace"`
+}
+
+// reachable reports whether f is a symbol-level finding: one that fails the
+// scan unless accepted.
+func (f vulncheckFinding) reachable() bool {
+	return len(f.Trace) > 0 && f.Trace[0].Function != ""
+}
+
+// vulncheckReport is what one govulncheck -format json run found.
+type vulncheckReport struct {
+	findings  []vulncheckFinding
+	summaries map[string]string // advisory ID to its one-line summary
+}
+
+// parseVulncheckJSON reads govulncheck's -format json stream: a sequence of
+// JSON objects, each holding one of config, progress, SBOM, osv or finding.
+//
+// It refuses a stream that does not describe a symbol-level scan under
+// protocol v1, because such a stream reports no reachable findings at all,
+// and reading it as clean would pass a scan that checked nothing. An empty
+// stream is refused for the same reason.
+func parseVulncheckJSON(r io.Reader) (vulncheckReport, error) {
+	rep := vulncheckReport{summaries: map[string]string{}}
+	dec := json.NewDecoder(r)
+	configured := false
+	for {
+		var msg struct {
+			Config *struct {
+				ProtocolVersion string `json:"protocol_version"`
+				ScanLevel       string `json:"scan_level"`
+			} `json:"config"`
+			OSV *struct {
+				ID      string `json:"id"`
+				Summary string `json:"summary"`
+			} `json:"osv"`
+			Finding *vulncheckFinding `json:"finding"`
+		}
+		if err := dec.Decode(&msg); err == io.EOF {
+			break
+		} else if err != nil {
+			return rep, fmt.Errorf("reading govulncheck's JSON output: %w", err)
+		}
+		switch {
+		case msg.Config != nil:
+			if !strings.HasPrefix(msg.Config.ProtocolVersion, "v1.") {
+				return rep, fmt.Errorf("govulncheck speaks JSON protocol %q; this reads v1 only",
+					msg.Config.ProtocolVersion)
+			}
+			if msg.Config.ScanLevel != "symbol" {
+				return rep, fmt.Errorf("govulncheck ran a %q-level scan, which cannot tell "+
+					"whether anything is reachable", msg.Config.ScanLevel)
+			}
+			configured = true
+		case msg.OSV != nil:
+			rep.summaries[msg.OSV.ID] = msg.OSV.Summary
+		case msg.Finding != nil:
+			if msg.Finding.OSV == "" || len(msg.Finding.Trace) == 0 {
+				return rep, fmt.Errorf("govulncheck reported a finding with no advisory or trace")
+			}
+			rep.findings = append(rep.findings, *msg.Finding)
+		}
+	}
+	if !configured {
+		return rep, errors.New("govulncheck's JSON output has no config message, so it is not a scan")
+	}
+	return rep, nil
+}
+
+// vulncheckVerdict is one scan's report judged against vulncheckAccepted:
+// the reachable advisories that fail it, the ones accepted, and the accepted
+// ones that are no longer reachable. Each list is sorted and holds an
+// advisory once.
+type vulncheckVerdict struct {
+	failing  []string
+	accepted map[string]string // advisory ID to the reason it is accepted
+	stale    []string
+}
+
+// judgeVulncheck judges the report of the scan answering to target.
+func judgeVulncheck(target string, rep vulncheckReport, accepted []vulncheckAcceptance) vulncheckVerdict {
+	reachable := map[string]bool{}
+	for _, f := range rep.findings {
+		if f.reachable() {
+			reachable[f.OSV] = true
+		}
+	}
+	v := vulncheckVerdict{accepted: map[string]string{}}
+	for _, a := range accepted {
+		if a.target != target {
+			continue
+		}
+		if reachable[a.osv] {
+			v.accepted[a.osv] = a.reason
+		} else if !slices.Contains(v.stale, a.osv) {
+			v.stale = append(v.stale, a.osv)
+		}
+	}
+	for id := range reachable {
+		if _, ok := v.accepted[id]; !ok {
+			v.failing = append(v.failing, id)
+		}
+	}
+	slices.Sort(v.failing)
+	slices.Sort(v.stale)
+	return v
+}
+
+// writeVulncheckSummary writes a readable account of rep to w: each advisory
+// once, at the deepest level the code reaches it, with its summary, the
+// module version found and the fixed one, and for a reachable advisory the
+// call path to it. govulncheck's own text output is not available alongside
+// JSON, so this is what the log holds.
+func writeVulncheckSummary(w io.Writer, rep vulncheckReport, v vulncheckVerdict) {
+	const (
+		required = iota
+		imported
+		called
+	)
+	level := map[string]int{}
+	first := map[string]vulncheckFinding{}
+	for _, f := range rep.findings {
+		l := required
+		switch {
+		case f.reachable():
+			l = called
+		case f.Trace[0].Package != "":
+			l = imported
+		}
+		if prev, seen := level[f.OSV]; !seen || l > prev {
+			level[f.OSV] = l
+			first[f.OSV] = f
+		}
+	}
+	if len(level) == 0 {
+		fmt.Fprintln(w, "No vulnerabilities found.")
+		return
+	}
+	for _, section := range []struct {
+		level int
+		title string
+	}{
+		{called, "Reachable: the code calls the vulnerable symbol"},
+		{imported, "Imported, not called (does not fail)"},
+		{required, "Required module only (does not fail)"},
+	} {
+		var ids []string
+		for id, l := range level {
+			if l == section.level {
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) == 0 {
+			continue
+		}
+		slices.Sort(ids)
+		fmt.Fprintf(w, "%s:\n", section.title)
+		for _, id := range ids {
+			f := first[id]
+			fixed := f.FixedVersion
+			if fixed == "" {
+				fixed = "none"
+			}
+			fmt.Fprintf(w, "  %s  %s@%s  fixed in: %s\n", id, f.Trace[0].Module, f.Trace[0].Version, fixed)
+			if s := rep.summaries[id]; s != "" {
+				fmt.Fprintf(w, "    %s\n", s)
+			}
+			fmt.Fprintf(w, "    https://pkg.go.dev/vuln/%s\n", id)
+			if section.level != called {
+				continue
+			}
+			fmt.Fprintf(w, "    %s\n", vulncheckCallPath(f.Trace))
+			if reason, ok := v.accepted[id]; ok {
+				fmt.Fprintf(w, "    ACCEPTED (vulncheckAccepted): %s\n", reason)
+			} else {
+				fmt.Fprintln(w, "    FAILS: not accepted for this scan")
+			}
+		}
+	}
+}
+
+// vulncheckCallPath renders a reachable finding's trace as govulncheck's own
+// text output does: the entry point's position, then each call from the
+// entry point down to the vulnerable symbol.
+func vulncheckCallPath(trace []vulncheckFrame) string {
+	name := func(f vulncheckFrame) string {
+		pkg := f.Package[strings.LastIndex(f.Package, "/")+1:]
+		if f.Receiver != "" {
+			return pkg + "." + strings.TrimPrefix(f.Receiver, "*") + "." + f.Function
+		}
+		return pkg + "." + f.Function
+	}
+	var b strings.Builder
+	entry := trace[len(trace)-1]
+	if p := entry.Position; p != nil {
+		fmt.Fprintf(&b, "%s:%d:%d: ", p.Filename, p.Line, p.Column)
+	}
+	b.WriteString(name(entry))
+	for i := len(trace) - 2; i >= 0; i-- {
+		if i == len(trace)-2 {
+			b.WriteString(" calls ")
+		} else {
+			b.WriteString(", which calls ")
+		}
+		b.WriteString(name(trace[i]))
+	}
+	return b.String()
 }
 
 // Tidy runs go mod tidy and go fmt on any files that need it.

@@ -1,6 +1,6 @@
 module github.com/voxpupuli/openvox-ca
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/alicebob/miniredis/v2 v2.41.0
@@ -32,7 +32,7 @@ require (
 	go.etcd.io/etcd/server/v3 v3.7.4
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.60.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/sys v0.51.0
 	k8s.io/api v0.37.3
 	k8s.io/apimachinery v0.37.3

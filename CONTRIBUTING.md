@@ -99,6 +99,11 @@ The full set of suites — unit, compose integration, the OpenVox stack test, lo
 tests, and the per-backend integration suites — is documented in
 [development/testing.md](docs/development/testing.md).
 
+The vulnerability scan fails on any reachable advisory that `vulncheckAccepted`
+in `magefile.go` does not accept for that scan. Accepting one is a reviewed
+change to that list, with a reason;
+[development/testing.md](docs/development/testing.md) says how the list works.
+
 Markdown documentation is linted with
 [markdownlint-cli2](https://github.com/DavidAnson/markdownlint-cli2) against
 [`.markdownlint-cli2.yaml`](.markdownlint-cli2.yaml). Run it (and auto-fix most
