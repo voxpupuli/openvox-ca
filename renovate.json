@@ -158,14 +158,15 @@
       "pinDigests": false
     },
     {
-      "description": "Renovate dates Docker releases only on Docker Hub, and with minimumReleaseAge set an undated update waits under Pending Status Checks until someone ticks it there: #711 is the only UBI update ever opened, and it was ticked. The patterns select images whose name starts with a registry host other than Docker Hub, which skip the wait",
+      "description": "Renovate dates Docker releases only on Docker Hub, and with minimumReleaseAge set an undated update waits under Pending Status Checks until someone ticks it there: #711 is the only UBI update ever opened, and it was ticked. The test-fixture images on other registries (Red Hat UBI, the ghcr.io OpenVox images) skip the wait. The shipped distroless base is excluded: it keeps the wait and opens only when ticked on the dashboard. A new shipped base from another registry needs excluding here too",
       "matchDatasources": [
         "docker"
       ],
       "matchPackageNames": [
         "/^[^/]+\\.[^/]+//",
         "!docker.io/**",
-        "!index.docker.io/**"
+        "!index.docker.io/**",
+        "!gcr.io/distroless/**"
       ],
       "minimumReleaseAge": null
     },
