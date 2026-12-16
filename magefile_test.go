@@ -775,7 +775,18 @@ var _ = Describe("Dev.Vulncheck", func() {
 		for _, name := range []string{"GOOS", "GOARCH", "CGO_ENABLED", "GOEXPERIMENT"} {
 			GinkgoT().Setenv(name, "")
 		}
-		Expect(vulncheckAccepted).NotTo(BeEmpty(), "nothing to bind")
+		if len(vulncheckAccepted) == 0 {
+			// An empty list has nothing of its own to bind, so stand one entry
+			// in for this spec: what it pins is that vulncheckInto reads this
+			// variable, whatever the variable holds today.
+			saved := vulncheckAccepted
+			vulncheckAccepted = []vulncheckAcceptance{{
+				osv:    "GO-2099-0001",
+				target: "magefile",
+				reason: "a stand-in so the binding spec has an entry to judge",
+			}}
+			DeferCleanup(func() { vulncheckAccepted = saved })
+		}
 
 		scans, _ := vulncheckScans(runtime.GOOS, runtime.GOARCH)
 		streams := map[string]string{}
@@ -4934,7 +4945,7 @@ type rpmFile struct {
 // The deb reader above is hand-written; this one is not, and the reason is
 // not the one this comment used to give. It claimed both of the deb's formats
 // were in the standard library: `archive/tar` is, `ar` is not, and an ar
-// reader is in the module graph already -- github.com/blakesmith/ar, nfpm's
+// reader is in the module graph already -- github.com/anchore/ar, nfpm's
 // own indirect dependency.
 //
 // The real reason is the cost of promoting it. Using it here would make an

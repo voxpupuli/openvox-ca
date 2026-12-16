@@ -9990,18 +9990,7 @@ type vulncheckAcceptance struct {
 //     architecture) is not judged.
 //
 // Imported-only and module-only findings never fail, so they are never listed.
-var vulncheckAccepted = []vulncheckAcceptance{
-	{
-		osv:    "GO-2026-7043",
-		target: "magefile",
-		reason: "github.com/blakesmith/ar is reached only through nfpm's deb " +
-			"packager, which the magefile uses to write .deb archives; the flaw " +
-			"is in reading an archive, which nothing here does. The advisory " +
-			"lists no symbols, so govulncheck counts the import as reachable. " +
-			"The magefile is build tooling and ships in no release artefact. " +
-			"No fixed version exists.",
-	},
-}
+var vulncheckAccepted = []vulncheckAcceptance{}
 
 // Vulncheck runs govulncheck over every release variant this host can load
 // and over the magefile, teeing a summary of each scan to
