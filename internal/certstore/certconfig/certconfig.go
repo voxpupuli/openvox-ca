@@ -119,15 +119,24 @@ type Entry struct {
 	// certificate's own remaining life.
 	TTL Duration `yaml:"ttl"`
 
-	// RenewBefore is how far ahead of expiry a replacement is issued.
-	// Required, and must be positive: a window of zero renews the certificate
-	// only once it has already expired, which is not a renewal loop.
+	// RenewBefore is how far ahead of expiry a replacement is issued. Unset
+	// means a third of each certificate's forward lifetime, so it follows ttl
+	// and whatever ttl inherited, and the CA certificate's remaining life when
+	// that caps the certificate. Set, it must be positive: a window of zero
+	// renews the certificate only once it has already expired, which is not a
+	// renewal loop.
+	//
+	// A pointer, like RevokeAfter, because `renew_before: 0` must not read as
+	// absent: it is refused, where an absent key takes the default. Unlike
+	// `ttl: 0`, which inherits, zero here is far likelier to mean "do not
+	// renew early" than "use the default", and that is the misconfiguration
+	// the refusal exists for.
 	//
 	// It is an upper bound rather than the window itself. The mechanism caps
 	// the effective window at half the certificate's forward lifetime, so a
 	// window wider than the certificate can honour cannot produce a reissue
 	// loop as the CA certificate ages.
-	RenewBefore Duration `yaml:"renew_before"`
+	RenewBefore *Duration `yaml:"renew_before"`
 
 	// RevokeAfter is how long the predecessor stays valid after a replacement
 	// is issued. Unset inherits `superseded_cert_revoke_after_sec`.
@@ -350,12 +359,26 @@ func (e *Entry) extKeyUsage() ([]x509.ExtKeyUsage, error) {
 //
 // Unset fields are left at their zero value rather than filled in from the CA's
 // settings: internal/ca resolves TTL from LeafValidityDays, KeyConfig from
-// LeafKeyConfig and a nil SupersedeAfter from the CA's own, and doing it twice
-// is how the two come to disagree.
+// LeafKeyConfig, a nil SupersedeAfter from the CA's own and a zero RenewBefore
+// from each certificate's lifetime, and doing it twice is how the two come to
+// disagree.
 func (e *Entry) Spec() (ca.CertSpec, error) {
 	usages, err := e.extKeyUsage()
 	if err != nil {
 		return ca.CertSpec{}, err
+	}
+	// An explicit zero is refused here rather than passed on: ca.CertSpec
+	// reads a zero window as the default, so this is the last point that can
+	// tell `renew_before: 0` from an absent key. Only the zero, though. A
+	// negative window is left to CertSpec.Validate, as a negative revoke_after
+	// is, so the range rule has one owner, and the message is the mechanism's
+	// own sentinel.
+	var renewBefore time.Duration
+	if e.RenewBefore != nil {
+		renewBefore = e.RenewBefore.AsDuration()
+		if renewBefore == 0 {
+			return ca.CertSpec{}, ca.ErrRenewBeforeNotPositive
+		}
 	}
 	var supersede *time.Duration
 	if e.RevokeAfter != nil {
@@ -382,7 +405,7 @@ func (e *Entry) Spec() (ca.CertSpec, error) {
 		URIs:           uris,
 		ExtKeyUsage:    usages,
 		TTL:            e.TTL.AsDuration(),
-		RenewBefore:    e.RenewBefore.AsDuration(),
+		RenewBefore:    renewBefore,
 		KeyConfig: ca.KeyConfig{
 			Algo: ca.KeyAlgo(strings.ToLower(strings.TrimSpace(e.KeyAlgo))),
 			Size: e.KeySize,

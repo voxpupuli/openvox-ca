@@ -71,7 +71,7 @@ var _ = Describe("The CA's own serving certificate", func() {
 		return &certstore.Entry{
 			Certname:    "ca.test",
 			Names:       []string{"ca.test"},
-			RenewBefore: certstore.Duration(720 * time.Hour),
+			RenewBefore: new(certstore.Duration(720 * time.Hour)),
 			// ECDSA throughout: every issuance in these specs generates a key,
 			// and RSA 2048 under -race dominates the runtime. No assertion here
 			// is about the algorithm.
@@ -171,13 +171,27 @@ var _ = Describe("The CA's own serving certificate", func() {
 			Entry("no file at all", "", false, false),
 		)
 
+		// #733 names serving certificates as well as managed ones. The code is
+		// shared, but this is the block an operator writes, and it used to be
+		// refused for leaving the key out.
+		It("builds with renew_before left out, handing the mechanism the default", func() {
+			e := filesEntry()
+			e.RenewBefore = nil
+
+			sc, err := build(cfgWith(e))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(sc).NotTo(BeNil())
+			Expect(sc.entry.Spec.RenewBefore).To(BeZero(),
+				"an absent renew_before reaches the mechanism as zero, which it reads as the default")
+		})
+
 		It("names its own configuration block in a refusal, without an index", func() {
 			// The seam's label, consumed rather than worked around. An operator
 			// with no managed_certs block at all must never be told to go and
 			// fix managed_certs[0], and `serving_cert[0]` would misname a block
 			// holding one certificate just as precisely.
 			e := filesEntry()
-			e.RenewBefore = 0
+			e.RenewBefore = new(certstore.Duration(0))
 
 			_, err := build(cfgWith(e))
 			Expect(err).To(HaveOccurred())
@@ -282,7 +296,7 @@ var _ = Describe("The CA's own serving certificate", func() {
 				cfg.ManagedCerts = certstore.Config{{
 					Certname:    "component.test",
 					Names:       []string{"component.test"},
-					RenewBefore: certstore.Duration(720 * time.Hour),
+					RenewBefore: new(certstore.Duration(720 * time.Hour)),
 					Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 						Cert: e.Store.Files.Cert,
 						Key:  filepath.Join(servingDir, "other.key"),
@@ -314,7 +328,7 @@ var _ = Describe("The CA's own serving certificate", func() {
 						// nothing. It exists only to occupy index 0.
 						Certname:    "innocent.test",
 						Names:       []string{"innocent.test"},
-						RenewBefore: certstore.Duration(720 * time.Hour),
+						RenewBefore: new(certstore.Duration(720 * time.Hour)),
 						Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 							Cert: filepath.Join(servingDir, "innocent.pem"),
 							Key:  filepath.Join(servingDir, "innocent.key"),
@@ -323,7 +337,7 @@ var _ = Describe("The CA's own serving certificate", func() {
 					{
 						Certname:    "guilty.test",
 						Names:       []string{"guilty.test"},
-						RenewBefore: certstore.Duration(720 * time.Hour),
+						RenewBefore: new(certstore.Duration(720 * time.Hour)),
 						Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 							Cert: e.Store.Files.Cert,
 							Key:  filepath.Join(servingDir, "guilty.key"),
@@ -888,7 +902,7 @@ var _ = Describe("serving_cert colliding with managed_certs", func() {
 	entry := func(certname, cert, key string) *certstore.Entry {
 		return &certstore.Entry{
 			Certname: certname, Names: []string{certname},
-			RenewBefore: certstore.Duration(720 * time.Hour),
+			RenewBefore: new(certstore.Duration(720 * time.Hour)),
 			Store:       certstore.StoreConfig{Files: &certstore.FilesConfig{Cert: cert, Key: key}},
 		}
 	}
@@ -957,13 +971,13 @@ var _ = Describe("serving_cert colliding with managed_certs", func() {
 			cfg := &serverConfig{
 				ServingCert: &certstore.Entry{
 					Certname: "ca.test", Names: []string{"ca.test"},
-					RenewBefore: certstore.Duration(720 * time.Hour),
+					RenewBefore: new(certstore.Duration(720 * time.Hour)),
 					Store: certstore.StoreConfig{Secret: &certstore.SecretConfig{
 						Name: "shared-tls", Namespace: servingNS}},
 				},
 				ManagedCerts: certstore.Config{{
 					Certname: "component.test", Names: []string{"component.test"},
-					RenewBefore: certstore.Duration(720 * time.Hour),
+					RenewBefore: new(certstore.Duration(720 * time.Hour)),
 					Store: certstore.StoreConfig{Secret: &certstore.SecretConfig{
 						Name: "shared-tls", Namespace: managedNS}},
 				}},
@@ -1008,14 +1022,14 @@ var _ = Describe("serving_cert colliding with managed_certs", func() {
 			cfg := &serverConfig{
 				ServingCert: &certstore.Entry{
 					Certname: "ca.test", Names: []string{"ca.test"},
-					RenewBefore: certstore.Duration(720 * time.Hour),
+					RenewBefore: new(certstore.Duration(720 * time.Hour)),
 					Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 						Cert: "/srv/serving/tls.crt", Key: "/srv/serving/tls.key",
 						CA: chain}},
 				},
 				ManagedCerts: certstore.Config{{
 					Certname: "component.test", Names: []string{"component.test"},
-					RenewBefore: certstore.Duration(720 * time.Hour),
+					RenewBefore: new(certstore.Duration(720 * time.Hour)),
 					Store:       certstore.StoreConfig{Files: comp},
 				}},
 			}
@@ -1037,14 +1051,14 @@ var _ = Describe("serving_cert colliding with managed_certs", func() {
 		cfg := &serverConfig{
 			ServingCert: &certstore.Entry{
 				Certname: "ca.test", Names: []string{"ca.test"},
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 					Cert: "/srv/serving/tls.crt", Key: "/srv/serving/tls.key",
 					CA: "/etc/openvox/ca.pem"}},
 			},
 			ManagedCerts: certstore.Config{{
 				Certname: "component.test", Names: []string{"component.test"},
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 					Cert: "/srv/comp/tls.crt", Key: "/srv/comp/tls.key",
 					CA: "/etc/openvox/ca.pem"}},
@@ -1071,13 +1085,13 @@ var _ = Describe("serving_cert colliding with managed_certs", func() {
 		cfg := &serverConfig{
 			ServingCert: &certstore.Entry{
 				Certname: "ca.test", Names: []string{"ca.test"},
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Secret: &certstore.SecretConfig{
 					Name: "openvox-ca-serving-tls", Namespace: "openvox"}},
 			},
 			ManagedCerts: certstore.Config{{
 				Certname: "component.test", Names: []string{"component.test"},
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Secret: &certstore.SecretConfig{
 					Name: "puppetserver-tls", Namespace: "openvox"}},
 			}},
@@ -1104,13 +1118,13 @@ var _ = Describe("serving_cert colliding with managed_certs", func() {
 		cfg := &serverConfig{
 			ServingCert: &certstore.Entry{
 				Certname: "ca.test", Names: []string{"ca.test"},
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Secret: &certstore.SecretConfig{
 					Name: "tls", Namespace: "ca-system"}},
 			},
 			ManagedCerts: certstore.Config{{
 				Certname: "component.test", Names: []string{"component.test"},
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Secret: &certstore.SecretConfig{
 					Name: "tls", Namespace: "openvox"}},
 			}},
@@ -1141,7 +1155,7 @@ var _ = Describe("the serving certificate's admin-credential warning", func() {
 			PuppetServer: puppetServer,
 			ServingCert: &certstore.Entry{
 				Certname: "ca.test", Names: []string{"ca.test"}, Usages: usages,
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 					Cert: "/srv/serving/tls.crt", Key: "/srv/serving/tls.key"}},
 			},
@@ -1495,7 +1509,7 @@ func cfgWithServingFiles(dir string) *serverConfig {
 		Hostname: "ca.test",
 		ServingCert: &certstore.Entry{
 			Certname: "ca.test", Names: []string{"ca.test"},
-			RenewBefore: certstore.Duration(720 * time.Hour),
+			RenewBefore: new(certstore.Duration(720 * time.Hour)),
 			KeyAlgo:     "ecdsa", KeySize: 256,
 			Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 				Cert: filepath.Join(dir, "tls.crt"), Key: filepath.Join(dir, "tls.key")}},
@@ -1712,7 +1726,7 @@ var _ = Describe("the serving certificate's fallback reporting", func() {
 			PuppetServerFile: filepath.Join(GinkgoT().TempDir(), "absent"),
 			ServingCert: &certstore.Entry{
 				Certname: "ca.test", Names: []string{"ca.test"},
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 					Cert: "/srv/serving/tls.crt", Key: "/srv/serving/tls.key"}},
 			},
@@ -1773,7 +1787,7 @@ var _ = Describe("provisioning the serving certificate into a Secret", func() {
 			Hostname: "ca.test",
 			ServingCert: &certstore.Entry{
 				Certname: "ca.test", Names: []string{"ca.test"},
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				KeyAlgo:     "ecdsa", KeySize: 256,
 				Store: certstore.StoreConfig{Secret: &certstore.SecretConfig{
 					Name: "openvox-ca-serving-tls"}},
@@ -1971,14 +1985,14 @@ var _ = DescribeTable("the chain-collision guard normalises before comparing",
 			Hostname: "ca.test",
 			ServingCert: &certstore.Entry{
 				Certname: "ca.test", Names: []string{"ca.test"},
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 					Cert: "/srv/serving/tls.crt", Key: "/srv/serving/tls.key",
 					CA: servingCA}},
 			},
 			ManagedCerts: certstore.Config{{
 				Certname: "component.test", Names: []string{"component.test"},
-				RenewBefore: certstore.Duration(720 * time.Hour),
+				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
 					Cert: managedCert, Key: "/srv/comp/tls.key"}},
 			}},

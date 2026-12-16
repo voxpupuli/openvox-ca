@@ -271,7 +271,7 @@ managed_certs: []
 # serving_cert:
 #   certname: ca.example.com
 #   names: [ca.example.com]
-#   renew_before: 720h
+#   renew_before: 720h                 # unset = a third of the certificate's lifetime
 #   store:
 #     files:
 #       cert: /srv/openvox-ca/tls.crt
@@ -1780,7 +1780,6 @@ managed_certs:
   - certname: openvoxview.example.com
     names: [openvoxview.example.com]
     ip_addresses: [10.0.0.42]
-    renew_before: 720h
     usages: [serverAuth]
     reuse_key: true
     store:
@@ -1811,7 +1810,7 @@ until a pass succeeds (see [metrics](metrics.md#managed-certificates)).
 | `ip_addresses`, `email_addresses`, `uris` | " | none of that kind |
 | `usages` | no | `serverAuth` and `clientAuth` |
 | `ttl` | no | `leaf_validity_days`, then the built-in |
-| `renew_before` | yes, and positive | — |
+| `renew_before` | no; positive if set | a third of the certificate's lifetime |
 | `revoke_after` | no | `superseded_cert_revoke_after_sec` |
 | `key_algo` / `key_size` | no | `leaf_key_algo` / `leaf_key_size`, then the built-in |
 | `reuse_key` | no | `false` — re-key on every renewal |
@@ -1820,6 +1819,30 @@ until a pass succeeds (see [metrics](metrics.md#managed-certificates)).
 unset rather than resetting to a built-in, so raising `leaf_validity_days`
 lengthens a managed certificate that did not set its own `ttl`. (`usages` and
 `reuse_key` have no CA-wide counterpart; unset means the built-in.)
+
+**`renew_before` follows the lifetime when unset.** The window is then a third
+of each certificate's forward lifetime — its validity less `leaf_backdate_sec`
+— measured on the certificate as it stands, which is cert-manager's default. So
+it tracks `ttl`, or whatever `ttl` inherited, and shortens with the certificate
+when the CA certificate's remaining life caps it: a 90-day certificate is
+replaced 30 days before it expires, and one issued for 21 days because the CA
+certificate had no more is replaced 7 days out. `renew_before: 0` is refused
+rather than read as unset, because a certificate replaced only once it has
+expired is the outage the renewal loop exists to prevent; omit the key for the
+default.
+
+**A short-lived certificate on the default window renews inside the expiry
+alerts.** A managed certificate has an inventory row, so the mixin's leaf-expiry
+alerts cover it: they warn below 7 days of remaining life and go critical below
+1 day (`leafExpiryWarningSeconds`, `leafExpiryCriticalSeconds`; see [the
+mixin](../mixin/README.md)). A third of a lifetime under 21 days is under 7
+days, so such a certificate trips the warning before every renewal, and one
+under 3 days trips the critical alert as well. That is the certificate's
+lifetime, whether its own `ttl` or inherited. For a certificate that short,
+either set `renew_before` above the warning threshold — the half-life cap allows
+that only for a lifetime longer than 14 days — or lower the thresholds through
+the mixin's `_config`. An explicit window on a short lifetime has always had
+the same interaction; the default only means nobody chose it.
 
 **`key_algo` and `key_size` inherit as a pair.** Setting either one stops the
 other inheriting: the unset half falls to the algorithm's own built-in — RSA
@@ -1907,12 +1930,13 @@ its own while looking perfectly well-formed.
 
 **`renew_before` is an upper bound, not the window itself.** The window actually
 in force is the smaller of what you wrote and half the certificate's forward
-lifetime — its validity less `leaf_backdate_sec`. The cap exists because
-issuance caps a leaf at the CA certificate's *remaining* life, so a window that
-sits comfortably inside the configured `ttl` grows larger than the certificate's
-real one as the CA certificate ages, and without the clamp every pass would
-reissue. In an ordinary deployment it never binds: a 30-day window on a 90-day
-certificate is nowhere near the 45-day cap. It binds when you write a very
+lifetime — its validity less `leaf_backdate_sec`. (The default, a third, is
+always inside that cap.) The cap exists because issuance caps a leaf at the CA
+certificate's *remaining* life, so a window that sits comfortably inside the
+configured `ttl` grows larger than the certificate's real one as the CA
+certificate ages, and without the clamp every pass would reissue. In an
+ordinary deployment it never binds: a 30-day window on a 90-day certificate is
+nowhere near the 45-day cap. It binds when you write a very
 wide window, and again for every entry once the CA certificate is inside one
 `ttl` of its own expiry.
 

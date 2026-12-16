@@ -103,7 +103,7 @@ commonAnnotations: {}
 #           - puppetserver
 #           - puppetserver.openvox.svc
 #           - puppetserver.openvox.svc.cluster.local
-#         renew_before: 720h
+#         # renew_before: 720h   # unset = a third of the certificate's lifetime
 #         store:
 #           secret: {name: puppetserver-tls, namespace: openvox}
 #     # The certificate the CA's own listener presents, issued and renewed by
@@ -113,7 +113,7 @@ commonAnnotations: {}
 #     serving_cert:
 #       certname: ca.example.com
 #       names: [ca.example.com]
-#       renew_before: 720h
+#       # renew_before: 720h   # unset = a third of the certificate's lifetime
 #       store:
 #         secret: {name: openvox-ca-serving-tls}
 #     # true: a CSR may replace a pending one or queue beside a certificate; see docs/configuration.md "Duplicate certificate requests"
