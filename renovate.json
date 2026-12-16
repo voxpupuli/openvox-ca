@@ -5,6 +5,9 @@
     "config:best-practices",
     "helpers:pinGitHubActionDigestsToSemver"
   ],
+  "ignorePresets": [
+    ":ignoreModulesAndTests"
+  ],
 
   "rangeStrategy": "pin",
   "minimumReleaseAge": "2 days",
