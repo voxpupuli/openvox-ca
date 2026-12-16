@@ -125,6 +125,7 @@ func newTLSConfig(notices io.Writer) (*tls.Config, error) {
 		if !plainHTTP {
 			slog.Warn("TLS server verification disabled", "server", globalServerURL)
 		}
+		//nolint:gosec // G402: only on the operator's explicit --insecure, which the warning above announces
 		tlsCfg.InsecureSkipVerify = true
 	} else {
 		// SECURITY: Neither --ca-cert nor --insecure provided. Use the system

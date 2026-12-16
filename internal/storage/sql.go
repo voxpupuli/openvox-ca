@@ -439,10 +439,12 @@ func applyPostgresTLS(conf *pgdriver.Config, dsn string, base *tls.Config) error
 		// here instead, as pgdriver does for the same sslmode. VerifyConnection
 		// rather than VerifyPeerCertificate, because only the former also
 		// runs on a resumed session.
+		//nolint:gosec // G402: the chain is still verified, by verifyPostgresChain in VerifyConnection below; only crypto/tls's own check, which would also demand the name, is off
 		tlsCfg.InsecureSkipVerify = true
 		tlsCfg.VerifyConnection = verifyPostgresChain(tlsCfg.RootCAs)
 	default:
 		// require with no CA file: encrypt, verify nothing.
+		//nolint:gosec // G402: sslmode=require with no CA is the operator's choice, and means encrypt-only in libpq too; docs/storage-backends.md says so
 		tlsCfg.InsecureSkipVerify = true
 	}
 	conf.TLSConfig = tlsCfg
@@ -1118,6 +1120,7 @@ func createSQLiteDatabase(t sqliteTarget) error {
 	//
 	// An empty file is a valid empty SQLite database, so the driver adopts this
 	// one rather than creating its own.
+	//nolint:gosec // G302: sqliteFilePermCreate is group-accessible by design, never world, and the umask narrows it; see its declaration
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, sqliteFilePermCreate)
 	switch {
 	case err == nil:
