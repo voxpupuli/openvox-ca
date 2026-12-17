@@ -61,7 +61,19 @@ const secretType = corev1.SecretTypeTLS
 // deletes it. The two features are refused from sharing a Secret at startup
 // anyway -- see Config.CheckExportOverlap -- and this is the second line of
 // that defence rather than a substitute for it.
-const managedCertFieldManager = "openvox-ca-managed-certs"
+const managedCertFieldManager = "cadno-managed-certs"
+
+// legacyManagedCertFieldManager is the name v1.0.0-beta1 applied under, before
+// the project was renamed (#738). ownedByUs accepts it as well as the current
+// name, so a Secret beta1 wrote is still recognised as ours: without it, every
+// existing managed certificate would read as foreign after the upgrade, the
+// apply would go unforced, and it would conflict on the keys beta1 owns. The
+// first forced apply moves those keys to the current name, so the old entry
+// empties and the API server drops it.
+//
+// The release that removes this needs a note: from then on a Secret no beta2
+// or later release has written since is foreign again.
+const legacyManagedCertFieldManager = "openvox-ca-managed-certs"
 
 // secretAPITimeout bounds a single call to the API server.
 //
@@ -255,7 +267,8 @@ func (s *SecretStore) labels() map[string]string {
 }
 
 // ownedByUs reports whether sec carries an apply entry for this field manager,
-// and so whether the CA has written this Secret before.
+// or for the name beta1 used (legacyManagedCertFieldManager), and so whether
+// openvox-ca has written this Secret before.
 //
 // Any entry is enough, whatever fields it still holds. An external edit moves
 // the edited field to the editing manager but leaves our entry owning the rest,
@@ -270,7 +283,8 @@ func ownedByUs(sec *corev1.Secret) bool {
 		return false
 	}
 	for _, f := range sec.ManagedFields {
-		if f.Manager == managedCertFieldManager && f.Operation == metav1.ManagedFieldsOperationApply {
+		ours := f.Manager == managedCertFieldManager || f.Manager == legacyManagedCertFieldManager
+		if ours && f.Operation == metav1.ManagedFieldsOperationApply {
 			return true
 		}
 	}

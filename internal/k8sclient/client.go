@@ -54,7 +54,7 @@ import (
 // behind and quietly broken the selector the documentation promises.
 const (
 	ManagedByLabelKey   = "app.kubernetes.io/managed-by"
-	ManagedByLabelValue = "openvox-ca"
+	ManagedByLabelValue = "cadno"
 )
 
 // WithManagedByLabel returns configured with the managed-by label added.

@@ -116,7 +116,7 @@ var _ = Describe("Exporter", func() {
 		Expect(sec.Data).To(HaveKeyWithValue("ca.crl", []byte("CRL-PEM")))
 		Expect(string(sec.Type)).To(Equal("Opaque"))
 		Expect(sec.Labels).To(HaveKeyWithValue("app", "demo"))
-		Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "openvox-ca"))
+		Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
 	})
 
 	It("does not set the type when none is configured, so it is not owned", func() {
@@ -152,7 +152,7 @@ var _ = Describe("Exporter", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cm.Data).To(HaveKeyWithValue("openvox.crl", "CRL-PEM"))
 		Expect(cm.Data).NotTo(HaveKey("ca.crt"))
-		Expect(cm.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "openvox-ca"))
+		Expect(cm.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
 	})
 
 	It("uses the default namespace for targets without one", func() {
@@ -323,7 +323,7 @@ var _ = Describe("Exporter", func() {
 
 		sec, err := client.CoreV1().Secrets("ns1").Get(ctx, "trust", metav1.GetOptions{})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "openvox-ca"))
+		Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
 	})
 
 	It("propagates configured annotations onto applied objects", func() {

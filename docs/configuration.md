@@ -2028,7 +2028,7 @@ can be mounted or referenced by anything that understands a TLS Secret.
 | --- | --- |
 | `name` | required |
 | `namespace` | the CA pod's own namespace |
-| `labels` / `annotations` | none beyond `app.kubernetes.io/managed-by: openvox-ca` |
+| `labels` / `annotations` | none beyond `app.kubernetes.io/managed-by: cadno` |
 | `adopt_existing` | `false` — see below |
 
 All three keys are written in a single server-side apply, which is what makes a

@@ -52,7 +52,7 @@ func (s stubCA) GetCACert(context.Context) ([]byte, error) { return s.pem, s.err
 // managedCertFieldManagerName is the field manager these specs seed and assert
 // against. Named once: a fixture that spelled it differently from production
 // would test nothing, and would look exactly like a passing spec.
-const managedCertFieldManagerName = "openvox-ca-managed-certs"
+const managedCertFieldManagerName = "cadno-managed-certs"
 
 var _ = Describe("SecretStore", func() {
 	const (
@@ -204,7 +204,7 @@ var _ = Describe("SecretStore", func() {
 
 			sec := get()
 			Expect(sec.Labels).To(HaveKeyWithValue("app", "puppetserver"))
-			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "openvox-ca"))
+			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
 			Expect(sec.Annotations).To(HaveKeyWithValue("owner", "platform"))
 		})
 
@@ -213,7 +213,7 @@ var _ = Describe("SecretStore", func() {
 				Labels: map[string]string{"app.kubernetes.io/managed-by": "someone-else"},
 			}).Save(ctx, []byte("CERT"), []byte("KEY"))).To(Succeed())
 
-			Expect(get().Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "openvox-ca"))
+			Expect(get().Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
 		})
 
 		// The chain is read before anything is applied, so a chain that cannot
@@ -326,6 +326,32 @@ var _ = Describe("SecretStore", func() {
 			Expect(get().Data).To(HaveKeyWithValue("tls.crt", []byte("CERT-2")))
 		})
 
+		// The upgrade from v1.0.0-beta1, which applied under the field manager
+		// name the project used before the rename (#738). A Secret beta1 wrote
+		// carries only that entry, so without the legacy accept the store reads
+		// it as foreign, applies unforced, and conflicts on every key beta1
+		// owns, unless adopt_existing is set. The seeded entry is a real apply
+		// under the old name, as beta1 made it, rather than a hand-built one.
+		It("reconciles a Secret beta1 wrote under the old field manager name, without adopt_existing", func() {
+			const beta1Manager = "openvox-ca-managed-certs"
+			Expect(applyAs(beta1Manager, false,
+				map[string][]byte{"tls.crt": []byte("BETA1"), "tls.key": []byte("BETA1-KEY")}, nil)).To(Succeed())
+
+			// The precondition: the Secret carries beta1's apply entry and none
+			// under the current name, or this spec proves nothing about the
+			// legacy accept.
+			var managers []string
+			for _, f := range get().ManagedFields {
+				if f.Operation == metav1.ManagedFieldsOperationApply {
+					managers = append(managers, f.Manager)
+				}
+			}
+			Expect(managers).To(ConsistOf(beta1Manager), "precondition: only beta1's entry")
+
+			Expect(newStore(certstore.SecretConfig{}).Save(ctx, []byte("CERT"), []byte("KEY"))).To(Succeed())
+			Expect(get().Data).To(HaveKeyWithValue("tls.crt", []byte("CERT")))
+		})
+
 		// The second half of the ownership test, which the specs above leave to
 		// prose. A managedFields entry under our own manager name but a
 		// non-Apply operation is somebody running `kubectl --field-manager`,
@@ -415,7 +441,7 @@ var _ = Describe("SecretStore", func() {
 			sec := get()
 			Expect(sec.Labels).NotTo(HaveKey("tier"))
 			Expect(sec.Labels).To(HaveKeyWithValue("app", "puppetserver"))
-			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "openvox-ca"))
+			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
 		})
 
 		// The same guarantee for annotations, which had none -- and the reason
@@ -461,7 +487,7 @@ var _ = Describe("SecretStore", func() {
 			// The labels are untouched by an annotation change, including the
 			// mandatory one -- a removal that reached across would be worse
 			// than one that did not happen.
-			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "openvox-ca"))
+			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
 		})
 	})
 })

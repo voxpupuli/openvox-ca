@@ -47,7 +47,7 @@ var _ = Describe("Config", func() {
 				}}}
 				Expect(cfg.Validate()).To(Succeed())
 
-				Expect(cfg.FieldManager).To(Equal("openvox-ca"))
+				Expect(cfg.FieldManager).To(Equal("cadno"))
 				t := cfg.Targets[0]
 				Expect(t.Kind).To(Equal("Secret"))
 				// type is left empty so the exporter does not own the field.
