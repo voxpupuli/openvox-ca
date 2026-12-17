@@ -22,7 +22,7 @@ re-asserting inventory integrity when openvox-ca will not start.
 | `--tls-key` | `""` | Server TLS private key PEM |
 | `--puppet-server` | `""` | Comma-separated CNs granted admin API access (mTLS only) |
 | `--puppet-server-file` | `""` | Path to a file of CNs granted admin API access (one per line; `#` comments and blank lines ignored) |
-| `--client-revocation-policy` | `require` | Revocation checking for `client_ca` domains: `require`, `check` or `skip`. Scoped to foreign issuers; openvox-ca always checks its own CRL. See [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca). |
+| `--client-revocation-policy` | `require` | Revocation checking for `client_ca` domains: `require`, `check` or `skip`. Scoped to foreign issuers; certificates signed by the CA certificate are always checked against its own CRL. See [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca). |
 | `--no-pp-cli-auth` | `false` | Disable `pp_cli_auth` extension as an admin credential **for certificates signed by the CA certificate**; require CN allow list only. It does not reach `client_ca` entries, which each carry their own `allow_pp_cli_auth` and default to off — see [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca) |
 | `--no-tls-required` | `false` | Allow plain HTTP on non-loopback addresses; use only behind a trusted TLS proxy or in test environments |
 | `--allow-public-status` | `false` | Allow unauthenticated `GET /certificate_status`; by default this endpoint is admin-only, matching Puppet Server's shipped `auth.conf`. "Admin" means an admin CN of the trust domain that verified the client, or `pp_cli_auth` where that domain honours it — see [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca) |
@@ -193,7 +193,7 @@ crl_refresh_before_sec: 0      # re-sign when remaining validity < this; 0 = crl
 # effect here. Read-only, runs on every replica, and is not covered by
 # disable_crl_refresh. See "Revocation across replicas" below.
 crl_sync_interval_sec: 0       # how often to reload; 0 = built-in default (60s)
-# Upstream CRLs published alongside openvox-ca's own, for agents doing full-chain
+# Upstream CRLs published alongside the CA certificate's own, for agents doing full-chain
 # revocation checking. Either fetched by openvox-ca from urls (http://,
 # https:// or file:///, one CRL each), or read from a PEM bundle in file that
 # something else keeps current; not both. Every CRL is verified against the
@@ -737,8 +737,8 @@ repaired.
 
 When openvox-ca runs as an intermediate, agents doing full-chain revocation
 checking — Puppet's default `certificate_revocation = chain` — need the
-ancestors' CRLs as well as openvox-ca's own. openvox-ca publishes them alongside
-its own CRL at `GET /puppet-ca/v1/certificate_revocation_list/ca`, from one of
+ancestors' CRLs as well as the CA certificate's own. openvox-ca publishes them
+alongside the CA certificate's own CRL at `GET /puppet-ca/v1/certificate_revocation_list/ca`, from one of
 two sources in the `crl_chain` block:
 
 - **`crl_chain.urls`**: openvox-ca fetches each ancestor's CRL itself, over
@@ -909,7 +909,7 @@ when all four of these hold:
 3. **No entry served the CA certificate's own CRL.** Such an entry is a
    misconfiguration and fails, but is ignored for completeness so that it does
    not leave every round partial. It still may not let a round remove:
-   openvox-ca's CRL is public, so whoever controls an entry's origin could serve
+   the CA certificate's CRL is public, so whoever controls an entry's origin could serve
    it in place of the ancestor's and have that ancestor dropped, with the
    consequence rule 2 describes.
 4. **Unambiguous:** no two entries named the same ancestor. Two that do may be
@@ -979,7 +979,7 @@ not merely started alongside it.**
 The refresh job runs a pass immediately rather than waiting out its first tick,
 so a file already in place is picked up at startup. A file that is not there
 *yet* is not an error — an absent file is no statement, as below — so openvox-ca
-starts, publishes its own CRL alone, and does not look again until
+starts, publishes the CA certificate's own CRL alone, and does not look again until
 `crl_chain.refresh_interval_sec` elapses. For that whole interval every agent on
 the default `certificate_revocation = chain` rejects the CRL it is served.
 
@@ -1000,7 +1000,7 @@ Nothing rescues that window:
 - **The other trigger does not fire.** The file is re-read on every CRL
   amendment too, but amendments come from revoking or cleaning a certificate —
   operator activity, not something a fleet of agents failing verification
-  produces. Nor does the scheduled re-sign of openvox-ca's own CRL, which runs only
+  produces. Nor does the scheduled re-sign of the CA certificate's own CRL, which runs only
   as that CRL nears expiry, and a replica that has just started has just signed one.
 
 If the writer would be fetching the CRLs over HTTP, use
@@ -1035,7 +1035,7 @@ look:
 | The file is | What gets published | Why |
 | --- | --- | --- |
 | **absent** | the chain already published, unchanged | An absent file is *no statement*, not a statement that the chain should be empty. It has to be: this path runs on every CRL amendment, so a single revocation on a replica whose Secret has not mounted yet would otherwise truncate the chain for the whole fleet — permanently, because openvox-ca cannot re-sign another CA's list. |
-| **empty**, or nothing but whitespace | openvox-ca's own CRL only | An empty file *is* a statement. This is how you say "publish nothing extra". It is also what a failed `cat >` leaves behind, so it is logged at `ERROR` — see the note on atomic writes below. |
+| **empty**, or nothing but whitespace | the CA certificate's own CRL only | An empty file *is* a statement. This is how you say "publish nothing extra". It is also what a failed `cat >` leaves behind, so it is logged at `ERROR` — see the note on atomic writes below. |
 | **unparseable** | the chain already published, unchanged | The refresh fails and is counted. Note this also blocks **revocation** until the file is fixed: refusing to publish half a chain is deliberate, but it does couple CRL amendment to a file refreshed outside openvox-ca. |
 | **truncated, or not a CRL bundle** | the chain already published, unchanged | Refused, not read as an empty declaration. A file that does not end on a PEM block boundary, or that decodes to no CRL at all — a block cut mid-write, DER, a certificate bundle, an HTML error page — is a read that failed, not the operator asking for an empty chain. Only an empty file means that. Leading and interleaved commentary is fine; see below. |
 | **carrying a CRL older than the one published** | the newer, already-published CRL for that ancestor; everything else from the file | Not a failure and **not** a block on revocation: the published chain is correct, so the older CRL is simply passed over and counted by `openvoxca_crl_chain_regressed_total`. |
@@ -1158,7 +1158,7 @@ A CRL signed by the CA certificate is ignored if found in the file — openvox-c
 always rebuilds that one from the inventory, and a stale copy must not be able
 to supersede live revocations.
 
-Refreshing the chain re-signs openvox-ca's own CRL, so its number advances even
+Refreshing the chain re-signs the CA certificate's own CRL, so its number advances even
 when no certificate was revoked. That is harmless (the number need only
 increase) and is the price of having one write path rather than a second,
 subtler one.

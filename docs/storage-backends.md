@@ -348,8 +348,8 @@ Server CA, so you can swap in `openvox-ca` without reorganising your SSL tree:
 > the serials first and retire them with `openvox-ca-ctl revoke --serial <hex>`.
 >
 > **`ca_crl.pem` may hold more than one CRL.** Once a chain has been imported
-> with `--crl-chain`, the blob is openvox-ca's own CRL followed by its
-> ancestors', so agents can do full-chain revocation checking. Every backend
+> with `--crl-chain`, the blob is the CA certificate's own CRL followed
+> by its ancestors', so agents can do full-chain revocation checking. Every backend
 > stores it as one logical value — a single file here, a single key elsewhere —
 > so nothing below changes; only the number of PEM blocks inside it does. See
 > [storage internals](development/storage-internals.md).

@@ -111,7 +111,7 @@ much of one it wants:
 | Scope | Publishes |
 | --- | --- |
 | `chain` (default) | The stored bundle or CRL chain verbatim |
-| `self` | Only openvox-ca's own CA certificate or CRL |
+| `self` | Only the CA certificate, or the CA certificate's own CRL |
 | `root` | The last certificate in the bundle — the trust anchor. Certificates only |
 
 `root` publishes the last certificate in the stored bundle without inspecting
@@ -135,7 +135,7 @@ The default is `chain`: an unset scope publishes the stored blobs verbatim.
 Narrowing is something you opt into, per target.
 
 Opt in where a consumer wants exactly one block — a trust bundle that should
-carry openvox-ca's CA certificate alone, or a CRL a consumer expects to parse as
+carry the CA certificate alone, or a CRL a consumer expects to parse as
 a single list. The two scopes are applied independently, to different material,
 so the number of certificates in the bundle governs `cert_scope` and tells you
 nothing about `crl_scope`: a deployment whose CA certificate is a self-signed

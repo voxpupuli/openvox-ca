@@ -193,7 +193,7 @@
             'for': $._config.expiryFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
-              summary: 'openvox-ca\'s CA certificate is approaching expiry.',
+              summary: 'The CA certificate is approaching expiry.',
               description: 'The CA certificate ({{ $labels.common_name }}) on {{ $labels.instance }} expires in {{ $value | humanizeDuration }}.',
             },
           },
@@ -213,7 +213,7 @@
             'for': $._config.expiryFor,
             labels: { severity: 'critical' } + $._config.alertLabels,
             annotations: {
-              summary: 'openvox-ca\'s CA certificate expires imminently.',
+              summary: 'The CA certificate expires imminently.',
               description: 'The CA certificate ({{ $labels.common_name }}) on {{ $labels.instance }} expires in {{ $value | humanizeDuration }}. Re-keying the CA certificate is disruptive; act now.',
             },
           },
@@ -235,7 +235,7 @@
             'for': $._config.expiryFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
-              summary: 'openvox-ca\'s CRL is approaching its NextUpdate.',
+              summary: 'The CA certificate\'s CRL is approaching its NextUpdate.',
               description: 'The CRL on {{ $labels.instance }} reaches NextUpdate in {{ $value | humanizeDuration }}. openvox-ca normally auto-refreshes it; check the CRL refresher.',
             },
           },
@@ -245,7 +245,7 @@
             'for': $._config.expiryFor,
             labels: { severity: 'critical' } + $._config.alertLabels,
             annotations: {
-              summary: 'openvox-ca\'s CRL has expired.',
+              summary: 'The CA certificate\'s CRL has expired.',
               description: 'The CRL on {{ $labels.instance }} is past its NextUpdate. Relying parties may reject it and fail revocation checks.',
             },
           },

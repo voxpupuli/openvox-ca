@@ -48,7 +48,7 @@ file_export:
     - path: /etc/puppetlabs/puppet/ssl/certs/ca.pem
       material: cert
 
-    # openvox-ca's CA certificate alone, without its ancestors.
+    # The CA certificate alone, without its ancestors.
     - path: /srv/trust/openvox-ca.pem
       material: cert
       scope: self

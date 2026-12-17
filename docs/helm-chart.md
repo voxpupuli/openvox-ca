@@ -1182,7 +1182,7 @@ deployment under a shared root usually wants both:
 
 | Feature | Direction | What it is for |
 | --- | --- | --- |
-| `crl_chain.urls` or `crl_chain.file` | **outbound** — published to agents | Serving the ancestors' CRLs alongside openvox-ca's own, so agents on Puppet's default `certificate_revocation = chain` can complete the walk |
+| `crl_chain.urls` or `crl_chain.file` | **outbound** — published to agents | Serving the ancestors' CRLs alongside the CA certificate's own, so agents on Puppet's default `certificate_revocation = chain` can complete the walk |
 | `client_ca` | **inbound** — consulted by the authorisation middleware, never served | Authenticating clients that a *different* CA issued, typically a sibling intermediate under the same root |
 
 Both are about CRLs and they point in opposite directions, which is what makes
@@ -1362,8 +1362,8 @@ fails, and revocation is blocked with it. Keep `fsGroup` aligned with
 merely started alongside it — see [order the writer before the
 server](configuration.md#order-the-writer-before-the-server) for why the timer
 does not rescue the window. A Secret that some other controller populates is
-already subject to this: if it is not there at startup, openvox-ca publishes its
-own CRL alone and does not look again for an hour, and every agent on the default
+already subject to this: if it is not there at startup, openvox-ca publishes the
+CA certificate's own CRL alone and does not look again for an hour, and every agent on the default
 `certificate_revocation = chain` rejects the CRL it is served for that whole
 interval.
 

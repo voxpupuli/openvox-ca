@@ -188,7 +188,7 @@ tests:
               instance: ca-1:9140
               common_name: "Puppet CA: ca.example.com"
             exp_annotations:
-              summary: "openvox-ca's CA certificate is approaching expiry."
+              summary: "The CA certificate is approaching expiry."
               description: "The CA certificate (Puppet CA: ca.example.com) on ca-1:9140 expires in 19d 22h 59m 0s."
       - eval_time: 61m
         alertname: OpenVoxCACertificateExpiringCritical
@@ -199,7 +199,7 @@ tests:
               instance: ca-2:9140
               common_name: "Puppet CA: ca2.example.com"
             exp_annotations:
-              summary: "openvox-ca's CA certificate expires imminently."
+              summary: "The CA certificate expires imminently."
               description: "The CA certificate (Puppet CA: ca2.example.com) on ca-2:9140 expires in 5d 22h 59m 0s. Re-keying the CA certificate is disruptive; act now."
 
   # A request waits pendingFor (1h) before it warns.
@@ -786,7 +786,7 @@ tests:
               job: openvox-ca
               instance: ca-1:9140
             exp_annotations:
-              summary: "openvox-ca's CRL is approaching its NextUpdate."
+              summary: "The CA certificate's CRL is approaching its NextUpdate."
               description: "The CRL on ca-1:9140 reaches NextUpdate in 22h 50m 0s. openvox-ca normally auto-refreshes it; check the CRL refresher."
       - eval_time: 70m
         alertname: OpenVoxCACRLExpired
@@ -796,7 +796,7 @@ tests:
               job: openvox-ca
               instance: ca-2:9140
             exp_annotations:
-              summary: "openvox-ca's CRL has expired."
+              summary: "The CA certificate's CRL has expired."
               description: "The CRL on ca-2:9140 is past its NextUpdate. Relying parties may reject it and fail revocation checks."
 
   # OpenVoxCAManagedCertificateNeverIssued, whose whole job is a shape no

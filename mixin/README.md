@@ -24,7 +24,7 @@ alerting rules for the openvox-ca exporter. It alerts on:
   reports;
 - the **CA certificate** nearing expiry (warning) or expiring imminently (critical);
 - the **CRL** approaching its `NextUpdate` (warning) or having lapsed (critical).
-  This covers **openvox-ca's own CRL only** — block 0 of the stored blob, which
+  This covers **the CA certificate's own CRL only** — block 0 of the stored blob, which
   the background refresher keeps fresh regardless. Ancestor CRLs are covered
   separately, by the upstream-CRL rules below;
 - **Upstream CRLs** in a published chain nearing or past their `NextUpdate`,

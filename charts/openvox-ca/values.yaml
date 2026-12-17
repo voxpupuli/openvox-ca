@@ -125,7 +125,7 @@ commonAnnotations: {}
 #       interval_sec: 0   # 0 = built-in default (60s); at most 300
 #       targets:
 #         - {path: /srv/trust/crl.pem, material: crl}
-#     # Upstream CRLs published alongside openvox-ca's own, fetched by
+#     # Upstream CRLs published alongside the CA certificate's own, fetched by
 #     # openvox-ca itself, one CRL per entry. Off unless listed; exclusive with
 #     # crl_chain.file. The NetworkPolicy binds the pod, so with
 #     # networkPolicy.egress enabled, list the fetch targets in egress.rules.
