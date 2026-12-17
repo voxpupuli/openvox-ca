@@ -47,7 +47,7 @@ What sub-tier 2 buys is the case an operator actually meets: an
 same host as a live one. Before it, both wrote with no coordination at all —
 two issuers could each pass `evictRevokedLocked` and produce two certificates
 for one subject. Now the second process waits, and then fails with "another
-process on this host holds the CA lock" if it waits past its deadline.
+process on this host holds the openvox-ca lock" if it waits past its deadline.
 
 Read that as scoped to the lock names, because it is. Two processes contending
 for the *same* name — the same subject, the CRL, bootstrap, a migration — now
@@ -156,7 +156,7 @@ service operators restart and kill. Consequences worth knowing:
   directories will not, and neither will one store reached through two
   different symlinks. Configure absolute paths.
 - **A wait announces itself once.** The first refused attempt logs `Waiting for
-  the CA lock`, naming the lock and the file. Without it an `openvox-ca-ctl
+  the openvox-ca lock`, naming the lock and the file. Without it an `openvox-ca-ctl
   migrate` — which inherits a context with no deadline — would print nothing and
   never return, and a lock wait would be indistinguishable from a hang.
 - **A store nobody can write disables the tier; a lock path this process

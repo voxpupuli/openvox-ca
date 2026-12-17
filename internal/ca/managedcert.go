@@ -1374,7 +1374,7 @@ func (c *CA) issueManagedUnderSubjectLock(ctx context.Context, m ManagedCert, re
 				context.WithoutCancel(ctx), LockTimeout/2)
 			defer cancelRestore()
 			if serr := c.Storage.SaveCert(restoreCtx, subject, currentPEM); serr != nil {
-				slog.Error("A managed certificate could not be stored, and the CA's own record "+
+				slog.Error("A managed certificate could not be stored, and openvox-ca's own record "+
 					"could not be put back; it now names a revoked certificate while the "+
 					"predecessor is still live",
 					"subject", subject, "predecessor_serial", serialHexStr(current.SerialNumber),
@@ -1393,7 +1393,7 @@ func (c *CA) issueManagedUnderSubjectLock(ctx context.Context, m ManagedCert, re
 		switch {
 		case current != nil && reason == reasonNotOurs:
 			slog.Warn("A managed certificate could not be stored; the predecessor remains in "+
-				"service, and this CA did not issue it, so it cannot be revoked here. "+
+				"service, and openvox-ca did not issue it, so it cannot be revoked here. "+
 				"Retire it wherever it was issued, or remove it from the entry's store",
 				"subject", subject, "predecessor_serial", serialHexStr(current.SerialNumber))
 		case current != nil:
@@ -1547,7 +1547,7 @@ func (c *CA) issuanceKeyFor(m ManagedCert, issuer, current *x509.Certificate,
 			// below: until this holds, `revocation` does not describe this key
 			// at all. See "The key must be one we issued" above.
 			slog.Warn("Not reusing the stored private key for a managed certificate: it is "+
-				"not the key of a certificate this CA issued for the subject, so nothing "+
+				"not the key of a certificate issued under the CA certificate for the subject, so nothing "+
 				"about it has been established. Generating a new one, which breaks any "+
 				"pin on the old key",
 				"subject", subject)

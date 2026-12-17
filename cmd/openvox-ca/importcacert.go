@@ -51,8 +51,8 @@ func newImportCACertCmd() *cobra.Command {
 		Long: `Install a CA certificate chain signed by an external parent CA, completing the
 process started by "openvox-ca csr".
 
-The bundle must be a complete chain, ordered nearest-first: this CA's own
-certificate, each issuer after it, ending with a self-signed root. No key
+The bundle must be a complete chain, ordered nearest-first: openvox-ca's own
+CA certificate, each issuer after it, ending with a self-signed root. No key
 material need be supplied: the command proves the certificate binds whatever key
 ca_key_provider holds, before writing anything. With the default file provider
 that means reading the stored key (and decrypting it, if encrypt_ca_key is set);

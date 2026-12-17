@@ -897,7 +897,7 @@ func newSetupCmd() *cobra.Command {
 	var passphraseFile string
 	cmd := &cobra.Command{
 		Use:   "setup",
-		Short: "Initialise a new CA (offline)",
+		Short: "Create a new CA certificate and key (offline)",
 		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			absDir, err := filepath.Abs(caDir)
@@ -932,7 +932,7 @@ func newSetupCmd() *cobra.Command {
 			// without cert) is refused rather than returning nil.
 			existingCA, err := store.HasCACert(cmd.Context())
 			if err != nil {
-				return fmt.Errorf("checking for an existing CA in %s: %w", absDir, err)
+				return fmt.Errorf("checking for an existing CA certificate in %s: %w", absDir, err)
 			}
 
 			myCA := ca.New(store, ca.AutosignConfig{Mode: "off"}, hostname)
@@ -957,14 +957,14 @@ func newSetupCmd() *cobra.Command {
 			// operator-facing output.
 			subject := myCA.CACert.Subject.CommonName
 			if existingCA {
-				fmt.Printf("Existing CA found in %s (CN: %q)\n", absDir, subject)
+				fmt.Printf("Existing CA certificate found in %s (CN: %q)\n", absDir, subject)
 			} else {
-				fmt.Printf("CA initialized in %s (CN: %q)\n", absDir, subject)
+				fmt.Printf("CA certificate and key created in %s (CN: %q)\n", absDir, subject)
 			}
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&caDir, "cadir", "", "Directory to initialise CA in")
+	cmd.Flags().StringVar(&caDir, "cadir", "", "Directory to create the CA certificate and key in")
 	cmd.Flags().StringVar(&hostname, "hostname", "puppet", "Hostname for the CA certificate CN")
 	cmd.Flags().BoolVar(&encryptKey, "encrypt-ca-key", false, "Encrypt the CA private key at rest")
 	cmd.Flags().StringVar(&passphraseFile, "ca-key-passphrase-file", "", "Path to file containing the CA key passphrase")
@@ -1042,7 +1042,7 @@ func newImportCmd() *cobra.Command {
 			if err := ca.ImportCAWithOptions(cmd.Context(), store, certPEM, keyPEM, crlPEM, opts); err != nil {
 				return err
 			}
-			fmt.Printf("CA imported into %s\n", absDir)
+			fmt.Printf("CA certificate and key imported into %s\n", absDir)
 			// The import has parsed and validated this bundle already, so a
 			// parse failure here cannot happen; if it did, the import still
 			// stands and there is simply no advice to give.
@@ -1062,7 +1062,7 @@ func newImportCmd() *cobra.Command {
 	cmd.Flags().StringVar(&passphraseFile, "ca-key-passphrase-file", "", "Path to file containing the CA key passphrase (default: the "+ca.DefaultPassphraseEnvVar+" environment variable)")
 	cmd.Flags().BoolVar(&allowPlaintext, "allow-plaintext-ca-key", false, "Allow a plaintext --private-key to replace an encrypted CA key in storage")
 	cmd.Flags().IntVar(&crlValidityDays, "crl-validity-days", int(ca.CRLValidity/(24*time.Hour)),
-		"Days the CRL import signs stays valid, when it has to sign one (neither --crl-chain nor the store holds this CA's own CRL); pass the server's crl_validity_days")
+		"Days the CRL import signs stays valid, when it has to sign one (neither --crl-chain nor the store holds a CRL signed by the imported CA certificate); pass the server's crl_validity_days")
 	cmd.MarkFlagsMutuallyExclusive("encrypt-ca-key", "allow-plaintext-ca-key")
 	_ = cmd.MarkFlagRequired("cadir")
 	_ = cmd.MarkFlagRequired("cert-bundle")

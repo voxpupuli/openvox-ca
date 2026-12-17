@@ -713,7 +713,7 @@ var _ = Describe("Reconciling a managed certificate", func() {
 			Expect(issued).To(BeTrue(), "the mismatch must still drive a reissue")
 			Expect(fake.stored().PublicKey).NotTo(Equal(planted.Public()),
 				"the CA must never sign a key it did not establish as one of its own")
-			Expect(buf.String()).To(ContainSubstring("not the key of a certificate this CA issued"))
+			Expect(buf.String()).To(ContainSubstring("not the key of a certificate issued under the CA certificate"))
 		})
 
 		It("does not certify a self-consistent pair the CA did not issue", func() {
@@ -741,7 +741,7 @@ var _ = Describe("Reconciling a managed certificate", func() {
 			Expect(fake.stored().PublicKey).NotTo(Equal(pair.cert.PublicKey),
 				"a foreign certificate's key must not be re-certified just because it "+
 					"matches the foreign certificate")
-			Expect(buf.String()).To(ContainSubstring("not the key of a certificate this CA issued"))
+			Expect(buf.String()).To(ContainSubstring("not the key of a certificate issued under the CA certificate"))
 		})
 
 		It("does not blame the CRL on a first issuance", func() {

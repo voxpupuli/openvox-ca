@@ -154,7 +154,7 @@ func checkSignRequest(req *SignRequest) error {
 	switch req.HashFunc {
 	case crypto.SHA256, crypto.SHA384, crypto.SHA512:
 	default:
-		return fmt.Errorf("%w: hash function %v is not one the CA signs with", errSignRequestRefused, req.HashFunc)
+		return fmt.Errorf("%w: hash function %v is not one the CA key signs with", errSignRequestRefused, req.HashFunc)
 	}
 	if got, want := len(req.Digest), req.HashFunc.Size(); got != want {
 		return fmt.Errorf("%w: a %v digest is %d bytes, not %d", errSignRequestRefused, req.HashFunc, want, got)
@@ -854,7 +854,7 @@ func clientHandshakeWithin(ctx context.Context, conn net.Conn, psk []byte, timeo
 		return fmt.Errorf("stopped waiting for the signer process: %w", context.Cause(ctx))
 	}
 	if errors.Is(err, os.ErrDeadlineExceeded) {
-		return fmt.Errorf("%w (waited %s): it is still running but has not finished initialising the CA, "+
+		return fmt.Errorf("%w (waited %s): it is still running but has not finished initialising, "+
 			"and its own log lines, those with the role signer, name the step it is in", ErrHandshakeTimeout, timeout)
 	}
 	if err != nil {

@@ -449,7 +449,7 @@ func (c *CA) planUpstreamMerge(issuers []*x509.Certificate, published []*x509.Re
 			// names no ancestor, so it says nothing about which ones the list
 			// covers. Still a failure, so the alert names the URL to fix.
 			ignored[i] = true
-			verdicts[i] = errors.New("it serves this CA's own CRL, which is always rebuilt from the inventory")
+			verdicts[i] = errors.New("it serves the CA certificate's own CRL, which is always rebuilt from the inventory")
 			continue
 		}
 		s := signerOf(issuers, f.CRL)
@@ -592,7 +592,7 @@ func (c *CA) planUpstreamMerge(issuers []*x509.Certificate, published []*x509.Re
 			plan.removed = append(plan.removed, mergeEvent{slog.LevelError,
 				"No crl_chain.urls entry serves an ancestor whose CRL is published; dropping it. " +
 					"Every entry was fetched over an authenticated channel, so the list is authoritative " +
-					"-- but this cannot be undone here, because this CA cannot re-sign another CA's list",
+					"-- but this cannot be undone here, because openvox-ca cannot re-sign another CA's list",
 				[]any{"issuer", crl.Issuer.String()}})
 			continue
 		}
@@ -606,7 +606,7 @@ func (c *CA) planUpstreamMerge(issuers []*x509.Certificate, published []*x509.Re
 			case !authenticated:
 				reason = "an entry is fetched over plain http://"
 			case !noneOwn:
-				reason = "an entry serves this CA's own CRL"
+				reason = "an entry serves the CA certificate's own CRL"
 			}
 			plan.events = append(plan.events, mergeEvent{slog.LevelWarn,
 				"No crl_chain.urls entry serves a published ancestor, but the round may not remove it; " +

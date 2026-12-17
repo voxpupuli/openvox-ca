@@ -67,8 +67,8 @@ func newRebuildInventoryHMACCmdWith(resolve runtimeResolver) *cobra.Command {
 		Long: `Recompute and store the certificate inventory's integrity value from the
 inventory as it currently stands.
 
-This is a repair of last resort for a CA that will not start, whose logs carry
-"integrity check failed". While the stored value does not verify, every read
+This is a repair of last resort for an openvox-ca that will not start, whose
+logs carry "integrity check failed". While the stored value does not verify, every read
 path is fail-closed: revocation fails for every subject, so credentials cannot
 even be retired while the cause is investigated.
 
@@ -77,7 +77,7 @@ whatever the inventory now contains, so any tampering present is signed over and
 becomes valid. Establish why verification failed before running it.
 
 With no --yes-re-bless it reports the current state and changes nothing, which
-is the safe way to inspect a CA that will not start.`,
+is the safe way to inspect an openvox-ca that will not start.`,
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -146,12 +146,12 @@ is the safe way to inspect a CA that will not start.`,
 				if rep.StoredHead != nil {
 					return fmt.Errorf("no inventory HMAC key is stored, but an integrity value is. " +
 						"No key can reproduce that value, so it cannot be verified or rebuilt, and starting " +
-						"the server would mint a key and then refuse with an integrity error. Acknowledge the " +
-						"lost baseline by removing the stored integrity value, then start the server, which " +
+						"openvox-ca would mint a key and then refuse with an integrity error. Acknowledge the " +
+						"lost baseline by removing the stored integrity value, then start openvox-ca, which " +
 						"will establish a new one")
 				}
 				return fmt.Errorf("no inventory HMAC key is stored, so there is no integrity value to rebuild. " +
-					"This CA has never initialised inventory integrity; starting the server will establish a baseline")
+					"This store has never had inventory integrity initialised; starting openvox-ca will establish a baseline")
 			}
 
 			if rep.Verifies {

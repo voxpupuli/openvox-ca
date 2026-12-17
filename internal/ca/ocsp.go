@@ -43,7 +43,7 @@ import (
 // could not be determined (a CRL read error), or the status was determined and
 // the response could not be produced (the CA signature failed). The second is
 // the one an external signer makes reachable under load.
-var ErrInternal = errors.New("internal CA error")
+var ErrInternal = errors.New("internal OCSP responder error")
 
 // ErrNotAuthoritative marks an OCSP request whose CertID names an issuer other
 // than this CA: its IssuerNameHash or IssuerKeyHash does not match CACert. The
@@ -52,7 +52,7 @@ var ErrInternal = errors.New("internal CA error")
 //
 // It is not ErrInternal and not a malformed request. The request was well
 // formed and nothing failed here; it was simply addressed to someone else.
-var ErrNotAuthoritative = errors.New("OCSP request names an issuer this CA is not authoritative for")
+var ErrNotAuthoritative = errors.New("OCSP request names an issuer openvox-ca is not authoritative for")
 
 // OCSPValidity is the NextUpdate window written into a definite OCSP response —
 // a good or a revoked. Those are pre-signed and cached for this duration, and a
@@ -585,7 +585,7 @@ func (c *CA) AnswerOCSP(ctx context.Context, reqDER []byte) (OCSPAnswer, error) 
 			// accepted a certificate that was revoked at the time. It cannot
 			// become noisy by construction — it fires only when a revocation or
 			// prune lands inside the duration of one signature.
-			slog.Info("not caching an OCSP response the CA state moved under it",
+			slog.Info("not caching an OCSP response the certificate state moved under",
 				"serial", serialHex, "signed_status", template.Status,
 				"current_status", stillStatus, "signed_at", now)
 		}

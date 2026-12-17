@@ -90,8 +90,8 @@ commonAnnotations: {}
 #     inventory_verify_interval_sec: 0  # periodic inventory integrity check on every replica; 0 = default (5m)
 #     # Certificates openvox-ca issues and renews for OpenVox components. Each
 #     # entry needs a store: a Kubernetes Secret or a local file pair, never
-#     # inferred. The Secret holding OpenVox Server's key is a CA admin
-#     # credential; see docs/configuration.md before enabling this.
+#     # inferred. The Secret holding OpenVox Server's key is an openvox-ca
+#     # admin credential; see docs/configuration.md before enabling this.
 #     #
 #     # `names` is the subjectAltName list and is used verbatim -- the certname
 #     # is NOT added for you -- so list every name anything will connect by,
@@ -105,8 +105,8 @@ commonAnnotations: {}
 #         # renew_before: 720h   # unset = a third of the certificate's lifetime
 #         store:
 #           secret: {name: puppetserver-tls, namespace: openvox}
-#     # The certificate the CA's own listener presents, issued and renewed by
-#     # the CA itself. Absent by default, and mutually exclusive with
+#     # The certificate openvox-ca's own listener presents, issued and renewed
+#     # by openvox-ca itself. Absent by default, and mutually exclusive with
 #     # tls.existingSecret and config.tls_cert/tls_key -- setting it IS how this
 #     # deployment gets TLS. Same keys and same store block as an entry above.
 #     serving_cert:
@@ -125,8 +125,8 @@ commonAnnotations: {}
 #       interval_sec: 0   # 0 = built-in default (60s); at most 300
 #       targets:
 #         - {path: /srv/trust/crl.pem, material: crl}
-#     # Upstream CRLs published alongside this CA's own, fetched by the CA
-#     # itself, one CRL per entry. Off unless listed; exclusive with
+#     # Upstream CRLs published alongside the CA certificate's own, fetched by
+#     # openvox-ca itself, one CRL per entry. Off unless listed; exclusive with
 #     # crl_chain.file. The NetworkPolicy binds the pod, so with
 #     # networkPolicy.egress enabled, list the fetch targets in egress.rules.
 #     crl_chain:
@@ -163,7 +163,7 @@ config: {}
 #     called — so a `store.secret` entry is refused by RBAC at runtime while
 #     readiness stays green. For `serving_cert` the consequence is worse and
 #     the opposite: that Secret holds the certificate the listener presents,
-#     so the CA does not start at all. Create that Role yourself.
+#     so openvox-ca does not start at all. Create that Role yourself.
 #
 # Three values keep working and must be kept in step with your own config.yaml
 # by hand, because they shape the pod rather than the config file:
@@ -233,7 +233,7 @@ autosign:
 
 # Server TLS certificate for the HTTPS listener, supplied by you.
 #
-# config.serving_cert is the alternative: the CA issues and renews this
+# config.serving_cert is the alternative: openvox-ca issues and renews this
 # certificate itself, which removes the renewal problem described below
 # entirely — no signal, no restart. The two are mutually exclusive and the
 # chart refuses them together at install time, where it can see the whole
@@ -262,7 +262,8 @@ tls:
 
 # CA certificate and private key held in a Secret, kept at a local path
 # regardless of the storage backend (ca_cert_file / ca_key_file). Leave
-# existingSecret empty to let openvox-ca bootstrap its own CA into cadir.
+# existingSecret empty to let openvox-ca bootstrap its own CA certificate and
+# key into cadir.
 #
 # A third route needs no value here: running under an external root, via the
 # offline `openvox-ca csr` and `openvox-ca import-ca-cert` subcommands. The
@@ -299,7 +300,8 @@ caKeyPassphrase:
 # -- Storage -------------------------------------------------------------------
 
 # The cadir volume. Required for the filesystem and sqlite backends, which keep
-# the whole CA — including its private key — here; losing it loses the CA.
+# all of openvox-ca's state — including the CA private key — here; losing it
+# loses the CA key and every record of what it issued.
 #
 # With an external backend (postgres, mysql, etcd, redis) the directory holds
 # nothing durable, so set enabled: false to use an emptyDir instead.
@@ -318,12 +320,12 @@ persistence:
   labels: {}
   selector: {}
 
-  # Keep the PVC when the release is uninstalled. Strongly recommended for a
-  # filesystem-backend CA.
+  # Keep the PVC when the release is uninstalled. Strongly recommended for the
+  # filesystem backend.
   retain: true
 
 # emptyDir spec used for cadir when persistence.enabled is false. `medium:
-# Memory` keeps ephemeral CA state off disk entirely.
+# Memory` keeps openvox-ca's ephemeral state off disk entirely.
 emptyDir:
   medium: Memory
   sizeLimit: ""
@@ -358,8 +360,9 @@ metrics:
     # Which Service *label* supplies the Prometheus `job` value. Empty leaves it
     # to the Prometheus Operator, which uses the Service name — distinct per
     # release, which is what you want: two releases of this chart running side
-    # by side (an old CA and its replacement, during a fleet migration) must be
-    # tellable apart by `job`, or an alert cannot say which one is unhealthy.
+    # by side (an old deployment and its replacement, during a fleet
+    # migration) must be tellable apart by `job`, or an alert cannot say which
+    # one is unhealthy.
     #
     # Do not point this at app.kubernetes.io/name. That label carries the
     # *chart* name, identical across every release, so two concurrent releases
@@ -436,7 +439,7 @@ managedCerts:
     # is NOT, and cannot be: an object has no name at admission time, so the
     # grant is create-any-Secret in each of those namespaces -- which also
     # permits creating a service-account-token Secret for any ServiceAccount
-    # in them, so keep managed certificates in namespaces the CA is already
+    # in them, so keep managed certificates in namespaces openvox-ca is already
     # trusted in. Pre-create the Secrets and the apply becomes a plain patch,
     # which works without it.
     #
@@ -459,9 +462,9 @@ replicaCount: 1
 # Deployment strategy. Empty follows the reason the default exists rather than
 # restating it: Recreate while persistence is enabled, because the default cadir
 # volume is a ReadWriteOnce PVC that a surging replacement pod could not mount —
-# and RollingUpdate once persistence.enabled is false, where the CA's state is in
-# an external backend and there is nothing left to serialise on. Recreate there
-# would cost a full outage on every upgrade for no reason.
+# and RollingUpdate once persistence.enabled is false, where openvox-ca's state
+# is in an external backend and there is nothing left to serialise on. Recreate
+# there would cost a full outage on every upgrade for no reason.
 #
 # Set it explicitly to override either way — a ReadWriteMany volume can roll
 # while persistence is on, for instance:
@@ -514,7 +517,7 @@ envFrom: []
 # most four, and usually one), pruned only on revocation or expired-cert
 # cleanup. Raise the limit before a growing inventory reaches it — crossing it
 # is an OOMKill, and with the Recreate strategy a persistence-enabled
-# install derives, that is CA downtime.
+# install derives, that is openvox-ca downtime.
 # The launcher divides this cgroup v2 ceiling between the three server processes
 # it supervises, claiming 90% of it (config.memory_budget_percent) and leaving
 # the rest as headroom, so the Go runtimes collect harder rather than hitting the
@@ -562,8 +565,8 @@ deploymentAnnotations: {}
 # 65532 is the uid both published images run as. On a volume the kubelet
 # applies fsGroup to, it re-groups data another uid wrote and adds group read
 # and write, so the pod can take it over. On one it does not (a hostPath, or a
-# driver without fsGroup support), re-own the data on every volume the CA reads
-# to this uid first: the CA's private keys are readable by their owner alone.
+# driver without fsGroup support), re-own the data on every volume openvox-ca
+# reads to this uid first: its private keys are readable by their owner alone.
 # See docs/helm-chart.md, "Choosing an image".
 podSecurityContext:
   runAsNonRoot: true
@@ -633,7 +636,7 @@ readinessProbe:
 # fleet, or whenever you need to see a stuck migration's own error.
 #
 # config.serving_cert adds a third term the ruling above did not weigh,
-# because it did not exist then: the CA issues its own serving certificate
+# because it did not exist then: openvox-ca issues its own serving certificate
 # after Init and before the listener binds. That is one further LockTimeout
 # for the reconcile pass, plus the store read that decides whether startup
 # succeeds -- deliberately outside the pass's budget, since a pass that spent
@@ -645,7 +648,7 @@ readinessProbe:
 # or a Secret store. The 60s this default allows does not cover a contended
 # cold start: three LockTimeout waits (hmac-key and bootstrap in Init, then
 # this pass) and the 30s store read, 210s between them, plus key generation,
-# and the CA's default RSA-4096 key is generated inside that window on a first
+# and the default RSA-4096 CA key is generated inside that window on a first
 # start. Each of those is a ceiling a healthy start does not reach.
 #
 # Init also repairs the certificate index, and on a large fleet two starts make
@@ -825,7 +828,7 @@ ingress:
 gateway:
   # TLSRoute passes the TLS connection through to the pod, preserving client
   # certificates. This is the Gateway API equivalent of ssl-passthrough and the
-  # right choice for a Puppet CA. Requires the Gateway API experimental
+  # right choice for openvox-ca. Requires the Gateway API experimental
   # channel, and a Gateway listener with tls.mode: Passthrough.
   tlsRoute:
     enabled: false
@@ -842,7 +845,7 @@ gateway:
     # Replace the generated rules outright.
     rules: []
 
-  # HTTPRoute terminates TLS at the Gateway, so the CA sees no client
+  # HTTPRoute terminates TLS at the Gateway, so openvox-ca sees no client
   # certificate. Only useful for the anonymous endpoints (CRL distribution,
   # health, OCSP), or alongside config.no_tls_required with every TLS source
   # removed (see the ingress note above). OCSP is served only with
@@ -868,7 +871,7 @@ networkPolicy:
   # rule, leaving `extraIngress` to define access.
   #
   # None of them admits anything from outside the cluster: "any" matches pods,
-  # not addresses. Agents on VMs or other clusters, reaching the CA through a
+  # not addresses. Agents on VMs or other clusters, reaching openvox-ca through a
   # LoadBalancer, NodePort or externalIPs, need an `extraIngress` rule with an
   # ipBlock for the address the pod sees them arrive from. That is the agent's
   # own with externalTrafficPolicy: Local, and usually a node's with Cluster,

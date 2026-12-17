@@ -157,7 +157,7 @@ var _ = Describe("Same-host locking", func() {
 			// is what an operator sees when they run a ctl command against a
 			// live server, and "context deadline exceeded" alone would send them
 			// looking for a network problem.
-			Expect(err.Error()).To(ContainSubstring("another process on this host holds the CA lock"))
+			Expect(err.Error()).To(ContainSubstring("another process on this host holds the openvox-ca lock"))
 			Expect(err.Error()).To(ContainSubstring(`"crl"`))
 
 			Expect(held.Unlock()).To(Succeed())
@@ -541,7 +541,7 @@ var _ = Describe("Same-host locking", func() {
 			Expect(held.Unlock()).To(Succeed())
 
 			// Once, not once per retry: the wait above runs several attempts.
-			Expect(strings.Count(buf.String(), "Waiting for the CA lock")).To(Equal(1))
+			Expect(strings.Count(buf.String(), "Waiting for the openvox-ca lock")).To(Equal(1))
 			Expect(buf.String()).To(ContainSubstring(fileLockFileName("crl")),
 				"the line must name the lock file, so the operator can find the holder")
 		})
@@ -998,7 +998,7 @@ var _ = Describe("Same-host locking", func() {
 				return nil
 			})
 			Expect(err).To(MatchError(context.DeadlineExceeded))
-			Expect(err.Error()).To(ContainSubstring("another process on this host holds the CA lock"))
+			Expect(err.Error()).To(ContainSubstring("another process on this host holds the openvox-ca lock"))
 
 			// And the lock is genuinely released when that process dies, with no
 			// cleanup by anyone: SIGKILL, so the helper never reaches its own

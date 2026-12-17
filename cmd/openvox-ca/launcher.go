@@ -122,7 +122,7 @@ func runLauncher(cfg *serverConfig, notify *sdnotify.Notifier, hupCh <-chan os.S
 		return fmt.Errorf("resolving executable path: %w", err)
 	}
 
-	slog.Info("Starting isolated CA processes")
+	slog.Info("Starting the isolated signer and frontend processes")
 	notify.Status("Starting the isolated signer and frontend processes")
 
 	// Build base environment: strip role/daemon vars to prevent inheritance
@@ -158,7 +158,7 @@ func runLauncher(cfg *serverConfig, notify *sdnotify.Notifier, hupCh <-chan os.S
 		return err
 	}
 
-	slog.Info("CA processes started",
+	slog.Info("Signer and frontend processes started",
 		"signer_pid", signerCmd.Process.Pid,
 		"frontend_pid", frontendCmd.Process.Pid,
 	)
@@ -305,7 +305,7 @@ func (s *supervisor) run() error {
 			continue
 
 		case sig := <-s.sigCh:
-			slog.Info("Received signal, shutting down CA processes", "signal", sig)
+			slog.Info("Received signal, shutting down the signer and frontend processes", "signal", sig)
 			s.notify.Stopping(fmt.Sprintf("Shutting down on %s (up to %s for the children to exit)",
 				sig, s.drain))
 			timer := s.stopBoth(s.drain)
@@ -315,7 +315,7 @@ func (s *supervisor) run() error {
 			return nil
 
 		case result := <-s.exitCh:
-			slog.Error("CA child process exited unexpectedly", "process", result.name, "error", result.err)
+			slog.Error("Child process exited unexpectedly", "process", result.name, "error", result.err)
 			crashStatus := unexpectedExitStatus(result)
 			s.notify.Stopping(crashStatus)
 			timer := s.stopBoth(s.crash)
@@ -335,7 +335,7 @@ func (s *supervisor) run() error {
 			// its own rather than the peer that failed. Log the real cause
 			// once the other child has exited too.
 			if cause.name != result.name {
-				slog.Error("CA child process exited unexpectedly", "process", cause.name, "error", cause.err)
+				slog.Error("Child process exited unexpectedly", "process", cause.name, "error", cause.err)
 			}
 			crashStatus = unexpectedExitStatus(cause)
 			// Re-send the cause: the surviving child publishes its own drain

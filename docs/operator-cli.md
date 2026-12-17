@@ -31,10 +31,10 @@ before the connection is attempted rather than failing later in the handshake.
 
 `--insecure` disables verification of the **server** and nothing else. The
 client certificate is still sent, and the server still verifies it in full:
-chain back to this CA, the client-authentication extended key usage, and the
-serial against the CRL. None of that is influenced by a flag on the client. So
-`--insecure` widens what *you* will talk to; it does not widen what the server
-will accept from you.
+chain back to the CA certificate, the client-authentication extended key usage,
+and the serial against the CRL. None of that is influenced by a flag on the
+client. So `--insecure` widens what *you* will talk to; it does not widen what
+the server will accept from you.
 
 That distinction is worth having in advance, because the `WARNING:` line says
 `vulnerable to MITM` and an operator part-way through a key ceremony may
@@ -109,13 +109,14 @@ cannot enter, is refused with `reading config file /etc/openvox-ca/ctl.yaml`
 and the reason, rather than ignored. Pass `--config` or set
 `OPENVOX_CA_CTL_CONFIG` to use another file.
 
-The `.deb` and `.rpm` write `/etc/openvox-ca/ctl.yaml` when they provision the
-CA, so on a packaged host `openvox-ca-ctl` reaches the local CA with no flags.
-See [the CLI's configuration](systemd.md#the-clis-configuration-ctlyaml) for
-what goes in it and when it is written.
+The `.deb` and `.rpm` write `/etc/openvox-ca/ctl.yaml` when they provision
+openvox-ca, so on a packaged host `openvox-ca-ctl` reaches the local openvox-ca
+with no flags. See [the CLI's
+configuration](systemd.md#the-clis-configuration-ctlyaml) for what goes in it
+and when it is written.
 
-**Example `/etc/openvox-ca/ctl.yaml`**, for a CA installed by hand or from a
-tarball, listening on 8140 with its CA directory at
+**Example `/etc/openvox-ca/ctl.yaml`**, for openvox-ca installed by hand or from
+a tarball, listening on 8140 with its CA directory at
 `/etc/puppetlabs/puppet/ssl/ca`. A packaged host listens on 8141 instead and
 keeps the CA certificate at `/etc/puppetlabs/puppet/ssl/certs/ca.pem`; the file
 its provisioning writes already has the right values.
@@ -250,12 +251,13 @@ openvox-ca-ctl generate --certname agent.example.com --dns alt.example.com --out
 openvox-ca-ctl generate --certname agent.example.com --dns a.example.com,b.example.com
 openvox-ca-ctl generate --certname agent.example.com --dns a.example.com --dns b.example.com
 
-# Renew a certificate whose holder runs no agent to renew it -- a CA-only host,
-# or a component certificate made with generate. It goes through the running
-# server (POST /renew/{subject}, admin only), and the new certificate carries
-# the same subject and extensions as the one it replaces. That one stays valid
-# for the server's superseded_cert_revoke_after_sec (24 hours by default), so
-# whatever holds it can pick up the replacement first.
+# Renew a certificate whose holder runs no agent to renew it -- a host that runs
+# only openvox-ca, or a component certificate made with generate. It goes
+# through the running openvox-ca (POST /renew/{subject}, admin only), and the
+# new certificate carries the same subject and extensions as the one it
+# replaces. That one stays valid for openvox-ca's
+# superseded_cert_revoke_after_sec (24 hours by default), so whatever holds it
+# can pick up the replacement first.
 #
 # By default a new key of the same algorithm as the current one is generated
 # here (an RSA key below 2048 bits comes back at 2048), written to
@@ -286,8 +288,8 @@ openvox-ca-ctl renew --certname component.example.com --keep-key > component.pem
 # and refuses a name it has no certificate for (404). See docs/api.md,
 # "Renewal by an operator".
 
-# Import a certificate issued outside this CA's normal flow (e.g. migrated
-# from a legacy CA sharing this CA's key)
+# Import a certificate issued outside openvox-ca's normal flow (e.g. migrated
+# from a legacy CA sharing the same CA key)
 openvox-ca-ctl import-cert --certname legacy-node.example.com --cert-file legacy-node_cert.pem
 
 # Bootstrap a new CA offline (no server required)
@@ -296,8 +298,8 @@ openvox-ca-ctl setup --cadir /etc/puppetlabs/puppet/ssl --hostname puppet.exampl
 # A cadir that already holds a CA is loaded, not re-bootstrapped, and the run
 # reports which happened:
 #
-#   CA initialized in <cadir> (CN: "Puppet CA: puppet.example.com")
-#   Existing CA found in <cadir> (CN: "Puppet CA: whatever-it-was")
+#   CA certificate and key created in <cadir> (CN: "Puppet CA: puppet.example.com")
+#   Existing CA certificate found in <cadir> (CN: "Puppet CA: whatever-it-was")
 #
 # On the second, --hostname has no effect: the CN is fixed when a CA is
 # bootstrapped, once and permanently (see the `hostname` setting in
@@ -316,12 +318,12 @@ openvox-ca-ctl import \
                                # stored was signed by the certificate being
                                # imported -- pass --crl-chain to replace it.
                                # --crl-chain may hold several concatenated
-                               # CRLs in any order. This CA's own is identified
-                               # by signature and moved to the front; the rest
-                               # are kept and served so agents can do full-chain
-                               # revocation checking. Every X509 CRL block must
-                               # parse; other PEM block types are ignored and
-                               # not stored.
+                               # CRLs in any order. The imported CA's own is
+                               # identified by signature and moved to the front;
+                               # the rest are kept and served so agents can do
+                               # full-chain revocation checking. Every X509 CRL
+                               # block must parse; other PEM block types are
+                               # ignored and not stored.
                                #
                                # With crl_chain.file or crl_chain.urls
                                # configured on the server, that decides which
@@ -333,7 +335,7 @@ openvox-ca-ctl import \
                                # in the configuration guide.
 # The bundle must be a complete chain, nearest first, ending at a self-signed
 # root, and every certificate in it must be within its validity window. If the
-# CA's key is held by a provider rather than a file, there is no --private-key
+# CA key is held by a provider rather than a file, there is no --private-key
 # to pass: use `openvox-ca import-ca-cert` instead (below).
 #
 # The CA key must be RSA or ECDSA, as it must for import-ca-cert (below). Any
@@ -344,42 +346,44 @@ openvox-ca-ctl import \
 # openvox-ca repeats at every start: P-384 or P-521 is the stronger choice, and
 # a CA key cannot be changed in place.
 #
-# --encrypt-ca-key writes the key encrypted at rest, exactly as a CA bootstrapped
-# with encrypt_ca_key would hold it. The passphrase comes from
-# --ca-key-passphrase-file or OPENVOX_CA_KEY_PASSPHRASE, the sources the server
+# --encrypt-ca-key writes the key encrypted at rest, exactly as bootstrapping
+# with encrypt_ca_key would store it. The passphrase comes from
+# --ca-key-passphrase-file or OPENVOX_CA_KEY_PASSPHRASE, the sources openvox-ca
 # reads, and is required. --private-key may itself be encrypted in openvox-ca's
-# own form (the stored key of such a CA): import decrypts it with the same
-# passphrase to check it against the certificate, and stores it encrypted
-# whether or not --encrypt-ca-key is given. A key encrypted by OpenSSL is not in
-# that form and is refused; decrypt it with `openssl pkey` and import the
-# plaintext key with --encrypt-ca-key. A plaintext key is refused over an
-# encrypted one already stored, unless --encrypt-ca-key encrypts it or
-# --allow-plaintext-ca-key says the CA is meant to keep its key in plaintext
-# from now on. See "Encrypting a key that already exists" in
-# ca-key-security.md for encrypting an existing key this way.
+# own form (the form encrypt_ca_key stores, whether written by a bootstrap,
+# import or migrate): import decrypts it with the same passphrase to check it
+# against the certificate, and stores it encrypted whether or not
+# --encrypt-ca-key is given. A key encrypted by OpenSSL is not in that form and
+# is refused; decrypt it with `openssl pkey` and import the plaintext key with
+# --encrypt-ca-key. A plaintext key is refused over an encrypted one already
+# stored, unless --encrypt-ca-key encrypts it or --allow-plaintext-ca-key says
+# the CA key is meant to stay in plaintext from now on. See "Encrypting a key
+# that already exists" in ca-key-security.md for encrypting an existing key
+# this way.
 #
 # Only X509 CRL blocks are read from --crl-chain, and only the parsed CRLs are
 # stored -- so a certificate or a key concatenated into the file is dropped
 # rather than published. That matters for the same reason the certificate
 # bundle rejects keys: the result is world-readable and served to every agent.
 #
-# When neither --crl-chain nor the store holds this CA's own CRL, import signs
-# an empty one, valid for --crl-validity-days (default 30). import cannot read
-# the server's configuration, so pass its crl_validity_days if you set one;
-# otherwise the CRL keeps the default until the server next re-signs it.
+# When neither --crl-chain nor the store holds the imported CA's own CRL,
+# import signs an empty one, valid for --crl-validity-days (default 30). import
+# cannot read openvox-ca's configuration, so pass its crl_validity_days if you
+# set one; otherwise the CRL keeps the default until openvox-ca next re-signs
+# it.
 #
 # import writes no inventory integrity value, so the server's next start logs
-# "No inventory HMAC found on an established CA" at WARN, once, as it
+# "No inventory HMAC found on an established store" at WARN, once, as it
 # establishes one. That is expected after an import.
 
-# Migrate an entire CA between storage backends offline (any pair of backends:
-# filesystem, sqlite, postgres, mysql, etcd, redis/valkey). Each backend is
-# described by a normal openvox-ca config file. Refuses a non-empty destination
-# unless --force, and a source whose inventory does not verify against its
-# integrity value unless --allow-unverified-source. The CA key is written as the
-# destination's encrypt_ca_key and ca_key_passphrase_file say. An encrypted key
-# is decrypted with the source's passphrase and re-encrypted under the
-# destination's, never written decrypted, and migrate refuses without the
+# Migrate an entire store between storage backends offline (any pair of
+# backends: filesystem, sqlite, postgres, mysql, etcd, redis/valkey). Each
+# backend is described by a normal openvox-ca config file. Refuses a non-empty
+# destination unless --force, and a source whose inventory does not verify
+# against its integrity value unless --allow-unverified-source. The CA key is
+# written as the destination's encrypt_ca_key and ca_key_passphrase_file say. An
+# encrypted key is decrypted with the source's passphrase and re-encrypted under
+# the destination's, never written decrypted, and migrate refuses without the
 # passphrase each end needs.
 openvox-ca-ctl migrate \
   --source-config /etc/openvox-ca/filesystem.yaml \
@@ -430,22 +434,22 @@ must reach the storage backend named in the *server's* configuration — and for
 live in storage, so it never opens a session to the key backend.
 `openvox-ca-ctl` reads a different configuration file, its offline `setup` and
 `import` address only a local filesystem directory, and nothing in it reaches a
-key provider, so it cannot serve a CA whose state is in PostgreSQL or whose key
-is in OpenBao Transit.
+key provider, so it cannot reach state kept in PostgreSQL or a key held in
+OpenBao Transit.
 
 None of them needs a running server, and on a backend that supports one running
 instance none of them will *write* beside one: each is refused before it acts,
 naming the process holding the store. Stop the server first.
 `rebuild-inventory-hmac` is the one exception worth knowing, and only in one
-direction: it reports without taking the instance lock, so a CA can be inspected
-while it is running, and takes it only with `--yes-re-bless`. Its capability
-pre-flight does briefly acquire and release `capability-probe` on backends that
-coordinate locks across hosts, which is a different lock and contends with
-nothing.
+direction: it reports without taking the instance lock, so openvox-ca can be
+inspected while it is running, and takes it only with `--yes-re-bless`. Its
+capability pre-flight does briefly acquire and release `capability-probe` on
+backends that coordinate locks across hosts, which is a different lock and
+contends with nothing.
 
-Within an instance they take the CA's locks while they work — `csr --create-key`
-and `import-ca-cert` take `bootstrap`, `import-ca-cert` the CRL lock too, and
-`generate` takes
+Within an instance they take openvox-ca's locks while they work —
+`csr --create-key` and `import-ca-cert` take `bootstrap`, `import-ca-cert` the
+CRL lock too, and `generate` takes
 `subject:<name>` for the name it is minting, plus the CRL lock when `--force`
 revokes the certificate it replaces. `rebuild-inventory-hmac` takes none of
 them, and takes `hmac-key` only in the one case where it has to mint a key.
@@ -463,7 +467,7 @@ is refused before anything is opened — see the [filesystem
 backend](storage-backends.md#filesystem-backend-default).
 
 ```bash
-# Emit a certificate signing request for the CA's own key, for an external
+# Emit a certificate signing request for the CA key, for an external
 # parent CA to sign. Works for every ca_key_provider.
 openvox-ca csr --out ca-request.pem
 
@@ -483,7 +487,7 @@ openvox-ca rebuild-inventory-hmac --yes-re-bless
 openvox-ca generate --certname web01.example.com --ttl 8760h \
   --key-out web01_key.pem > web01.crt
 
-# ... and make it a CA administrator credential
+# ... and make it an administrator credential
 openvox-ca generate --certname admin-cli --ttl 8760h --pp-cli-auth \
   --key-out admin-cli_key.pem > admin-cli.crt
 ```
@@ -497,8 +501,8 @@ unset rather than guessing, because the request is about to be signed by a third
 party.
 
 `--create-key` creates the CA key when it does not exist, and never replaces one
-that does. Between `csr --create-key` and `import-ca-cert` the CA has a key but
-no certificate, and **the server will refuse to start** in that window rather
+that does. Between `csr --create-key` and `import-ca-cert` there is a CA key but
+no CA certificate, and **openvox-ca will refuse to start** in that window rather
 than bootstrap over the key your parent CA is in the middle of signing. This
 holds for every `ca_key_provider`, including the default. Run the two steps
 together, or stop the service while you do.
@@ -524,11 +528,11 @@ together, or stop the service while you do.
 > administrator credential was created. Mirror those too.
 >
 > `rebuild-inventory-hmac` needs `logfile` for the same reason and a sharper
-> one: its log record of the rebuild is the only lasting evidence that a CA's
-> integrity baseline was re-asserted, and without the setting mirrored the
-> command says "the log record of this rebuild is terminal-only" and that
-> evidence dies with the shell. On a flag-configured server — the shipped
-> container `CMD` included — mirror `logfile` before running it.
+> one: its log record of the rebuild is the only lasting evidence that the
+> inventory's integrity baseline was re-asserted, and without the setting
+> mirrored the command says "the log record of this rebuild is terminal-only"
+> and that evidence dies with the shell. On a flag-configured server — the
+> shipped container `CMD` included — mirror `logfile` before running it.
 >
 > `promote_cn_to_san` needs no mirroring: it has no flag, so the config file and
 > `OPENVOX_CA_*` are its only sources — the same two this command reads, and it
@@ -540,16 +544,16 @@ together, or stop the service while you do.
 > this command issues from your flags rather than from a request, so it is not in
 > the pre-flight and cannot change what a run produces.
 
-`import-ca-cert` requires a **complete chain, nearest first**: this CA's own
-certificate, each issuer after it, ending with a self-signed root. Supply only
-certificates; a bundle carrying a private key is rejected, because this file is
-stored world-readable and served to every agent.
+`import-ca-cert` requires a **complete chain, nearest first**: the CA
+certificate itself, each issuer after it, ending with a self-signed root. Supply
+only certificates; a bundle carrying a private key is rejected, because this
+file is stored world-readable and served to every agent.
 
 > [!IMPORTANT]
 > **This bundle is what every agent trusts.** It is served by
 > `GET /certificate/ca`, so each certificate in it is a CA the fleet accepts —
 > and ending at a root admits every sibling sub-CA beneath that root, present
-> and future, not only this CA's own ancestors.
+> and future, not only the CA certificate's own ancestors.
 >
 > That is the price of Puppet's default `certificate_revocation = chain`, not
 > something to design around: under it a shorter bundle does not check less, it
@@ -635,13 +639,13 @@ four: it reaches no storage, only a running server's health endpoint. See
 and CA key provider. No running server, no API, and no admin client certificate.
 
 **Use the API for ordinary node certificates.** `POST /generate/{subject}`, or
-an agent submitting a CSR, needs no outage and no shell on the CA host. This
-command exists for the two cases the API cannot serve:
+an agent submitting a CSR, needs no outage and no shell on the openvox-ca host.
+This command exists for the two cases the API cannot serve:
 
 - a `pp_cli_auth` administrator credential, which the API refuses to issue by
   construction (see [Auth-arc OID stripping](migrating-from-puppet-server.md#auth-arc-oid-stripping));
 - minting before a server exists. `openvox-ca-ctl generate` can only reach that
-  by starting the CA temporarily on loopback with TLS disabled, where every
+  by starting openvox-ca temporarily on loopback with TLS disabled, where every
   endpoint is unauthenticated — which is what this command exists to make
   unnecessary.
   [The first credential on a new CA](#the-first-credential-on-a-new-ca) walks
@@ -657,7 +661,7 @@ configuration rather than by flag. Check the value the pre-flight prints. As
 soon as you supply any `--dns`, the list is taken verbatim, whatever
 [`allow_subject_alt_names`](configuration.md#subject-alternative-names-requested-by-a-csr)
 is set to: that setting governs names a *submitted CSR* asks for, and these come
-from an operator on the CA host rather than from a request. So a serving
+from an operator on the openvox-ca host rather than from a request. So a serving
 certificate that must answer to both its own name and an alias has to list
 both:
 
@@ -672,10 +676,10 @@ Omitting the certname there yields a certificate no client will accept for it.
 way is usually long-lived and privileged, and inheriting a multi-year built-in
 silently is the wrong failure. One year is `8760h`.
 
-What you get is a certificate the CA can see. It takes a serial from the CA's
-own generator, is written to the inventory, appears in `openvox-ca-ctl list
---all`, is swept by the expiry job, and can be revoked by name — none of which
-is true of a certificate signed out of band with `openssl`.
+What you get is a certificate openvox-ca can see. It takes a serial from
+openvox-ca's own generator, is written to the inventory, appears in
+`openvox-ca-ctl list --all`, is swept by the expiry job, and can be revoked by
+name — none of which is true of a certificate signed out of band with `openssl`.
 
 **Autosign policy is not consulted.** This is an operator action rather than a
 request, and it has to work when there is no policy configured and no server
@@ -710,9 +714,9 @@ shared inventory.
 credential whose key evaporates is the worst version of that problem) and with
 `--force` (see below).
 
-On a platform that may run the CA as a different uid from one run to the next,
-writing into `private/` needs a stable uid, and `--key-out` sidesteps it: see
-[server-side key generation and the
+On a platform that may run openvox-ca as a different uid from one run to the
+next, writing into `private/` needs a stable uid, and `--key-out` sidesteps it:
+see [server-side key generation and the
 uid](storage-backends.md#server-side-key-generation-and-the-uid).
 
 Both `--key-out` and `--cert-out` refuse a path that already exists rather than
@@ -773,14 +777,14 @@ is in
 [inventory-store.md](development/inventory-store.md#inventory-integrity-threat-model-and-rationale).
 
 On a fresh install this costs nothing, because there is no server running yet.
-It is re-minting on an established CA that forces a real outage.
+It is re-minting on an established deployment that forces a real outage.
 
 In containers, pass `--cadir` explicitly: the shipped image sets it in the
 image's `CMD` rather than in a config file, so the bare command cannot find it.
 Where the backend does coordinate, `podman exec` or `kubectl exec` into the
-running CA is fine. Where it does not, stop the service and run a one-shot
-container against the same volume, mounting somewhere for `--key-out` to land
-that outlives the container:
+running openvox-ca container is fine. Where it does not, stop the service and
+run a one-shot container against the same volume, mounting somewhere for
+`--key-out` to land that outlives the container:
 
 ```bash
 mkdir -p ca-admin-out
@@ -806,8 +810,8 @@ will not resolve without registry search configured. The images run as uid
 65532, so under rootless podman a bind mount owned by your host user is not
 writable inside the container — the mint then fails at the key write, cleanly
 but confusingly. Hence the `podman unshare chown`: it sets the directory's owner
-to whatever container uid 65532 maps to on the host, which is what the CA runs
-as.
+to whatever container uid 65532 maps to on the host, which is what openvox-ca
+runs as.
 
 That mapping has to be undone afterwards, which is the last line of the recipe.
 The key is written `0600` as uid 65532, so on the host it belongs to a subuid you
@@ -868,7 +872,7 @@ above in place of the tag. Prefer that digest to the
 and the variant's tag suffix, so on a release it reads `v1.2.3` (or
 `v1.2.3-alpine`) while the published tag is `1.2.3`, and
 pasting it back gives `manifest unknown` at the point you have already stopped
-the CA.
+openvox-ca.
 
 An image built locally rather than pulled has no repo digest, and the command
 errors rather than printing one. Pin such a build by the image id the inner
@@ -921,7 +925,7 @@ appears in the inventory.
 `--force` revokes the existing certificate and issues a replacement. The old
 serial goes on the CRL, but **a running server honours it until that server
 reloads the CRL**, which it does within `crl_sync_interval_sec` (60 seconds by
-default). If the name is the CA's own hostname, the command
+default). If the name is openvox-ca's own hostname, the command
 says so: you may be revoking the certificate the server is currently serving.
 
 `--force` revokes the serial of the certificate in storage, which is not
@@ -1025,7 +1029,7 @@ This command needs the ability to run the binary with the server's
 configuration — which under `ca_key_provider: openbao` means Transit sign
 permission plus write access to the cadir, rather than the key itself. That is a
 deliberate widening, and the reason the feature is possible at all, but it is
-worth knowing when deciding who gets a shell on the CA host.
+worth knowing when deciding who gets a shell on the openvox-ca host.
 
 Where the caller has a stable CN, `--puppet-server` remains the lower-privilege
 alternative: an allow-list entry is withdrawn by editing `--puppet-server-file`
@@ -1040,7 +1044,7 @@ and hard to reason about from inside, so it is worth meeting on paper first:
 
 - signing a pending request is an admin-tier operation;
 - admin membership is the `--puppet-server` allow list, or `pp_cli_auth`;
-- client certificates are verified against **this** CA and no other.
+- client certificates are verified against **this** CA certificate and no other.
 
 The allow list is a list of names, and it survives the change perfectly well.
 What does not survive is the certificates behind those names: they were issued
@@ -1048,8 +1052,9 @@ by the CA you have just replaced, so they no longer verify, and an allow-listed
 name whose certificate does not verify never reaches the tier check. The first
 agent to check in leaves a pending CSR that nothing in existence can sign.
 
-Nothing is broken at that point. There is simply no credential yet that this CA
-will accept, and no way to create one through an API that requires one.
+Nothing is broken at that point. There is simply no credential yet that
+openvox-ca will accept, and no way to create one through an API that requires
+one.
 
 `generate` is the way out, because it never touches the API:
 
@@ -1080,12 +1085,12 @@ flag(s) "ttl" not set` part-way through a ceremony reads as the command being
 broken rather than as an argument you have not supplied yet.
 
 **Step 3 needs `--insecure`, and that is less alarming than it sounds.** The
-serving certificate names the CA's public hostname; you are connecting to
+serving certificate names openvox-ca's public hostname; you are connecting to
 `localhost`, the default `--server-url`, so the name check fails. `--insecure`
 turns off verification of the *server* only. The credential you just minted is
 still verified in full at the other end — chain, extended key usage and
-revocation — so this weakens what you will talk to, not what the CA will accept
-from you.
+revocation — so this weakens what you will talk to, not what openvox-ca will
+accept from you.
 
 If you would rather not pass it at all, the alternative is to reach the server
 by a name on its certificate, arranging resolution locally and passing
@@ -1095,9 +1100,9 @@ avoid here.
 
 ### `rebuild-inventory-hmac`: re-asserting inventory integrity
 
-A CA whose inventory integrity value no longer verifies will not start, and
-while it does not verify every read path is fail-closed: revocation fails for
-**every** subject, so credentials cannot be retired while the cause is
+If the inventory integrity value no longer verifies, openvox-ca will not start,
+and while it does not verify every read path is fail-closed: revocation fails
+for **every** subject, so credentials cannot be retired while the cause is
 investigated. This is the supported way out.
 
 Read the warning in the command's own output before using it. Rebuilding does
@@ -1136,9 +1141,9 @@ Nothing else in the directory needs changing: openvox-ca reads OpenVox Server's
 inventory lines as they are.
 
 With no flags it reports and changes nothing, which is the safe way to inspect
-a CA that will not start.
+a store openvox-ca will not start on.
 
-One caveat when the CA is still running, on the `filesystem` backend (scheme
+One caveat when openvox-ca is still running, on the `filesystem` backend (scheme
 `whole-blob-hmac`). Reporting takes no store-wide instance lock, and there it
 reads the inventory and the stored integrity value as two separate operations —
 so an append committing between them leaves `computed` covering one set of
@@ -1224,9 +1229,9 @@ knowing as not enforced.
 backend the rebuild replaces `.inventory.hmac` by writing a new file and
 renaming it over the old one, and it does no `chown`: the replacement is owned
 by whoever ran the command. Repair it as root and the unprivileged server may be
-unable to rewrite or even read it on the next append, so the CA still does not
-work and now fails for a second, unrelated reason. In the wrong-length-key state
-it writes a second file the same way — `private/.inventory_hmac_key`, mode
+unable to rewrite or even read it on the next append, so openvox-ca still does
+not work and now fails for a second, unrelated reason. In the wrong-length-key
+state it writes a second file the same way — `private/.inventory_hmac_key`, mode
 `0600` — which the server cannot even read if it is root-owned. And
 `--yes-re-bless` takes the store's instance lock, which creates a lock file
 under `<cadir>/locks/` (and `locks/` itself if absent) owned by whoever ran the
@@ -1238,7 +1243,7 @@ positive form — `sudo -u puppet openvox-ca rebuild-inventory-hmac …` under
 the shipped systemd unit. If you have already run it as root, `chown` both files
 and `chown -R` the `locks/` directory back to the server's user.
 
-In containers the command's own premise gets in the way: a CA that will not
+In containers the command's own premise gets in the way: a pod that will not
 start is a crash-loop under the shipped Deployment, so there is no healthy pod
 to `kubectl exec` into — and on a distributed backend you have been told to stop
 every replica first, after which there is no pod at all. Use the same one-shot
@@ -1251,9 +1256,9 @@ Substitute the chart's own names before applying it — that recipe hardcodes an
 `openvox-ca.fullname` and `persistence.mountPath` (`/var/lib/openvox-ca` by
 default), as [the Helm chart guide](helm-chart.md) sets out. Mounting the PVC
 somewhere the configured cadir is not gives this command an empty store, which
-it reports as a CA that never initialised integrity — advice that is false about
-the real store. On a ReadWriteOnce PVC, scale the Deployment to zero before the
-Job can mount the cadir.
+it reports as a store that never initialised integrity — advice that is false
+about the real store. On a ReadWriteOnce PVC, scale the Deployment to zero
+before the Job can mount the cadir.
 
 Set `backoffLimit: 0` on that Job when running the report. Report-only mode
 exits non-zero when it refuses to act — on a mismatch and on both no-key
@@ -1273,16 +1278,16 @@ mismatch** the transcript above shows — that one is a usable key with a stored
 value the inventory no longer matches.
 
 If **no HMAC key is stored and no integrity value is either**, there is nothing
-to rebuild and the command refuses. This CA never initialised integrity;
+to rebuild and the command refuses. This store never initialised integrity;
 starting the server establishes a baseline, at `WARN` unless the store is brand
 new (an empty inventory and no CRL).
 
 If **no HMAC key is stored but an integrity value still is**, the command
 refuses differently, and the difference matters: no key can reproduce that
-value, so starting the server would mint a fresh key, disagree with the retained
-value, and refuse with an integrity error for something the CA itself just did.
-Acknowledge the lost baseline by removing the stored integrity value first, then
-start the server. Where that value lives depends on the backend —
+value, so starting openvox-ca would mint a fresh key, disagree with the retained
+value, and refuse with an integrity error for something openvox-ca itself just
+did. Acknowledge the lost baseline by removing the stored integrity value first,
+then start openvox-ca. Where that value lives depends on the backend —
 `.inventory.hmac` in a filesystem cadir, the `inventory/hmac` key under etcd, the
 `inventory:hmac` key under Redis, and the `inventory_hmac` blob row on the SQL
 backends.
@@ -1292,7 +1297,7 @@ and stops. Nothing has been written that could disagree with the inventory, so
 this is not tampering. Note what happens next, though: the server's next start
 establishes a baseline over the inventory **as it then stands, without verifying
 it**, which is the same act `--yes-re-bless` gates behind an explicit
-acknowledgement, and logs `No inventory HMAC found on an established CA` at
+acknowledgement, and logs `No inventory HMAC found on an established store` at
 `WARN` as it does. If you are investigating an integrity failure, inspect the
 entries before starting the server.
 

@@ -1,6 +1,6 @@
 apiVersion: v2
 name: openvox-ca
-description: Puppet-compatible X.509 certificate authority, a drop-in replacement for the OpenVox/Puppet Server CA
+description: Issues and revokes the X.509 certificates that OpenVox and Puppet use for authentication, a drop-in replacement for the OpenVox/Puppet Server CA
 type: application
 
 # NOTE: version and appVersion are both the internal/version Version constant,
@@ -25,7 +25,8 @@ icon: https://voxpupuli.org/assets/img/logo.png
 keywords:
   - puppet
   - openvox
-  - certificate-authority
+  - certificates
+  - authentication
   - pki
   - x509
 

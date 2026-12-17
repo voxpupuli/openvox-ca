@@ -302,7 +302,7 @@ func (h *servingCertHolder) install(certPEM, keyPEM []byte) error {
 	// the only way to configure one that would -- so if one does fire it is
 	// reporting a defect rather than a configuration mistake.
 	if problems := servingCertProblems(cert.Leaf); len(problems) > 0 {
-		slog.Warn("The serving certificate the CA issued for itself cannot serve TLS to a "+
+		slog.Warn("The serving certificate openvox-ca issued for itself cannot serve TLS to a "+
 			"client that verifies it; this is a defect rather than a setting, please report it",
 			"store", h.describe,
 			"subject", cert.Leaf.Subject.CommonName,
@@ -320,7 +320,7 @@ func (h *servingCertHolder) install(certPEM, keyPEM []byte) error {
 	// unless that also fails, which is exactly when someone wants to be told.
 	if cert.Leaf.IsCA {
 		slog.Warn("The serving material in the store is a CA certificate; serving from it "+
-			"puts a signing key on the network-facing listener. The CA will replace it on "+
+			"puts a signing key on the network-facing listener. openvox-ca will replace it on "+
 			"the next reconcile pass",
 			"store", h.describe, "subject", cert.Leaf.Subject.CommonName)
 	}
@@ -390,7 +390,7 @@ func servingCertTLSConflict(configPath string) error {
 		from = fmt.Sprintf(" (read from %q)", configPath)
 	}
 	msg := "serving_cert" + from + " and tls_cert/tls_key are mutually exclusive: " +
-		"serving_cert makes the CA issue and renew the certificate its listener presents, " +
+		"serving_cert makes openvox-ca issue and renew the certificate its listener presents, " +
 		"and tls_cert/tls_key point it at one somebody else supplies. Configure one or the " +
 		"other -- and note that self-provisioning never writes to the paths tls_cert and " +
 		"tls_key name, so it cannot be made to take them over"
@@ -498,7 +498,7 @@ func servingCertDeps(one certstore.Config, caCerts certstore.CACertSource) (cert
 	if !one.NeedsKubernetes() {
 		return deps, nil
 	}
-	client, err := inClusterClientset("the CA's own serving certificate Kubernetes Secret store")
+	client, err := inClusterClientset("openvox-ca's own serving certificate Kubernetes Secret store")
 	if err != nil {
 		return certstore.Deps{}, err
 	}
@@ -506,7 +506,7 @@ func servingCertDeps(one certstore.Config, caCerts certstore.CACertSource) (cert
 	if one.NeedsDefaultNamespace() {
 		ns, err := podNamespace()
 		if err != nil {
-			return certstore.Deps{}, fmt.Errorf("resolving the namespace for the CA's own "+
+			return certstore.Deps{}, fmt.Errorf("resolving the namespace for openvox-ca's own "+
 				"serving certificate, whose store does not name one: %w", err)
 		}
 		deps.DefaultNamespace = ns
@@ -560,7 +560,7 @@ func buildServingCert1(one certstore.Config, deps certstore.Deps) (ca.CertSpec, 
 			// would hand a SecretStore an empty namespace and the operator an
 			// API error instead of the message certstore already writes.
 			return ca.CertSpec{}, nil, fmt.Errorf(
-				"serving_cert (%s): no namespace for Secret %q, and the CA pod's own "+
+				"serving_cert (%s): no namespace for Secret %q, and the openvox-ca pod's own "+
 					"could not be resolved", e.Certname, e.Store.Secret.Name)
 		}
 		store = certstore.NewSecretStore(deps.Client, *e.Store.Secret, ns, deps.CACerts)
@@ -660,10 +660,10 @@ func warnIfServingCertIsAdmin(cfg *serverConfig, spec ca.CertSpec) {
 	if !admins[spec.Subject] || !carriesClientAuth(spec) {
 		return
 	}
-	slog.Warn("The CA's own serving certificate is a CA admin credential: its certname is "+
-		"listed in puppet_server and it carries clientAuth. Whoever can read its store can "+
-		"administer this CA, so protect that store as you would the CA's own key. Set "+
-		"`serving_cert.usages: [serverAuth]` if this CA's own name should not be an "+
+	slog.Warn("openvox-ca's own serving certificate is an openvox-ca admin credential: its "+
+		"certname is listed in puppet_server and it carries clientAuth. Whoever can read its "+
+		"store can administer openvox-ca, so protect that store as you would the CA key. Set "+
+		"`serving_cert.usages: [serverAuth]` if openvox-ca's own name should not be an "+
 		"administrator",
 		"subject", spec.Subject)
 }
@@ -748,21 +748,21 @@ func provisionServingCert(ctx context.Context, myCA *ca.CA, s *servingCert) erro
 		// certificate. At Debug that start is silent. ReconcileManaged logs
 		// its loop's failures at Warn for the same reason; this path lost that
 		// when it stopped going through the loop.
-		slog.Warn("The CA's own serving certificate was not reconciled at startup",
+		slog.Warn("openvox-ca's own serving certificate was not reconciled at startup",
 			"subject", s.entry.Spec.Subject, "store", s.store.String(), "error", err)
 	}
 
 	certPEM, keyPEM, err := s.store.Load(ctx)
 	if err != nil {
-		return fmt.Errorf("the CA's serving certificate cannot be read from %s, so the "+
+		return fmt.Errorf("openvox-ca's serving certificate cannot be read from %s, so the "+
 			"listener has nothing to present: %w", s.store, err)
 	}
 	if len(certPEM) == 0 || len(keyPEM) == 0 {
-		return fmt.Errorf("the CA's serving certificate was not issued into %s, so the "+
+		return fmt.Errorf("openvox-ca's serving certificate was not issued into %s, so the "+
 			"listener has nothing to present: %w", s.store, whyNothingWasIssued(s, reconcileErr))
 	}
 	if err := s.holder.install(certPEM, keyPEM); err != nil {
-		return fmt.Errorf("the CA's serving certificate cannot be presented by the "+
+		return fmt.Errorf("openvox-ca's serving certificate cannot be presented by the "+
 			"listener: %w", err)
 	}
 
@@ -890,7 +890,7 @@ func checkManagedCertOverlap(cfg *serverConfig) error {
 			return fmt.Errorf("serving_cert (%s) and managed_certs[%d] name the same "+
 				"certname: they share one inventory slot, so each pass would find the "+
 				"other's certificate failing its own spec and replace it, for ever -- and "+
-				"the certificate being replaced is the one this CA's listener presents. "+
+				"the certificate being replaced is the one openvox-ca's listener presents. "+
 				"Give the component certificate a certname of its own",
 				e.Certname, i)
 		}
@@ -925,10 +925,10 @@ func servingSecretCollision(e, m *certstore.Entry, idx int) error {
 	msg := "serving_cert (%s) and managed_certs[%d] (%s) both store their material in " +
 		"Secret %s/%s: every managed certificate applies under one field manager, so " +
 		"neither write ever raises a conflict and the two would overwrite each other's " +
-		"certificate and key on every pass -- including the one this CA's listener " +
+		"certificate and key on every pass -- including the one openvox-ca's listener " +
 		"presents. Give one of them a Secret of its own"
 	if es.Namespace == "" || ms.Namespace == "" {
-		msg += ". An omitted namespace resolves to the CA pod's own, so it is treated as " +
+		msg += ". An omitted namespace resolves to the openvox-ca pod's own, so it is treated as " +
 			"possibly naming the same Secret; spell both namespaces out if they genuinely differ"
 	}
 	return fmt.Errorf(msg, e.Certname, idx, m.Certname, nsOrPodNamespace(es.Namespace), es.Name)
@@ -938,7 +938,7 @@ func servingSecretCollision(e, m *certstore.Entry, idx int) error {
 // means rather than printing nothing.
 func nsOrPodNamespace(ns string) string {
 	if ns == "" {
-		return "<the CA pod's namespace>"
+		return "<the openvox-ca pod's namespace>"
 	}
 	return ns
 }

@@ -116,7 +116,7 @@ func (c *CA) ImportCertificate(ctx context.Context, subject string, certPEM []by
 	// current-time validity, so an intentionally-expired legacy certificate
 	// being archived is still accepted.
 	if err := cert.CheckSignatureFrom(c.CACert); err != nil {
-		return nil, fmt.Errorf("%w: certificate was not signed by this CA: %v", ErrImportInvalid, err)
+		return nil, fmt.Errorf("%w: certificate was not signed by the CA certificate: %v", ErrImportInvalid, err)
 	}
 
 	if cert.IsCA {

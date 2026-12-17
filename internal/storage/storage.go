@@ -2167,11 +2167,11 @@ func (s *StorageService) baselineInventoryHMACLocked(ctx context.Context, hmacKe
 	if len(entries) == 0 && len(blob) == 0 && !hasCRL {
 		slog.Info("No inventory HMAC found; initializing integrity baseline")
 	} else {
-		slog.Warn("No inventory HMAC found on an established CA; establishing a new baseline over "+
+		slog.Warn("No inventory HMAC found on an established store; establishing a new baseline over "+
 			"the inventory as it stands, without verifying it",
 			"scheme", s.inventoryScheme(), "inventory_empty", len(entries) == 0 && len(blob) == 0,
 			"crl_present", hasCRL,
-			"expected_once_after", "adopting a cadir from OpenVox Server, importing a CA with openvox-ca-ctl "+
+			"expected_once_after", "adopting a cadir from OpenVox Server, importing a CA certificate and key with openvox-ca-ctl "+
 				"import, or migrating from a store with no integrity value; otherwise the value was removed "+
 				"and the inventory may have been altered")
 	}

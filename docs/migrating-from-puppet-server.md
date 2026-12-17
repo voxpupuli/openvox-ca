@@ -1,11 +1,11 @@
 # Migrating from OpenVox Server (or Puppet Server) to openvox-ca
 
 This guide walks through replacing the certificate authority built into OpenVox
-Server (or Puppet Server) with `openvox-ca`. The Go CA uses the same HTTP API
+Server (or Puppet Server) with `openvox-ca`. openvox-ca uses the same HTTP API
 and reads and writes the same CA directory, so it starts on OpenVox Server's
 cadir as it stands, with no import step, and the directory can be handed back
 to OpenVox Server the same way. Agents keep their certificates; whether they
-need `ca_server` changed depends on where the CA runs (see [Agent
+need `ca_server` changed depends on where openvox-ca runs (see [Agent
 configuration](#agent-configuration)).
 
 OpenVox Server is the Vox Pupuli fork of Puppet Server and keeps the same
@@ -126,9 +126,10 @@ for its own key material and lock files. OpenVox Server ignores them. It leaves
 `serial`, `infra_crl.pem`, `infra_inventory.txt`, `infra_serials` and
 `root_key.pem` alone. It warns about a CA key that is readable beyond its
 owner, as OpenVox Server's is, and does not change it. It also logs `No
-inventory HMAC found on an established CA` at `WARN`, once: it is establishing
-the integrity value over OpenVox Server's `inventory.txt`, which nothing could
-verify before. That is expected here, and later starts do not repeat it.
+inventory HMAC found on an established store` at `WARN`, once: it is
+establishing the integrity value over OpenVox Server's `inventory.txt`, which
+nothing could verify before. That is expected here, and later starts do not
+repeat it.
 
 If the cadir holds certificates or pending requests for certnames ending in `.`
 or `-`, which OpenVox Server accepted before 8.19.0, every start logs a `WARN`
@@ -175,7 +176,7 @@ but OpenVox Server issues from it, and given this directory with a counter of
 `0001` it would issue serial numbers it has already used. The last line gives
 the directory to the user the shipped unit runs openvox-ca as, since the
 commands above ran as root. As in Step 4, the first start logs `No inventory
-HMAC found on an established CA` at `WARN` once, because `import` writes no
+HMAC found on an established store` at `WARN` once, because `import` writes no
 inventory integrity value.
 
 `--cert-bundle` must be a **complete chain, ordered nearest first**: the CA's own
@@ -203,21 +204,21 @@ are not stored, because the blob is served
 to every agent and Puppet's default `certificate_revocation = chain` makes an
 agent parse all of it.
 
-This CA's own CRL is moved to the front, since every reader takes the first
-block as ours, and every other CRL is preserved through subsequent re-signing —
-so `certificate_revocation = chain` keeps working after a revocation or a CRL
-refresh. Which CRL is "ours" is decided by verifying the signature against this
-CA's certificate, not by comparing issuer names or key identifiers: a CRL from
-`openssl ca -gencrl` carries no Authority Key Identifier under the stock
-`openssl.cnf`, and a shared root can issue two sub-CAs with the same name. If
-the bundle contains no CRL signed by this CA, the one already in storage is kept
-at the front, and only if there is none is an empty CRL generated. Re-running
-the import with a newer ancestor bundle therefore refreshes the ancestor CRLs,
-without exporting and concatenating your own first.
+The CA certificate's own CRL is moved to the front, since every reader takes the
+first block as its own, and every other CRL is preserved through subsequent
+re-signing — so `certificate_revocation = chain` keeps working after a
+revocation or a CRL refresh. Which CRL is "ours" is decided by verifying the
+signature against the CA certificate, not by comparing issuer names or key
+identifiers: a CRL from `openssl ca -gencrl` carries no Authority Key Identifier
+under the stock `openssl.cnf`, and a shared root can issue two sub-CAs with the
+same name. If the bundle contains no CRL signed by the CA key, the one already
+in storage is kept at the front, and only if there is none is an empty CRL
+generated. Re-running the import with a newer ancestor bundle therefore
+refreshes the ancestor CRLs, without exporting and concatenating your own first.
 
-Ancestor CRLs cannot be re-signed by this CA, so they have to be replaced before
-they lapse. There are two ways. Re-importing is one, and its limits are worth
-reading before you rely on it: see [Refreshing ancestor
+Ancestor CRLs cannot be re-signed by openvox-ca, so they have to be replaced
+before they lapse. There are two ways. Re-importing is one, and its limits are
+worth reading before you rely on it: see [Refreshing ancestor
 CRLs](#refreshing-ancestor-crls) below. The other is the
 [`crl_chain`](configuration.md#publishing-an-upstream-crl-chain) block, which
 keeps the ancestors current without an operator remembering to act before each
@@ -229,8 +230,8 @@ the shipped mixin alerts on it.
 
 Re-import is also not signalled to consumers: the Kubernetes exporter republishes
 on CRL notifications, which the import path deliberately does not send. After a
-re-import, start the CA, or run `openvox-ca-ctl reissue-crl` once it is running,
-to republish the exported copies.
+re-import, start openvox-ca, or run `openvox-ca-ctl reissue-crl` once it is
+running, to republish the exported copies.
 
 ## Step 6: Disable the built-in CA
 
@@ -247,7 +248,7 @@ sed -i \
   "$CA_CFG"
 ```
 
-Configure `puppet.conf` to point to the external CA:
+Configure `puppet.conf` to point to openvox-ca:
 
 ```ini
 [main]
@@ -260,14 +261,14 @@ configuration file setting `port: 8141`, because a package is what gets
 installed beside OpenVox Server and Server binds 8140 itself. Release tarballs
 ship no configuration file, and the container images ship one that sets only
 `serving_cert`, so both stay on 8140. Set `ca_port`
-to whichever the CA you are migrating onto actually serves — see [installing
+to whichever port openvox-ca actually serves on — see [installing
 from a package](systemd.md#the-packages-listen-on-8141).
 
 ## Step 7: Start openvox-ca
 
 First, generate a TLS server certificate for openvox-ca itself. Nothing renews
-this one — for a permanent installation, [the CA's own serving
-certificate](configuration.md#the-cas-own-serving-certificate) issues and
+this one — for a permanent installation, [openvox-ca's own serving
+certificate](configuration.md#openvox-cas-own-serving-certificate) issues and
 renews it instead, and is the only route that does so unattended once the CA
 key is held at a provider.
 
@@ -312,9 +313,9 @@ command exits with `cadir is required`. And the certificate is **not** captured
 by redirecting stdout: `generate` already writes it to
 `$NEW_CADIR/signed/openvox-ca.example.com.pem` through the storage layer, which
 is the path the server is pointed at below. Redirecting into that path would
-make the shell truncate it before the command runs, and the CA would then refuse
-to issue because a (zero-length, undecodable) certificate already exists for
-that name. If you want a second copy elsewhere, use `--cert-out` with a path
+make the shell truncate it before the command runs, and openvox-ca would then
+refuse to issue because a (zero-length, undecodable) certificate already exists
+for that name. If you want a second copy elsewhere, use `--cert-out` with a path
 outside the cadir.
 
 ```bash
@@ -332,23 +333,23 @@ Whether agents need `ca_server` changed depends on where openvox-ca runs; see
 
 For a permanent installation, run it as a service rather than from a shell —
 see [running under systemd](systemd.md), which ships a hardened unit. One thing
-to watch for a migrated CA: the unit's `ProtectSystem=strict` makes the whole
-filesystem read-only apart from the one path its `ReadWritePaths=` grants,
+to watch for after a migration: the unit's `ProtectSystem=strict` makes the
+whole filesystem read-only apart from the one path its `ReadWritePaths=` grants,
 which is `/etc/puppetlabs/puppet/ssl/ca`. A `cadir` anywhere else has to be
 granted as well — with a drop-in, since an edit to the unit file is undone by
 the next upgrade. See [using a different CA
 directory](systemd.md#using-a-different-ca-directory).
 
 **On a packaged install that is two units, not one.** The packages add
-`openvox-ca-first-boot.service`, which provisions the CA and therefore writes
-into `cadir` as well, under its own `ProtectSystem=strict`. Both units need the
-moved directory granted, or provisioning fails on a read-only filesystem the
-next time it mints.
+`openvox-ca-first-boot.service`, which provisions openvox-ca and therefore
+writes into `cadir` as well, under its own `ProtectSystem=strict`. Both units
+need the moved directory granted, or provisioning fails on a read-only
+filesystem the next time it mints.
 
 ## Step 8: Verify
 
 ```bash
-# Check the CA is serving
+# Check openvox-ca is serving
 curl -sfk https://openvox-ca.example.com:8140/puppet-ca/v1/certificate/ca | head -1
 
 # List all certificates, as the admin named by --puppet-server in step 7
@@ -367,17 +368,17 @@ puppet agent --test --noop
 
 Some limits worth knowing before you rely on re-import as a refresh mechanism.
 
-> **The bundle replaces the stored ancestor set wholesale.** Only *this CA's own*
-> CRL is recovered from storage; ancestors are taken solely from what you supply.
-> So a refresh bundle must contain **every** ancestor CRL, not just the one that
-> changed — supplying a new root CRL alone drops the intermediate's, which is
-> exactly the loss this preservation exists to prevent. (Re-*signing* preserves
-> ancestors; importing replaces them. The two paths differ deliberately: the file
-> you hand to `import` is authoritative.)
+> **The bundle replaces the stored ancestor set wholesale.** Only *openvox-ca's
+> own* CRL is recovered from storage; ancestors are taken solely from what you
+> supply. So a refresh bundle must contain **every** ancestor CRL, not just the
+> one that changed — supplying a new root CRL alone drops the intermediate's,
+> which is exactly the loss this preservation exists to prevent. (Re-*signing*
+> preserves ancestors; importing replaces them. The two paths differ
+> deliberately: the file you hand to `import` is authoritative.)
 >
-> **Ancestor CRLs age in place.** This CA cannot re-sign another CA's list, so
-> whatever was imported stays until something replaces it, and it must be replaced
-> before its own `nextUpdate` lapses.
+> **Ancestor CRLs age in place.** openvox-ca cannot re-sign another CA's list,
+> so whatever was imported stays until something replaces it, and it must be
+> replaced before its own `nextUpdate` lapses.
 > `openvoxca_crl_chain_next_update_timestamp_seconds{issuer}` reports each
 > ancestor's deadline and the shipped mixin alerts on it, once a tenth of each
 > CRL's life is left (raise its `upstreamCRLExpiryWarningSeconds` floor if a
@@ -403,18 +404,18 @@ Some limits worth knowing before you rely on re-import as a refresh mechanism.
 > Running `import` with no `--crl-chain` leaves the stored CRL chain as it is
 > and still performs both checks on it. It is not read-only: it rewrites the CA
 > key and certificate from `--private-key` and `--cert-bundle`, so give it the
-> stored ones, and it runs only while the CA is stopped.
+> stored ones, and it runs only while openvox-ca is stopped.
 >
 > **`import` writes to a local filesystem directory only.** It takes `--cadir` and
 > constructs filesystem storage directly; unlike `migrate` it has no
-> `--source-config`/`--dest-config`. If your CA runs on **sqlite, postgres, mysql,
-> etcd or redis**, re-importing writes to a directory the server never reads,
-> prints `CA imported into <dir>`, and changes nothing — the live chain expires
-> anyway. (SQLite is in that list: it keeps the CRL in its database file, so a
-> cadir-based import misses it exactly as a networked backend does. See
-> [storage backends](storage-backends.md).)
+> `--source-config`/`--dest-config`. If openvox-ca runs on **sqlite, postgres,
+> mysql, etcd or redis**, re-importing writes to a directory the server never
+> reads, prints `CA certificate and key imported into <dir>`, and changes
+> nothing — the live chain expires anyway. (SQLite is in that list: it keeps the
+> CRL in its database file, so a cadir-based import misses it exactly as a
+> networked backend does. See [storage backends](storage-backends.md).)
 
-On those backends the refresh is a round trip with the CA stopped, and the
+On those backends the refresh is a round trip with openvox-ca stopped, and the
 return leg needs `--force` because the destination still holds a CA
 certificate. **Back up the destination first** — `migrate` is not
 transactional, and the write-back covers the cert, key, inventory, inventory
@@ -473,10 +474,10 @@ rm -rf "$SCRATCH"
 ```
 
 On the **filesystem** backend `import` does write where the server reads, and
-the CA must be stopped: that backend supports one running instance, so `import`
-is refused while a server holds the store and tells you which process does. This
-is not a limitation of `import` but the shape of the backend — nothing
-reconciles what two processes would each hold in memory (see
+openvox-ca must be stopped: that backend supports one running instance, so
+`import` is refused while a server holds the store and tells you which process
+does. This is not a limitation of `import` but the shape of the backend —
+nothing reconciles what two processes would each hold in memory (see
 [running a second process against a live store](storage-backends.md#running-a-second-process-against-a-live-store)).
 
 > **Re-import rewrites the CA key.** `import` writes the key it is given. Under
@@ -495,8 +496,8 @@ reconciles what two processes would each hold in memory (see
 
 Re-import is also not signalled to consumers: the Kubernetes exporter republishes
 on CRL notifications, which the import path deliberately does not send. After a
-re-import, start the CA, or run `openvox-ca-ctl reissue-crl` once it is running,
-to republish the exported copies.
+re-import, start openvox-ca, or run `openvox-ca-ctl reissue-crl` once it is
+running, to republish the exported copies.
 
 ## Directory layout mapping
 
@@ -546,16 +547,16 @@ CRL are both public and need no grant at all.
 
 **First check which trust domain the caller was attributed to**, because it
 decides whether either remedy below can work at all. Both are scoped to
-certificates **this CA issued**. If the caller holds a certificate from a
-[`client_ca`](configuration.md#trusting-client-certificates-from-another-ca)
-issuer — the usual shape when the servers and operators administering this CA
+certificates **signed by the CA certificate**. If the caller holds a certificate
+from a [`client_ca`](configuration.md#trusting-client-certificates-from-another-ca)
+issuer — the usual shape when the servers and operators administering openvox-ca
 sit under a sibling intermediate — then neither `--puppet-server` nor
 `pp_cli_auth` reaches them: their admin grant is that entry's `admin_cns` and
-`allow_pp_cli_auth`. The denial log line carries a `client.domain` field naming the
-domain the certificate was attributed to, beside `client.cn` and `reason`.
+`allow_pp_cli_auth`. The denial log line carries a `client.domain` field naming
+the domain the certificate was attributed to, beside `client.cn` and `reason`.
 
-For a caller this CA issued, two ways to restore authenticated access, in order
-of preference:
+For a caller whose certificate the CA certificate signed, two ways to restore
+authenticated access, in order of preference:
 
 1. **Add the caller's CN to the admin allow list** — `--puppet-server`, or
    `--puppet-server-file` for one CN per line. Authentication is preserved and
@@ -588,21 +589,23 @@ escape hatch, not the way to restore agent access.
 ### Renewal eligibility
 
 `POST /certificate_renewal` additionally requires that the presented
-certificate is one this CA issued, has not revoked, and is for the subject being
-renewed. The revocation requirement bites in ordinary operation: renewal
-re-reads the CRL from storage rather than trusting the copy the mTLS layer
-holds, so on a replica that has not yet synced a revoked certificate gets past
-the middleware and is refused here instead — `403 access denied` either way.
+certificate is signed by the CA certificate, has not been revoked, and is for
+the subject being renewed. The revocation requirement bites in ordinary
+operation: renewal re-reads the CRL from storage rather than trusting the copy
+the mTLS layer holds, so on a replica that has not yet synced a revoked
+certificate gets past the middleware and is refused here instead —
+`403 access denied` either way.
 That is deliberate, and it is why revoking cannot be outrun by renewing.
 
 The issuer requirement is a defence in depth that no shipped configuration
 reaches. With a `client_ca` entry the middleware trusts a second issuer for
-authentication, but renewal stays scoped to this CA's own namespace: a foreign
-certificate authenticates, may be an administrator of its own domain, and is
-refused renewal by the middleware with `403 access denied`, logged as
-`Auth: rejecting a foreign client certificate for an own-CA operation` —
-renewal reissues under our authority using the presented certificate's subject,
-which is only safe for names we assigned.
+authentication, but renewal stays scoped to the CA certificate's own namespace:
+a foreign certificate authenticates, may be an administrator of its own domain,
+and is refused renewal by the middleware with `403 access denied`, logged as
+`Auth: rejecting a foreign client certificate for an own-domain operation` —
+renewal reissues under the CA certificate's authority using the presented
+certificate's subject, which is only safe for names assigned under the CA
+certificate.
 
 The third is a defence-in-depth invariant on the internal API rather than
 something a request can trip: the HTTP handler derives the subject from the
@@ -610,23 +613,25 @@ presented certificate, so the two always agree. It guards against a future
 caller that passes them separately, and a second trust anchor does not make it
 reachable.
 
-Renewal reissues under
-this CA's authority using the presented certificate's own subject, so it is
-only meaningful for names this CA assigned. Both forms carry its extensions
-forward too, authorization-arc ones included, and the CSR form takes only the
-new public key from its CSR; see [certificate renewal](api.md#certificate-renewal).
+Renewal reissues under the CA certificate's authority using the presented
+certificate's own subject, so it is only meaningful for names assigned under
+the CA certificate. Both forms carry its extensions forward too,
+authorisation-arc ones included, and the CSR form takes only the new public key
+from its CSR; see [certificate renewal](api.md#certificate-renewal).
 
-In the default topology every certificate an agent holds was issued by this CA,
-so nothing changes. A certificate issued by a *previous* CA whose material was
+In the default topology every certificate an agent holds was signed by the CA
+certificate, including those OpenVox Server issued before the migration, so
+nothing changes. A certificate issued by a *previous* CA whose material was
 replaced without re-issuing agent certificates cannot be renewed — but note
 that such a certificate already fails the middleware's own chain check, so it
 is locked out of every mTLS route anyway, not just renewal.
 Those agents must re-enrol.
 
-**There is no opt-out**, and none is planned: the gate is what stops this CA
-reissuing under its own authority for a name it never assigned, so re-enrolment
-is the resolution. The CA's own issuer refusal, which no shipped configuration
-reaches (see above), would log `Renewal rejected: certificate not eligible`, or
+**There is no opt-out**, and none is planned: the gate is what stops openvox-ca
+reissuing under the CA certificate's authority a name another issuer assigned,
+so re-enrolment is the resolution. openvox-ca's own issuer refusal, which no
+shipped configuration reaches (see above), would log
+`Renewal rejected: certificate not eligible`, or
 `Auto-renewal rejected: certificate not eligible` for the empty-body form, each
 with the `subject` and the reason in `error`.
 
@@ -647,7 +652,7 @@ there is none.
 | `puppetserver ca setup` | `openvox-ca-ctl setup --cadir <path>` | |
 | `puppetserver ca import` | `openvox-ca-ctl import --cadir <path> ...` | |
 | `puppetserver ca generate` | `openvox-ca-ctl generate --certname <name>` | Needs a running server. Use `openvox-ca generate --certname <name> --ttl <duration>` to mint offline, which is also the only way to mint a *new* `pp_cli_auth` certificate |
-| `puppetserver ca migrate` | Not provided | Upstream moves the CA directory to Puppet Server's own location. openvox-ca starts on the directory where it is. `openvox-ca-ctl migrate` is a different command, which copies a CA between [storage backends](storage-backends.md#migrating-between-backends) |
+| `puppetserver ca migrate` | Not provided | Upstream moves the CA directory to Puppet Server's own location. openvox-ca starts on the directory where it is. `openvox-ca-ctl migrate` is a different command, which copies a store between [storage backends](storage-backends.md#migrating-between-backends) |
 | `puppetserver ca prune` | Not provided | [#647](https://github.com/voxpupuli/openvox-ca/issues/647). The opt-in expired-certificate cleanup ([`enable_expired_cert_cleanup`](configuration.md#config-file)) removes expired certificates from the CRL on a timer |
 | `puppetserver ca delete` | Not provided | [#649](https://github.com/voxpupuli/openvox-ca/issues/649). The same cleanup deletes expired certificates from storage. `clean` deletes one subject's certificate, but revokes it as well |
 | `puppetserver ca enable --infracrl` | Not provided | openvox-ca has no infrastructure-only CRL |
@@ -669,7 +674,8 @@ sequential integers. This is a security improvement (CA/Browser Forum
 guidance) but means serial numbers will look different from what you're
 used to. The `serial` file from old Puppet CAs is ignored and left as it is, so
 OpenVox Server carries on from its own counter if the directory is handed back.
-`inventory.txt` then holds both kinds side by side, which both CAs read.
+`inventory.txt` then holds both kinds side by side, and OpenVox Server and
+openvox-ca both read it.
 
 The status endpoints still send `serial_number` as a JSON number, as OpenVox
 Server does, but a 128-bit value is too large for a parser that reads JSON
@@ -710,11 +716,11 @@ a CSR-body renewal (re-key) takes only the new public key from its CSR. So an
 imported certificate holding IP, email or URI SANs keeps them through
 auto-renewal and re-key alike, and the setting is never consulted on renewal.
 See [certificate renewal](api.md#certificate-renewal). The generate paths are not filtered either
-— `openvox-ca generate --dns` on the CA host and the admin-only
+— `openvox-ca generate --dns` on the openvox-ca host and the admin-only
 `POST /generate/{subject}?dns=` — because their names come from an administrator
 rather than from an agent's CSR.
 
-The refusal names no entries back to the requester; look in the CA's log at
+The refusal names no entries back to the requester; look in openvox-ca's log at
 `WARN` for which ones were refused.
 
 ### Duplicate certificate requests
@@ -738,7 +744,7 @@ from CSRs during signing as a security measure to prevent privilege
 escalation. This means you cannot create admin certificates (with
 `pp_cli_auth`) by submitting a CSR through the API. That is deliberate and
 unchanged: a request that could ask for `pp_cli_auth` would let any agent ask
-for CA admin.
+for admin access.
 
 Mint one offline instead:
 
@@ -747,24 +753,24 @@ openvox-ca generate --cadir "$NEW_CADIR" --certname admin-cli \
   --ttl 8760h --pp-cli-auth --key-out admin-cli_key.pem > admin-cli.crt
 ```
 
-Run it on the CA host, against the server's own configuration. No running
-server, no admin certificate, and no API — and on the filesystem backend this
-guide configures, **stop the CA first if it is already running**: `generate`
-is refused while a server holds the store, and names the process holding it (see
-[running alongside a live server](operator-cli.md#running-alongside-a-live-server)).
-During the migration itself this costs nothing, because the new CA has not been
-started yet. `--cadir` is spelled out because this
-guide configures the server entirely by flag and never writes
-`/etc/openvox-ca/config.yaml`; where that file does exist, the command reads the
-cadir from it and the flag can be dropped.
+Run it on the openvox-ca host, against the server's own configuration. No
+running server, no admin certificate, and no API — and on the filesystem backend
+this guide configures, **stop openvox-ca first if it is already running**:
+`generate` is refused while a server holds the store, and names the process
+holding it (see [running alongside a live
+server](operator-cli.md#running-alongside-a-live-server)). During the migration
+itself this costs nothing, because openvox-ca has not been started yet.
+`--cadir` is spelled out because this guide configures the server entirely by
+flag and never writes `/etc/openvox-ca/config.yaml`; where that file does exist,
+the command reads the cadir from it and the flag can be dropped.
 
 This is not merely a shorter recipe than signing with `openssl` by hand. It
 needs no access to the raw CA key, so it works under `ca_key_provider: openbao`
 — where the key never leaves the vault — and under `encrypt_ca_key`, neither of
 which can be fed to `openssl x509 -req` at all. And the certificate it produces
-is one the CA can see: it takes a serial from the CA's own generator, is written
-to the inventory, appears in `openvox-ca-ctl list --all`, is swept by the expiry
-job, and can be revoked by name.
+is one openvox-ca can see: it takes a serial from openvox-ca's own generator, is
+written to the inventory, appears in `openvox-ca-ctl list --all`, is swept by
+the expiry job, and can be revoked by name.
 
 `pp_cli_auth` grants the entire admin tier — signing, revoking, cleaning,
 importing, re-signing the CRL. Withdrawing it takes three steps rather than one,
@@ -784,12 +790,12 @@ certificate.
 #### Certificates you already minted with openssl
 
 Admin certificates signed directly with the CA key, with `openssl` or anything
-else outside the CA, have no inventory row, which means
+else outside openvox-ca, have no inventory row, which means
 `openvox-ca-ctl revoke --certname` cannot find them and `--force` cannot replace
-them: they were never in the CA's storage. They are nonetheless valid,
+them: they were never in openvox-ca's storage. They are nonetheless valid,
 CA-signed, admin-granting credentials until they expire.
 
-To retire one, register it first so the CA can see it, then revoke it:
+To retire one, register it first so openvox-ca can see it, then revoke it:
 
 ```bash
 # 1. With the server running, authenticated by the very certificate you are
@@ -802,7 +808,7 @@ openvox-ca-ctl revoke --certname admin-tool
 # 3. Allow one crl_sync_interval_sec (60s by default) for every replica to
 #    reload the CRL; no restart is needed.
 #
-# 4. Stop the CA before re-minting. On the filesystem backend this guide
+# 4. Stop openvox-ca before re-minting. On the filesystem backend this guide
 #    configures, generate is refused while a server holds the store.
 #    See docs/operator-cli.md#running-alongside-a-live-server.
 systemctl stop openvox-ca
@@ -820,16 +826,16 @@ importing is a prerequisite for revoking here, not an alternative to it.
 
 openvox-ca refuses to run an autosign plugin that anyone but root or its own
 user could replace. The plugin, every symlink leading to it and every directory
-above it must be owned by root or the CA's user, and the plugin and those
+above it must be owned by root or openvox-ca's user, and the plugin and those
 directories must not be group- or world-writable. The check runs at startup,
-where a failure stops the CA, and again before every run. A plugin carried over
-from an existing deployment, such as one in a group-writable code tree, may
+where a failure stops openvox-ca, and again before every run. A plugin carried
+over from an existing deployment, such as one in a group-writable code tree, may
 need tightening before cutover. The rules, their two exemptions and the opt-out
 are in [the autosign executable's path](configuration.md#the-autosign-executables-path).
-A plugin also runs with a fixed `PATH`, the CA's `HOME` and `LANG`, and none of
-the CA's other environment variables, so one that reads its settings from the environment, or calls a tool
-outside that `PATH` by its bare name, needs changing too; see
-[autosigning](configuration.md#autosigning).
+A plugin also runs with a fixed `PATH`, openvox-ca's `HOME` and `LANG`, and none
+of openvox-ca's other environment variables, so one that reads its settings from
+the environment, or calls a tool outside that `PATH` by its bare name, needs
+changing too; see [autosigning](configuration.md#autosigning).
 
 ### No `puppet cert` compatibility shim
 
@@ -844,7 +850,7 @@ changes is the CLI tool name and its flag syntax.
 Agents need no configuration changes only where they already use a separate CA
 server, and openvox-ca takes over its hostname and port. OpenVox Server and
 openvox-ca cannot share a hostname and port, so moving the CA off a single
-OpenVox Server always means pointing agents at the new CA with `ca_server` in
+OpenVox Server always means pointing agents at openvox-ca with `ca_server` in
 each agent's `puppet.conf`:
 
 ```ini
@@ -878,7 +884,7 @@ systemctl restart puppetserver
 Then undo the `ca_server` change from step 6, on the server and on every agent
 you pointed at openvox-ca (see [Agent configuration](#agent-configuration)), so
 they use OpenVox Server's CA again. Until you do, certificate requests, renewals
-and CRL refreshes go to a CA that is no longer running.
+and CRL refreshes go to openvox-ca, which is no longer running.
 
 OpenVox Server finds the certificates openvox-ca issued and revoked, and can
 list, revoke and clean them. That holds while openvox-ca has run as OpenVox

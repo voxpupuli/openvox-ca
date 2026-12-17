@@ -133,11 +133,11 @@ var _ = Describe("setup subcommand output", func() {
 		// The verb, pinned on this path as well as on the load path. Without
 		// the pair below the CN and the cadir are all that is asserted, and
 		// both appear in the other branch's line too -- so collapsing the two
-		// branches into an unconditional "Existing CA found" would satisfy
-		// every other assertion in this file.
-		Expect(out).To(ContainSubstring("CA initialized"),
+		// branches into an unconditional "Existing CA certificate found" would
+		// satisfy every other assertion in this file.
+		Expect(out).To(ContainSubstring("CA certificate and key created"),
 			"the bootstrap path must report an initialisation:\n%s", out)
-		Expect(out).NotTo(ContainSubstring("Existing CA found"),
+		Expect(out).NotTo(ContainSubstring("Existing CA certificate found"),
 			"nothing was found; this CA was just created:\n%s", out)
 	})
 
@@ -176,9 +176,9 @@ var _ = Describe("setup subcommand output", func() {
 		})
 
 		It("does not claim to have initialised a CA it only loaded", func() {
-			Expect(out).NotTo(ContainSubstring("CA initialized"),
+			Expect(out).NotTo(ContainSubstring("CA certificate and key created"),
 				"nothing was initialised:\n%s", out)
-			Expect(out).To(ContainSubstring("Existing CA found"),
+			Expect(out).To(ContainSubstring("Existing CA certificate found"),
 				"the load path must say what actually happened:\n%s", out)
 		})
 
@@ -214,7 +214,7 @@ var _ = Describe("setup subcommand output", func() {
 
 		_, err := captureStdout([]string{"setup", "--config", cfg, "--cadir", caDir, "--hostname", "unused.example.com"})
 
-		Expect(err).To(MatchError(ContainSubstring("checking for an existing CA in")),
+		Expect(err).To(MatchError(ContainSubstring("checking for an existing CA certificate in")),
 			"the probe's failure must be reported as itself, not swallowed into a success line")
 		Expect(err).To(MatchError(ContainSubstring(caDir)))
 
@@ -232,7 +232,7 @@ var _ = Describe("setup subcommand output", func() {
 		// AGENTS.md's escaping rule applies to it: an unescaped control
 		// character in the subject would let the certificate write its own
 		// line of operator-facing output.
-		const forged = "evil\nCA initialized in /somewhere-else"
+		const forged = "evil\nCA certificate and key created in /somewhere-else"
 		caDir := GinkgoT().TempDir()
 		seedExistingCA(caDir, forged)
 
@@ -244,7 +244,7 @@ var _ = Describe("setup subcommand output", func() {
 
 		Expect(out).To(ContainSubstring(strconv.Quote(cert.Subject.CommonName)),
 			"the subject must appear, escaped:\n%s", out)
-		Expect(out).NotTo(ContainSubstring("\nCA initialized"),
+		Expect(out).NotTo(ContainSubstring("\nCA certificate and key created"),
 			"a newline in the subject must not start a line of its own:\n%s", out)
 	})
 })

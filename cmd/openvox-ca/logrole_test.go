@@ -132,7 +132,7 @@ var _ = Describe("the role on every log record", func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { _ = f.Close() })
 
-		slog.Error("CA child process exited unexpectedly", "process", "frontend")
+		slog.Error("Child process exited unexpectedly", "process", "frontend")
 		Expect(f.Close()).To(Succeed())
 
 		data, err := os.ReadFile(path)

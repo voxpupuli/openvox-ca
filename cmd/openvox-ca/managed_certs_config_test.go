@@ -420,7 +420,7 @@ var _ = Describe("saying when a managed certificate is an admin credential", fun
 				warnIfManagedCertIsAdmin(badCfg(), managed)
 			})
 			Expect(out).To(ContainSubstring("Could not read the admin allow list"))
-			Expect(out).To(ContainSubstring("CA admin credential"))
+			Expect(out).To(ContainSubstring("openvox-ca admin credential"))
 		})
 
 		// buildAuthConfig calls the same function a moment later and fails the
@@ -514,7 +514,7 @@ var _ = Describe("saying when a managed certificate is an admin credential", fun
 		managed := []ca.ManagedCert{{Spec: ca.CertSpec{Subject: "puppetserver.example.com"}}}
 
 		out := captureLogs(slog.LevelWarn, func() { warnIfManagedCertIsAdmin(cfg, managed) })
-		Expect(out).To(ContainSubstring("CA admin credential"))
+		Expect(out).To(ContainSubstring("openvox-ca admin credential"))
 		Expect(out).To(ContainSubstring("puppetserver.example.com"))
 		// The two warnings are alternatives, not a pair. Without this the
 		// `continue` separating them can be deleted and both fire for one
@@ -542,7 +542,7 @@ var _ = Describe("saying when a managed certificate is an admin credential", fun
 
 		out := captureLogs(slog.LevelWarn, func() { warnIfManagedCertIsAdmin(cfg, managed) })
 		Expect(out).To(ContainSubstring("does not carry clientAuth"))
-		Expect(out).NotTo(ContainSubstring("CA admin credential"))
+		Expect(out).NotTo(ContainSubstring("openvox-ca admin credential"))
 	})
 
 	// An unset usage list means the serverAuth+clientAuth pair every other
@@ -602,7 +602,7 @@ managed_certs:
 			Expect(err).NotTo(HaveOccurred())
 		})
 		Expect(managed).To(HaveLen(1))
-		Expect(out).To(ContainSubstring("CA admin credential"))
+		Expect(out).To(ContainSubstring("openvox-ca admin credential"))
 		Expect(out).To(ContainSubstring("puppetserver.example.com"))
 	})
 })

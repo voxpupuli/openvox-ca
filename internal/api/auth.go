@@ -195,7 +195,7 @@ func newAuthMiddleware(cfg *AuthConfig, myCA *ca.CA, next http.Handler) http.Han
 			if domain.IsOwn() {
 				next.ServeHTTP(w, r)
 			} else {
-				slog.Warn("Auth: rejecting a foreign client certificate for an own-CA operation",
+				slog.Warn("Auth: rejecting a foreign client certificate for an own-domain operation",
 					"client", principal)
 				http.Error(w, "access denied", http.StatusForbidden)
 			}

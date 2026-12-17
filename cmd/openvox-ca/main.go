@@ -322,7 +322,7 @@ func logKeyPermissions(warnings []storage.KeyPermWarning, insecureAllow bool) {
 			"count", len(groupAccessible),
 			"note", "created that way on the SQLite backend and under a Kubernetes fsGroup; "+
 				"on the filesystem backend openvox-ca writes 0600, so group access there came "+
-				"from the deployment. A real exposure only if that group has members other than the CA")
+				"from the deployment. A real exposure only if that group has members other than openvox-ca's own user")
 	}
 
 	if len(ownerOnly) > 0 {
@@ -394,7 +394,7 @@ func worldAccessibleFindings(warnings []storage.KeyPermWarning) []storage.KeyPer
 
 // insecureKeyPermHeadline is the shouting itself, in one place because it is
 // emitted twice: to the terminal before a --daemon fork, and to the log.
-const insecureKeyPermHeadline = "INSECURE: KEY MATERIAL IS WORLD-ACCESSIBLE AND THE CA WAS TOLD TO START ANYWAY. " +
+const insecureKeyPermHeadline = "INSECURE: KEY MATERIAL IS WORLD-ACCESSIBLE AND OPENVOX-CA WAS TOLD TO START ANYWAY. " +
 	"EVERY LOCAL ACCOUNT CAN READ THESE FILES. TREAT THE CA PRIVATE KEY AS COMPROMISED " +
 	"AND ROTATE IT."
 
@@ -1030,7 +1030,7 @@ func newRootCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:           "openvox-ca",
-		Short:         "Puppet-compatible certificate authority server",
+		Short:         "Certificate service for OpenVox and Puppet authentication",
 		Version:       version.Full(),
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
@@ -1291,7 +1291,7 @@ func newRootCmd() *cobra.Command {
 				if err := startDaemonChild(c); err != nil {
 					return fmt.Errorf("failed to start daemon: %w", err)
 				}
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Puppet CA started in background (PID: %d)\n", c.Process.Pid)
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "openvox-ca started in background (PID: %d)\n", c.Process.Pid)
 				return nil
 			}
 
@@ -1407,7 +1407,7 @@ func newRootCmd() *cobra.Command {
 				defer closeLog()
 			}
 
-			slog.Info("Starting Puppet CA",
+			slog.Info("Starting openvox-ca",
 				"cadir", absCADir,
 				"host", cfg.Host,
 				"port", cfg.Port,
@@ -1495,7 +1495,7 @@ func newRootCmd() *cobra.Command {
 				// bootstrapping, which on a first run means waiting for a CA
 				// key pair to be generated — worth saying out loud, since it
 				// is the longest a cold start ever takes.
-				notifier.Status("Waiting for the signer process to initialise the CA")
+				notifier.Status("Waiting for the signer process to initialise")
 				conn, err := dialSigner(ctx, cfg)
 				if err != nil {
 					return fmt.Errorf("connecting to signer process: %w", err)
@@ -1612,9 +1612,9 @@ func newRootCmd() *cobra.Command {
 				myCA.KeyProvider = rt.KeyProvider
 			}
 
-			notifier.Status("Initialising the CA")
+			notifier.Status("Loading the inventory, CA certificate and CRL")
 			if err := myCA.Init(ctx); err != nil {
-				return fmt.Errorf("failed to initialise CA: %w", err)
+				return fmt.Errorf("initialisation failed: %w", err)
 			}
 			// Here rather than in Init, so the serving process says it once
 			// and the signer and offline subcommands, which also call Init, do
@@ -1629,7 +1629,7 @@ func newRootCmd() *cobra.Command {
 			// is the one way a managed certificate's routine self-healing
 			// failure is not routine here.
 			if serving != nil {
-				notifier.Status("Issuing the CA's own serving certificate")
+				notifier.Status("Issuing openvox-ca's own serving certificate")
 				if err := provisionServingCert(ctx, myCA, serving); err != nil {
 					return err
 				}
@@ -1970,7 +1970,7 @@ func newRootCmd() *cobra.Command {
 	f.StringVar(&puppetServers, "puppet-server", "", "Comma-separated list of puppet-server CNs allowed admin access")
 	f.StringVar(&puppetServerFile, "puppet-server-file", "", "Path to a file of puppet-server CNs allowed admin access (one per line; # comments and blank lines ignored)")
 	f.BoolVar(&noPpCliAuth, "no-pp-cli-auth", false, "Disable pp_cli_auth extension as an admin credential; require CN allow list only")
-	f.StringVar(&clientRevocationPolicy, "client-revocation-policy", "", "Revocation checking for client_ca domains: require (default), check, or skip. Our own CA always checks its own CRL")
+	f.StringVar(&clientRevocationPolicy, "client-revocation-policy", "", "Revocation checking for client_ca domains: require (default), check, or skip. Certificates signed by the CA certificate are always checked against its own CRL")
 	f.BoolVar(&noTLSRequired, "no-tls-required", false, "Allow plain HTTP on non-loopback addresses (use only behind a trusted TLS proxy or in test environments)")
 	f.BoolVar(&allowPublicStatus, "allow-public-status", false, "Allow unauthenticated GET /certificate_status (by default this route is admin-only)")
 	f.StringVar(&ocspURL, "ocsp-url", "", "OCSP responder URL to embed in issued certificates (e.g. http://openvox-ca:8140/ocsp); does not enable the responder")
@@ -1985,18 +1985,18 @@ func newRootCmd() *cobra.Command {
 	f.BoolVar(&insecureAllowWorldKeys, "insecure-allow-world-readable-keys", false,
 		"Start even when CA key material is readable by every local account, warning loudly instead of refusing. Treat the key as compromised if you need this")
 	f.BoolVar(&insecureAutosignPath, "insecure-allow-unsafe-autosign-path", false,
-		"Run the autosign executable even when someone other than root or the CA's own user could replace it (an entry on its path they own, or a file or directory on it that is group- or world-writable), warning instead of refusing")
+		"Run the autosign executable even when someone other than root or openvox-ca's own user could replace it (an entry on its path they own, or a file or directory on it that is group- or world-writable), warning instead of refusing")
 	f.BoolVar(&insecurePlainGenerate, "insecure-allow-plain-http-generate", false,
 		"Let POST /generate return private keys when the server has no TLS (loopback bootstrap, or behind a TLS-terminating proxy). Without TLS there is no client authentication, so any caller gets the key")
 	f.StringVar(&caKeyPassphraseFile, "ca-key-passphrase-file", "", "Path to file containing the CA key passphrase (first line used)")
 	f.BoolVar(&singleProcess, "single-process", false, "Disable CA key isolation (run signer and frontend in a single process)")
 	f.StringVar(&storageBackend, "storage-backend", "", "Storage backend: 'filesystem' (default), 'etcd', 'redis' (alias 'valkey'), 'sqlite', 'postgres', or 'mysql' (alias 'mariadb')")
 	f.StringSliceVar(&etcdEndpoints, "etcd-endpoints", nil, "Comma-separated etcd cluster endpoints (e.g. https://etcd1:2379,https://etcd2:2379)")
-	f.StringVar(&etcdKeyPrefix, "etcd-key-prefix", "", "etcd key namespace for this CA (default: /puppet-ca)")
+	f.StringVar(&etcdKeyPrefix, "etcd-key-prefix", "", "etcd key namespace for openvox-ca (default: /puppet-ca)")
 	f.StringSliceVar(&redisAddrs, "redis-addrs", nil, "Comma-separated Redis/Valkey addresses for direct connections (e.g. redis-0:6379)")
 	f.StringVar(&redisSentinelMasterName, "redis-sentinel-master-name", "", "Redis Sentinel primary name; set to enable Sentinel-managed failover")
 	f.StringSliceVar(&redisSentinelAddrs, "redis-sentinel-addrs", nil, "Comma-separated Redis Sentinel addresses (e.g. sentinel-0:26379,sentinel-1:26379)")
-	f.StringVar(&redisKeyPrefix, "redis-key-prefix", "", "Redis key namespace for this CA (default: puppet-ca)")
+	f.StringVar(&redisKeyPrefix, "redis-key-prefix", "", "Redis key namespace for openvox-ca (default: puppet-ca)")
 	f.StringVar(&sqlDSN, "sql-dsn", "", "SQL data source name: a SQLite path ('file:/srv/openvox-ca/ca.db') or a PostgreSQL or MySQL connection string (for PostgreSQL over TLS, sslmode=verify-full with sslrootcert). Every local user can read the command line, so give a DSN with a password via --sql-dsn-file, OPENVOX_CA_SQL_DSN or sql_dsn in the config file instead")
 	f.StringVar(&sqlDSNFile, "sql-dsn-file", "", "Path to a file containing the SQL data source name (first line used), keeping a database password off the command line. Mutually exclusive with --sql-dsn")
 	f.StringVar(&caCertFile, "ca-cert-file", "", "Keep the CA certificate at this local path regardless of storage backend")
@@ -2068,7 +2068,7 @@ func registerOpenBaoFlags(f *pflag.FlagSet, v *openBaoFlagValues) {
 	f.StringVar(&v.caKeyProvider, "ca-key-provider", "", "CA private key custody: 'file' (default) or 'openbao' (delegate key custody and signing to an OpenBao Transit key)")
 	f.StringVar(&v.addr, "openbao-addr", "", "OpenBao server address as a full URI including scheme and port, e.g. https://openbao.example.com:8200 (http:// also accepted); used when --ca-key-provider openbao")
 	f.StringVar(&v.transitMount, "openbao-transit-mount", "", "OpenBao Transit secrets engine mount path (default 'transit')")
-	f.StringVar(&v.keyName, "openbao-key-name", "", "Name of the OpenBao Transit key backing the CA's private key")
+	f.StringVar(&v.keyName, "openbao-key-name", "", "Name of the OpenBao Transit key that holds the CA private key")
 	f.StringVar(&v.tlsCAFile, "openbao-tls-ca-file", "", "PEM CA bundle to verify the OpenBao server's certificate")
 	f.StringVar(&v.tlsCertFile, "openbao-tls-cert-file", "", "Client certificate PEM for mTLS to OpenBao")
 	f.StringVar(&v.tlsKeyFile, "openbao-tls-key-file", "", "Client private key PEM for mTLS to OpenBao")
@@ -2191,7 +2191,7 @@ var dialSignerConn = signer.DialConn
 // cancelled context is not logged, since the shutdown already says why.
 func dialSigner(ctx context.Context, cfg *serverConfig) (net.Conn, error) {
 	timeout := signerHandshakeTimeout(cfg)
-	slog.Info("Waiting for the signer process to finish initialising the CA", "timeout", timeout)
+	slog.Info("Waiting for the signer process to finish initialising", "timeout", timeout)
 	conn, err := dialSignerConn(ctx, timeout)
 	switch {
 	case err == nil:
@@ -2226,7 +2226,7 @@ func runSignerMode(ctx context.Context, cfg *serverConfig, absCADir string,
 
 	ignoreReloadSignal()
 
-	slog.Info("Starting CA signer process",
+	slog.Info("Starting the signer process",
 		"cadir", absCADir,
 		"pid", os.Getpid(),
 	)
@@ -2237,7 +2237,7 @@ func runSignerMode(ctx context.Context, cfg *serverConfig, absCADir string,
 	}
 	defer func() { _ = rt.Close() }()
 
-	slog.Info("CA initialized, serving signing requests")
+	slog.Info("Signer initialised, serving signing requests")
 	return signer.Serve(key, keyProviderCollectors(rt.KeyProvider)...)
 }
 
@@ -2359,7 +2359,7 @@ func initCAForSigner(ctx context.Context, rt *caRuntime, cfg *serverConfig) (cry
 	myCA.KeyProvider = rt.KeyProvider
 
 	if err := myCA.Init(ctx); err != nil {
-		return nil, fmt.Errorf("CA initialization failed: %w", err)
+		return nil, fmt.Errorf("signer initialisation failed: %w", err)
 	}
 	return myCA.CAKey, nil
 }

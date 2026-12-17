@@ -380,7 +380,7 @@ func warnIfManagedCertIsAdmin(cfg *serverConfig, managed []ca.ManagedCert) {
 		if !cfg.tlsEnabled() {
 			slog.Warn("Could not read the admin allow list, so managed certificates were not "+
 				"checked against it. A managed certificate whose certname is listed in "+
-				"puppet_server is a CA admin credential and would not have been reported",
+				"puppet_server is an openvox-ca admin credential and would not have been reported",
 				"error", err)
 		}
 		return
@@ -399,13 +399,13 @@ func warnIfManagedCertIsAdmin(cfg *serverConfig, managed []ca.ManagedCert) {
 			// which is usually a mistake in one of the two settings.
 			slog.Warn("A managed certificate's certname is listed in puppet_server, but the "+
 				"certificate does not carry clientAuth, so it cannot be used to administer "+
-				"this CA. Add clientAuth to its usages, or remove the name from puppet_server",
+				"openvox-ca. Add clientAuth to its usages, or remove the name from puppet_server",
 				"subject", subject)
 			continue
 		}
-		slog.Warn("A managed certificate is a CA admin credential: its certname is listed in "+
-			"puppet_server and it carries clientAuth. Whoever can read its store can "+
-			"administer this CA, so protect that store as you would the CA's own key",
+		slog.Warn("A managed certificate is an openvox-ca admin credential: its certname is "+
+			"listed in puppet_server and it carries clientAuth. Whoever can read its store "+
+			"can administer openvox-ca, so protect that store as you would the CA key",
 			"subject", subject)
 	}
 }

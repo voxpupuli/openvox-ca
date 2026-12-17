@@ -73,7 +73,8 @@ func (f failingWriter) Write([]byte) (int, error) { return 0, f.err }
 
 // logRecord decodes the JSON log record carrying msg, so a spec can assert on
 // its fields. A configured logfile receives every record the run emits, and the
-// one under test is not the first: Init logs "Loaded existing CA" ahead of it.
+// one under test is not the first: Init logs
+// "Loaded the existing CA certificate and key" ahead of it.
 func logRecord(data []byte, msg string) map[string]any {
 	GinkgoHelper()
 	for _, line := range bytes.Split(data, []byte("\n")) {
@@ -169,7 +170,7 @@ var _ = Describe("openvox-ca generate", func() {
 
 			_, _, err := runGenerate("--cadir", caDir, "--certname", "web01",
 				"--ttl", "1h", "--key-out", keyPath("web01"))
-			Expect(err).To(MatchError(ContainSubstring("refusing to create one")))
+			Expect(err).To(MatchError(ContainSubstring("refusing to create them")))
 
 			// Init writes -- EnsureDirs, InitHMAC, CRL seeding -- before it
 			// reaches the bootstrap decision, so asserting only that ca_crt.pem
@@ -790,7 +791,7 @@ var _ = Describe("openvox-ca generate", func() {
 			_, stderr, err := runGenerate("--cadir", caDir, "--certname", "puppet.example.com",
 				"--ttl", "8760h", "--force", "--key-out", keyPath("serving-new"))
 			Expect(err).NotTo(HaveOccurred())
-			Expect(stderr).To(ContainSubstring("this CA's own hostname"))
+			Expect(stderr).To(ContainSubstring("openvox-ca's own hostname"))
 		})
 	})
 

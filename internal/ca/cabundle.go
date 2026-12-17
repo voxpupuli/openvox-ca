@@ -111,7 +111,7 @@ func AssertSignerMatchesCert(cert *x509.Certificate, signer crypto.Signer) error
 	}
 	if !bytes.Equal(certPubDER, keyPubDER) {
 		return fmt.Errorf("the CA key does not match the certificate's public key: refusing to import a "+
-			"certificate this CA could not sign under (certificate subject %q)", cert.Subject.CommonName)
+			"certificate openvox-ca could not sign under (certificate subject %q)", cert.Subject.CommonName)
 	}
 	return nil
 }
@@ -137,7 +137,7 @@ func ValidateCABundleOrder(certs []*x509.Certificate) error {
 
 	if !certs[0].IsCA {
 		return fmt.Errorf("first certificate in bundle (%q) is not a CA certificate (IsCA=false); "+
-			"the bundle must start with this CA's own signing certificate",
+			"the bundle must start with openvox-ca's own signing certificate",
 			certs[0].Subject.CommonName)
 	}
 

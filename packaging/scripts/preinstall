@@ -46,7 +46,7 @@ if ! getent passwd puppet >/dev/null 2>&1; then
 	useradd --system --gid puppet \
 		--home-dir /etc/puppetlabs/puppet \
 		--shell /usr/sbin/nologin \
-		--comment "OpenVox Certificate Authority" \
+		--comment "OpenVox certificate service" \
 		puppet || warn "could not create the \`puppet\` account before unpacking; the" \
 		"postinstall will try again."
 fi

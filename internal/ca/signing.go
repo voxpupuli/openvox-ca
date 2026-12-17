@@ -216,7 +216,7 @@ func (c *CA) refuseIfRevoked(ctx context.Context, presentedCert *x509.Certificat
 // init-order case via errors.Is and answer with a controlled status (e.g.
 // 503 Service Unavailable) rather than treating it as a generic signing
 // failure.
-var ErrNotInitialized = errors.New("CA not initialized")
+var ErrNotInitialized = errors.New("CA certificate and key not initialised")
 
 // evictRevokedLocked checks whether a certificate already exists for subject.
 //   - No cert on disk → returns nil (proceed with issuance).
@@ -421,7 +421,7 @@ func ValidateNewSubject(subject string) error {
 
 // ErrForeignCertificate is returned when an operation that is only meaningful
 // for a certificate this CA issued is attempted with one it did not issue.
-var ErrForeignCertificate = errors.New("certificate was not issued by this CA")
+var ErrForeignCertificate = errors.New("certificate was not signed by the CA certificate")
 
 // ErrRenewalSubjectMismatch is returned when the presented certificate is a
 // live one of ours, but for a different subject than the one being renewed.
@@ -1487,7 +1487,7 @@ func (c *CA) SaveRequest(ctx context.Context, subject string, csrPEM []byte) (bo
 				// cannot say why; this is where the operator finds out.
 				slog.Error("Refusing to autosign: the pending CSR changed while the autosign policy ran",
 					"subject", subject,
-					"remedy", "the subject lock was lost during the run, so check the storage backend's lock lease and the CA process for long pauses; then review the pending CSR and sign or reject it")
+					"remedy", "the subject lock was lost during the run, so check the storage backend's lock lease and the openvox-ca process for long pauses; then review the pending CSR and sign or reject it")
 			}
 			return err
 		}

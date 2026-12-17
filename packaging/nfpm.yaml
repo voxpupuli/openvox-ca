@@ -52,11 +52,13 @@ section: admin
 priority: optional
 
 description: |
-  Certificate authority for OpenVox and Puppet agents.
-  openvox-ca serves the Puppet CA API -- certificate signing requests,
-  issuance, revocation, CRL distribution and OCSP -- as a standalone service,
-  independently of OpenVox Server. It can run alongside an existing
-  installation or take over an existing CA directory.
+  Certificate service for OpenVox and Puppet authentication.
+  openvox-ca issues and revokes the X.509 certificates that OpenVox and Puppet
+  agents and servers use to authenticate to each other. It serves the Puppet
+  CA API -- certificate signing requests, issuance, revocation, CRL
+  distribution and OCSP -- as a standalone service, independently of OpenVox
+  Server. It can run alongside an existing installation or take over an
+  existing CA directory.
 
 contents:
   - src: ${PKG_STAGE}/openvox-ca

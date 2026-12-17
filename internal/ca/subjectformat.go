@@ -80,7 +80,7 @@ func (c *CA) WarnUnissuableSubjects(ctx context.Context) {
 	if len(certs) == 0 && len(requests) == 0 {
 		return
 	}
-	slog.Warn("The store holds certnames ending in '.' or '-', which this CA no longer issues "+
+	slog.Warn("The store holds certnames ending in '.' or '-', which openvox-ca no longer issues "+
 		"certificates for. Existing certificates still work and can still be revoked and cleaned "+
 		"by name; a pending request for such a name cannot be signed and needs cleaning",
 		"certificates", firstN(certs, maxUnissuableSubjectsLogged),

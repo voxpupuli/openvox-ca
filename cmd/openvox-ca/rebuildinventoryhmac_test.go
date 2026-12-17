@@ -1029,7 +1029,7 @@ var _ = Describe("openvox-ca rebuild-inventory-hmac", func() {
 			Expect(err).To(MatchError(ContainSubstring("but an integrity value is")))
 			Expect(err).To(MatchError(ContainSubstring("removing the stored integrity value")),
 				"the refusal must name the gesture that actually resolves this")
-			Expect(err).NotTo(MatchError(ContainSubstring("never initialised inventory integrity")),
+			Expect(err).NotTo(MatchError(ContainSubstring("never had inventory integrity initialised")),
 				"that advice belongs to the no-value case, and is false here")
 			Expect(stdout).To(ContainSubstring("HMAC key:      absent"))
 		})
@@ -1233,7 +1233,7 @@ var _ = Describe("openvox-ca rebuild-inventory-hmac", func() {
 
 			_, _, err := runRebuild("--cadir", caDir, "--yes-re-bless")
 			Expect(err).To(MatchError(ContainSubstring("no inventory HMAC key is stored")))
-			Expect(err).To(MatchError(ContainSubstring("starting the server will establish a baseline")))
+			Expect(err).To(MatchError(ContainSubstring("starting openvox-ca will establish a baseline")))
 		})
 	})
 })

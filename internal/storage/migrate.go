@@ -141,7 +141,7 @@ const migrateLockName = "bootstrap"
 // loop rather than parking on a mutex — a live poll, not a blocked goroutine,
 // which is what a maintainer reading a stack dump needs to know. Since
 // MigrateService applies no timeout, that wait never ends; it announces itself
-// on the first refusal ("Waiting for the CA lock"), so interrupt it. Migrating
+// on the first refusal ("Waiting for the openvox-ca lock"), so interrupt it. Migrating
 // a store onto itself is not a supported operation, and this is now the same
 // failure on every backend rather than only the distributed ones.
 //
@@ -267,7 +267,7 @@ func Migrate(ctx context.Context, src, dst Backend, opts MigrateOptions) (Migrat
 	if !opts.Force {
 		exists, err := dst.Exists(ctx, KeyCACert)
 		if err != nil {
-			return report, fmt.Errorf("checking destination for existing CA: %w", err)
+			return report, fmt.Errorf("checking destination for an existing CA certificate: %w", err)
 		}
 		if exists {
 			return report, ErrDestinationNotEmpty

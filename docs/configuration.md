@@ -6,7 +6,7 @@ covers the offline subcommands that run on the `openvox-ca` binary itself
 against this configuration — `csr` and `import-ca-cert`, for running under an
 external root CA with any `ca_key_provider`, `generate`, for minting a
 certificate with no running server, and `rebuild-inventory-hmac`, for
-re-asserting inventory integrity on a CA that will not start.
+re-asserting inventory integrity when openvox-ca will not start.
 
 ## Flags
 
@@ -22,8 +22,8 @@ re-asserting inventory integrity on a CA that will not start.
 | `--tls-key` | `""` | Server TLS private key PEM |
 | `--puppet-server` | `""` | Comma-separated CNs granted admin API access (mTLS only) |
 | `--puppet-server-file` | `""` | Path to a file of CNs granted admin API access (one per line; `#` comments and blank lines ignored) |
-| `--client-revocation-policy` | `require` | Revocation checking for `client_ca` domains: `require`, `check` or `skip`. Scoped to foreign issuers; this CA always checks its own CRL. See [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca). |
-| `--no-pp-cli-auth` | `false` | Disable `pp_cli_auth` extension as an admin credential **for certificates this CA issued**; require CN allow list only. It does not reach `client_ca` entries, which each carry their own `allow_pp_cli_auth` and default to off — see [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca) |
+| `--client-revocation-policy` | `require` | Revocation checking for `client_ca` domains: `require`, `check` or `skip`. Scoped to foreign issuers; certificates signed by the CA certificate are always checked against its own CRL. See [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca). |
+| `--no-pp-cli-auth` | `false` | Disable `pp_cli_auth` extension as an admin credential **for certificates signed by the CA certificate**; require CN allow list only. It does not reach `client_ca` entries, which each carry their own `allow_pp_cli_auth` and default to off — see [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca) |
 | `--no-tls-required` | `false` | Allow plain HTTP on non-loopback addresses; use only behind a trusted TLS proxy or in test environments |
 | `--allow-public-status` | `false` | Allow unauthenticated `GET /certificate_status`; by default this endpoint is admin-only, matching Puppet Server's shipped `auth.conf`. "Admin" means an admin CN of the trust domain that verified the client, or `pp_cli_auth` where that domain honours it — see [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca) |
 | `--ocsp-url` | `""` | OCSP responder URL to embed in issued certificates. Does not serve the responder; see `--enable-ocsp` |
@@ -32,7 +32,7 @@ re-asserting inventory integrity on a CA that will not start.
 | `--metrics-listen` | `""` | Address for the Prometheus exporter (e.g. `127.0.0.1:9140`); empty disables it. See [metrics & monitoring](metrics.md) |
 | `--encrypt-ca-key` | `false` | Encrypt the CA private key at rest (AES-256-GCM + Argon2id). See [CA key security](ca-key-security.md) |
 | `--insecure-allow-world-readable-keys` | `false` | Start even when CA key material is readable by every local account, warning loudly instead of refusing. Treat the key as compromised if you need this |
-| `--insecure-allow-unsafe-autosign-path` | `false` | Run the autosign executable even when someone other than root or the CA's own user could replace it, warning instead of refusing. See [the autosign executable's path](#the-autosign-executables-path) |
+| `--insecure-allow-unsafe-autosign-path` | `false` | Run the autosign executable even when someone other than root or openvox-ca's own user could replace it, warning instead of refusing. See [the autosign executable's path](#the-autosign-executables-path) |
 | `--insecure-allow-plain-http-generate` | `false` | Let `POST /generate` return private keys when the server has no TLS, to any caller. See [server-side key generation without TLS](#server-side-key-generation-without-tls) |
 | `--ca-key-passphrase-file` | `""` | Path to file containing the CA key passphrase (first line used) |
 | `--csr-rate-limit` | `60` | Max CSR submissions per IP per minute on the public `PUT /certificate_request` endpoint (0 disables). Keyed and bounded as [rate limit](#rate-limit) describes |
@@ -40,13 +40,13 @@ re-asserting inventory integrity on a CA that will not start.
 | `--rate-limit-ipv6-prefix-length` | `128` | Leading bits of an IPv6 client address that `--csr-rate-limit` and `--ocsp-rate-limit` count as one client (1-128). See [rate limit](#rate-limit) |
 | `--ca-signing-concurrency` | `max(4, GOMAXPROCS)` | Max concurrent CA-key signatures across issuance, CRL re-signing and the OCSP responder (0 disables the bound) |
 | `--single-process` | `false` | Disable CA key isolation (run signer and frontend in a single process) |
-| `--storage-backend` | `filesystem` | Storage backend for CA state: `filesystem`, `sqlite`, `postgres`, `mysql`, `etcd`, or `redis`. See [storage backends](storage-backends.md) |
+| `--storage-backend` | `filesystem` | Storage backend for openvox-ca's state: `filesystem`, `sqlite`, `postgres`, `mysql`, `etcd`, or `redis`. See [storage backends](storage-backends.md) |
 | `--etcd-endpoints` | `""` | Comma-separated etcd endpoints (used when `--storage-backend etcd`) |
-| `--etcd-key-prefix` | `/puppet-ca` | etcd key namespace for this CA |
+| `--etcd-key-prefix` | `/puppet-ca` | etcd key namespace for this deployment |
 | `--redis-addrs` | `""` | Comma-separated Redis/Valkey addresses for direct connections (used when `--storage-backend redis`) |
 | `--redis-sentinel-master-name` | `""` | Redis Sentinel primary name; set to enable Sentinel-managed failover |
 | `--redis-sentinel-addrs` | `""` | Comma-separated Redis Sentinel addresses |
-| `--redis-key-prefix` | `puppet-ca` | Redis key namespace for this CA |
+| `--redis-key-prefix` | `puppet-ca` | Redis key namespace for this deployment |
 | `--sql-dsn` | `""` | SQL data source name (used when `--storage-backend` is `sqlite`, `postgres` or `mysql`). Do not put a password here: use `--sql-dsn-file` instead. See [keeping the database password private](storage-backends.md#keeping-the-database-password-private) |
 | `--sql-dsn-file` | `""` | Path to a file containing the SQL data source name (first line used). Mutually exclusive with `--sql-dsn` |
 | `--ca-cert-file` | `""` | Keep the CA certificate at this local path regardless of backend |
@@ -94,7 +94,7 @@ configuration file in both formats so your changes survive upgrades. Everything
 below applies to it; what it sets and why 8141 rather than 8140 is in
 [installing from a package](systemd.md#installing-from-a-package). The
 container images ship one that sets only
-[`serving_cert`](#the-cas-own-serving-certificate), and a file you mount over
+[`serving_cert`](#openvox-cas-own-serving-certificate), and a file you mount over
 it replaces it whole; see [running a container](container-images.md#running).
 Release tarballs ship no configuration file at all, so there the settings below
 are yours to write.
@@ -118,8 +118,9 @@ cadir: /etc/puppetlabs/puppet/ssl/ca
 host: 0.0.0.0
 port: 8140
 hostname: puppet.example.com
-# A serving certificate issued by this CA — not the CA's own ca_crt.pem and
-# ca_key.pem, which cannot serve TLS. See "Serving certificate" below.
+# A serving certificate signed by the CA certificate — not ca_crt.pem and
+# ca_key.pem themselves, which cannot serve TLS. See "Serving certificate"
+# below.
 tls_cert: /etc/puppetlabs/puppet/ssl/ca/signed/puppet.example.com.pem
 tls_key:  /etc/puppetlabs/puppet/ssl/ca/private/puppet.example.com_key.pem
 puppet_server: puppet.example.com
@@ -181,7 +182,7 @@ rate_limit_ipv6_prefix_length: 128  # IPv6 bits counted as one client by both li
 # responder together. Unset uses max(4, GOMAXPROCS); 0 disables the bound.
 # Lower it to a remote signer's capacity — see "Bounding CA-key signing" below.
 ca_signing_concurrency: -1     # -1/unset = max(4, GOMAXPROCS); 0 = unbounded
-# Background CRL refresh keeps the CRL's NextUpdate from lapsing on a low-churn CA.
+# Background CRL refresh keeps the CRL's NextUpdate from lapsing in quiet periods.
 # Safe to run on every replica (serialised on the shared CRL lock).
 disable_crl_refresh: false     # true = never auto-refresh the CRL
 # Raising crl_refresh_interval_sec? Widen the alerting mixin's crlUpdateWindow too.
@@ -192,7 +193,7 @@ crl_refresh_before_sec: 0      # re-sign when remaining validity < this; 0 = crl
 # effect here. Read-only, runs on every replica, and is not covered by
 # disable_crl_refresh. See "Revocation across replicas" below.
 crl_sync_interval_sec: 0       # how often to reload; 0 = built-in default (60s)
-# Upstream CRLs published alongside this CA's own, for agents doing full-chain
+# Upstream CRLs published alongside the CA certificate's own, for agents doing full-chain
 # revocation checking. Either fetched by openvox-ca from urls (http://,
 # https:// or file:///, one CRL each), or read from a PEM bundle in file that
 # something else keeps current; not both. Every CRL is verified against the
@@ -250,12 +251,12 @@ superseded_cert_sweep_interval_sec: 0  # how often the sweep runs; 0 = built-in 
 leaf_backdate_sec: 0                   # 0 = built-in default (5m)
 
 # How often the managed-certificate reconcile loop runs. A managed certificate is
-# a named leaf the CA issues and renews on a loop; see "Managed certificates"
-# below. The CA's own serving certificate renews on the same loop, so this also
+# a named leaf openvox-ca issues and renews on a loop; see "Managed certificates"
+# below. openvox-ca's own serving certificate renews on the same loop, so this also
 # applies to `serving_cert`. Nothing runs when both are absent.
 managed_cert_interval_sec: 0           # 0 = built-in default (15m)
 
-# Certificates this CA issues and renews for OpenVox components, each into a
+# Certificates openvox-ca issues and renews for OpenVox components, each into a
 # Kubernetes Secret or a local file pair. See "Managed certificates" below —
 # including what it means for the store holding OpenVox Server's key.
 managed_certs: []
@@ -269,9 +270,9 @@ managed_certs: []
 #       material: crl                  # cert | crl
 #       scope: chain                   # chain (default) | self | root (cert only)
 
-# The certificate the CA's own listener presents, issued and renewed by the CA
+# The certificate openvox-ca's listener presents, issued and renewed by openvox-ca
 # itself instead of being supplied through tls_cert/tls_key. Absent by default,
-# and mutually exclusive with that pair. See "The CA's own serving certificate".
+# and mutually exclusive with that pair. See "openvox-ca's own serving certificate".
 # serving_cert:
 #   certname: ca.example.com
 #   names: [ca.example.com]
@@ -424,19 +425,19 @@ and refuses.
 
 ## Serving certificate
 
-> The CA can also issue and renew this certificate itself, which removes the
-> bootstrap below entirely — see [The CA's own serving
-> certificate](#the-cas-own-serving-certificate). Once the CA key is held at a
+> openvox-ca can also issue and renew this certificate itself, which removes the
+> bootstrap below entirely — see [openvox-ca's own serving
+> certificate](#openvox-cas-own-serving-certificate). Once the CA key is held at a
 > provider that is the only way to get this certificate renewed unattended —
 > the offline [`openvox-ca generate`](operator-cli.md#generate-minting-a-certificate-offline) can still mint one by
 > hand, but nothing then renews it — and it is mutually exclusive with the pair
 > described here.
 
-`tls_cert` and `tls_key` name a **serving certificate issued by this CA**, not
-the CA's own `ca_crt.pem` and `ca_key.pem`. The CA certificate exists to sign
-other certificates, not to identify a server: its `keyUsage` is
+`tls_cert` and `tls_key` name a **serving certificate signed by the CA
+certificate**, not `ca_crt.pem` and `ca_key.pem` themselves. The CA certificate
+exists to sign other certificates, not to identify a server: its `keyUsage` is
 `certSign, cRLSign` — neither of the two bits a TLS server needs — and it has
-no `subjectAltName`. Pointed at it, the CA starts, logs `TLS enabled`, and
+no `subjectAltName`. Pointed at it, openvox-ca starts, logs `TLS enabled`, and
 completes the handshake, and then every client that verifies the certificate
 rejects it:
 
@@ -446,7 +447,7 @@ verify error:num=26:unsuitable certificate purpose
 verify error:num=62:hostname mismatch
 ```
 
-`hostname` does not repair this. It only names a CA at bootstrap, so on a CA
+`hostname` does not repair this. It only names a new CA certificate, so on one
 that already exists it changes nothing at all, and even at bootstrap it sets
 the subject and adds no SAN — and clients have matched SANs rather than the
 common name for years.
@@ -458,16 +459,16 @@ common name for years.
 install on Debian, at `systemctl enable --now openvox-ca` on EL — and point
 `tls_cert`/`tls_key` at it — see [installing from a
 package](systemd.md#installing-from-a-package). The published container
-images do not need it either: their baked configuration has the CA issue its
-own, through [`serving_cert`](#the-cas-own-serving-certificate), and while that
+images do not need it either: their baked configuration has openvox-ca issue its
+own, through [`serving_cert`](#openvox-cas-own-serving-certificate), and while that
 file is in place this procedure fails, because `serving_cert` keeps TLS on and
 refuses `tls_cert`/`tls_key`. To use it in a container, replace the baked file
 first; see [running a container](container-images.md#running). What follows is
 for a release tarball, a container whose baked configuration you have replaced,
-or a packaged CA whose certificate you are replacing by hand.
+or a packaged install whose certificate you are replacing by hand.
 
 `openvox-ca-ctl generate` needs a running server, so the procedure below issues
-the first serving certificate against this CA started temporarily on loopback
+the first serving certificate against openvox-ca started temporarily on loopback
 with TLS switched off. Once the store holds a CA (from `openvox-ca-ctl setup`,
 or one earlier start), the offline `openvox-ca generate` issues it with no server
 running instead; it refuses on a store that holds no CA. A serving certificate
@@ -482,7 +483,7 @@ do](storage-backends.md#what-the-lock-cannot-do-and-why-the-rule-matters-more-th
 says where it does not hold. Stop the service rather than rely on it. Then:
 
 ```bash
-# Your configured cadir. The CA writes the serving key under it, and pointing
+# Your configured cadir. openvox-ca writes the serving key under it, and pointing
 # --out-dir at the same place keeps a second copy from being left elsewhere.
 # The path the systemd unit grants as its one writable directory, so this is
 # also what the unit expects cadir to be.
@@ -500,7 +501,7 @@ for _ in $(seq 1 300); do
   sleep 1
 done
 curl -sf http://127.0.0.1:8140/puppet-ca/v1/certificate/ca >/dev/null || {
-  echo "the CA did not become ready" >&2; kill $PCA_PID; exit 1; }
+  echo "openvox-ca did not become ready" >&2; kill $PCA_PID; exit 1; }
 
 openvox-ca-ctl generate \
   --server-url http://127.0.0.1:8140 \
@@ -517,7 +518,7 @@ force, which matters more than it looks.
 
 > **Warning:** do not reach for `--config /dev/null` here. It switches TLS off
 > too, but it discards `storage_backend`, `sql_dsn` and `ca_key_provider` along
-> with everything else. On any backend other than `filesystem` the temporary CA
+> with everything else. On any backend but `filesystem` the temporary process
 > then finds nothing under `cadir` and **bootstraps a second CA**, with the same
 > subject as the real one and no warning that it has done so. The serving
 > certificate would be issued by that impostor, every agent would reject it, and
@@ -538,14 +539,14 @@ a SAN and is on by default but can be turned off.
 
 ### After it is issued
 
-The CA writes the private key to `<cadir>/private/puppet.example.com_key.pem`
+openvox-ca writes the private key to `<cadir>/private/puppet.example.com_key.pem`
 on **every** backend: server-generated per-subject keys always go to local disk
 and never to the configured store (see [storage
-backends](storage-backends.md)), so a CA on Postgres or etcd still keeps a copy
+backends](storage-backends.md)), so openvox-ca on Postgres or etcd still keeps a copy
 of its serving key on its own filesystem — worth knowing when deciding what to
 back up and what to protect. `openvox-ca-ctl` saves its own copy into
 `--out-dir`, which is why the command above points that at the same directory:
-it lands on the file the CA just wrote, with the same contents, instead of
+it lands on the file openvox-ca just wrote, with the same contents, instead of
 leaving a second private key somewhere else. That is also why `CADIR` has to
 match the `cadir` the server is actually using — `openvox-ca-ctl` does not
 create the directory. It checks that the directory exists before it asks for a
@@ -555,7 +556,7 @@ and the error says to run `clean --certname` before trying again.
 Left at its default, `--out-dir` writes into the current working directory.
 
 Only the certificate depends on the backend. It is printed on stdout, and with
-the **filesystem** backend the CA also keeps it at
+the **filesystem** backend openvox-ca also keeps it at
 `<cadir>/signed/puppet.example.com.pem` — so there both paths in the example
 config already exist, and `tls_cert`/`tls_key` can be set and the service
 started. On any other backend the certificate is in the store rather than on
@@ -563,14 +564,14 @@ disk, so capture what `generate` prints, put it somewhere the service can read,
 and point `tls_cert` at that before starting.
 
 > **Note:** capture it somewhere other than `<cadir>/signed/`. A shell
-> redirection creates the file before the request is made, the CA reads that
+> redirection creates the file before the request is made, openvox-ca reads that
 > as a certificate already issued for the name, and `generate` fails with
 > `certificate already exists` — which is also what a second run for the same
 > name gets. Use `openvox-ca-ctl clean --certname` first to reissue.
 
 While TLS is off, the whole admin API is unauthenticated: the authorisation
 middleware is only installed when TLS is configured — `tls_cert` and `tls_key`,
-their environment equivalents, or [`serving_cert`](#the-cas-own-serving-certificate) —
+their environment equivalents, or [`serving_cert`](#openvox-cas-own-serving-certificate) —
 and the server logs a warning saying so at every start. So
 `--host 127.0.0.1` is not decoration — treat it as required, and keep the
 window short. On an ordinary configuration the server would refuse to serve
@@ -583,22 +584,22 @@ loopback bind is the only thing standing between an unauthenticated
 
 [Migrating from Puppet
 Server](migrating-from-puppet-server.md#step-7-start-openvox-ca) mints a
-serving certificate for the CA at Step 7 as well, in a context where no
+serving certificate for openvox-ca at Step 7 as well, in a context where no
 configuration file exists yet — so it passes `--cadir` explicitly rather than
 relying on one.
 
-The block above assumes a shell that owns the CA process, which is not how the
+The block above assumes a shell that owns the process, which is not how the
 two production deployments in these docs work:
 
 - Under [systemd](systemd.md) the unit is already bound to the port it
   serves — 8140 from a release tarball, 8141 from a package — so stop it
   first; on `filesystem` or `sqlite` it also holds the store's lock, and the
-  temporary CA is refused while it runs. It also runs as a dedicated user, so run both commands as that user
+  temporary instance is refused while it runs. It also runs as a dedicated user, so run both commands as that user
   rather than under plain `sudo` — `sudo -u puppet openvox-ca --tls-cert=
   ...`. Anything created as `root` is left behind for a service that is not
   root: directories most of all, since they are created `0750` and the service
   then cannot write in them at all, and the private key, which is written
-  directly at `0600` and would simply be unreadable. Note that running the CA
+  directly at `0600` and would simply be unreadable. Note that running openvox-ca
   by hand this way gets none of the unit's hardening — including the `LimitCORE=0`
   that keeps a crash from writing the decrypted CA key into a core dump — so
   keep it to the length of this procedure.
@@ -610,7 +611,7 @@ two production deployments in these docs work:
 A serving certificate is not checked by the TLS stack that presents it, so a
 wrong one is silent on this side and fatal on the other. The server therefore
 inspects the keypair itself, at startup and on every reload, and warns rather
-than refusing — a CA that will not start is worse than one agents distrust,
+than refusing — an openvox-ca that will not start is worse than one agents distrust,
 since the CRL and the public endpoints keep working either way:
 
 ```text
@@ -638,7 +639,7 @@ authorisation middleware is not installed either, so it goes to any caller that
 can reach the listener. The route therefore refuses with `403 Forbidden` and the
 body `private key delivery requires TLS` whenever the server has no TLS of its
 own — neither `tls_cert`/`tls_key` nor
-[`serving_cert`](#the-cas-own-serving-certificate) — whatever address it is
+[`serving_cert`](#openvox-cas-own-serving-certificate) — whatever address it is
 bound to, and whether or not `no_tls_required` is set. Each refusal is logged at
 warning level as `Generate refused: TLS is not configured`, with the remedy.
 
@@ -648,9 +649,9 @@ need it:
 
 - the loopback bootstrap under [issuing one](#issuing-one), which passes the
   flag for that one start;
-- a CA behind a proxy that terminates TLS, with `no_tls_required`. There the
+- openvox-ca behind a proxy that terminates TLS, with `no_tls_required`. There the
   proxy is all that decides who reaches the route, and anything that can reach
-  the CA's own port directly gets a key as well.
+  openvox-ca's own port directly gets a key as well.
 
 It defaults to `false` and has no effect when TLS is configured. While it is
 set the server warns at startup: an `INSECURE:` warning when TLS is off and the
@@ -662,7 +663,7 @@ needs neither TLS nor this setting.
 
 ## Revocation across replicas
 
-The CA answers "is this certificate revoked?" from a copy of the CRL it holds in
+openvox-ca answers "is this certificate revoked?" from a copy of the CRL it holds in
 memory, not from storage — the check is on the hot path of every authenticated
 request, and it also backs the OCSP responses this replica signs. The copy is
 loaded at startup and rewritten whenever *that* process re-signs the CRL, which
@@ -723,7 +724,7 @@ To confirm propagation, compare `openvoxca_crl_cached_number` (per replica)
 against `openvoxca_crl_number` (from storage) — see
 [metrics](metrics.md#watching-revocation-propagate).
 
-Restarting a replica also reloads its CRL. The sync installs only a CRL this CA
+Restarting a replica also reloads its CRL. The sync installs only a CRL openvox-ca
 signed, picking out the newest such block wherever it sits in the stored chain —
 the same selection the startup loader and the re-sign paths make. A stored chain
 carrying nothing of ours leaves the replica on the CRL it already holds and
@@ -736,8 +737,8 @@ repaired.
 
 When openvox-ca runs as an intermediate, agents doing full-chain revocation
 checking — Puppet's default `certificate_revocation = chain` — need the
-ancestors' CRLs as well as this CA's own. openvox-ca publishes them alongside
-its own CRL at `GET /puppet-ca/v1/certificate_revocation_list/ca`, from one of
+ancestors' CRLs as well as the CA certificate's own. openvox-ca publishes them
+alongside the CA certificate's own CRL at `GET /puppet-ca/v1/certificate_revocation_list/ca`, from one of
 two sources in the `crl_chain` block:
 
 - **`crl_chain.urls`**: openvox-ca fetches each ancestor's CRL itself, over
@@ -807,7 +808,7 @@ than from the CRLs' lifetime. An upstream publishes a new CRL as soon as it
 revokes something, not on its CRL's schedule.
 
 **Moving from `crl_chain.file` to `urls`, choose the interval again.** With a
-file, `refresh_interval_sec` set only how often the CA re-read it; whatever
+file, `refresh_interval_sec` set only how often openvox-ca re-read it; whatever
 wrote the file fetched on its own schedule. With `urls` the same setting is the
 fetch interval: every replica fetches every entry that often. A value chosen
 for re-reading a file, such as 900 seconds beside an hourly fetcher, therefore
@@ -835,14 +836,14 @@ handing agents a chain with an ancestor missing, which they reject. On a store
 that already holds one, the server is ready at once and fetches in the
 background — even when every stored upstream CRL has expired, because a pod that
 is already running stays ready in that state, and a restart (a node drain, a
-chart upgrade) must not take a degraded CA out of its Service until the upstream
+chart upgrade) must not take a degraded pod out of its Service until the upstream
 recovers. A lapsed chain is what the expiry and fetch alerts report. The hold is
 decided once, at startup, and released by the first round that stores an
 upstream CRL, an expired one that is still the newest available included. A
 stored chain that cannot be *read* at startup counts as empty and is held, with
 a `WARN` line naming the cause; the first round to store a CRL releases it once
 storage answers again. One that reads but cannot be *decoded* — or holds no CRL
-at all, not even this CA's own — is not held, with a `WARN` line saying so:
+at all, not even openvox-ca's own — is not held, with a `WARN` line saying so:
 every merge fails on it until it is repaired, so no round could release a hold,
 and a pod already running when it broke stays ready too. Those failing merges
 are what report it, through `OpenVoxCACRLUpdateFailing`. `/healthz/startup` does
@@ -850,7 +851,7 @@ not wait, so a held pod keeps running and retrying rather than being restarted.
 Its retries back off, up to `refresh_interval_sec`, so after fixing what blocked
 it — an egress rule, a CA bundle — either wait for the next round or restart the
 pod; it does not notice the fix sooner. Once ready, a failing fetch never makes
-it unready again: a stale chain is better than no CA, and the fetch metrics
+it unready again: a stale chain is better than no service, and the fetch metrics
 below are what report it.
 
 **Check every URL after switching to `crl_chain.urls`.** On a store that
@@ -878,7 +879,7 @@ What each entry's result does:
 | a CRL no certificate in the CA bundle signed | nothing from this entry | failure; also `openvoxca_crl_chain_discarded_total` |
 | a delta CRL, or one with an issuing distribution point | the published one, unchanged: such a CRL is genuinely signed but is not its issuer's full list, so it cannot stand in for one — which is what keeps an attacker on a plain `http://` entry to withholding, as they cannot substitute a partial list | failure; also `openvoxca_crl_chain_discarded_total` |
 | an expired CRL | the CRL, if it is newer than the published one, since it is still better than what agents hold | failure |
-| this CA's own CRL | nothing: this CA's own is rebuilt from the inventory, and the entry is otherwise ignored, though the round may then not remove an ancestor | failure |
+| the CA certificate's own CRL | nothing: openvox-ca rebuilds that CRL from the inventory, and the entry is otherwise ignored, though the round may then not remove an ancestor | failure |
 | no CRL: a connection or TLS failure, an HTTP status other than 200, a body that is not exactly one CRL, more than 4 MiB as received, a CRL over 4 MiB as PEM, or no answer within `fetch_timeout_sec` | unchanged | failure |
 
 So a success is a **usable, current** CRL. A response that arrives with a 200
@@ -896,8 +897,8 @@ when all four of these hold:
 1. **Complete:** every entry yielded its issuer's full CRL, signed by a
    certificate in the CA bundle, so the round knows which ancestors the list
    covers. An entry serving a delta or IDP-scoped CRL names no ancestor, so it
-   leaves the round incomplete. An entry serving this CA's own CRL is ignored
-   here, but see rule 3.
+   leaves the round incomplete. An entry serving the CA certificate's own CRL is
+   ignored here, but see rule 3.
 2. **Authenticated:** every entry was fetched over `https://` or read from a
    `file:///` path. Nothing ties an entry to the ancestor it is meant to serve,
    so over plain `http://` an attacker on the path could answer one entry with
@@ -905,12 +906,12 @@ when all four of these hold:
    ancestor dropped. Once dropped, there is nothing published to compare a
    later CRL against, and an older one from before a revocation could be
    published as though the ancestor were new.
-3. **No entry served this CA's own CRL.** Such an entry is a misconfiguration
-   and fails, but is ignored for completeness so that it does not leave every
-   round partial. It still may not let a round remove: this CA's CRL is public,
-   so whoever controls an entry's origin could serve it in place of the
-   ancestor's and have that ancestor dropped, with the consequence rule 2
-   describes.
+3. **No entry served the CA certificate's own CRL.** Such an entry is a
+   misconfiguration and fails, but is ignored for completeness so that it does
+   not leave every round partial. It still may not let a round remove:
+   the CA certificate's CRL is public, so whoever controls an entry's origin could serve
+   it in place of the ancestor's and have that ancestor dropped, with the
+   consequence rule 2 describes.
 4. **Unambiguous:** no two entries named the same ancestor. Two that do may be
    mirrors, or one may be pointed at the wrong CA; either way the round cannot
    tell which ancestors the list meant.
@@ -936,7 +937,7 @@ remaining `http://` entry with a `file:///` entry holding a copy of the same CRL
 (downloaded once, by hand), then put the `http://` entries back once a round has
 run — the first runs at startup. Re-importing the chain without the ancestor
 (`openvox-ca-ctl import --crl-chain`) does the same, but only where that command
-works: the filesystem backend, a CA key on disk, and the CA stopped. While a
+works: the filesystem backend, a CA key on disk, and openvox-ca stopped. While a
 rolling update adds or removes an entry, replicas on the old and new lists can
 disagree for a round or two.
 
@@ -977,8 +978,8 @@ not merely started alongside it.**
 
 The refresh job runs a pass immediately rather than waiting out its first tick,
 so a file already in place is picked up at startup. A file that is not there
-*yet* is not an error — an absent file is no statement, as below — so the CA
-starts, publishes its own CRL alone, and does not look again until
+*yet* is not an error — an absent file is no statement, as below — so openvox-ca
+starts, publishes the CA certificate's own CRL alone, and does not look again until
 `crl_chain.refresh_interval_sec` elapses. For that whole interval every agent on
 the default `certificate_revocation = chain` rejects the CRL it is served.
 
@@ -999,12 +1000,12 @@ Nothing rescues that window:
 - **The other trigger does not fire.** The file is re-read on every CRL
   amendment too, but amendments come from revoking or cleaning a certificate —
   operator activity, not something a fleet of agents failing verification
-  produces. Nor does the scheduled re-sign of this CA's own CRL, which runs only
-  as that CRL nears expiry, and a CA that has just started has just signed one.
+  produces. Nor does the scheduled re-sign of the CA certificate's own CRL, which runs only
+  as that CRL nears expiry, and a replica that has just started has just signed one.
 
 If the writer would be fetching the CRLs over HTTP, use
 [`crl_chain.urls`](#fetching-upstream-crls) instead, which has no such window:
-the CA holds readiness itself on a store with no upstream CRL. Otherwise, gate
+openvox-ca holds readiness itself on a store with no upstream CRL. Otherwise, gate
 the server on the file rather than leaving it to the timer. In
 Kubernetes that is a native sidecar: run whatever writes the file as an
 `initContainer` with `restartPolicy: Always`, and give *that container* a
@@ -1033,8 +1034,8 @@ look:
 
 | The file is | What gets published | Why |
 | --- | --- | --- |
-| **absent** | the chain already published, unchanged | An absent file is *no statement*, not a statement that the chain should be empty. It has to be: this path runs on every CRL amendment, so a single revocation on a replica whose Secret has not mounted yet would otherwise truncate the chain for the whole fleet — permanently, because this CA cannot re-sign another CA's list. |
-| **empty**, or nothing but whitespace | this CA's own CRL only | An empty file *is* a statement. This is how you say "publish nothing extra". It is also what a failed `cat >` leaves behind, so it is logged at `ERROR` — see the note on atomic writes below. |
+| **absent** | the chain already published, unchanged | An absent file is *no statement*, not a statement that the chain should be empty. It has to be: this path runs on every CRL amendment, so a single revocation on a replica whose Secret has not mounted yet would otherwise truncate the chain for the whole fleet — permanently, because openvox-ca cannot re-sign another CA's list. |
+| **empty**, or nothing but whitespace | the CA certificate's own CRL only | An empty file *is* a statement. This is how you say "publish nothing extra". It is also what a failed `cat >` leaves behind, so it is logged at `ERROR` — see the note on atomic writes below. |
 | **unparseable** | the chain already published, unchanged | The refresh fails and is counted. Note this also blocks **revocation** until the file is fixed: refusing to publish half a chain is deliberate, but it does couple CRL amendment to a file refreshed outside openvox-ca. |
 | **truncated, or not a CRL bundle** | the chain already published, unchanged | Refused, not read as an empty declaration. A file that does not end on a PEM block boundary, or that decodes to no CRL at all — a block cut mid-write, DER, a certificate bundle, an HTML error page — is a read that failed, not the operator asking for an empty chain. Only an empty file means that. Leading and interleaved commentary is fine; see below. |
 | **carrying a CRL older than the one published** | the newer, already-published CRL for that ancestor; everything else from the file | Not a failure and **not** a block on revocation: the published chain is correct, so the older CRL is simply passed over and counted by `openvoxca_crl_chain_regressed_total`. |
@@ -1045,7 +1046,7 @@ look:
 
 > **The one revocation this does not block is auto-renewal's, under
 > `superseded_cert_revoke_after_sec: 0`.** When an agent renews with that
-> setting, the CA revokes the certificate it just replaced
+> setting, openvox-ca revokes the certificate it just replaced
 > (`revoke_on_auto_renew`, on by default) inside the renewal, on a best-effort
 > basis: a failure there is logged
 > (`AutoRenew: failed to retire replaced certificate`) and the renewal is allowed
@@ -1069,7 +1070,7 @@ that catches a `cat >` mid-write sees a file that does not end on a PEM block
 boundary, which is refused rather than acted on: revocations fail until the next
 complete write lands, and that is deliberate. Treating a truncated read as "the
 operator says publish nothing" would delete the ancestor CRLs permanently, since
-this CA cannot re-sign them.
+openvox-ca cannot re-sign them.
 
 The file may carry non-PEM commentary — `openssl crl -text` output is a bundle
 of exactly this shape, since its human-readable dump *precedes* each block and
@@ -1094,7 +1095,7 @@ successfully forever and never changes — the feature becomes a silent no-op.
 No metric distinguishes that from a healthy file:
 `openvoxca_crl_chain_last_read_timestamp_seconds` advances on every read either
 way, because the read genuinely succeeds — it is the content that is frozen.
-What catches it is the consequence — `OpenVoxCAUpstreamCRLExpiringSoon` firing on a CA that
+What catches it is the consequence — `OpenVoxCAUpstreamCRLExpiringSoon` firing on a deployment that
 *has* `crl_chain.file` configured is the `subPath` signature. That warning comes
 when a tenth of the CRL's life is left, three days on a 30-day CRL; raise the
 mixin's `upstreamCRLExpiryWarningSeconds` floor if whoever fixes the file needs
@@ -1153,11 +1154,11 @@ discarded on every refresh. That is visible rather than silent:
 `openvoxca_crl_chain_discarded_total` counts it and the shipped mixin alerts on
 it as `OpenVoxCAUpstreamCRLDiscarded`.
 
-A CRL this CA issued is ignored if found in the file — its own is always rebuilt
-from the inventory, and a stale copy must not be able to supersede live
-revocations.
+A CRL signed by the CA certificate is ignored if found in the file — openvox-ca
+always rebuilds that one from the inventory, and a stale copy must not be able
+to supersede live revocations.
 
-Refreshing the chain re-signs this CA's own CRL, so its number advances even
+Refreshing the chain re-signs the CA certificate's own CRL, so its number advances even
 when no certificate was revoked. That is harmless (the number need only
 increase) and is the price of having one write path rather than a second,
 subtler one.
@@ -1166,7 +1167,7 @@ Per-issuer freshness is reported as
 `openvoxca_crl_chain_next_update_timestamp_seconds{issuer}`, with
 `openvoxca_crl_chain_this_update_timestamp_seconds{issuer}` beside it,
 deliberately separate from `openvoxca_crl_next_update_timestamp_seconds`, which
-continues to mean *this CA's own* CRL. An expiring upstream CRL is fixed at the
+continues to mean *openvox-ca's own* CRL. An expiring upstream CRL is fixed at the
 parent CA, not here, so it gets its own alert with its own runbook — see the
 [mixin](https://github.com/voxpupuli/openvox-ca/tree/main/mixin). That alert
 warns once less than a tenth of the CRL's own lifetime remains, so the notice
@@ -1333,7 +1334,7 @@ That refusal can be provoked. With each IPv6 address counted on its own, one
 host holding a routed `/64` can fill the cap by itself, at about 1,700 requests
 a second for a minute, and every new client on that replica is then refused
 until windows expire: new verifiers, and new agents submitting their first
-CSR. Plan for it if the CA is reachable over IPv6 from networks you do not
+CSR. Plan for it if openvox-ca is reachable over IPv6 from networks you do not
 control.
 
 The address is the TCP peer's. `X-Forwarded-For` and similar headers are not
@@ -1341,7 +1342,7 @@ trusted, because the server takes direct connections and has no trusted-proxy
 setting, and the server does not accept the PROXY protocol. So behind a proxy
 that does not preserve the client's address, the per-IP limits become one
 shared bucket per replica. TLS passthrough through haproxy-ingress, the
-chart's [Ingress](helm-chart.md#ingress) setup, is the measured case: the CA
+chart's [Ingress](helm-chart.md#ingress) setup, is the measured case: openvox-ca
 sees every connection come from the controller's address. Then:
 
 - `csr_rate_limit`, 60 a minute by default, is one budget for every agent
@@ -1372,10 +1373,10 @@ rate_limit_ipv6_prefix_length: 64   # 1-128; 128, the default, is per address
 to one host or one LAN, and `56` or `48` suit sites where one customer or
 attacker holds a larger allocation. The cost is that every legitimate client
 inside the prefix shares one budget too: a site whose verifiers or agents
-reach the CA from many addresses in one `/64` needs a limit sized for all of
+reach openvox-ca from many addresses in one `/64` needs a limit sized for all of
 them. The setting covers `csr_rate_limit` as well, and IPv4 addresses,
 including IPv4-mapped IPv6 ones, are always counted one by one. A value outside
-1-128 refuses startup. The advice above is for clients that reach the CA
+1-128 refuses startup. The advice above is for clients that reach openvox-ca
 directly: behind a proxy that hides their addresses, such as TLS passthrough
 through haproxy-ingress, every request carries the proxy's address and the
 setting changes nothing.
@@ -1392,10 +1393,9 @@ Everything in this section applies only while `enable_ocsp` serves the
 responder.
 
 The responder answers from a second per-process copy of shared state: an index
-of every serial this CA has issued, built from the inventory. A serial the index
-does not hold is answered `unknown` — before the CRL is consulted at all — so
-the index decides whether the responder will speak about a certificate, and the
-CRL decides what it says.
+of every serial in the inventory. A serial the index does not hold is answered
+`unknown` — before the CRL is consulted at all — so the index decides whether
+the responder will speak about a certificate, and the CRL decides what it says.
 
 Like the CRL cache, that index is built at startup, and a process adds only its
 own issuances to it. On the shared backends a replica would therefore answer
@@ -1446,7 +1446,7 @@ stops the job with `enable_ocsp`.
 
 Note what the cost scales with: certificates **ever issued**, not certificates
 currently valid, because the inventory keeps a row per issuance for the life of
-the CA. On a long-lived or high-churn fleet that grows without bound, and the
+the store. On a long-lived or high-churn fleet that grows without bound, and the
 knob that bounds it is `enable_expired_cert_cleanup`, which is off by default —
 it prunes rows for certificates that expired more than
 `expired_cert_retention_sec` ago, and so caps what this job (and the startup
@@ -1461,7 +1461,7 @@ rows does about N/100 full passes over I — 1,500 of them for 150,000 expired
 certificates. A step that drops entries from the CRL also re-signs it, which
 re-runs the Kubernetes export for any `kubernetes_export` target carrying the
 CRL and, on etcd, writes a new revision of the CRL until compaction. Each step
-also holds the CA's in-memory lock for its whole length (the prune, the CRL
+also holds openvox-ca's in-memory lock for its whole length (the prune, the CRL
 re-sign and the deletions after it), at most 15 seconds plus any CA signature in
 flight, and that lock is not only issuance's: OCSP answers, cached ones
 included, wait on it too, once a step for as long as the pass lasts. The
@@ -1494,7 +1494,7 @@ Every replica re-reads the whole inventory once per
 `inventory_verify_interval_sec` (five minutes by default) and checks it against
 its stored integrity value: the whole-blob HMAC, or the hash-chain head on the
 backends that store rows. It runs on every backend, whatever `enable_ocsp`
-says, so an edit made outside the CA is reported within an interval rather
+says, so an edit made outside openvox-ca is reported within an interval rather
 than at the next restart.
 
 ```yaml
@@ -1505,7 +1505,7 @@ A pass takes no cluster lock and writes nothing. A mismatch counts into
 `openvoxca_inventory_verify_failures_total{reason="tampered"}`, which the
 shipped `OpenVoxCAInventoryTampered` alert pages on, and an inventory that
 cannot be read at all counts under `reason="read_error"` instead. Neither stops
-the CA. What a mismatch means is in
+openvox-ca. What a mismatch means is in
 [the inventory store's design notes](development/inventory-store.md), and once
 the cause is established,
 [`openvox-ca rebuild-inventory-hmac`](operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity)
@@ -1595,9 +1595,9 @@ too low. Shedding under an unauthenticated flood is the bound doing its job.
 
 ## Clock skew and NotBefore
 
-Every **leaf** certificate this CA issues is backdated: its `NotBefore` is set a
+Every **leaf** certificate openvox-ca issues is backdated: its `NotBefore` is set a
 little earlier than the moment it was signed, so a client whose clock is behind
-the CA's still accepts a certificate that has just been issued. Without it, an
+openvox-ca's still accepts a certificate that has just been issued. Without it, an
 agent running a few seconds slow rejects its own brand-new certificate as not
 yet valid.
 
@@ -1615,8 +1615,8 @@ certificates that are valid only in the future. So is anything above 30 days,
 for the same reason in the other direction: this is a clock-skew tolerance, and
 a certificate valid that far before it was issued is not one.
 
-It does **not** govern the CA's own certificate, which is backdated a fixed 24
-hours when the CA is bootstrapped. That one is written once, by the process that
+It does **not** govern the CA certificate, which is backdated a fixed 24
+hours at bootstrap. That one is written once, by the process that
 creates it, and nothing renews it on a timer, so this setting does not reach it.
 
 The setting also feeds the managed-certificate renewal decision, which derives
@@ -1662,7 +1662,7 @@ window is open, the predecessor is on the pending-supersession list
 
 **The window is a deliberate weakening, and because it is the default it is one
 you inherit rather than choose.** For its whole length the replaced certificate
-is still a credential this CA accepts, and on the CSR-body (re-key) renewal path
+is still a credential openvox-ca accepts, and on the CSR-body (re-key) renewal path
 the replaced *private key* is too, since that path issues against a new key and
 the old one keeps working until its certificate is revoked. Everything a
 compromised predecessor could do, it can still do until the sweep catches up.
@@ -1702,7 +1702,7 @@ Some things worth knowing before you rely on it:
 - **The sweep runs whatever the setting says, including zero.** It is the only
   thing that drains the list, so gating it on the delay would strand every entry
   recorded under an earlier configuration — including one recorded before an
-  operator set the window to 0. On a CA that has never recorded a supersession
+  operator set the window to 0. On a store that has never recorded a supersession
   each pass is a single absent-key read taking no cluster lock: the sweep rules
   the work out before acquiring one.
 - **A pass costs one CRL re-sign per 100 due certificates.** The sweep
@@ -1740,7 +1740,7 @@ Some things worth knowing before you rely on it:
   full-lifetime successor and leave the window behind. If the list cannot be
   read, renewals are refused rather than admitted — and that check runs whatever
   the window setting says, so a store that cannot serve the
-  `superseded` key refuses renewals even on a CA that never enabled one.
+  `superseded` key refuses renewals even on a deployment that never enabled one.
 - **The sweep interval is added to the window in the worst case.** A certificate
   due at 12:00 is revoked on the first pass after that, so keep
   `superseded_cert_sweep_interval_sec` (15 minutes by default) well below the
@@ -1762,11 +1762,11 @@ Some things worth knowing before you rely on it:
 
 `managed_certs` is how openvox-ca issues and renews certificates for OpenVox
 components without anybody hand-issuing them, converting them to Secrets, and
-hand-renewing them later. Install the CA with this configured and the component
+hand-renewing them later. Install openvox-ca with this configured and the component
 certificates exist and stay current.
 
 It is not a general-purpose certificate authority for a cluster. A certificate
-the CA does not like is refused rather than accommodated, and the set of things
+openvox-ca does not like is refused rather than accommodated, and the set of things
 it will issue is exactly the set an administrator wrote in this file.
 
 ```yaml
@@ -1819,10 +1819,10 @@ until a pass succeeds (see [metrics](metrics.md#managed-certificates)).
 | `key_algo` / `key_size` | no | `leaf_key_algo` / `leaf_key_size`, then the built-in |
 | `reuse_key` | no | `false` — re-key on every renewal |
 
-`ttl`, `revoke_after` and the key settings **inherit the CA-wide setting** when
+`ttl`, `revoke_after` and the key settings **inherit the global setting** when
 unset rather than resetting to a built-in, so raising `leaf_validity_days`
 lengthens a managed certificate that did not set its own `ttl`. (`usages` and
-`reuse_key` have no CA-wide counterpart; unset means the built-in.)
+`reuse_key` have no global counterpart; unset means the built-in.)
 
 **`renew_before` follows the lifetime when unset.** The window is then a third
 of each certificate's forward lifetime — its validity less `leaf_backdate_sec`
@@ -1861,17 +1861,17 @@ seconds are unreadable at thirty days. The `2160h`-for-ninety-days wart is the
 price. A bare number is refused rather than guessed, because `ttl: 2160` could
 mean either unit.
 
-**`certname` goes through the CA's grammar for a name it issues**, so a bad
+**`certname` goes through openvox-ca's grammar for a name it issues**, so a bad
 name — one ending in `.` or `-` included — is refused at startup rather than
 discovered at issuance, and each name occupies
 the ordinary inventory slot for that subject. The certname `ca` is refused at
 startup as well, here and in `serving_cert`: no path that generates a private
 key accepts it, because the key `POST /generate/ca` writes would be
-`private/ca_key.pem`, easily taken for the CA's own key. Choose another
+`private/ca_key.pem`, easily taken for the CA private key. Choose another
 certname.
 
 **Two managed certificates cannot share a certname**, and neither can a managed
-certificate and [`serving_cert`](#the-cas-own-serving-certificate): both are
+certificate and [`serving_cert`](#openvox-cas-own-serving-certificate): both are
 refused at startup, naming both entries, because they would replace each other
 on every pass. **A managed certificate and an agent sharing one is not prevented**, and
 cannot be — an agent enrols whenever it likes, long after this configuration
@@ -1891,13 +1891,14 @@ under.
 
 **Displacement is reported, not prevented, and that is the one case `reuse_key`
 does not protect against.** The key-reuse check asks whether the stored key
-belongs to a certificate this CA issued for this certname — so another
-subject's material is rejected, but a certificate this CA issued for *this*
-certname which the entry did not issue satisfies it. If such a certificate and
-its key are in the store, `reuse_key` will reuse that key. The CA logs the
-displaced serial and the command that retires it rather than revoking anything
-on its own, because the certificate is a legitimate one for that name and the
-CA cannot tell an operator's deliberate hand-off from a mistake.
+belongs to a certificate issued under the CA certificate for this certname — so
+another subject's material is rejected, but a certificate for *this* certname,
+signed by the CA certificate but not written by this entry, satisfies it. If
+such a certificate and its key are in the store, `reuse_key` will reuse that
+key. openvox-ca logs the displaced serial and the command that retires it rather
+than revoking anything on its own, because the certificate is a legitimate one
+for that name and openvox-ca cannot tell an operator's deliberate hand-off from
+a mistake.
 
 **A certificate can be named four ways**, and at least one name of some kind is
 required. `names` carries the DNS entries, and `ip_addresses`,
@@ -1911,7 +1912,7 @@ because there is nothing to infer them from: a list of strings that might be a
 hostname, an address or an email address is exactly the guess the `store` block
 refuses to make.
 
-An address the CA cannot parse, or a URI with no scheme, is refused at startup
+An address openvox-ca cannot parse, or a URI with no scheme, is refused at startup
 naming the string. Both would otherwise reach the certificate as a name that
 matches nothing, on a certificate that looks perfectly well-formed.
 
@@ -1946,13 +1947,13 @@ wide window, and again for every entry once the CA certificate is inside one
 
 **`revoke_after` tells zero from unset.** `revoke_after: 0` means revoke the
 predecessor inside the reconcile pass, with no overlap at all; omitting the key
-inherits the CA's window. Both are useful and they are not the same thing. See
+inherits the global window. Both are useful and they are not the same thing. See
 [Delayed supersession](#delayed-supersession) for what the window buys.
 
 **`usages` narrows what the certificate may be used for**, and a narrowing takes
-effect at the next reconcile pass rather than at natural expiry — the CA treats
+effect at the next reconcile pass rather than at natural expiry — openvox-ca treats
 a usage mismatch as grounds to reissue. A component certificate needs
-`clientAuth`, because it is a CA client; `serverAuth` alone is for something
+`clientAuth`, because it is an openvox-ca client; `serverAuth` alone is for something
 that only ever answers handshakes.
 
 **`reuse_key` pins the private key** instead of generating a fresh one on every
@@ -1964,25 +1965,26 @@ key-based selector, or an SPKI pin, names the key, and re-keying breaks it.
 Five things it does not mean, each of which the obvious reading gets wrong:
 
 - **It does not mean "reuse whatever key is in the store".** The key is reused
-  only when it is the private half of a certificate this CA issued for this
-  certname — the CA verifies the stored certificate against its own signature
-  and checks that the key matches it, before any other reasoning. Anything else
-  is replaced with a fresh key and warned about: a key someone else wrote there,
-  a key that does not match the certificate beside it, or a self-consistent
-  certificate and key minted by a different CA. Without that check, being able
-  to **write** the store would be enough to have a key of your choosing
-  certified under this certname. Write access is the point: anyone who can
-  *read* the store already holds the key the CA put there and gains nothing.
-- **A revoked certificate is re-keyed anyway**, and the CA warns. Reissuing over
+  only when it is the private half of a certificate issued under the CA
+  certificate for this certname — openvox-ca verifies the stored certificate's
+  signature against the CA certificate and checks that the key matches it,
+  before any other reasoning. Anything else is replaced with a fresh key and
+  warned about: a key someone else wrote there, a key that does not match the
+  certificate beside it, or a self-consistent certificate and key minted by a
+  different CA. Without that check, being able to **write** the store would be
+  enough to have a key of your choosing certified under this certname. Write
+  access is the point: anyone who can *read* the store already holds the key
+  openvox-ca put there and gains nothing.
+- **A revoked certificate is re-keyed anyway**, and openvox-ca warns. Reissuing over
   the same key would hand back — on a fresh serial, with a full lifetime, and on
   no CRL — exactly the material an operator revoking for key disclosure was
   retiring.
-- **A *reused* key below the CA's key-strength policy is refused, not
+- **A *reused* key below openvox-ca's key-strength policy is refused, not
   replaced.** The entry fails every pass until it is fixed, because silently
-  re-keying would defeat the pin entirely. That applies to a key the CA has
-  established as its own — the pin is real and cannot be honoured. A weak key
-  that is *not* the CA's never reaches that check: the ownership test above
-  replaces it first and the pass succeeds.
+  re-keying would defeat the pin entirely. That applies to a key that passes the
+  ownership test above — the pin is real and cannot be honoured. A weak key that
+  does not pass that ownership test never reaches the strength check: it is
+  replaced first and the pass succeeds.
 - **`key_algo` and `key_size` describe what to *generate*.** A reused key keeps
   whatever it already has, so the settings do not interact: changing them under
   `reuse_key` takes effect only when there is no key to reuse.
@@ -1990,19 +1992,19 @@ Five things it does not mean, each of which the obvious reading gets wrong:
   gets a fresh one, loudly — a pin really is being broken. A first issuance
   generates quietly, because there was never a pin to break.
 
-This is the only path in the CA that reads a leaf private key back, and it reads
-it from the entry's own store. No leaf key reaches the CA's backing store on any
+This is the only path in openvox-ca that reads a leaf private key back, and it reads
+it from the entry's own store. No leaf key reaches openvox-ca's backing store on any
 path.
 
 ### The store
 
 Every entry needs a `store`, naming exactly one of `secret` or `files`. **Which
-one a deployment uses is configuration and is never inferred.** A CA that
-guessed it was in Kubernetes would surprise whoever ran the container
+one a deployment uses is configuration and is never inferred.** If openvox-ca
+guessed it was in Kubernetes, it would surprise whoever ran the container
 deliberately.
 
 A store is the only copy of the private key it holds. Nothing writes a managed
-certificate's key to the CA's backing store or to the local `cadir`: the key is
+certificate's key to openvox-ca's backing store or to the local `cadir`: the key is
 generated, handed to the store, and dropped.
 
 #### `store.secret`
@@ -2015,23 +2017,23 @@ can be mounted or referenced by anything that understands a TLS Secret.
 > be narrowed by `resourceNames` — an object has no name at admission time — so
 > permission to create the Secret is permission to create any Secret in its
 > namespace, including a `kubernetes.io/service-account-token` for any
-> ServiceAccount there. Keep managed certificates in namespaces the CA is
+> ServiceAccount there. Keep managed certificates in namespaces openvox-ca is
 > already trusted in. Where that is not acceptable, pre-create each Secret and
-> grant `get` and `patch` alone, which are narrowed by name; the CA adopts what
+> grant `get` and `patch` alone, which are narrowed by name; openvox-ca adopts what
 > it finds if you set `adopt_existing`, and never needs `create` again.
 >
 > **A Secret store makes in-cluster credentials a startup requirement.** One
-> entry using `store.secret` and the CA refuses to start anywhere it cannot
+> entry using `store.secret` and openvox-ca refuses to start anywhere it cannot
 > build a Kubernetes client — outside a pod, or with no ServiceAccount token
 > mounted. That differs from `kubernetes_export`, which logs the same failure
-> and carries on serving: an export is an auxiliary copy of material the CA
+> and carries on serving: an export is an auxiliary copy of material openvox-ca
 > still serves over HTTP, whereas a managed certificate is load-bearing for the
 > component waiting on it. A file store needs none of this.
 
 | Key | Unset means |
 | --- | --- |
 | `name` | required |
-| `namespace` | the CA pod's own namespace |
+| `namespace` | the openvox-ca pod's own namespace |
 | `labels` / `annotations` | none beyond `app.kubernetes.io/managed-by: cadno` |
 | `adopt_existing` | `false` — see below |
 
@@ -2041,22 +2043,22 @@ well-formed and fails every handshake made against it. It is also why a pass
 that cannot read the CA chain fails rather than writing two of the three —
 server-side apply removes a key its manager stops sending.
 
-**The Secret is fully owned by the CA.** Hand-edited contents are reverted at the
+**The Secret is fully owned by openvox-ca.** Hand-edited contents are reverted at the
 next reconcile, deliberately: an operator who wants different material should
-change this configuration rather than the object. Ownership is per key, so the
-CA owns the three data entries and the label keys it sets and nothing else — a
+change this configuration rather than the object. Ownership is per key, so
+openvox-ca owns the three data entries and the label keys it sets and nothing else — a
 co-tenant's labels and an out-of-band `kubectl label` both survive. Two quiet
 consequences follow: a configured label another manager already owns is taken
 silently, and removing a label from this file removes it from the object.
 
-**`adopt_existing` governs the first write only.** A Secret the CA has never
+**`adopt_existing` governs the first write only.** A Secret openvox-ca has never
 written that already holds somebody else's material is *not* overwritten: the
 pass fails and names the two remedies — set `adopt_existing: true`, or delete
-the Secret and let the CA create it. Drift is the opposite case and is always
-reconciled, including after an external edit reassigns one of the CA's fields.
+the Secret and let openvox-ca create it. Drift is the opposite case and is always
+reconciled, including after an external edit reassigns one of openvox-ca's fields.
 
 A managed certificate's Secret must not also be a `kubernetes_export` target.
-Both write `ca.crt`, and the CA refuses the configuration at startup rather than
+Both write `ca.crt`, and openvox-ca refuses the configuration at startup rather than
 letting the two take the key from each other for ever.
 
 The Helm chart renders the RBAC for this from the entries themselves: `get` and
@@ -2076,12 +2078,12 @@ Kubernetes.
 | `key` | required, absolute |
 | `ca` | no chain is written |
 
-This exists for a reason rather than as a fallback. A CA using an external
-signer or `ca_key_provider: openbao` cannot mint its own serving certificate
+This exists for a reason rather than as a fallback. When openvox-ca uses an external
+signer or `ca_key_provider: openbao`, it cannot mint its own serving certificate
 *through `openvox-ca-ctl generate`*, which needs an admin certificate that does
-not exist until the CA is already serving — and that applies to a systemd unit
-as much as to a pod. [The CA's own serving
-certificate](#the-cas-own-serving-certificate) is the route that does work
+not exist until openvox-ca is already serving — and that applies to a systemd unit
+as much as to a pod. [openvox-ca's own serving
+certificate](#openvox-cas-own-serving-certificate) is the route that does work
 there, and it uses this same store.
 
 Two things a file store cannot do that a Secret store can, stated rather than
@@ -2091,7 +2093,7 @@ quietly worked around:
   `adopt_existing` has nothing to consult — which is why it is a key of
   `store.secret` and not of the entry. Material already at these paths is judged
   against the entry's spec like any other and replaced when it does not satisfy
-  it; a certificate this CA did not issue is replaced on that ground alone.
+  it; a certificate openvox-ca did not issue is replaced on that ground alone.
 - **A write is not atomic across the pair.** Each file is written to a temporary
   path and renamed, so no reader ever sees a half-written file, but two renames
   are two operations. A reader that catches the gap sees one issuance's
@@ -2100,22 +2102,22 @@ quietly worked around:
   fires on a pair that is already complete.
 
 The key is written `0600`, and the certificate and chain `0644`. **So the file
-store serves a component running as the same user as the CA, and only that.**
+store serves a component running as the same user as openvox-ca, and only that.**
 Neither group ownership nor a directory ACL reaches a `0600` file — the group
 bits are zero, and the atomic write chmods to that mode before the rename, which
 also collapses an ACL's mask. A `chown` applied by hand is discarded at the next
 renewal, because the file is replaced rather than rewritten. A component running
 as a different user needs a mode or ownership setting this store does not have.
 
-**The directory must already exist**; the CA will not create it. One of these
+**The directory must already exist**; openvox-ca will not create it. One of these
 files is a private key, so who may traverse the directory holding it is a
 decision for whoever lays the deployment out rather than one this store should
-guess — and since the component shares the CA's user, the question is which
+guess — and since the component shares openvox-ca's user, the question is which
 *other* users can reach it, which only the operator knows.
 
 **Under the shipped systemd unit it must also be writable, which takes one
 line.** The unit sets `ProtectSystem=strict`, so the whole filesystem is
-read-only to the CA except the CA directory it names in `ReadWritePaths=` —
+read-only to openvox-ca except the CA directory it names in `ReadWritePaths=` —
 `/etc/puppetlabs/puppet/ssl/ca` — and that directory is the `cadir`, which a
 store may not write to. A file store
 therefore needs its directory named in `ReadWritePaths=`:
@@ -2128,7 +2130,7 @@ ReadWritePaths=/etc/openvox/ssl
 
 Name the directory the entries actually write to — the example above uses
 `/etc/openvox/ssl` — and run `systemctl daemon-reload` before restarting, or the
-drop-in is not read. Without it the write fails with a permission error the CA
+drop-in is not read. Without it the write fails with a permission error openvox-ca
 cannot distinguish from a genuine one; it is logged each pass,
 `OpenVoxCAManagedCertificateReissueFailing` fires half an hour later and
 `OpenVoxCAManagedCertificateNeverIssued` an hour later. The unit already
@@ -2151,27 +2153,27 @@ host. What is refused is the cross pair, in either direction: a chain written
 over another entry's certificate or key, or a certificate or key written over
 another entry's chain. Within one entry, all three paths must differ.
 
-**The CA's own paths are refused at startup.** A file store rewrites its files
-on every issuance, so an entry pointed at the CA's own directory would destroy
-the key that signed every certificate this CA has issued — which no backup of
-the certificates can undo. The server refuses to start when a `cert`, `key` or
+**openvox-ca's own paths are refused at startup.** A file store rewrites its files
+on every issuance, so an entry pointed at the CA directory would destroy
+the key that signed every certificate in the inventory — which no backup of
+the certificates can undo. openvox-ca refuses to start when a `cert`, `key` or
 `ca` path is any of:
 
 | Setting | What is reserved |
 | --- | --- |
 | `cadir` | the whole tree: the CA key and certificate, the CRL, and the filesystem and SQLite backends' state |
-| `ca_cert_file`, `ca_key_file` | the CA's own certificate and private key, wherever a local-file override puts them |
-| `tls_cert`, `tls_key` | the pair the CA presents on its own listener |
-| `serving_cert.store.files.cert`, `.key` | the pair the CA issues for its own listener, when it self-provisions into files. Reserved only while `serving_cert` uses a file store. Its `ca` chain file is deliberately **not** reserved, for the same reason two managed entries may share one: every entry writes the same chain from the same source and none reads it back, so a shared chain file is the ordinary shared-host layout. Sharing it with a `managed_certs` entry's own `ca` is allowed; pointing it at that entry's `cert` or `key` is refused at startup, because the chain would overwrite the component's material on every issuance |
+| `ca_cert_file`, `ca_key_file` | the CA certificate and private key, wherever a local-file override puts them |
+| `tls_cert`, `tls_key` | the pair openvox-ca presents on its own listener |
+| `serving_cert.store.files.cert`, `.key` | the pair openvox-ca issues for its own listener, when it self-provisions into files. Reserved only while `serving_cert` uses a file store. Its `ca` chain file is deliberately **not** reserved, for the same reason two managed entries may share one: every entry writes the same chain from the same source and none reads it back, so a shared chain file is the ordinary shared-host layout. Sharing it with a `managed_certs` entry's own `ca` is allowed; pointing it at that entry's `cert` or `key` is refused at startup, because the chain would overwrite the component's material on every issuance |
 | `ca_key_passphrase_file` | what unlocks the CA key |
-| `sql_dsn_file` | the file holding the database DSN, password included, without which the CA cannot open its store at the next start |
-| `crl_chain.file` | the upstream CRL bundle the CA re-reads and republishes |
-| each `file:///` entry in `crl_chain.urls`, as `crl_chain.urls[N]` | an upstream CRL the CA reads and republishes |
-| `logfile` | where the CA writes its log |
+| `sql_dsn_file` | the file holding the database DSN, password included, without which openvox-ca cannot open its store at the next start |
+| `crl_chain.file` | the upstream CRL bundle openvox-ca re-reads and republishes |
+| each `file:///` entry in `crl_chain.urls`, as `crl_chain.urls[N]` | an upstream CRL openvox-ca reads and republishes |
+| `logfile` | where openvox-ca writes its log |
 | `puppet_server_file` | the admin allow list |
 | `autosign_config` | the autosign file or executable |
 | `client_ca[].file`, `client_ca[].crl_file` | each foreign trust domain's anchors and CRLs, named after its entry |
-| `etcd_tls_ca_file`, `redis_tls_ca_file`, `sql_tls_ca_file`, `openbao.tls_ca_file`, `crl_chain.http_config.tls_config.ca_file` | each backend, key-provider or upstream-fetch connection's trust anchor. Reserved for a different reason from the rest of this table: a certificate written over one of these is *trusted as an issuer*, so from then on any certificate this CA signs for that connection's host is accepted for it. The connection keeps working, which is what makes it worth refusing |
+| `etcd_tls_ca_file`, `redis_tls_ca_file`, `sql_tls_ca_file`, `openbao.tls_ca_file`, `crl_chain.http_config.tls_config.ca_file` | each backend, key-provider or upstream-fetch connection's trust anchor. Reserved for a different reason from the rest of this table: a certificate written over one of these is *trusted as an issuer*, so from then on any certificate openvox-ca signs for that connection's host is accepted for it. The connection keeps working, which is what makes it worth refusing |
 | `sql_dsn` | the SQLite database — the inventory, the signed certificates and the CRL — when `storage_backend: sqlite`. A server-backed dialect names no file, and neither does an in-memory database, so neither is reserved |
 | the `--config` file | the configuration the server was started with, which a store writing over would not break until the next restart |
 
@@ -2180,7 +2182,7 @@ to exist yet — and a directory whose name merely starts with the `cadir`'s, su
 as `/var/lib/openvox-ca-components` beside a `cadir` of `/var/lib/openvox-ca`,
 is a different directory and is allowed.
 
-This is a guard against a typo, not a sandbox. The store writes as the CA's user
+This is a guard against a typo, not a sandbox. The store writes as openvox-ca's user
 and can reach anything that user can; the list above is the material that cannot
 be replaced if it is overwritten.
 
@@ -2198,12 +2200,12 @@ a different class from the CA key, which is not reconstructible from anything.
 
 Note where that line falls, because it is not the `*_tls_*` prefix: the
 **anchor** of each of those connections *is* reserved, in the table above, while
-the **certificate and key** beside it are not. The anchor decides who this CA
+the **certificate and key** beside it are not. The anchor decides who openvox-ca
 will believe, so a store writing over it widens trust while the connection keeps
-working. The client pair only proves who this CA is, and losing it stops the
+working. The client pair only proves who openvox-ca is, and losing it stops the
 connection outright.
 `openbao.kubernetes_jwt_file` is excluded for a different reason again: the
-kubelet projects it, so it is not the CA's to protect and replacing it is a pod
+kubelet projects it, so it is not openvox-ca's to protect and replacing it is a pod
 restart.
 That list is not prose: `cmd/openvox-ca/reserved_paths_test.go` walks the
 configuration and fails if a path-shaped setting is neither reserved nor
@@ -2225,9 +2227,9 @@ certificate for `managedCertNeverIssuedFor` (1h by default). Once a certificate
 does exist it has an inventory row like any other, so the ordinary expiry alerts
 cover it.
 
-A [`serving_cert`](#the-cas-own-serving-certificate) entry is one of the
-configured entries this metric and that alert cover, labelled with the CA's own
-certname, and it reads differently from the others. The CA refuses to start
+A [`serving_cert`](#openvox-cas-own-serving-certificate) entry is one of the
+configured entries this metric and that alert cover, labelled with openvox-ca's own
+certname, and it reads differently from the others. openvox-ca refuses to start
 until its own certificate exists, so this entry firing does not mean the
 certificate never appeared — it means one that existed no longer has a live
 inventory row. The rule detects the absence of a non-revoked row rather than a
@@ -2244,19 +2246,21 @@ reconcile on that process failed, and the mixin's
 `managedCertReissueFailingFor` (30m by default). See
 [metrics & monitoring](metrics.md#managed-certificates).
 
-### The certificate that administers this CA
+<a id="the-certificate-that-administers-this-ca"></a>
 
-> **Warning:** admin access to this CA is granted by listing a certname in
+### The certificate that administers openvox-ca
+
+> **Warning:** admin access to openvox-ca is granted by listing a certname in
 > `puppet_server`, and a component certificate carries `clientAuth` because it
-> is a CA client. So **a managed certificate whose certname is listed in
-> `puppet_server` is a CA admin credential, and its store holds that
+> is an openvox-ca client. So **a managed certificate whose certname is listed in
+> `puppet_server` is an openvox-ca admin credential, and its store holds that
 > credential.**
 >
 > That is the intended configuration for OpenVox Server, and it is not new
 > exposure: it is the same trust as OpenVox Server holding its certificate on
 > disk today. But it means the Secret's namespace and RBAC, or the file's
-> ownership and mode, deserve the care the CA's own key gets — and an operator
-> left to infer that a component store is ordinary would infer wrongly. The CA
+> ownership and mode, deserve the care the CA key gets — and an operator
+> left to infer that a component store is ordinary would infer wrongly. openvox-ca
 > says so once at startup for each such entry.
 >
 > **Said once, at startup.** A SIGHUP that adds a certname to
@@ -2267,7 +2271,7 @@ reconcile on that process failed, and the mixin's
 > The listing is what grants the authority; `clientAuth` is what lets it be
 > presented. Neither alone is an admin credential, and narrowing an entry to
 > `usages: [serverAuth]` while leaving its certname in `puppet_server` grants
-> authority the certificate cannot use — which the CA also warns about, because
+> authority the certificate cannot use — which openvox-ca also warns about, because
 > it is almost always a mistake in one setting or the other.
 
 ### When something goes wrong
@@ -2276,18 +2280,18 @@ A pass reports why it is issuing, in a log line naming the entry's certname:
 `absent`, `unparseable`, `key-unusable`, `key-mismatch`,
 `not-issued-by-this-ca`, `names-missing`, `usage-mismatch`, `revoked` or
 `renew-window`. Anything other than `renew-window` appearing repeatedly means
-the store is not holding what the CA writes to it.
+the store is not holding what openvox-ca writes to it.
 
 Deleting a store is a supported remedy and not a disaster: the next pass finds
 it absent and writes a fresh certificate. That is what makes "delete the Secret"
 the answer to a stuck adoption, and it is why the chart keeps `create` in the
 grant.
 
-One case to know about. If the CA holds a certificate at this certname that the
+One case to know about. If openvox-ca holds a certificate at this certname that the
 entry's own store cannot account for — a Secret that was emptied, a file that
 will not parse — the issuance goes ahead and the replaced certificate **stays
 valid**, addressable by serial rather than by name, because `revoke --certname`
-now resolves to the new one. The CA logs the displaced serial and the command
+now resolves to the new one. openvox-ca logs the displaced serial and the command
 that retires it, and the certificate keeps its own inventory row, so an operator
 who missed that line finds it as a second row under one certname:
 
@@ -2295,21 +2299,23 @@ who missed that line finds it as a second row under one certname:
 openvox-ca-ctl revoke --serial <hex>
 ```
 
-## The CA's own serving certificate
+<a id="the-cas-own-serving-certificate"></a>
 
-`serving_cert` makes the CA issue and renew the certificate its own listener
+## openvox-ca's own serving certificate
+
+`serving_cert` makes openvox-ca issue and renew the certificate its own listener
 presents, instead of being handed one through `tls_cert` / `tls_key`.
 
-It exists because the CA cannot otherwise issue that certificate at all. That is
+It exists because openvox-ca cannot otherwise issue that certificate at all. That is
 fine when cert-manager or an operator supplies one, and impossible when the CA
 key is held at a provider: cert-manager cannot act as a CA issuer without the
 key, and `openvox-ca-ctl generate` needs an admin certificate that does not
-exist until the CA is already serving. A deployment with `ca_key_provider:
+exist until openvox-ca is already serving. A deployment with `ca_key_provider:
 openbao` or an external signer has that deadlock, whether it runs as a systemd
 unit or in a pod.
 
 ```yaml
-# Narrowed so the serving pair can sit beside it: the CA reserves the whole
+# Narrowed so the serving pair can sit beside it: openvox-ca reserves the whole
 # cadir subtree against every file store, its own included.
 cadir: /var/lib/openvox-ca/ca
 
@@ -2325,49 +2331,49 @@ serving_cert:
       ca: /var/lib/openvox-ca/ca.crt
 ```
 
-**Changing `cadir` on a CA that already exists moves where the CA looks for its
+**Changing `cadir` on an existing deployment moves where openvox-ca looks for its
 own key and certificate.** The example above is written for a fresh install. On
 an existing deployment, narrowing `cadir` from `/var/lib/openvox-ca` to
-`/var/lib/openvox-ca/ca` points the CA at a directory that does not contain the
+`/var/lib/openvox-ca/ca` points openvox-ca at a directory that does not contain the
 CA tree, and nothing notices: finding no CA there, it bootstraps a new one, and
 every agent that trusts the old CA stops trusting it. With `ca_cert_file` and
 `ca_key_file` set it keeps its key but starts from an empty inventory and an
 empty CRL, so every certificate revoked under the old `cadir`, administrator
 credentials included, authenticates again. Two ways round it:
 
-- **Move the tree.** Stop the CA, `mv` the contents of the old `cadir` into the
+- **Move the tree.** Stop openvox-ca, `mv` the contents of the old `cadir` into the
   new one, then change the setting. Nothing rewrites paths inside the inventory,
-  so the move must be complete before the CA starts again.
+  so the move must be complete before openvox-ca starts again.
 - **Leave `cadir` alone** and put the serving pair somewhere outside it instead —
-  any directory the CA can write that is not under `cadir`. Under systemd that
+  any directory openvox-ca can write that is not under `cadir`. Under systemd that
   means a `ReadWritePaths=` drop-in naming it, because `ProtectSystem=strict`
   makes the CA directory the only writable path; see [systemd](systemd.md). In
   Kubernetes it must still be under `persistence.mountPath`, which the chart
   refuses at install time if it is not; see [the Helm chart](helm-chart.md).
 
-The second needs no downtime and is the safer choice on a CA that is already
+The second needs no downtime and is the safer choice on a deployment that is already
 issuing.
 
 > **Three rules decide where the pair can go, and here breaking any of them
-> stops the CA starting rather than being retried.**
+> stops openvox-ca starting rather than being retried.**
 >
-> 1. **Writable by the CA.** The shipped systemd unit sets
+> 1. **Writable by openvox-ca.** The shipped systemd unit sets
 >    `ProtectSystem=strict` and makes only the CA directory writable, so the
 >    pair's directory always needs a `ReadWritePaths` drop-in: rule 2 puts it
 >    outside the one writable path. See [the store](#the-store), which
 >    describes the same constraint for a component certificate.
-> 2. **Outside the `cadir`.** The CA reserves that whole subtree against every
+> 2. **Outside the `cadir`.** openvox-ca reserves that whole subtree against every
 >    file store, its own included. The example above therefore narrows
 >    `cadir` to `/var/lib/openvox-ca/ca`, with the pair at `/var/lib/openvox-ca`
 >    beside it — the layout of the Helm chart's persistent volume.
 > 3. **In a directory that already exists.** The store will not create one, and
 >    nothing creates a subdirectory for it. A `serving/` subdirectory is
->    the obvious layout and it is the one that fails: the CA starts, writes, and
+>    the obvious layout and it is the one that fails: openvox-ca starts, writes, and
 >    exits.
 >
 > The difference from a component certificate is the consequence throughout: an
 > unwritable component store is logged and retried on the next pass, while an
-> unwritable serving store means the CA refuses to start. Under the Helm chart
+> unwritable serving store means openvox-ca refuses to start. Under the Helm chart
 > the equivalent of rule 1 is `persistence.mountPath`. The chart refuses rules 1
 > and 2 at install time; it cannot check rule 3, because it does not know
 > whether an `initContainer` of yours creates the directory, so that one is
@@ -2382,26 +2388,26 @@ and the same inheritance — `certname`, `names`, `ip_addresses`,
 `secret` and `files` flavours. See [The certificate](#the-certificate) and [The
 store](#the-store); nothing there is spelled differently here.
 
-`serving_cert` holds exactly one certificate rather than a list, because the CA
+`serving_cert` holds exactly one certificate rather than a list, because openvox-ca
 has one listener, so its refusals name `serving_cert` with no index.
 
 ### Either store, chosen explicitly
 
-The CA runs as a systemd unit or in a container, and *that* — not where the
+openvox-ca runs as a systemd unit or in a container, and *that* — not where the
 components it serves run — decides where its own serving material belongs. A
 systemd deployment wants a local `cert` / `key` pair; a pod wants a Secret.
 
-Both work, and the choice is configuration rather than something the CA infers.
-A CA that guessed it was in Kubernetes would surprise anybody running it in a
+Both work, and the choice is configuration rather than something openvox-ca infers.
+If it guessed it was in Kubernetes, it would surprise anybody running it in a
 container for their own reasons, so there is no arrangement of these keys that
 leaves it to guess: exactly one of `store.secret` and `store.files` is set.
 
 > **A file store on an ephemeral container filesystem is a trap.** The material
-> is lost at every restart, so the CA issues a fresh serving certificate each
+> is lost at every restart, so openvox-ca issues a fresh serving certificate each
 > time and supersedes the previous one — accumulating CRL entries for
 > certificates nothing ever presented. That is a legitimate choice, and it
 > should be a choice: put the file pair on a volume that survives a restart, or
-> use a Secret store. The CA logs a line whenever it issues into a store that
+> use a Secret store. openvox-ca logs a line whenever it issues into a store that
 > held nothing, which is what makes the accident visible.
 
 ### It is renewed without a restart
@@ -2424,7 +2430,7 @@ changes. `tls_cert` / `tls_key` keep their SIGHUP behaviour unchanged.
 A `managed_certs` entry whose store is unreachable is logged and retried on the
 next pass, because a component certificate that appears a quarter of an hour
 late is a delay rather than an outage. The serving certificate is not like that:
-the listener has nothing to present, so the CA refuses to come up rather than
+the listener has nothing to present, so openvox-ca refuses to come up rather than
 binding and failing every handshake.
 
 The message says which store failed and why, because the two stores fail
@@ -2433,19 +2439,19 @@ unreachable API server, a missing RBAC grant, or a service account without `get`
 on that Secret is another.
 
 What is **not** fatal is a renewal that did not happen. If the store holds a
-usable certificate the CA can still serve, a failed pass leaves it in place and
+usable certificate openvox-ca can still serve, a failed pass leaves it in place and
 the loop retries; refusing to start there would turn a recoverable failure into
 an outage.
 
 ### It is a client credential by default
 
 The serving certificate takes `serverAuth` **and** `clientAuth` — the pair every
-certificate this CA issues — and an operator who knows they do not need the
+certificate openvox-ca issues — and an operator who knows they do not need the
 second can set `usages: [serverAuth]`.
 
 That is the opposite of the least-privilege instinct, and deliberate. Running
 `openvox-ca` and OpenVox Server on one host sharing one serving certificate is a
-normal deployment: the CA needs `serverAuth`, the Server needs `clientAuth`
+normal deployment: openvox-ca needs `serverAuth`, the Server needs `clientAuth`
 because it talks to OpenVoxDB, and `openvox-ca-ctl` and the `puppetserver` CLI
 authenticate with it. A `serverAuth`-only default would break that setup in a
 way that is hard to read — the listener works, and something else fails later.
@@ -2456,19 +2462,19 @@ way that is hard to read — the listener works, and something else fails later.
 > the deliberate act — a `clientAuth` certificate for a name nobody has listed
 > authenticates as nobody in particular.
 >
-> So **adding the CA's own certname to `puppet_server` makes its serving store
+> So **adding openvox-ca's own certname to `puppet_server` makes its serving store
 > an admin credential**: whoever can read that file pair or that Secret can
-> administer this CA. The CA says so once at startup. Set `usages:
-> [serverAuth]` if this CA's own name should not be an administrator.
+> administer openvox-ca. It says so once at startup. Set `usages:
+> [serverAuth]` if openvox-ca's own name should not be an administrator.
 >
 > **Said once, at startup**, like the equivalent warning for a component
-> certificate. A `SIGHUP` that adds this CA's own certname to
+> certificate. A `SIGHUP` that adds openvox-ca's own certname to
 > `puppet_server_file` creates the condition at runtime and nothing repeats the
 > warning, so the added CN in the `Reloaded admin allow list` line is the signal
 > to check against `serving_cert` as well as `managed_certs`.
 
 Narrowing takes effect at the next reconcile pass rather than at natural expiry,
-because the CA treats a usage mismatch as grounds to reissue — the setting
+because openvox-ca treats a usage mismatch as grounds to reissue — the setting
 cannot be quietly decorative.
 
 **Narrowing away `serverAuth` is refused at startup.** `usages: [clientAuth]`
@@ -2485,7 +2491,7 @@ other for ever:
 - **The same certname.** There is one inventory slot per subject.
 - **The same Secret.** Every managed certificate applies under one field
   manager, so neither write ever raises a conflict and the two would overwrite
-  each other's material on every pass. An omitted namespace resolves to the CA
+  each other's material on every pass. An omitted namespace resolves to the openvox-ca
   pod's own, which is not known before a Kubernetes client exists — so a pair
   that omits it on either side is refused rather than risked, and the message
   says so. Spell both namespaces out if they genuinely differ.
@@ -2494,21 +2500,22 @@ other for ever:
   it at that entry's `cert` or `key` is not.
 
 The file pair itself needs no rule here: `serving_cert.store.files.cert` and
-`.key` are reserved against `managed_certs` like the CA's own files.
+`.key` are reserved against `managed_certs` like openvox-ca's own files.
 
 ### Mutually exclusive with `tls_cert` / `tls_key`
 
 Setting `serving_cert` alongside either of those is refused at startup.
 
 Self-provisioning never writes to the paths they name, and cannot be made to:
-the issuance decision reissues whenever the stored certificate is not this CA's,
-so aiming it at an operator-supplied path would clobber a certificate from
-another CA. Those two paths are also reserved against `managed_certs`, and so is
-the serving store's own file pair — a component certificate written over the one
-the CA is presenting would replace the listener's certificate, and then the two
-would replace each other on every pass for ever.
+the issuance decision reissues whenever the stored certificate is not signed by
+the CA certificate, so aiming it at an operator-supplied path would clobber a
+certificate from another CA. Those two paths are also reserved against
+`managed_certs`, and so is the serving store's own file pair — a component
+certificate written over the one openvox-ca is presenting would replace the
+listener's certificate, and then the two would replace each other on every pass
+for ever.
 
-Enabling `serving_cert` enables TLS on its own. A CA with neither it nor
+Enabling `serving_cert` enables TLS on its own. A deployment with neither it nor
 `tls_cert` / `tls_key` is still refused on a non-loopback address unless
 `no_tls_required` is set. The converse holds too: `no_tls_required` has no
 effect while TLS is configured, by either route, and the server warns at
@@ -2519,7 +2526,7 @@ an HTTPS listener fails every request. Running behind such a proxy is in
 ### What this deliberately does not do
 
 - **It never stores the serving key in the backing store.** That store holds
-  exactly one private key, the CA's own, and only under `ca_key_provider: file`.
+  exactly one private key, the CA key, and only under `ca_key_provider: file`.
   A cluster-wide serving pair also forced replicas to converge on a union of
   every replica's names, with a dedicated lock; a per-replica store of its own
   removes all three premises.
@@ -2527,7 +2534,7 @@ an HTTPS listener fails every request. Running behind such a proxy is in
   PEM block whose type ends `" PRIVATE KEY"`, so an `ENCRYPTED PRIVATE KEY`
   block passes its type check and then fails to parse — fatally, since a
   serving-certificate failure at startup is. If an encrypted key reaches the
-  store by some other route, the CA says so rather than reporting a parse error
+  store by some other route, openvox-ca says so rather than reporting a parse error
   that mentions nothing about encryption.
 
 ## Trusting client certificates from another CA
@@ -2535,7 +2542,7 @@ an HTTPS listener fails every request. Running behind such a proxy is in
 By default openvox-ca authenticates exactly one set of clients: the ones it
 issued. `client_ca` adds others.
 
-This is for the topology where the servers and operators administering this CA
+This is for the topology where the servers and operators administering openvox-ca
 hold certificates from a *different* CA — typically a sibling intermediate under
 a shared root, one issuing agent certificates and one issuing server
 certificates. Without it, those administrators cannot authenticate at all.
@@ -2586,7 +2593,7 @@ an operator will recognise in an alert.
 Every CA has its own namespace of names it has signed, and a name means nothing
 outside the one it was issued in. So:
 
-| Grant | Our own CA | A `client_ca` entry |
+| Grant | Certificates signed by the CA certificate | A `client_ca` entry |
 | --- | --- | --- |
 | Admin CNs | `puppet_server` / `puppet_server_file` — unchanged | that entry's `admin_cns` |
 | `pp_cli_auth` | honoured unless `no_pp_cli_auth` — unchanged | honoured only if that entry sets `allow_pp_cli_auth: true` |
@@ -2600,8 +2607,8 @@ under the same operator's control that is correct, and is how the Puppet CA CLI
 authenticates upstream. For a CA you do not control it is a full delegation.
 Enabling it emits a startup warning naming the issuer.
 
-Two operations remain **own-CA only** regardless of any entry, because they act
-on this CA's own namespace: renewing a certificate (`POST /certificate_renewal`)
+Two operations remain **own-issuer only** regardless of any entry, because they act
+on openvox-ca's own namespace: renewing a certificate (`POST /certificate_renewal`)
 and the self-match on `GET /certificate_request/{subject}`. A foreign
 certificate named `agent1.example.com` is not our `agent1.example.com`.
 
@@ -2649,17 +2656,17 @@ anchor bundle beside it already fails closed, and a server that starts here
 would reject every client of the domain while its readiness probe reported
 healthy. The check runs where the trust set is assembled, which is when TLS is
 configured; with no TLS at all — no `tls_cert`/`tls_key`, no environment
-equivalents and no [`serving_cert`](#the-cas-own-serving-certificate) — there is
-no client authentication to set up and `client_ca` is not consulted. A
-self-provisioning CA does consult it, and does refuse to start on an unreadable
-`crl_file`, exactly as one given a keypair does.
+equivalents and no [`serving_cert`](#openvox-cas-own-serving-certificate) — there is
+no client authentication to set up and `client_ca` is not consulted. An
+openvox-ca that self-provisions does consult it, and does refuse to start on an
+unreadable `crl_file`, exactly as one given a keypair does.
 
 Every CRL in `crl_file` is signature-verified against an anchor in the same
 entry before it is used, and each is bound to the anchor whose key signed it.
 The CRL's own Authority Key Identifier is not consulted at all. RFC 5280 §5.2.1
 requires a conforming CRL issuer to include it, but not every issuer conforms,
 and there is no reason to refuse a CRL whose signature verifies over a field
-this CA does not use — so an issuer that omits it is fully supported. Without verification, a writable `crl_file` would be a way to
+openvox-ca does not use — so an issuer that omits it is fully supported. Without verification, a writable `crl_file` would be a way to
 *clear* revocations, not merely add them.
 
 **`client_crl_refresh_interval_sec`** is how often each entry's `crl_file` is
@@ -2750,7 +2757,7 @@ has no parsed issuer to name and logs the error instead.
 
 A **delta CRL** or one scoped to an **issuing distribution point** does not
 count as coverage for its issuer, and is logged when one is seen. Either lists a
-fraction of what its issuer has revoked, and this CA is handed a file rather
+fraction of what its issuer has revoked, and openvox-ca is handed a file rather
 than fetching distribution points, so it has no way to obtain the rest; treating
 a partial list as a full one would report a domain fully covered while
 consulting a list missing most of its revocations.
@@ -2845,7 +2852,7 @@ actually refused for want of a CRL, and
 `crl_file` has stopped being applied. **Alert on all three**: under `require` a `0` rejects every client
 of that issuer, and the first symptom is otherwise an agent-side 403.
 
-> Not to be confused with a CRL this CA *publishes*: those carry its own and its
+> Not to be confused with a CRL openvox-ca *publishes*: those carry its own and its
 > ancestors' revocations and are served to agents. `client_ca[].crl_file` is
 > inbound, used only by the
 > authorisation middleware, and never served.
@@ -2875,7 +2882,7 @@ Allowlist example:
 compile-*.internal
 ```
 
-Executable plugin example. A script needs its interpreter where the CA runs: the
+Executable plugin example. A script needs its interpreter where openvox-ca runs: the
 distroless container image has none, and the `-alpine` image has `sh` but not
 `bash`.
 
@@ -2888,18 +2895,18 @@ csr_pem=$(cat)
 ```
 
 **What the executable is given.** Its only argument is the certname, and the
-CSR arrives in PEM form on standard input. Its environment is not the CA's: it
+CSR arrives in PEM form on standard input. Its environment is not openvox-ca's: it
 gets a fixed `PATH` (`/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`),
-the CA's `HOME`, and `LANG` when the CA has one, and nothing else, so a script
-that needs settings or secrets of its own reads them from a file. That stops the
-CA's credentials being passed on by accident, to a tool that logs or forwards its
-environment. It is not a sandbox: the executable runs as the CA's own user, so
-it can read whatever the CA can, its configuration, its key files and the
-environment of the CA's own processes included. Trust it as you trust the CA
-key. It runs in the CA's working directory, and whatever it writes to standard
+openvox-ca's `HOME`, and `LANG` when it has one, and nothing else, so a script
+that needs settings or secrets of its own reads them from a file. That stops
+openvox-ca's credentials leaking by accident to a tool that logs or forwards its
+environment. It is not a sandbox: the executable runs as openvox-ca's own user, so
+it can read whatever openvox-ca can, its configuration, its key files and the
+environment of openvox-ca's own processes included. Trust it as you trust the CA
+key. It runs in openvox-ca's working directory, and whatever it writes to standard
 output or standard error is discarded. It has 30 seconds: one still running
 after that is killed, the CSR stays pending for an operator, the agent gets a
-`500` that ends its run, and the CA logs the timeout at `ERROR`. On Linux and
+`500` that ends its run, and openvox-ca logs the timeout at `ERROR`. On Linux and
 other Unix systems the executable runs in a process group of its own, and the
 timeout kills the whole group, so anything the script started goes with it
 unless it has left the group (with `setsid`, for instance). A script that exits
@@ -2907,13 +2914,13 @@ by itself within the 30 seconds keeps anything it started in the background on
 purpose.
 
 Read standard input to the end first, as the example's `csr_pem=$(cat)` does.
-A process the script starts can inherit standard input, and the CA waits at
+A process the script starts can inherit standard input, and openvox-ca waits at
 most 2 seconds after the script ends for it to be released. If the script
-exited zero, the request is still signed and the CA logs a `WARN` saying a
+exited zero, the request is still signed and openvox-ca logs a `WARN` saying a
 process it started was holding standard input. A non-zero exit is still a
 refusal, and a timeout is still the timeout above.
 
-The CA does not hold its CA-wide lock while the executable runs, so
+openvox-ca does not hold its in-memory lock while the executable runs, so
 authentication, readiness probes, metrics scrapes, `certificate_statuses` and
 OCSP do not wait for it. Only another request for the same certname does. Any
 CSR submission starts a run, and submitting one needs no authentication: the
@@ -2926,18 +2933,18 @@ of its own: a slow run holds one of the 8 for as long as it lasts.
 
 ### The autosign executable's path
 
-Whoever can replace the autosign executable decides which certificates the CA
-signs, so the CA checks the path to it at startup and again before every run.
+Whoever can replace the autosign executable decides which certificates openvox-ca
+signs, so it checks the path to it at startup and again before every run.
 It follows the configured path through every symlink, and checks each entry on
 the way — every directory it passes through, every symlink and the executable
 itself — with the rules of OpenSSH's `StrictModes`:
 
-1. **Owned by root or by the CA's own user.** An owner can change the mode of
+1. **Owned by root or by openvox-ca's own user.** An owner can change the mode of
    what it owns, or rename it, whatever the mode says now.
-2. **Not group- or world-writable.** This is deliberately stricter than the CA's
+2. **Not group- or world-writable.** This is deliberately stricter than openvox-ca's
    [key-permission policy](storage-backends.md#filesystem-backend-default), which tolerates group access
-   because a Kubernetes `fsGroup` grants it at every mount. A key is data the CA
-   reads. The autosign executable is code the CA runs, and a group that can
+   because a Kubernetes `fsGroup` grants it at every mount. A key is data openvox-ca
+   reads. The autosign executable is code openvox-ca runs, and a group that can
    write to it can sign certificates.
 3. **Two exemptions from the writable test, for directories only.** A sticky
    directory such as `/tmp` is accepted, because the sticky bit stops other
@@ -2946,12 +2953,12 @@ itself — with the rules of OpenSSH's `StrictModes`:
    downward API volume is accepted too: the kubelet creates it world-writable
    and mounts it read-only. Ownership is checked in both cases.
 
-   The CA recognises such a volume as the root of a read-only mount that holds
+   openvox-ca recognises such a volume as the root of a read-only mount that holds
    a root-owned `..data` symlink, which the kubelet's atomic writer leaves
    there. Both halves matter. Whether a mount is read-only is a property of the
-   mount as the CA sees it, not of the directory: under the packaged systemd
+   mount as openvox-ca sees it, not of the directory: under the packaged systemd
    unit's `ProtectSystem=strict`, every directory, and every separate host
-   mount point, is read-only to the CA while host users can still write it
+   mount point, is read-only to openvox-ca while host users can still write it
    through their own view of it. None of those carries the kubelet's `..data`,
    so they are judged on their mode bits like any other. What the exemption
    does trust is that nobody but root writes the volume through another mount.
@@ -2971,7 +2978,7 @@ always `rwxrwxrwx`.
 At startup a failure refuses to start, naming every entry at fault and what is
 wrong with it. Under `--daemon` the refusal comes before the fork, so it reaches
 the terminal. Before each run a failure refuses to run the executable: the CSR
-is saved but not signed, the agent gets a `500`, and the CA logs an `ERROR`
+is saved but not signed, the agent gets a `500`, and openvox-ca logs an `ERROR`
 naming the entries. Fixing the path does not sign those requests: while one is
 pending, the agent's resubmission is refused as a
 [duplicate](#duplicate-certificate-requests) before autosigning is reached.
@@ -2981,7 +2988,7 @@ have denied. The executable that runs is the file that was checked, so
 repointing a symlink — including the `..data` swap the kubelet makes when a
 ConfigMap changes — takes effect on the next CSR, after the new target is
 checked. A CSR that arrives in the moment of that swap, after its file was
-checked and before it ran, finds the file gone; the CA then resolves, checks and
+checked and before it ran, finds the file gone; openvox-ca then resolves, checks and
 runs the new one instead, once.
 
 The executable's SHA-256 is logged at startup for change detection. It is not
@@ -2989,7 +2996,7 @@ enforced; editing the script takes effect on the next CSR.
 
 `insecure_allow_unsafe_autosign_path` (`--insecure-allow-unsafe-autosign-path`,
 `OPENVOX_CA_INSECURE_ALLOW_UNSAFE_AUTOSIGN_PATH`) stops the ownership and
-writable findings from refusing anything. The CA logs a `WARN` for each one it
+writable findings from refusing anything. openvox-ca logs a `WARN` for each one it
 finds at startup (and under `--daemon` prints them to the terminal), and then
 runs the executable regardless. The check before each run still requires the
 path to lead to a regular file, but with the opt-out set it logs nothing about
@@ -3002,7 +3009,7 @@ this way.
 ### Concurrent autosign runs
 
 The executable runs once for each CSR submitted, and runs for different
-certnames overlap: each CA process runs up to 8 at once, so N replicas run up
+certnames overlap: each openvox-ca process runs up to 8 at once, so N replicas run up
 to N × 8. Make the executable safe to run concurrently, with no shared
 temporary file or unlocked counter, and expect whatever it consults, such as an
 inventory service, to see that many calls at once. Runs for the same certname
@@ -3011,9 +3018,9 @@ never overlap. The limit of 8 is fixed.
 A CSR that arrives while all 8 are busy waits for one to finish, but only while
 its request still has time to run the executable and be signed. One that cannot
 be served in time is turned away before anything is saved: the agent gets a
-`500`, which ends its run, and submits again on its next one, and the CA logs a
+`500`, which ends its run, and submits again on its next one, and openvox-ca logs a
 `WARN` saying no autosign slot came free. Waiting for a slot holds up nothing
-else the CA does. The allowlist and `autosign: true` start no process and never
+else openvox-ca does. The allowlist and `autosign: true` start no process and never
 wait.
 
 ### Subject alternative names requested by a CSR
@@ -3025,7 +3032,7 @@ Server's `allow-subject-alt-names`.
 > **What you will see if your agents request alt names.** Any node whose CSR
 > asks for a name beyond its own certname — a `dns_alt_names` setting in its
 > `puppet.conf`, or a service enrolling under several hostnames — cannot enrol
-> while this is off. The CA logs a `WARN` naming `allow_subject_alt_names`, and
+> while this is off. openvox-ca logs a `WARN` naming `allow_subject_alt_names`, and
 > the client gets a `400` (autosigned) or a `409` (manual signing). Set
 > `allow_subject_alt_names: true` if that is what your fleet needs. Either way
 > the refused request stays queued, and with
@@ -3039,8 +3046,8 @@ Server's `allow-subject-alt-names`.
 It matters most with autosigning. TLS peers match the name they dialled against
 a certificate's SAN set, not its Common Name, so a CSR that may name anything is
 a CSR that may ask to *be* anything: a node autosigned as `web01` could request
-`DNS:puppet.example.com` and be handed a certificate that impersonates this CA's
-own server to everything trusting this PKI. With the setting off, that request is
+`DNS:puppet.example.com` and be handed a certificate that impersonates openvox-ca
+itself to everything trusting this PKI. With the setting off, that request is
 refused at signing time.
 
 A CSR whose only SAN is a DNS entry equal to its own certname is always allowed,
@@ -3078,8 +3085,8 @@ SANs at all. To see email and URI entries too, fetch the request itself with
 -text`.
 
 The refusal is deliberately terse to the requester: it names no entries, so a
-client cannot use it to discover which names the CA would issue. The specifics
-are in the CA's log, at `WARN`:
+client cannot use it to discover which names openvox-ca would issue. The specifics
+are in openvox-ca's log, at `WARN`:
 
 ```text
 level=WARN msg="Refusing CSR: requested subject alternative names are not allowed"
@@ -3099,7 +3106,7 @@ differently, all deliberately:
   with the setting off, and not granted with it on. To add a name, clean the
   certificate and sign a new request.
 - **`openvox-ca generate --dns`** mints offline from names an operator typed on
-  the CA host, and is not filtered.
+  the openvox-ca host, and is not filtered.
 - **`POST /generate/{subject}?dns=`** is the same minting path reached over HTTP,
   and is likewise not filtered. It *is* a request, but an admin-only one —
   `lookupTier` classifies it `tierAdminOnly` — so its names come from an
@@ -3130,7 +3137,7 @@ refused as `signed` until the subject is cleaned, or until
 Each refusal is counted in
 [`openvoxca_csr_duplicate_refusals_total{state}`](metrics.md#csr-submissions),
 which is what to graph or alert on. `state="requested"` rises steadily on a
-healthy CA with unsigned requests, since an agent waiting for manual signing
+healthy deployment with unsigned requests, since an agent waiting for manual signing
 resubmits on every poll; `signed` and `revoked` mean a node waiting until
 someone cleans it. The refusal is logged too, with `subject` and `state`, so the
 log says which node: at `INFO` for a pending CSR, and at `WARN`, with a
@@ -3288,7 +3295,7 @@ store the same logical state elsewhere.
 Blob modes — the private keys, the CRL, the supersession list, the inventory
 and the public data — are set on each file as it is created and your umask
 cannot widen them. The inventory is `0600` because it names every certificate
-the CA has issued.
+signed by the CA certificate.
 Directories and the lock files under `locks/` are created at the modes above and
 a tighter umask narrows them further. The shipped systemd unit sets `UMask=0077`,
 so under it the directories `openvox-ca` creates are `0700`; see
@@ -3310,13 +3317,14 @@ umask — see [storage backends](storage-backends.md#sqlite-backend).
 
 The user running `openvox-ca` must own (or have write access to) `--cadir` —
 and so must anything else that touches the store. `openvox-ca-ctl` and the
-offline `openvox-ca` subcommands take the same locks the server does, so run
-them as that user rather than under `sudo`: a root-owned lock file left in
-`locks/` will fail the server's next acquisition of that name. They also require
-the server to be stopped before they write, because the filesystem backend
-supports a single running instance. `rebuild-inventory-hmac` is the one
-exception, and only in its reporting mode, which takes no store-wide
-instance lock, so a CA can be inspected while it runs. See [running a second process against a live
+offline `openvox-ca` subcommands take the same locks the openvox-ca server
+does, so run them as that user rather than under `sudo`: a root-owned lock file
+left in `locks/` will fail the openvox-ca server's next acquisition of that
+name. They also require the openvox-ca server to be stopped before they write,
+because the filesystem backend supports a single running instance.
+`rebuild-inventory-hmac` is the one exception, and only in its reporting mode,
+which takes no store-wide instance lock, so the store can be inspected while
+openvox-ca is running. See [running a second process against a live
 store](storage-backends.md#running-a-second-process-against-a-live-store).
 
 ## Memory budget
@@ -3433,7 +3441,7 @@ process filter alike.
 
 `role` is a different attribute from the `process` some launcher messages carry.
 `process` names the child the message is *about*: the launcher's
-`msg="CA child process exited unexpectedly" role=launcher process=frontend` is
+`msg="Child process exited unexpectedly" role=launcher process=frontend` is
 the launcher reporting the frontend's exit.
 
 Output that does not go through the logger carries no `role`:
@@ -3446,7 +3454,7 @@ Output that does not go through the logger carries no `role`:
 - The few lines a process writes straight to stderr after that: the `error:`
   line a process prints when it exits on an error, and a failure to close the
   logfile at shutdown. When a child exits, the launcher's own
-  `msg="CA child process exited unexpectedly" role=launcher process=...` line
+  `msg="Child process exited unexpectedly" role=launcher process=...` line
   names it.
 - Everything `openvox-ca-ctl` logs. It is a separate program, not one of the
   server's processes, and its records have no `role`.
@@ -3466,8 +3474,8 @@ log record, whatever it says.
 
 | `event` | Written by (`role`) | Attributes | What happened |
 | --- | --- | --- | --- |
-| `certificate.auth_grant_issued` | `generate`, `frontend`, `single-process` | `subject`; `grant`, such as `pp_cli_auth=true`; and on a renewal, `renewal`: `same key` or `re-key` | A certificate was issued carrying a Puppet authorisation extension: a CA administrator credential minted by [`openvox-ca generate --pp-cli-auth`](operator-cli.md#administrator-credentials), or one a renewal carried forward. One record per grant |
-| `signer.request_refused` | `signer` | `error` | The isolated signer refused to sign a request for a signature the CA never makes. The frontend never builds one, so it means a frontend that is broken or no longer ours: see [process isolation](ca-key-security.md#process-isolation) |
+| `certificate.auth_grant_issued` | `generate`, `frontend`, `single-process` | `subject`; `grant`, such as `pp_cli_auth=true`; and on a renewal, `renewal`: `same key` or `re-key` | A certificate was issued carrying a Puppet authorisation extension: an openvox-ca administrator credential minted by [`openvox-ca generate --pp-cli-auth`](operator-cli.md#administrator-credentials), or one a renewal carried forward. One record per grant |
+| `signer.request_refused` | `signer` | `error` | The isolated signer refused to sign a request for a signature openvox-ca never makes. The frontend never builds one, so it means a frontend that is broken or no longer ours: see [process isolation](ca-key-security.md#process-isolation) |
 
 ```text
 time=2026-11-17T10:00:00.000Z level=WARN msg="Issued certificate carrying a Puppet authorisation extension" role=generate event=certificate.auth_grant_issued subject=openvox-admin grant="pp_cli_auth=true"
@@ -3516,7 +3524,7 @@ Two file-backed inputs are consulted live, with no signal needed at all: the aut
 
 **A self-provisioned serving certificate also changes without a restart, and
 needs no signal either.** With
-[`serving_cert`](#the-cas-own-serving-certificate) the certificate is renewed by
+[`serving_cert`](#openvox-cas-own-serving-certificate) the certificate is renewed by
 the reconcile loop and installed on the listener from there, so `SIGHUP` is a
 no-op for it and the table above does not apply — `tls_cert` / `tls_key` keep
 their reload behaviour unchanged, and the two are mutually exclusive.

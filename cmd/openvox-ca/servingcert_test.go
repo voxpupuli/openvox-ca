@@ -811,7 +811,7 @@ serving_cert:
 
 		_, err := buildServingCert(writeServerConfig(secretStore), specCADir,
 			specConfigPath, stubCACerts{})
-		Expect(err).To(MatchError(ContainSubstring("the CA's own serving certificate")))
+		Expect(err).To(MatchError(ContainSubstring("openvox-ca's own serving certificate")))
 	})
 
 	It("says which setting needs the namespace it could not resolve", func() {
@@ -824,7 +824,7 @@ serving_cert:
 
 		_, err := buildServingCert(writeServerConfig(secretStore), specCADir,
 			specConfigPath, stubCACerts{})
-		Expect(err).To(MatchError(ContainSubstring("resolving the namespace for the CA's own")))
+		Expect(err).To(MatchError(ContainSubstring("resolving the namespace for openvox-ca's own")))
 		Expect(err).To(MatchError(ContainSubstring("no such file")))
 	})
 
@@ -1140,7 +1140,7 @@ var _ = Describe("serving_cert colliding with managed_certs", func() {
 // This is the stated mitigation for a deliberate decision -- the serving
 // certificate carries clientAuth by default, so the CA's own certname in
 // puppet_server makes its store an admin credential -- and docs/configuration.md
-// promises an operator that "The CA says so once at startup". Its managed_certs
+// promises an operator that "It says so once at startup". Its managed_certs
 // twin carries six specs including one that pins its call site; this had none,
 // so deleting the call left the promise unkept with the suite green.
 var _ = Describe("the serving certificate's admin-credential warning", func() {

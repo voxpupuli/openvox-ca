@@ -1,6 +1,6 @@
 # Deploying with Helm
 
-The `openvox-ca` Helm chart deploys the CA on Kubernetes. It is maintained in
+The `openvox-ca` Helm chart deploys openvox-ca on Kubernetes. It is maintained in
 this repository under [`charts/openvox-ca`](https://github.com/voxpupuli/openvox-ca/tree/main/charts/openvox-ca) and released
 in lockstep with the server: the chart's `version` and `appVersion` are always
 the release version, so chart `0.9.0` deploys openvox-ca `0.9.0` and defaults
@@ -278,8 +278,8 @@ re-groups the files to 65532 and adds group read and write (see [server-side key
 generation and the
 uid](storage-backends.md#server-side-key-generation-and-the-uid)). Where it does
 not — a `hostPath`, or a volume driver without `fsGroup` support — re-own the
-data on every volume the CA reads to `65532:65532` before the pod starts,
-because the CA's private keys are readable by their owner alone and openvox-ca
+data on every volume openvox-ca reads to `65532:65532` before the pod starts,
+because its private keys are readable by their owner alone and openvox-ca
 never changes the owner of an existing file.
 
 To pin by digest (which is what you want if you are reconciling with Flux or
@@ -316,7 +316,7 @@ The alternatives, in the same message:
 | Setting | When |
 | --- | --- |
 | `config.tls_cert` / `config.tls_key` | A certificate you mount yourself, via `extraVolumes` |
-| `config.serving_cert` | The CA issues and renews its own, into a Secret or a file pair. The way out of the bootstrap deadlock when the CA key is held at a provider, and the only route that also renews it unattended. Mutually exclusive with every route that sets `tls_cert`/`tls_key` — the two rows around this one, and `tls.existingSecret` — and the chart refuses the combination at install time. A file store must live under `persistence.mountPath` and outside `config.cadir` (both refused at install), in a directory that already exists (discovered at startup, and fatal) — see [Managed certificates](#managed-certificates). The install-time refusals need a configuration the chart can see whole — see [How the chart is configured](#how-the-chart-is-configured) |
+| `config.serving_cert` | openvox-ca issues and renews its own, into a Secret or a file pair. The way out of the bootstrap deadlock when the CA key is held at a provider, and the only route that also renews it unattended. Mutually exclusive with every route that sets `tls_cert`/`tls_key` — the two rows around this one, and `tls.existingSecret` — and the chart refuses the combination at install time. A file store must live under `persistence.mountPath` and outside `config.cadir` (both refused at install), in a directory that already exists (discovered at startup, and fatal) — see [Managed certificates](#managed-certificates). The install-time refusals need a configuration the chart can see whole — see [How the chart is configured](#how-the-chart-is-configured) |
 | `env` / `extraEnv` — `OPENVOX_CA_TLS_CERT` and `OPENVOX_CA_TLS_KEY` | The paths come from a Secret at runtime. Environment variables outrank the config file, and the chart counts them |
 | `config.no_tls_required: true` | Only behind a trusted proxy that terminates TLS, and only with every certificate route above, and `tls.existingSecret`, removed: while any of them is set the listener keeps serving HTTPS and the server only warns at startup. Without them the pod serves plain HTTP, and without TLS the server installs no client authentication at all: every endpoint, the admin API included, answers anything that reaches the pod's port. The proxy and a [network policy](#network-policy) are the only gate |
 | `listen.host: 127.0.0.1` or `localhost` | A sidecar-only deployment. Any address in `127.0.0.0/8`, or `localhost`, and no IPv6 spelling: the server tests `net.ParseIP(host).IsLoopback()`, which rejects the bracketed `[::1]`, and it builds its listen address as `host + ":" + port`, which turns a bare `::1` into the unparseable `::1:8140` |
@@ -338,7 +338,7 @@ than refusing an install it cannot judge. In those modes
 the probes assume HTTPS, and it is on you to set `httpGet.scheme` if the server
 is actually serving cleartext.
 
-**A renewed `tls.existingSecret` certificate needs a signal or a restart — nothing sends one.** (A `config.serving_cert` certificate needs neither: the reconcile loop installs it on the listener itself. See [the CA's own serving certificate](configuration.md#the-cas-own-serving-certificate).)
+**A renewed `tls.existingSecret` certificate needs a signal or a restart — nothing sends one.** (A `config.serving_cert` certificate needs neither: the reconcile loop installs it on the listener itself. See [openvox-ca's own serving certificate](configuration.md#openvox-cas-own-serving-certificate).)
 openvox-ca re-reads the keypair on `SIGHUP` and serves it to new handshakes
 without dropping connections in flight (see
 [reloading configuration](configuration.md#reloading-configuration)), and the
@@ -355,8 +355,8 @@ Three ways to act, cheapest first:
   No restart, no dropped connections. The default distroless image has no
   `kill`, so send it from an ephemeral container: `kubectl debug -it <pod>
   --profile=restricted --image=docker.io/library/busybox:1.37@sha256:<digest>
-  --target=openvox-ca -- kill -HUP 1`. That container can read the CA's private
-  keys, so pin its image by digest; see [the distroless
+  --target=openvox-ca -- kill -HUP 1`. That container can read openvox-ca's
+  private keys, so pin its image by digest; see [the distroless
   variant](container-images.md#the-distroless-variant). On the `-alpine` image,
   `kubectl exec <pod> -- kill -HUP 1` does the same.
 - `kubectl rollout restart deployment/<release>-openvox-ca`.
@@ -366,7 +366,7 @@ Three ways to act, cheapest first:
   ConfigMap the pod mounts. Note that Reloader restarts the pod; neither it nor
   the chart sends `SIGHUP`.
 
-Two further consequences follow from the CA terminating its own TLS:
+Two further consequences follow from openvox-ca terminating its own TLS:
 
 - **Ingress must pass TLS through**, not terminate it (see below).
 - **The pod's `fsGroup` must match its `runAsGroup`.** Mounted Secrets are
@@ -399,7 +399,7 @@ take the CA's private key with it. Set `persistence.retain: false` if you
 genuinely want it removed with the release.
 
 The volume is mounted at `persistence.mountPath`, `/var/lib/openvox-ca` by
-default, and the chart points `cadir` at that mount point. The CA's files are
+default, and the chart points `cadir` at that mount point. openvox-ca's files are
 at the root of the volume wherever it is mounted, so the mount point itself is
 not stored anywhere. A path in `config` that names somewhere on the volume is a
 different matter: a `cadir` subdirectory, a serving pair under
@@ -421,7 +421,7 @@ mount, such as `puppet_server_file` or `autosign_config` pointing at an
 `extraConfigFiles` entry, pins `configMount` to it the same way.
 
 Files you mount yourself, such as an upstream CRL bundle or a client CA, are
-best kept outside the CA's own directories, for example under `/run`. A path
+best kept outside openvox-ca's own directories, for example under `/run`. A path
 there names nothing the chart owns, so a change to the chart's defaults never
 moves it.
 
@@ -484,8 +484,8 @@ grows with the size of the fleet: it keeps a serial index and a cache of
 pre-signed OCSP responses, one entry per known certificate for each hash
 algorithm OCSP clients ask with (at most four, and usually one), pruned only on
 revocation or expired-certificate cleanup. Crossing the limit is an OOMKill, and
-with the Recreate strategy that persistence-enabled installs default to, that
-is CA downtime. Raise `resources.limits.memory` before a growing inventory
+with the Recreate strategy that persistence-enabled installs default to, that is
+openvox-ca downtime. Raise `resources.limits.memory` before a growing inventory
 reaches it: `sum by (pod) (process_resident_memory_bytes)` shows how close the
 pod runs (see [one series per process](metrics.md#one-series-per-process)).
 
@@ -583,7 +583,9 @@ The 30-second default `terminationGracePeriodSeconds` nests the server's
 `shutdown_timeout_sec`, raise the grace period to at least that plus three —
 see [graceful shutdown](configuration.md#graceful-shutdown).
 
-## Exposing the CA
+<a id="exposing-the-ca"></a>
+
+## Exposing openvox-ca
 
 ### Service
 
@@ -637,10 +639,10 @@ The annotation is controller-specific: HAProxy uses
 with `--enable-ssl-passthrough`). Note that `ingress.tls` is *not* how you
 serve TLS here — the serving certificate openvox-ca presents does that, from
 the `tls` Secret, from `config.tls_cert`/`config.tls_key`, or from
-`config.serving_cert` where the CA issues its own. Only set it if
+`config.serving_cert` where openvox-ca issues its own. Only set it if
 your controller needs a certificate for SNI routing.
 
-Through a passthrough controller the CA sees every connection come from the
+Through a passthrough controller openvox-ca sees every connection come from the
 controller's address, so `csr_rate_limit` and `ocsp_rate_limit` become one
 budget shared by every client, and `rate_limit_ipv6_prefix_length` has no
 effect; see [Rate limit](configuration.md#rate-limit) to size them.
@@ -683,8 +685,8 @@ distribution, OCSP, health — where no client certificate is involved. OCSP is
 served only with `config.enable_ocsp` set; see
 [serving OCSP](configuration.md#serving-ocsp). Through an HTTPRoute every
 verifier arrives from the Gateway's address and shares one `ocsp_rate_limit`
-budget on each CA replica it reaches, 300 a minute by default, so size it for
-the whole fleet behind the Gateway, or
+budget on each openvox-ca replica it reaches, 300 a minute by default, so size
+it for the whole fleet behind the Gateway, or
 set it to `0` and limit at the Gateway; see
 [rate limit](configuration.md#rate-limit):
 
@@ -748,18 +750,18 @@ plugin you have mounted via `extraVolumes`. The default image has no shell, so
 a plugin written as a script needs the `-alpine` image (see [choosing an
 image](#choosing-an-image)); a statically linked plugin runs in either.
 
-The CA refuses to run a plugin that anyone but root or its own user could
+openvox-ca refuses to run a plugin that anyone but root or its own user could
 replace (see [the autosign executable's path](configuration.md#the-autosign-executables-path)).
 A ConfigMap or Secret volume of its own passes, provided the plugin file is not
 group- or world-writable: the kubelet owns the volume as root and mounts it
-read-only, and the CA recognises the volume's root by the kubelet's own
+read-only, and openvox-ca recognises the volume's root by the kubelet's own
 `..data` symlink (on Linux 5.8 or later). Give the file a `defaultMode` (or
 per-item `mode`) of `0555`, not `0775` or `0777`. Every directory above the
 mount point is checked too, so mount the volume somewhere root owns and
 nobody else can write. Under `persistence.mountPath`, which the default
 `fsGroup` makes group-writable, or under an `emptyDir`, it is refused, and an
 `emptyDir` shared read-write with another container gets no trust of its own.
-A ConfigMap update reaches the CA without a restart, unless the plugin is
+A ConfigMap update reaches openvox-ca without a restart, unless the plugin is
 mounted with `subPath`, which the kubelet never updates. On a node kernel older
 than 5.8, a `subPath` mount into a root-owned directory (not under
 `configMount`, itself a ConfigMap volume root) is what keeps the check on: see
@@ -767,9 +769,10 @@ than 5.8, a `subPath` mount into a root-owned directory (not under
 
 A plugin does not hold up the readiness probe, the agents' authenticated
 requests or the metrics scrape while it runs, but each CSR it is deciding waits
-for it, and each CA process runs at most 8 at once, so a slow plugin delays
-enrolment for every node that submits behind it. The CA kills a plugin after
-30 seconds, along with anything it started that has not left its process group.
+for it, and each openvox-ca process runs at most 8 at once, so a slow plugin
+delays enrolment for every node that submits behind it. openvox-ca kills a
+plugin after 30 seconds, along with anything it started that has not left its
+process group.
 Keep it fast, and read standard input to the end first; see
 [autosigning](configuration.md#autosigning) and
 [concurrent autosign runs](configuration.md#concurrent-autosign-runs).
@@ -813,8 +816,8 @@ Those two only line up when the Service is named `openvox-ca`. **Set the
 mixin's `openvoxCASelector` to match your deployment** rather than reaching for
 `jobLabel` to force the job name: `job` has to stay distinct per release,
 because two releases of this chart may run side by side while a fleet migrates
-from one CA to another, and an alert that cannot say which one is failing is
-worth little. Pointing `jobLabel` at `app.kubernetes.io/name` in particular
+from one release to the other, and an alert that cannot say which one is failing
+is worth little. Pointing `jobLabel` at `app.kubernetes.io/name` in particular
 would give every release of the chart the same job, since that label carries the
 chart name rather than the release name.
 
@@ -844,7 +847,7 @@ networkPolicy:
 
 **No `apiAccess` mode admits agents outside the cluster.** `any` matches every
 pod in every namespace, and a connection from a VM or another cluster does not
-come from a pod, so the policy drops it: the agents time out, and the CA logs
+come from a pod, so the policy drops it: the agents time out, and openvox-ca logs
 nothing because nothing reaches it. Admit them with an `ipBlock`:
 
 ```yaml
@@ -911,16 +914,16 @@ Four things about that are easy to get wrong:
   entry you add is bound by the same rules. A sidecar that fetches something
   over the network needs its own destination listed, or it fails with a
   timeout and no file, which several of these features read as "nothing to
-  say" rather than as an error. The CA's own fetches for
+  say" rather than as an error. openvox-ca's own fetches for
   [`crl_chain.urls`](#fetching-with-crl_chainurls) come from the server
   container itself, and need their hosts listed the same way.
 - **OpenBao's Kubernetes auth needs no egress to the Kubernetes API.** The pod
   presents its own projected ServiceAccount token, which it reads from a mounted
   file, and OpenBao performs the `TokenReview` itself — so the API server is
-  OpenBao's peer here, not the CA's. Egress to the API is needed for
+  OpenBao's peer here, not openvox-ca's. Egress to the API is needed for
   [Kubernetes export](#kubernetes-export), for
   [managed certificates](#managed-certificates) kept in a Secret, and for
-  [the CA's own serving certificate](configuration.md#the-cas-own-serving-certificate)
+  [openvox-ca's own serving certificate](configuration.md#openvox-cas-own-serving-certificate)
   kept in one, all of which really do call it. Listing it unconditionally opens
   a hole the deployment does not use.
 - **A certificate in a Secret needs that egress; one in local files does not.**
@@ -928,14 +931,14 @@ Four things about that are easy to get wrong:
   wrong for a managed certificate fails quietly: the reconcile pass cannot
   write, logs it per entry, and retries — so readiness stays green and the
   certificate simply never appears. Getting it wrong for the serving
-  certificate does not fail quietly at all: the CA cannot read the Secret
+  certificate does not fail quietly at all: openvox-ca cannot read the Secret
   holding the certificate its listener presents, so it refuses to start.
 
 So the list is: your storage backend, OpenBao if the key lives there, each
 http(s) host in `config.crl_chain.urls` (or the proxy instead, when
 `http_config.proxy_url` or the proxy environment is in effect), anything your
 sidecars fetch, and the Kubernetes API if you export, or keep a managed
-certificate or the CA's own serving certificate in a Secret.
+certificate or openvox-ca's own serving certificate in a Secret.
 
 ## Kubernetes export
 
@@ -1009,8 +1012,8 @@ because it cannot see far enough to rule it out:
 | Input | Why it mounts |
 | --- | --- |
 | `kubernetesExport.enabled`, or `config.kubernetes_export.targets` | Export is configured, so the exporter needs the API |
-| `config.managed_certs` with a `store.secret` | A managed certificate is kept in a Secret, so the CA reads and writes it. A file store needs nothing and mounts nothing |
-| `config.serving_cert` with a `store.secret` | The CA's own serving certificate is kept in a Secret, read and written the same way |
+| `config.managed_certs` with a `store.secret` | A managed certificate is kept in a Secret, so openvox-ca reads and writes it. A file store needs nothing and mounts nothing |
+| `config.serving_cert` with a `store.secret` | openvox-ca's own serving certificate is kept in a Secret, read and written the same way |
 | `config.openbao.auth_method: kubernetes` | The key provider authenticates with the pod's own token |
 | `OPENVOX_CA_OPENBAO_AUTH_METHOD: kubernetes` in `env` or `extraEnv` | Environment variables outrank the config file, so the chart reads those two values too. An empty value is ignored, as the server ignores it |
 | `--openbao-auth-method=kubernetes` in `extraArgs` | Arguments outrank both, and `extraArgs` is appended to the argv the chart builds, so it is readable |
@@ -1034,14 +1037,14 @@ entry's Secret lives in, granting `get` and `patch` narrowed by `resourceNames`
 plus an unnarrowable `create`. That is a separate Role from the export's,
 because the export needs neither `get` nor those namespaces.
 
-**`config.serving_cert` feeds the same Role.** The CA's own serving certificate
-is a second source of Secret targets — see [the CA's own serving
-certificate](configuration.md#the-cas-own-serving-certificate) — and it needs
+**`config.serving_cert` feeds the same Role.** openvox-ca's own serving
+certificate is a second source of Secret targets — see [openvox-ca's own serving
+certificate](configuration.md#openvox-cas-own-serving-certificate) — and it needs
 the same grant for the same reason, so its Secret joins the list rather than
 getting a Role of its own. Two entries whose Secrets share a namespace share one
-Role. The difference is what a refusal costs: a component certificate the CA
+Role. The difference is what a refusal costs: a component certificate openvox-ca
 cannot write is retried on the next pass, while the serving certificate is what
-the listener presents, so the CA does not start without it.
+the listener presents, so openvox-ca does not start without it.
 
 **Those namespaces must already exist.** They come out of `config.managed_certs`
 and `config.serving_cert` rather than from a values key, so the chart has no
@@ -1062,13 +1065,13 @@ configuration (see [How the chart is configured](#how-the-chart-is-configured)).
 
 1. **Under `persistence.mountPath`**, which is the volume it can see. Refused at
    install.
-2. **Outside `config.cadir`**, which the CA reserves against every file store.
-   Refused at install. The chart sets `cadir` to the mount by default, so the
-   first two collide until `config.cadir` is narrowed.
-3. **In a directory that already exists**, because the CA will not create one.
-   The chart cannot check this — it does not know whether an `initContainer` of
-   yours creates the directory — so it is discovered at startup, and there it is
-   fatal rather than retried.
+2. **Outside `config.cadir`**, which openvox-ca reserves against every file
+   store. Refused at install. The chart sets `cadir` to the mount by default, so
+   the first two collide until `config.cadir` is narrowed.
+3. **In a directory that already exists**, because openvox-ca will not create
+   one. The chart cannot check this — it does not know whether an
+   `initContainer` of yours creates the directory — so it is discovered at
+   startup, and there it is fatal rather than retried.
 
 The layout that satisfies all three with no `initContainer` is
 `config.cadir: /var/lib/openvox-ca/ca` with the pair at the mount root,
@@ -1076,17 +1079,17 @@ The layout that satisfies all three with no `initContainer` is
 on a fresh volume. A subdirectory works too if something creates it first.
 
 **On an existing release this is a migration, not a settings change.** Narrowing
-`config.cadir` points the CA at a directory that does not hold the CA tree, and
-nothing notices: finding no CA there, it bootstraps a new one, and every agent
-that trusts the old CA stops trusting it. With `ca.existingSecret` it keeps its
-key but starts from an empty inventory and an empty CRL, so every certificate
-revoked under the old `cadir`, administrator credentials included,
-authenticates again. Either stop the CA
-and move the tree into the new `cadir` on the volume before changing the
-setting, or leave `cadir` alone and put the pair in another directory under
-`persistence.mountPath` that something creates — rule 3 still applies to it. The
-same caveat, with the non-Kubernetes wording, is under [the CA's own serving
-certificate](configuration.md#the-cas-own-serving-certificate).
+`config.cadir` points openvox-ca at a directory that does not hold the CA tree,
+and nothing notices: finding no CA there, it bootstraps a new one, and every
+agent that trusts the old CA stops trusting it. With `ca.existingSecret` it
+keeps its key but starts from an empty inventory and an empty CRL, so every
+certificate revoked under the old `cadir`, administrator credentials included,
+authenticates again. Either stop openvox-ca and move the tree into the new
+`cadir` on the volume before changing the setting, or leave `cadir` alone and
+put the pair in another directory under `persistence.mountPath` that something
+creates — rule 3 still applies to it. The same caveat, with the non-Kubernetes
+wording, is under [openvox-ca's own serving
+certificate](configuration.md#openvox-cas-own-serving-certificate).
 
 ```yaml
 managedCerts:
@@ -1102,10 +1105,10 @@ unlike the export there is no chart value that would tell it, so it creates
 nothing rather than granting `get` and `patch` on every Secret in scope. The
 post-install notes say so, and say what to create by hand.
 
-> **The Secret holding OpenVox Server's key is a CA admin credential**, because
-> its certname is listed in `puppetServers` and a component certificate carries
-> `clientAuth`. Give that Secret's namespace and RBAC the care you would give
-> the CA's own key. The chart refuses to bind this Role to the namespace's
+> **The Secret holding OpenVox Server's key is an openvox-ca admin credential**,
+> because its certname is listed in `puppetServers` and a component certificate
+> carries `clientAuth`. Give that Secret's namespace and RBAC the care you would
+> give the CA key. The chart refuses to bind this Role to the namespace's
 > default ServiceAccount for the same reason — it carries `get`, so every pod in
 > the namespace could read those keys.
 >
@@ -1114,15 +1117,15 @@ post-install notes say so, and say what to create by hand.
 > including one of type `kubernetes.io/service-account-token` annotated for a
 > ServiceAccount there, which the token controller then fills in. The Role is
 > therefore bounded by its namespaces rather than by the names in its `get` and
-> `patch` rules: put managed certificates in namespaces the CA is already
+> `patch` rules: put managed certificates in namespaces openvox-ca is already
 > trusted in, or pre-create every Secret, set `managedCerts.rbac.create: false`
 > and bind a Role with `get` and `patch` alone.
 
 ## Running under an external root
 
-openvox-ca can run as an intermediate CA under a parent root, using the offline
-`openvox-ca csr` and `openvox-ca import-ca-cert` subcommands. No chart value
-enables it.
+openvox-ca can sign with an intermediate CA certificate under a parent root,
+using the offline `openvox-ca csr` and `openvox-ca import-ca-cert` subcommands.
+No chart value enables it.
 
 **Follow [running under an external root CA](openbao-transit.md#running-under-an-external-root-ca).**
 That is the canonical procedure — the flags, the ordering, the re-issuance case —
@@ -1152,11 +1155,11 @@ section is only that:
 - **A restart is required, not a signal.** `SIGHUP` covers the TLS keypair and the
   admin allow list; the CA certificate is read at startup, so a signalled process
   carries on issuing under the certificate you just replaced.
-- **Re-issuing later needs the CA stopped, on any backend.** The `--force`
+- **Re-issuing later needs openvox-ca stopped, on any backend.** The `--force`
   re-issuance is a read-modify-write across the certificate and the CRL, and it
   takes the bootstrap and CRL locks. On `filesystem` and `sqlite` — the chart's
   default — a second process against the store is not supported at all, so the
-  import is refused outright while the CA is running, naming the process that
+  import is refused outright while openvox-ca is running, naming the process that
   holds the store. Scale the release to zero, or run the import before the
   rollout. See [running a second process against a live
   store](storage-backends.md#running-a-second-process-against-a-live-store).
@@ -1167,8 +1170,8 @@ section is only that:
   `puppetServers`. The chart neither mounts one nor documents obtaining one, so
   plan that credential before you start.
 
-Everything else about the resulting CA — storage, TLS, export — is unchanged; only
-the certificate's issuer differs.
+Everything else about the resulting deployment — storage, TLS, export — is
+unchanged; only the certificate's issuer differs.
 
 ## Trust and revocation across CAs
 
@@ -1179,7 +1182,7 @@ deployment under a shared root usually wants both:
 
 | Feature | Direction | What it is for |
 | --- | --- | --- |
-| `crl_chain.urls` or `crl_chain.file` | **outbound** — published to agents | Serving the ancestors' CRLs alongside this CA's own, so agents on Puppet's default `certificate_revocation = chain` can complete the walk |
+| `crl_chain.urls` or `crl_chain.file` | **outbound** — published to agents | Serving the ancestors' CRLs alongside the CA certificate's own, so agents on Puppet's default `certificate_revocation = chain` can complete the walk |
 | `client_ca` | **inbound** — consulted by the authorisation middleware, never served | Authenticating clients that a *different* CA issued, typically a sibling intermediate under the same root |
 
 Both are about CRLs and they point in opposite directions, which is what makes
@@ -1213,7 +1216,7 @@ environment encoding at all — it is a list of structures, file-only like
 ### Publishing an upstream CRL chain
 
 Before either route, one decision that is not a chart decision at all: a CRL is
-only published if a certificate in this CA's **stored bundle** signed it, so
+only published if a certificate in openvox-ca's **stored bundle** signed it, so
 publishing an ancestor's CRL means adding that ancestor to the bundle — and the
 bundle is what `GET /certificate/ca` serves every agent. Make that choice with
 [the bundle note in the operator CLI
@@ -1224,7 +1227,7 @@ beneath it. Nothing about it changes under Helm.
 
 #### Fetching with `crl_chain.urls`
 
-The CA can fetch each ancestor's CRL itself, which needs no sidecar, no extra
+openvox-ca can fetch each ancestor's CRL itself, which needs no sidecar, no extra
 image and no ordering at startup. List the URLs in `config`, and the trust
 bundle for an upstream on a private CA under `http_config`:
 
@@ -1249,8 +1252,8 @@ extraVolumeMounts:
 ```
 
 Replacing a sidecar that fed `crl_chain.file`? Revisit `refresh_interval_sec`
-as well. It used to set how often the CA re-read the file, while the sidecar
-fetched on its own schedule; it now sets how often the CA fetches. See
+as well. It used to set how often openvox-ca re-read the file, while the sidecar
+fetched on its own schedule; it now sets how often openvox-ca fetches. See
 [choosing the interval](configuration.md#fetching-upstream-crls).
 
 **With `networkPolicy.egress` enabled, list the upstream in `egress.rules`.**
@@ -1320,7 +1323,7 @@ the `crl-chain-refresh` job picks the change up within
 > a healthy file, because the read genuinely does succeed — it is the *content*
 > that is frozen, and no metric distinguishes that from a file that is simply not
 > changing yet. What eventually catches it is the consequence:
-> `OpenVoxCAUpstreamCRLExpiringSoon` firing on a CA that *has* `crl_chain.file`
+> `OpenVoxCAUpstreamCRLExpiringSoon` firing where `crl_chain.file` *is*
 > configured is the `subPath` signature. By then the ancestors' CRLs are already
 > close to expiry: the warning comes when a tenth of a CRL's life is left, unless
 > you raise the mixin's `upstreamCRLExpiryWarningSeconds` floor.
@@ -1346,7 +1349,7 @@ leave the default alone — the same mechanism [the TLS section](#tls-the-charts
 describes, and the one the chart's own `0600` key-material Secrets rely on.
 
 Where that does bite is if you replace `podSecurityContext` wholesale and drop
-`fsGroup`: the projection is then root-owned with no group access and the CA
+`fsGroup`: the projection is then root-owned with no group access and openvox-ca
 cannot read it, which is the **present but unreadable** row of [what each
 failure to read the file
 does](configuration.md#what-each-failure-to-read-the-file-does) — the refresh
@@ -1359,13 +1362,13 @@ fails, and revocation is blocked with it. Keep `fsGroup` aligned with
 merely started alongside it — see [order the writer before the
 server](configuration.md#order-the-writer-before-the-server) for why the timer
 does not rescue the window. A Secret that some other controller populates is
-already subject to this: if it is not there at startup, the CA publishes its own
-CRL alone and does not look again for an hour, and every agent on the default
+already subject to this: if it is not there at startup, openvox-ca publishes the
+CA certificate's own CRL alone and does not look again for an hour, and every agent on the default
 `certificate_revocation = chain` rejects the CRL it is served for that whole
 interval.
 
-If what you were going to run is a sidecar that fetches the CRLs over HTTP,
-use [`crl_chain.urls`](#fetching-with-crl_chainurls) instead: the CA then does
+If what you were going to run is a sidecar that fetches the CRLs over HTTP, use
+[`crl_chain.urls`](#fetching-with-crl_chainurls) instead: openvox-ca then does
 the fetching itself, holds readiness until it has a chain on a fresh store, and
 names a failing URL in its metrics, which is everything a sidecar had to be
 arranged around.
@@ -1375,7 +1378,7 @@ be non-empty (`test -s`, not `test -f` — an empty file is a deliberate
 "publish nothing extra"), or, for a writer that keeps running, a native sidecar
 whose `startupProbe` makes the same test. Give such a sidecar no
 `readinessProbe`: a sidecar's readiness feeds the pod's, so a later failure would
-take a healthy CA out of the Service. With `networkPolicy.egress` enabled,
+take a healthy pod out of the Service. With `networkPolicy.egress` enabled,
 whatever the writer reaches must be listed in it; the policy binds the whole pod,
 and a writer it blocks leaves no file at all, which this feature reads as "no
 statement" rather than as a failure, so nothing goes red. See [network
@@ -1383,8 +1386,9 @@ policy](#network-policy).
 
 ### Trusting client certificates from another CA
 
-`client_ca` is the topology where the servers and operators administering this
-CA hold certificates from a sibling intermediate rather than from this CA.
+`client_ca` is the topology where the servers and operators administering
+openvox-ca hold certificates from a sibling intermediate rather than ones
+signed by the CA certificate.
 Without it they cannot authenticate at all. It is a mount plus an entry plus a
 deliberate decision about authority, in that order.
 
@@ -1425,7 +1429,7 @@ volume, no `subPath` — `crl_file` is re-read on a timer exactly as
 
 This is also why the two features do not share a delivery path, despite both
 being "a file of CRLs". `crl_chain.file` publishes ancestors' CRLs outbound and
-accepts only CRLs signed by a certificate in this CA's own bundle;
+accepts only CRLs signed by a certificate in openvox-ca's own bundle;
 `client_ca[].crl_file` is a separate inbound mechanism, verified per entry
 against that entry's own anchors. Neither file can stand in for the other, and
 adding an issuer to one has no effect on the other.
@@ -1666,7 +1670,7 @@ openvox-ca does not delete what it exported. They carry
 last release to export them (see
 [upgrading](upgrading.md#kubernetes-the-managed-by-label-and-field-managers)) —
 and *only* that: the exporter sets no per-release label, so the selector cannot
-tell one CA's exports from another's. Find them cluster-wide:
+tell one release's exports from another's. Find them cluster-wide:
 
 ```console
 $ kubectl get secret,configmap -A -l 'app.kubernetes.io/managed-by in (cadno,openvox-ca)'
@@ -1677,9 +1681,9 @@ $ kubectl get secret,configmap -A -l 'app.kubernetes.io/managed-by in (cadno,ope
 > so the selector also matches Secrets holding **component private keys** — and
 > a `store.secret` that omits its namespace lives in the release namespace,
 > alongside the exported copies. Those are not republished copies of the CA
-> certificate: they are the only copy of that component's key, and once the CA
-> is uninstalled nothing reissues them. By this page's own reckoning the OpenVox
-> Server one is a CA admin credential.
+> certificate: they are the only copy of that component's key, and once
+> openvox-ca is uninstalled nothing reissues them. By this page's own reckoning
+> the OpenVox Server one is an openvox-ca admin credential.
 
 Delete by namespace, and exclude anything `config.managed_certs` or
 `config.serving_cert` names — either
@@ -1694,4 +1698,5 @@ $ kubectl delete secret,configmap --namespace puppet \
 
 That extra label is worth setting anyway if you run more than one openvox-ca and
 export into shared namespaces — otherwise a cluster-wide delete takes the other
-CA's certificate and CRL with it, as well as every component certificate.
+deployment's CA certificate and CRL with it, as well as every component
+certificate.

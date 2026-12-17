@@ -146,7 +146,7 @@ else
 		useradd --system --gid puppet \
 			--home-dir /etc/puppetlabs/puppet \
 			--shell /usr/sbin/nologin \
-			--comment "OpenVox Certificate Authority" \
+			--comment "OpenVox certificate service" \
 			puppet || warn "could not create the \`puppet\` account."
 	fi
 fi
@@ -357,7 +357,7 @@ render_default_file() {
 			"# These outrank /etc/openvox-ca/config.yaml and Environment= in any drop-in." \
 			"# OPENVOX_CA_PUPPET_SERVER replaces puppet_server in config.yaml rather than" \
 			"# adding to it, and takes effect on 'systemctl restart openvox-ca'." \
-			"# OPENVOX_CA_CERTNAME takes effect only when the CA re-provisions: see the" \
+			"# OPENVOX_CA_CERTNAME takes effect only when openvox-ca re-provisions: see the" \
 			"# re-mint steps in the documentation below. Keep this file root-only (0600)" \
 			"# if you add credentials to it." \
 			"#" \
@@ -367,7 +367,7 @@ render_default_file() {
 	} >"$tmp" && ucf --three-way --debconf-ok "$tmp" "$DEFAULT_FILE" && ucfr openvox-ca "$DEFAULT_FILE"; then
 		:
 	else
-		warn "could not update $DEFAULT_FILE through ucf. The CA works without it, but" \
+		warn "could not update $DEFAULT_FILE through ucf. openvox-ca works without it, but" \
 			"provisioning will choose the name itself and the node certificate will not be an" \
 			"admin until puppet_server names it."
 	fi
@@ -482,9 +482,9 @@ if [ ! -e "$ENABLED_MARKER" ]; then
 		fi
 	else
 		warn "could not enable openvox-ca-first-boot.service. First-boot provisioning will not" \
-			"run, and 'systemctl start openvox-ca' will bootstrap a CA under a name none of its" \
-			"checks have seen. Run 'systemctl enable openvox-ca-first-boot' before starting the" \
-			"service."
+			"run, and 'systemctl start openvox-ca' will create the CA certificate and key under a" \
+			"name none of its checks have seen. Run 'systemctl enable openvox-ca-first-boot'" \
+			"before starting the service."
 	fi
 fi
 
@@ -513,7 +513,7 @@ if [ "${1:-}" = 1 ]; then
 	# builtin, rather than cat: under `set -e` a message that could fail would
 	# fail the install, and a message is the last thing that should.
 	printf '%s\n' \
-		"openvox-ca is installed but not running. To create the CA and start it:" \
+		"openvox-ca is installed but not running. To create its CA certificate and key and start it:" \
 		"" \
 		"    systemctl enable --now openvox-ca" \
 		"" \
@@ -607,8 +607,8 @@ if [ "${1:-}" = configure ]; then
 		warn "openvox-ca was installed but neither enabled nor started: $takeover." \
 			"If OpenVox Server's CA is involved, disable it first, as" \
 			"/usr/share/doc/openvox-ca/docs/migrating-from-puppet-server.md describes," \
-			"or the two would both write to one CA directory. If this is a CA that an" \
-			"earlier purge of openvox-ca kept, nothing else is needed. Then run" \
+			"or the two would both write to one CA directory. If this is a CA directory that" \
+			"an earlier purge of openvox-ca kept, nothing else is needed. Then run" \
 			"'systemctl enable --now openvox-ca'."
 	elif [ -d "$SYSTEMD_RUNTIME" ]; then
 		action=start

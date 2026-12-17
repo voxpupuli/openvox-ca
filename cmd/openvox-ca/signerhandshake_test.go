@@ -114,7 +114,7 @@ var _ = Describe("the frontend's wait for the signer", func() {
 		Expect(conn).NotTo(BeNil())
 		Expect(gotBound).To(Equal(signerHandshakeTimeout(cfg)))
 		Expect(gotCtx).To(BeIdenticalTo(ctx), "a SIGTERM during the wait must reach it")
-		Expect(logs.String()).To(ContainSubstring("Waiting for the signer process to finish initialising the CA"))
+		Expect(logs.String()).To(ContainSubstring("Waiting for the signer process to finish initialising"))
 		Expect(logs.String()).NotTo(ContainSubstring("level=ERROR"))
 	})
 

@@ -2,7 +2,7 @@
 
 The openvox-ca server ships with an optional [Prometheus](https://prometheus.io/)
 exporter. When enabled it serves the standard Go runtime/process metrics and
-HTTP request metrics expected of a Go web service, plus CA-specific series
+HTTP request metrics expected of a Go web service, plus series of its own
 describing the **CA certificate**, its **CRL**, and every known (non-deleted)
 **leaf certificate** — including issue/expiry timestamps and issuance status.
 
@@ -30,11 +30,11 @@ signer process has no network exposure).
 > subjects) as label values. That includes
 > `openvoxca_managed_certificate_configured` and
 > `openvoxca_managed_certificate_reconcile_failing`, whose subjects come from
-> configuration — so they name a component the CA is *meant* to issue for even
-> before any certificate exists. Bind the exporter to loopback or a trusted
-> management network — e.g. `127.0.0.1:9140` scraped via a node exporter sidecar,
-> or a dedicated interface protected by a network policy — rather than a public
-> address.
+> configuration — so they name a component openvox-ca is *meant* to issue for
+> even before any certificate exists. Bind the exporter to loopback or a trusted
+> management network — e.g. `127.0.0.1:9140` scraped via a node exporter
+> sidecar, or a dedicated interface protected by a network policy — rather than
+> a public address.
 
 ### Prometheus scrape config
 
@@ -50,8 +50,9 @@ The `job_name` is referenced by the alerting mixin's selector (default
 
 ## Metric reference
 
-All CA-specific metrics use the `openvoxca_` prefix. Timestamps are seconds since
-the Unix epoch, the Prometheus convention for `*_timestamp_seconds` gauges.
+All of openvox-ca's own metrics use the `openvoxca_` prefix. Timestamps are
+seconds since the Unix epoch, the Prometheus convention for
+`*_timestamp_seconds` gauges.
 
 ### Standard Go / web-application metrics
 
@@ -59,13 +60,14 @@ the Unix epoch, the Prometheus convention for `*_timestamp_seconds` gauges.
 | --- | --- |
 | `go_*{role}` | Go runtime metrics (goroutines, GC, memory, `go_gc_gomemlimit_bytes`) from the standard Go collector, for each process with a Go runtime to report: the `frontend` and the `signer`, or the `single-process` server. See [one series per process](#one-series-per-process). |
 | `process_*{role}` | Process metrics (CPU, resident memory, open FDs) for the process serving `/metrics` where the platform supports them, and for the `launcher` and the `signer` on Linux. See [one series per process](#one-series-per-process). |
-| `openvoxca_http_requests_total{method,code}` | Total CA API requests, by HTTP method and response code. `PUT` `400`s include [duplicate certificate requests](configuration.md#duplicate-certificate-requests), which an agent waiting to be signed or cleaned sends on every poll, so a `PUT` `400` rate is not on its own a sign of malformed CSRs; [`openvoxca_csr_duplicate_refusals_total`](#csr-submissions) counts them apart. |
-| `openvoxca_http_request_duration_seconds{method,code}` | CA API request latency histogram. |
-| `openvoxca_http_requests_in_flight` | CA API requests currently being served. |
+| `openvoxca_http_requests_total{method,code}` | Total requests on openvox-ca's API listener (the Puppet CA API, OCSP and health probes), by HTTP method and response code. `PUT` `400`s include [duplicate certificate requests](configuration.md#duplicate-certificate-requests), which an agent waiting to be signed or cleaned sends on every poll, so a `PUT` `400` rate is not on its own a sign of malformed CSRs; [`openvoxca_csr_duplicate_refusals_total`](#csr-submissions) counts them apart. |
+| `openvoxca_http_request_duration_seconds{method,code}` | Latency histogram of requests on openvox-ca's API listener (the Puppet CA API, OCSP and health probes). |
+| `openvoxca_http_requests_in_flight` | Requests currently being served on openvox-ca's API listener (the Puppet CA API, OCSP and health probes). |
 
-> HTTP request metrics are intentionally **not** labelled by URL path: the CA's
-> API paths embed per-node subjects (e.g. `/certificate_status/<hostname>`),
-> which would otherwise explode metric cardinality.
+> HTTP request metrics are intentionally **not** labelled by URL path:
+> openvox-ca's API paths embed per-node subjects (e.g.
+> `/certificate_status/<hostname>`), which would otherwise explode metric
+> cardinality.
 
 #### One series per process
 
@@ -125,22 +127,22 @@ Aggregate by what the series measures:
 
 | Metric | Description |
 | --- | --- |
-| `openvoxca_csr_duplicate_refusals_total{state}` | Counter of CSR submissions refused with `400` as [duplicate certificate requests](configuration.md#duplicate-certificate-requests), by what the subject already held: `state="requested"` (a pending CSR), `"signed"` or `"revoked"` (a certificate). All three series are always present, and stay at `0` with `allow_duplicate_certs` on, which accepts these. `requested` rises steadily on a healthy CA with unsigned requests, since a waiting agent resubmits on every poll. `signed` and `revoked` are nodes that will not enrol until someone cleans them; the `WARN` the CA logs for each names the subject. Resets to `0` on process restart. |
+| `openvoxca_csr_duplicate_refusals_total{state}` | Counter of CSR submissions refused with `400` as [duplicate certificate requests](configuration.md#duplicate-certificate-requests), by what the subject already held: `state="requested"` (a pending CSR), `"signed"` or `"revoked"` (a certificate). All three series are always present, and stay at `0` with `allow_duplicate_certs` on, which accepts these. `requested` rises steadily on a healthy deployment with unsigned requests, since a waiting agent resubmits on every poll. `signed` and `revoked` are nodes that will not enrol until someone cleans them; the `WARN` openvox-ca logs for each names the subject. Resets to `0` on process restart. |
 | `openvoxca_csr_rate_limited_total` | Counter of CSR submissions (`PUT /certificate_request`) refused with `429 Too Many Requests` because their client address was over [`csr_rate_limit`](configuration.md#rate-limit), or was new while the limiter was already tracking its maximum of addresses and no sweep freed room. Exported whenever the exporter is enabled, and stays at `0` while `csr_rate_limit` is `0`. Unlabelled: a label per client address would be unbounded, and any client could add to it. Resets to `0` on process restart. |
 
 The same refusals also show in `openvoxca_http_requests_total` as
 `method="put",code="429"`. This counter names them, so a query does not have to
 assume that nothing else answers `429`.
 
-What a rise means depends on how clients reach the CA. Exposed directly, each
-address has its own budget, so refusals mean one client is submitting faster
-than an agent would: a flood, or a broken agent retrying in a loop. Behind a
-proxy that does not preserve client addresses, such as TLS passthrough through
-an L4 ingress, every agent shares one budget, and refusals can be a fleet
-enrolling or renewing at once. There, size `csr_rate_limit` for the whole fleet,
-or set it to `0` and limit at the proxy.
+What a rise means depends on how clients reach openvox-ca. Exposed directly,
+each address has its own budget, so refusals mean one client is submitting
+faster than an agent would: a flood, or a broken agent retrying in a loop.
+Behind a proxy that does not preserve client addresses, such as TLS passthrough
+through an L4 ingress, every agent shares one budget, and refusals can be a
+fleet enrolling or renewing at once. There, size `csr_rate_limit` for the whole
+fleet, or set it to `0` and limit at the proxy.
 
-While refusals are happening the CA also logs `CSR submission refused` at
+While refusals are happening openvox-ca also logs `CSR submission refused` at
 `Warn`, at most once a minute, with the client address of the refusal that
 triggered it. Refusals between those lines log at `Debug`. No shipped alert
 reads the counter, because a refusal is the limiter doing its job and the rate
@@ -151,8 +153,8 @@ worth paging on depends on the deployment; see the
 
 | Metric | Description |
 | --- | --- |
-| `openvoxca_ca_ready` | `1` when the CA has finished initialising, else `0`. Initialisation only: it stays `1` while `/healthz/ready` is held for [`crl_chain.urls`](configuration.md#fetching-upstream-crls) on a store with no upstream CRL. No series reports that hold: `/healthz/ready`'s `reason` (`waiting_for_upstream_crl_chain`), or the pod's readiness in kube-state-metrics, is what does. `openvoxca_crl_chain_fetch_last_success_timestamp_seconds == 0` and `OpenVoxCAUpstreamCRLNeverFetched` are a precondition of it, not evidence: both also hold on a ready pod restarted during an upstream outage on a store that already has a chain. |
-| `openvoxca_collector_scrape_success` | `1` if the last CA-state gather succeeded, else `0` (e.g. storage unavailable, or the gather overran its 10-second budget). |
+| `openvoxca_ca_ready` | `1` when openvox-ca has finished initialising, else `0`. Initialisation only: it stays `1` while `/healthz/ready` is held for [`crl_chain.urls`](configuration.md#fetching-upstream-crls) on a store with no upstream CRL. No series reports that hold: `/healthz/ready`'s `reason` (`waiting_for_upstream_crl_chain`), or the pod's readiness in kube-state-metrics, is what does. `openvoxca_crl_chain_fetch_last_success_timestamp_seconds == 0` and `OpenVoxCAUpstreamCRLNeverFetched` are a precondition of it, not evidence: both also hold on a ready pod restarted during an upstream outage on a store that already has a chain. |
+| `openvoxca_collector_scrape_success` | `1` if the last gather from storage succeeded, else `0` (e.g. storage unavailable, or the gather overran its 10-second budget). |
 | `openvoxca_collector_scrape_duration_seconds` | Time taken to gather the storage-derived metrics: the CRL, delayed-revocation and leaf certificate series. |
 | `openvoxca_collector_last_success_timestamp_seconds` | When this replica last gathered from storage successfully. Absent until the first success, never `0`. While `scrape_success` is `0`, the storage-derived series below are the ones gathered at this time — see [When a gather fails](#when-a-gather-fails). Per replica: aggregate with `min` to ask whether any replica is stale, `max` whether all are, never `sum`. |
 
@@ -163,9 +165,9 @@ after the last successful gather, the exporter republishes that gather's values
 unchanged, with `openvoxca_collector_scrape_success` at `0`; after an hour they
 are dropped. The point is the expiry alerts: their `for` clocks restart
 whenever their series is missing from one evaluation, so dropping the series on
-every failed gather would keep a CA whose gather failed more than once an hour
-from ever paging for an expiring certificate, and a CA under load is the
-likeliest to be in that state. An hour is the mixin's `expiryFor`, so held
+every failed gather would keep a replica whose gather failed more than once an
+hour from ever paging for an expiring certificate, and a replica under load is
+the likeliest to be in that state. An hour is the mixin's `expiryFor`, so held
 data cannot carry a new expiry alert to firing on its own.
 
 **Held for up to an hour** (read from storage):
@@ -238,7 +240,7 @@ and the panel would read fresh while showing the held value.
 
 | Metric | Labels | Description |
 | --- | --- | --- |
-| `openvoxca_ca_certificate_info` | `common_name`, `serial`, `issuer` | Constant `1`; carries CA identity in labels. |
+| `openvoxca_ca_certificate_info` | `common_name`, `serial`, `issuer` | Constant `1`; carries the CA certificate's identity in labels. |
 | `openvoxca_ca_certificate_not_before_timestamp_seconds` | — | CA certificate issue time. |
 | `openvoxca_ca_certificate_not_after_timestamp_seconds` | — | CA certificate expiry time. |
 
@@ -252,7 +254,7 @@ and the panel would read fresh while showing the held value.
 | `openvoxca_crl_revoked_certificates` | Number of certificates currently listed in the CRL. |
 | `openvoxca_crl_update_failures_total` | Counter of failures to amend the CRL. A lower bound — see the note below. Resets to `0` on process restart. |
 | `openvoxca_crl_cached_number` | CRL number of the copy **this replica** is answering revocation checks from. `number`, `this_update`, `next_update` and `revoked_certificates` above are read from storage and so are identical on every replica; this one and both `*_failures_total` counters are per-process and have to be checked on each. |
-| `openvoxca_crl_sync_failures_total` | Counter of failures to reload the stored CRL into that in-memory copy — an unreadable or unparseable CRL, or one this CA did not sign. While it rises the replica keeps enforcing whichever CRL it already held. Resets to `0` on process restart. |
+| `openvoxca_crl_sync_failures_total` | Counter of failures to reload the stored CRL into that in-memory copy — an unreadable or unparseable CRL, or one not signed by the current CA certificate. While it rises the replica keeps enforcing whichever CRL it already held. Resets to `0` on process restart. |
 
 Each replica decides revocation from `openvoxca_crl_cached_number` and reloads it
 from storage every `crl_sync_interval_sec` (60s by default), so after a
@@ -321,7 +323,7 @@ query, and `openvoxca_crl_sync_failures_total` for why it is stuck.
 > while any foreground CRL work is waiting for the lock (a revocation, a clean
 > or a reissue) and give up after 15 seconds rather than 60. So a run of
 > foreground CRL work lasting a whole 15 seconds counts here too, as a refresh,
-> cleanup or merge step that did not happen, and the server logs it as
+> cleanup or merge step that did not happen, and openvox-ca logs it as
 > `waiting to acquire lock "crl" behind a priority caller` (see
 > [locking](development/locking.md#revocations-go-before-background-work)).
 > A wait that a shutdown ends is not counted: the process is stopping, and the
@@ -350,12 +352,11 @@ query, and `openvoxca_crl_sync_failures_total` for why it is stuck.
 > every writer, with nothing falling into an unnamed remainder.
 >
 > Two of those writers are managed certificates', and they move only on a
-> deployment that configures `managed_certs` or `serving_cert` — the CA's own
-> serving certificate is a managed certificate to this mechanism, and moves them
-> the same way. They are named regardless,
-> because the enumeration claims completeness and a claim that is true only of
-> the paths a particular deployment reaches is a claim the next change will
-> read as false.
+> deployment that configures `managed_certs` or `serving_cert` — openvox-ca's
+> own serving certificate is a managed certificate to this mechanism, and moves
+> them the same way. They are named regardless, because the enumeration claims
+> completeness and a claim that is true only of the paths a particular
+> deployment reaches is a claim the next change will read as false.
 >
 > The read half of that is `readStoredCRL`'s doing: it increments before
 > returning, on every path that calls it.
@@ -393,21 +394,22 @@ query, and `openvoxca_crl_sync_failures_total` for why it is stuck.
 > would page alongside `OpenVoxCAScrapeFailing` for the same outage.
 
 The four CRL gauges above describe the **first block of the stored blob**, which
-is normally this CA's own CRL and not always: a hand-assembled blob can lead with
-an ancestor's, and the CA then answers revocation from its own block found later
-in the chain (see [storage internals](development/storage-internals.md)) while
-these series still describe block 0. Startup warns loudly in that state, and every
-write path refuses it, so it is a condition to fix rather than to monitor. When a CRL chain has been imported, the ancestor CRLs that follow it
-are not covered: this CA cannot re-sign them, so their expiry is not something a
-re-sign can fix and not something these series track. The series below cover
-those instead.
+is normally the CA certificate's own CRL and not always: a hand-assembled blob
+can lead with an ancestor's, and openvox-ca then answers revocation from the CA
+certificate's own block found later in the chain (see
+[storage internals](development/storage-internals.md)) while these series still
+describe block 0. Startup warns loudly in that state, and every write path
+refuses it, so it is a condition to fix rather than to monitor. When a CRL chain has been
+imported, the ancestor CRLs that follow it are not covered: openvox-ca cannot
+re-sign them, so their expiry is not something a re-sign can fix and not
+something these series track. The series below cover those instead.
 
 ### Upstream CRL chain
 
 Which of these series exist depends on the configured source, so a missing
 series is not evidence of which source is live. The four unlabelled counters
 (`..._refresh_failures_total`, `..._discarded_total`, `..._regressed_total`
-and `..._removed_total`) are exported on every CA, reading `0` where nothing
+and `..._removed_total`) are always exported, reading `0` where nothing
 counts them. `..._refresh_failures_total` is about `crl_chain.file` alone, so
 under `crl_chain.urls` it stays at `0`, and a failed merge there counts in
 `openvoxca_crl_update_failures_total` instead.
@@ -419,19 +421,19 @@ imported one included.
 
 | Metric | Description |
 | --- | --- |
-| `openvoxca_crl_chain_next_update_timestamp_seconds` | NextUpdate of each **upstream** CRL in the stored blob — every block this CA did not issue — labelled by `issuer`. Deliberately a separate series from the unlabelled CRL metrics above: an expiring upstream CRL is fixed at the parent CA, not here, so it has its own alert and runbook. Where two CRLs share an issuer name, it reports the one that lapses first. |
+| `openvoxca_crl_chain_next_update_timestamp_seconds` | NextUpdate of each **upstream** CRL in the stored blob — every block not signed by the CA certificate — labelled by `issuer`. Deliberately a separate series from the unlabelled CRL metrics above: an expiring upstream CRL is fixed at the parent CA, not here, so it has its own alert and runbook. Where two CRLs share an issuer name, it reports the one that lapses first. |
 | `openvoxca_crl_chain_this_update_timestamp_seconds` | ThisUpdate of the same upstream CRL, under the same `issuer` label, so that `next_update - this_update` is that CRL's lifetime. `OpenVoxCAUpstreamCRLExpiringSoon` warns once less than a fraction of that lifetime remains (a tenth by default, `upstreamCRLExpiryWarningFraction`), rather than at a flat threshold, which would fire permanently on short-lived upstream CRLs. Below a 140-day lifetime this gives less notice than a flat 14 days would, three days on a 30-day CRL at the default, so set the mixin's `upstreamCRLExpiryWarningSeconds` floor if that is too little. An upstream that re-signs only inside a short overlap before NextUpdate, such as Active Directory Certificate Services at its default overlap (a tenth of the publication period, at most 12 hours), leaves under a tenth of its CRL's life at each re-sign, and the warning fires before every one; the [mixin README](../mixin/README.md#configurable-thresholds) gives the remedy. |
 | `openvoxca_crl_chain_last_read_timestamp_seconds` | When `crl_chain.file` was last read successfully, or `0` if it never has been. Exported **only where `crl_chain.file` is configured**, so `absent()` means the feature is off and `== 0` means it is on but the file has never been opened — a wrong path, or a mount that never landed. That case moves no counter and would otherwise look healthy; `OpenVoxCAUpstreamCRLNeverRead` alerts on it. It does **not** detect a `subPath` mount: that reads successfully forever, so this advances exactly as it does on a healthy file. See [the `subPath` note](configuration.md#publishing-an-upstream-crl-chain) for what does. |
 | `openvoxca_crl_chain_refresh_failures_total` | Counter of failed `crl_chain.file` reads — unreadable, unparseable, not ending on a PEM block boundary, or too large. Counted where the file is read, so it moves on every CRL amendment as well as on each refresh pass; the visible symptom is that **revocation fails** until the file is fixed, as well as ancestor CRLs ageing. A failure of the refresh pass for some *other* reason — a lock it could not take, storage it could not read — deliberately moves `openvoxca_crl_update_failures_total` instead, so this counter's runbook stays "check the file". The chain already published is left in place either way. Zero and static without `crl_chain.file`. Resets to `0` on process restart. |
 | `openvoxca_crl_chain_discarded_total` | Counter of discards: one per CRL dropped from `crl_chain.file`, each time the file is evaluated, because no certificate in the stored CA bundle signed it, or because it is a delta CRL or carries an issuing distribution point and so is not its issuer's full list. The file is evaluated on every CRL amendment as well as on each refresh pass, so with a static bad file the value tracks revocation rate rather than the number of bad CRLs — alert on `increase(...) > 0`, not on the value. **Alert on this** — the shipped mixin does. It is the only signal that the published chain is *smaller* than the file says: a discarded CRL has no series of its own to go missing from. With `crl_chain.urls` it counts once per fetch round per entry instead, and the entry also counts as a fetch failure. The remedy is to complete the CA bundle, or, for a delta or IDP-scoped CRL, to point the source at its issuer's full CRL — the `WARN` line says which; a CRL passed over for being *stale* is counted separately, below. Zero and static without `crl_chain.file` or `crl_chain.urls`. Resets to `0` on process restart. |
-| `openvoxca_crl_chain_removed_total` | Counter of ancestors `crl_chain.file` has stopped listing while their CRL was published. The removal is honoured — the file is authoritative — but it cannot be undone here, because this CA cannot re-sign another CA's list, and the ancestor's own `..._next_update_timestamp_seconds` series simply stops existing, which no alert can fire on. A deliberate removal increments this on the pass that applies it; a `cat` glob that matched one file fewer increments it identically, which is why it is worth alerting on. It also counts a second cause with the same outcome: a published ancestor whose certificate has left the stored CA bundle, so nothing signs its CRL any more and it can no longer be published. Its remedy is to re-import the bundle with that certificate — not to touch the file — and the log line names which cause fired. An incomplete bundle can therefore move this counter and `..._discarded_total` together: discarded for the copy the file carries, removed for the copy already published. Counted once per *ancestor* on both arms, not once per CRL: the first deduplicates by signing certificate, the second by issuer distinguished name, since there is no signer left to key on. Two published CRLs from one ancestor removed together therefore count once. Once per *removal*, too, rather than per evaluation: a rewriting pass reads the file twice — once to decide a rewrite is needed, once to build what it publishes — and only the pass that publishes counts, so one lost ancestor adds exactly 1. That is the difference between this counter and `..._discarded_total` / `..._regressed_total`, which describe what the file currently holds and so re-count on every evaluation while the condition stands. With `crl_chain.urls`, it counts ancestors dropped by an authoritative fetch round — every entry yielding its issuer's full CRL from the CA bundle, every entry fetched over `https://` or `file:///`, none serving this CA's own CRL, no two naming the same ancestor — because no entry served them. Zero and static without `crl_chain.file` or `crl_chain.urls`. Resets to `0` on process restart. |
-| `openvoxca_crl_chain_regressed_total` | Counter of CRLs in `crl_chain.file` passed over because the published chain already carried a newer one from the same ancestor. The published CRL is kept, so revocation is unaffected — this is not a failure, and deliberately does not block CRL amendment the way an unreadable file does. A rising value means the file is stale, rolled back or being replayed; the remedy is whatever refreshes the file, **not** the CA bundle, which must already be complete or the CRL would have failed its signature check. With `crl_chain.urls` it counts an entry serving an older CRL than the one published, once per fetch round; the entry also counts as a fetch failure. On a CA with several replicas and mirror entries, a short burst just after an upstream republishes — a mirror lagging the CRL another replica already published, re-counted by the fetch job's backoff retries until the mirror catches up — is harmless; a rise that persists is not. Counted per CRL per evaluation, like the discard counter, so alert on `increase(...) > 0`. Zero and static without `crl_chain.file` or `crl_chain.urls`. Resets to `0` on process restart. |
+| `openvoxca_crl_chain_removed_total` | Counter of ancestors `crl_chain.file` has stopped listing while their CRL was published. The removal is honoured — the file is authoritative — but it cannot be undone here, because openvox-ca cannot re-sign another CA's list, and the ancestor's own `..._next_update_timestamp_seconds` series simply stops existing, which no alert can fire on. A deliberate removal increments this on the pass that applies it; a `cat` glob that matched one file fewer increments it identically, which is why it is worth alerting on. It also counts a second cause with the same outcome: a published ancestor whose certificate has left the stored CA bundle, so nothing signs its CRL any more and it can no longer be published. Its remedy is to re-import the bundle with that certificate — not to touch the file — and the log line names which cause fired. An incomplete bundle can therefore move this counter and `..._discarded_total` together: discarded for the copy the file carries, removed for the copy already published. Counted once per *ancestor* on both arms, not once per CRL: the first deduplicates by signing certificate, the second by issuer distinguished name, since there is no signer left to key on. Two published CRLs from one ancestor removed together therefore count once. Once per *removal*, too, rather than per evaluation: a rewriting pass reads the file twice — once to decide a rewrite is needed, once to build what it publishes — and only the pass that publishes counts, so one lost ancestor adds exactly 1. That is the difference between this counter and `..._discarded_total` / `..._regressed_total`, which describe what the file currently holds and so re-count on every evaluation while the condition stands. With `crl_chain.urls`, it counts ancestors dropped by an authoritative fetch round — every entry yielding its issuer's full CRL from the CA bundle, every entry fetched over `https://` or `file:///`, none serving the CA certificate's own CRL, no two naming the same ancestor — because no entry served them. Zero and static without `crl_chain.file` or `crl_chain.urls`. Resets to `0` on process restart. |
+| `openvoxca_crl_chain_regressed_total` | Counter of CRLs in `crl_chain.file` passed over because the published chain already carried a newer one from the same ancestor. The published CRL is kept, so revocation is unaffected — this is not a failure, and deliberately does not block CRL amendment the way an unreadable file does. A rising value means the file is stale, rolled back or being replayed; the remedy is whatever refreshes the file, **not** the CA bundle, which must already be complete or the CRL would have failed its signature check. With `crl_chain.urls` it counts an entry serving an older CRL than the one published, once per fetch round; the entry also counts as a fetch failure. With several openvox-ca replicas and mirror entries, a short burst just after an upstream republishes — a mirror lagging the CRL another replica already published, re-counted by the fetch job's backoff retries until the mirror catches up — is harmless; a rise that persists is not. Counted per CRL per evaluation, like the discard counter, so alert on `increase(...) > 0`. Zero and static without `crl_chain.file` or `crl_chain.urls`. Resets to `0` on process restart. |
 | `openvoxca_crl_chain_fetch_last_success_timestamp_seconds` | When each [`crl_chain.urls`](configuration.md#fetching-upstream-crls) entry last yielded a usable, current CRL — verified against the CA bundle, unexpired, and newer than or equal to the one published — labelled by `url`, or `0` if it never has. Exported for **every configured entry from startup**, so `== 0` means never fetched and absence means the entry is not configured. A transfer that succeeded but delivered nothing usable does not advance it, nor does a round refused for making the published upstream chain larger than 4 MiB, nor one whose merge failed on the lock or storage (counted in `openvoxca_crl_update_failures_total` instead). `time() - ...` is the age of what that entry last delivered; the shipped mixin alerts on it (`OpenVoxCAUpstreamCRLFetchStale`, after `crlChainFetchStaleSeconds`, 3h), because the expiry warning can stay quiet for days after fetching stops. Keep that threshold at least twice `crl_chain.refresh_interval_sec`, or a single failed round fires it; a healthy entry fires only once the interval exceeds the threshold plus the rule's 15-minute `for:` (see [the mixin's thresholds](../mixin/README.md#configurable-thresholds)). Resets to `0` on process restart. |
-| `openvoxca_crl_chain_fetch_failures_total` | Counter of fetch rounds in which a `crl_chain.urls` entry did not yield a usable, current CRL, labelled by `url`: a connection, TLS or HTTP failure, a response that is not exactly one CRL, one over 4 MiB as received or a CRL over 4 MiB as PEM, a CRL no certificate in the CA bundle signed, a delta or IDP-scoped CRL, one older than the CRL already published, or an expired one; or, in a round whose CRLs together would make the published upstream chain larger than 4 MiB, every entry that would otherwise have succeeded — so every entry failing at once, each fetching cleanly, points at that cap. A response with a `200` that holds anything else counts. An entry serving this CA's own CRL counts too; a mirror that lags another entry for the same ancestor counts only if it is older than the published CRL. The `WARN` log line names the reason. A failing entry never blocks revocation or shrinks the published chain — only an authoritative round can remove an ancestor, counted by `openvoxca_crl_chain_removed_total` — and a merge that fails for a reason that is not the entry's — a lock, storage — moves `openvoxca_crl_update_failures_total` instead. The mixin's `OpenVoxCAUpstreamCRLFetchFailing` fires on `crlChainFetchFailureThreshold` (2) of these in `crlChainFetchWindow` (3h); under a fault that never clears the job's backoff is capped at `crl_chain.refresh_interval_sec`, so that window must be at least `(threshold + 1) x refresh_interval_sec`. Resets to `0` on process restart. |
+| `openvoxca_crl_chain_fetch_failures_total` | Counter of fetch rounds in which a `crl_chain.urls` entry did not yield a usable, current CRL, labelled by `url`: a connection, TLS or HTTP failure, a response that is not exactly one CRL, one over 4 MiB as received or a CRL over 4 MiB as PEM, a CRL no certificate in the CA bundle signed, a delta or IDP-scoped CRL, one older than the CRL already published, or an expired one; or, in a round whose CRLs together would make the published upstream chain larger than 4 MiB, every entry that would otherwise have succeeded — so every entry failing at once, each fetching cleanly, points at that cap. A response with a `200` that holds anything else counts. An entry serving the CA certificate's own CRL counts too; a mirror that lags another entry for the same ancestor counts only if it is older than the published CRL. The `WARN` log line names the reason. A failing entry never blocks revocation or shrinks the published chain — only an authoritative round can remove an ancestor, counted by `openvoxca_crl_chain_removed_total` — and a merge that fails for a reason that is not the entry's — a lock, storage — moves `openvoxca_crl_update_failures_total` instead. The mixin's `OpenVoxCAUpstreamCRLFetchFailing` fires on `crlChainFetchFailureThreshold` (2) of these in `crlChainFetchWindow` (3h); under a fault that never clears the job's backoff is capped at `crl_chain.refresh_interval_sec`, so that window must be at least `(threshold + 1) x refresh_interval_sec`. Resets to `0` on process restart. |
 
-The two per-issuer gauges appear whenever the stored blob holds a CRL this CA
-did not issue — which includes a chain brought in by `openvox-ca-ctl import
---crl-chain` on a deployment that has never set `crl_chain.file`. That is
+The two per-issuer gauges appear whenever the stored blob holds a CRL not signed
+by the CA certificate — which includes a chain brought in by `openvox-ca-ctl
+import --crl-chain` on a deployment that has never set `crl_chain.file`. That is
 deliberate: an ancestor CRL ages the same way whether or not anything is
 refreshing it, and it is precisely the import-only deployment where nothing is.
 The remedy differs, though, and the alert text names `crl_chain.urls` and
@@ -451,9 +453,9 @@ the mixin's `upstreamCRLExpiryWarningSeconds` floor.
 > level=WARN msg="Stored CRL chain length changed while re-signing" role=frontend blocks_read=2 blocks_written=1
 > ```
 >
-> On a healthy CA that line never appears: every block that is not ours is carried
-> across, and import discards duplicates of our own. Treat one as a chain to
-> inspect.
+> On a healthy deployment that line never appears: every block not signed by the
+> CA certificate is carried across, and import discards duplicates of the CA
+> certificate's own. Treat one as a chain to inspect.
 
 ### CA-key signing bound
 
@@ -555,12 +557,12 @@ scalar(max(openvoxca_ocsp_index_serials{job="openvox-ca"}))
   - openvoxca_ocsp_index_serials{job="openvox-ca"} > 0
 ```
 
-Both parts are load-bearing. The selector scopes the comparison to one CA: a
-bare `max(...)` folds in every `openvoxca_ocsp_index_serials` the Prometheus
-scrapes, so a second, smaller CA — a staging instance, or an unrelated PKI —
-would show every one of its replicas permanently "behind the fleet". Widen it
-with `max by (job)` and an explicit `on(job)` match if you want one rule
-covering several CAs.
+Both parts are load-bearing. The selector scopes the comparison to one
+deployment: a bare `max(...)` folds in every `openvoxca_ocsp_index_serials` the
+Prometheus scrapes, so a second, smaller deployment — a staging instance, or an
+unrelated PKI — would show every one of its replicas permanently "behind the
+fleet". Widen it with `max by (job)` and an explicit `on(job)` match if you want
+one rule covering several deployments.
 
 And `scalar()` is load-bearing. A bare `max(...)` returns one sample with no labels
 at all, and binary arithmetic between two instant vectors matches on the full
@@ -586,7 +588,7 @@ gauge comparison above has none, and has to be added by hand if you want it.
 
 | Metric | Description |
 | --- | --- |
-| `openvoxca_inventory_verify_failures_total{reason}` | Counter of failed periodic inventory verifications. `reason="tampered"`: the stored integrity value (whole-blob HMAC or hash-chain head) no longer matches the inventory, so rows were added, removed or edited outside the CA. `reason="read_error"`: the inventory could not be read at all. Both series are always present. Resets to `0` on process restart. |
+| `openvoxca_inventory_verify_failures_total{reason}` | Counter of failed periodic inventory verifications. `reason="tampered"`: the stored integrity value (whole-blob HMAC or hash-chain head) no longer matches the inventory, so rows were added, removed or edited outside openvox-ca. `reason="read_error"`: the inventory could not be read at all. Both series are always present. Resets to `0` on process restart. |
 
 Every replica runs the verification on every backend, once per
 [`inventory_verify_interval_sec`](configuration.md#inventory-verification) (5m
@@ -600,7 +602,7 @@ backends the scrape reads it through the certificate index, so a failure there
 also shows as `OpenVoxCAScrapeFailing`, without naming the inventory.
 `OpenVoxCAInventoryUnreadable` warns on it once three passes in 30 minutes have
 failed, after a further 5 minutes, so a single failure during a backend restart
-does not raise it. The CA log carries the detail: the
+does not raise it. The openvox-ca log carries the detail: the
 `inventory HMAC mismatch` line, with the scheme and a repair hint, for a
 mismatch, and `Inventory verification failed` for a failed read.
 
@@ -613,12 +615,13 @@ mismatch, and `Inventory verification failed` for a failed read.
 
 A burst of destructive operations is a compromised administrator credential or
 an operational mistake. `OpenVoxCADestructiveOperationsHigh` warns when more
-than 25 subjects are revoked or cleaned across the CA's replicas in five
-minutes; a shorter burst stays under that, so see its `_config` keys in the
-mixin's README if one matters to you. The CA also logs `High rate of destructive operations detected` when
-one client passes 5 operations in a minute on one replica, with `client.cn`,
-`client.domain` and `operation`. That record says who; the counter is what to
-alert on, since a label per client would be unbounded. See
+than 25 subjects are revoked or cleaned across the replicas of one openvox-ca
+deployment in five minutes; a shorter burst stays under that, so see its
+`_config` keys in the mixin's README if one matters to you. openvox-ca also logs
+`High rate of destructive operations detected` when one client passes 5
+operations in a minute on one replica, with `client.cn`, `client.domain` and
+`operation`. That record says who; the counter is what to alert on, since a
+label per client would be unbounded. See
 [monitoring destructive operations](ca-key-security.md#monitoring-destructive-operations).
 
 A clean carries on past a failed step and still answers `204` (`200` for a bulk
@@ -630,11 +633,11 @@ This step counts every failure, including the two arms
 taken, and an inventory with no entry for the certificate. After a failed
 `delete_cert` or `delete_csr` the subject cannot enrol again until it is
 cleaned once more. `OpenVoxCACleanIncomplete` warns on a single failure. The
-`Clean:` warnings in the CA log name the subject.
+`Clean:` warnings in the openvox-ca log name the subject.
 
 ### Delayed supersession
 
-Present on every CA, and live on any CA that renews certificates, since
+Always present, and live on any deployment that renews certificates, since
 [`superseded_cert_revoke_after_sec`](configuration.md#delayed-supersession)
 defaults to 24 hours. Where it is set to `0`, and for a managed certificate
 whose effective `revoke_after` is `0`, nothing is recorded: the renewal or
@@ -646,7 +649,7 @@ certificate stays a valid credential and nothing will try again — so
 `OpenVoxCASupersedeFailing` fires on that single failure. A failure that
 reached the CRL work is counted [above](#crl) as well, but that alert needs two
 in its window. The same goes for one more inline revocation: when a managed
-certificate's store refuses the write, the CA revokes the certificate it has
+certificate's store refuses the write, openvox-ca revokes the certificate it has
 just signed, and a failure there is counted here too.
 
 With the window closed, the counter has one more source, and it is the one an
@@ -664,7 +667,7 @@ supersession status`, or `Revoke: could not read pending supersessions`.
 | `openvoxca_supersede_failures_total` | Counter of failures to retire a certificate a renewal or a managed certificate's reissue replaced, immediately or after its window. Per-process, and resets to `0` on process restart. |
 
 `openvoxca_supersede_pending` is the live measure of the exposure the window
-buys: each of those certificates is a credential the CA still accepts even
+buys: each of those certificates is a credential openvox-ca still accepts even
 though something newer has taken its place. It rises as renewals happen and
 falls as the sweep drains the list, so a value that does not fall means the
 sweep is not completing — check the failure counter.
@@ -680,9 +683,9 @@ sweep is not completing — check the failure counter.
 > while revoking a subject; one that could not be *parsed*, in the sweep or
 > while revoking a subject — a parse failure met on the renewal path refuses
 > that renewal but is left for the sweep to count, so one corrupt blob cannot
-> become a counter storm on a busy CA; a sweep pass that could not take the CRL
-> lock or write the list back; a predecessor a subject revocation could not
-> retire; and each pass that left an entry unrevoked or discarded one whose
+> become a counter storm on a busy deployment; a sweep pass that could not take
+> the CRL lock or write the list back; a predecessor a subject revocation could
+> not retire; and each pass that left an entry unrevoked or discarded one whose
 > serial it could never revoke. A pass counts once however many entries it
 > failed on, so this is a count of bad passes rather than of lost certificates.
 > The sweep stands aside for foreground CRL work as the refresh and cleanup do,
@@ -699,7 +702,7 @@ sweep is not completing — check the failure counter.
 > stays valid for its full remaining life. Retire those by serial with
 > `openvox-ca-ctl revoke --serial <hex>`; see
 > [revocation by serial](api.md#revocation-by-serial). Revoking by subject does
-> reach a predecessor the CA still has *recorded* — that is what makes
+> reach a predecessor openvox-ca still has *recorded* — that is what makes
 > `revoke --certname` containment during a window — but not one whose record was
 > lost, which is exactly what a rising count here means.
 >
@@ -718,13 +721,13 @@ sweep is not completing — check the failure counter.
 
 | Metric | Description |
 | --- | --- |
-| `openvoxca_client_crl_usable` | 1 when a `client_ca` trust domain holds any currently valid CRL, 0 when it holds none, labelled by `client_ca`. Present only where `client_ca` is configured **and the policy is `require`** — `crl_file` is optional under `check` and `skip`, so a domain without CRLs is correct there and a 0 would alert on a healthy server. **Alert on 0**: the domain has nothing to check against. It does **not** report partial coverage — whether an uncovered anchor matters depends on chains that have not arrived, so a domain can read 1 while clients of one of its anchors are refused. `openvoxca_client_crl_refusals_total` is the signal for that. |
-| `openvoxca_client_crl_last_reload_timestamp_seconds` | When this `client_ca` entry's `crl_file` was last applied, labelled by `client_ca`. A reload that fails, that would cover fewer anchors than the set in use, that would drop an enforced partial CRL, or that would move an anchor backwards to an older CRL, or that cannot be shown to be newer at all (this server will not date the CRLs it holds for that anchor, and neither side publishes a `cRLNumber`), deliberately keeps the previous set — right for availability, and invisible on every other series, because the retained CRLs are still current and clients are still served. What has stopped is the file being applied, so revocations published since are not honoured. **Alert on it going stale** relative to `client_crl_refresh_interval_sec`. |
+| `openvoxca_client_crl_usable` | 1 when a `client_ca` trust domain holds any currently valid CRL, 0 when it holds none, labelled by `client_ca`. Present only where `client_ca` is configured **and the policy is `require`** — `crl_file` is optional under `check` and `skip`, so a domain without CRLs is correct there and a 0 would alert on a healthy deployment. **Alert on 0**: the domain has nothing to check against. It does **not** report partial coverage — whether an uncovered anchor matters depends on chains that have not arrived, so a domain can read 1 while clients of one of its anchors are refused. `openvoxca_client_crl_refusals_total` is the signal for that. |
+| `openvoxca_client_crl_last_reload_timestamp_seconds` | When this `client_ca` entry's `crl_file` was last applied, labelled by `client_ca`. A reload that fails, that would cover fewer anchors than the set in use, that would drop an enforced partial CRL, or that would move an anchor backwards to an older CRL, or that cannot be shown to be newer at all (openvox-ca will not date the CRLs it holds for that anchor, and neither side publishes a `cRLNumber`), deliberately keeps the previous set — right for availability, and invisible on every other series, because the retained CRLs are still current and clients are still served. What has stopped is the file being applied, so revocations published since are not honoured. **Alert on it going stale** relative to `client_crl_refresh_interval_sec`. |
 | `openvoxca_client_crl_refusals_total` | Counter of clients refused **because revocation information was missing**, labelled by `client_ca`. Not incremented when a CRL was found and said the client is revoked — that is the feature working, and counting it would make this alert driveable at will by the holder of a revoked certificate. Published under every policy, and zero-initialised so `increase()` can see the first refusal. Unlike the gauge this is not an estimate: it counts requests actually turned away, so it sees a partially covered entry — one anchor's CRL missing while another's is fine — which no load-time check can distinguish from a healthy one. **Alert on `increase(...) > 0`.** Resets to `0` on process restart. |
 
 Emitted only when [`client_ca`](configuration.md#trusting-client-certificates-from-another-ca) is
 configured. A foreign issuer's CRLs are not the chain above: they come from that
-issuer's own `crl_file`, and this CA neither issues nor republishes them.
+issuer's own `crl_file`, and openvox-ca neither issues nor republishes them.
 
 ### Leaf certificates
 
@@ -766,12 +769,12 @@ while a gather runs can appear in that one scrape.
 ### Managed certificates
 
 Only present when [`managed_certs`](configuration.md#managed-certificates) or
-[`serving_cert`](configuration.md#the-cas-own-serving-certificate) is configured.
+[`serving_cert`](configuration.md#openvox-cas-own-serving-certificate) is configured.
 Two series per entry, whatever store it uses: one published from the
 configuration rather than from anything that has happened, and one saying how
 the entry's latest reconcile went.
 
-The CA's own serving certificate is one such entry, labelled with the CA's own
+openvox-ca's own serving certificate is one such entry, labelled with its own
 certname, because it renews on the same loop through the same mechanism. So a
 deployment that configures no component certificates at all still publishes one
 series of each, and the alerts below cover it.
@@ -810,21 +813,21 @@ target selector and a `for` of `managedCertNeverIssuedFor` (1 hour).
 Each qualifier is load-bearing; without it the rule is wrong:
 
 - `and on(instance) ... scrape_success == 1`, because the two sides come from
-  different places. The configured series is built from the CA's own
+  different places. The configured series is built from openvox-ca's own
   configuration and is published even when the gather fails; the leaf series are
   read from storage, held for an hour after the last successful gather and then
   dropped together. Without the qualifier a storage outage matches every
   configured entry, healthy ones included, once the hold runs out, in an outage
   `OpenVoxCAScrapeFailing` is already paging for.
 - `state!="revoked"`, because a failed store write does not leave the new
-  certificate in place: the CA revokes what it has just issued and restores the
-  predecessor. On a first issuance there is no predecessor, so the subject is
-  left holding one revoked certificate — and a revoked certificate still emits
-  its leaf series, which would silence the rule for precisely the RBAC refusal
-  and unadoptable-Secret failures its description tells you to go and check. An
-  ordinary revoke-then-reissue is unaffected: `max without (serial, state)`
-  collapses every serial for the subject, so a signed certificate beside a
-  revoked predecessor still satisfies the entry.
+  certificate in place: openvox-ca revokes what it has just issued and restores
+  the predecessor. On a first issuance there is no predecessor, so the subject
+  is left holding one revoked certificate — and a revoked certificate still
+  emits its leaf series, which would silence the rule for precisely the RBAC
+  refusal and unadoptable-Secret failures its description tells you to go and
+  check. An ordinary revoke-then-reissue is unaffected:
+  `max without (serial, state)` collapses every serial for the subject, so a
+  signed certificate beside a revoked predecessor still satisfies the entry.
 
 `max without (serial, state)` rather than `on (subject)`: it collapses the
 leaf series' per-certificate labels while keeping every target label the
@@ -833,14 +836,14 @@ all of them. A replica whose configuration differs from its siblings' is then
 its own answer rather than being masked by theirs.
 
 This says nothing about *where* a certificate is stored, deliberately. A
-managed certificate may live in a Kubernetes Secret or in local files, and the
-CA's own serving certificate is a third case with different failure
+managed certificate may live in a Kubernetes Secret or in local files, and
+openvox-ca's own serving certificate is a third case with different failure
 semantics again — a series shaped around Secrets would be one those could not
 use.
 
 **A reissue that keeps failing is the other series' job.** An entry that has
 issued before, whose reissue then keeps failing, is not silent because of the
-rule above: the CA restores the predecessor after a failed store write, so a
+rule above: openvox-ca restores the predecessor after a failed store write, so a
 signed certificate remains and the component keeps working, and the expiry
 alerts take over only as that predecessor ages.
 `openvoxca_managed_certificate_reconcile_failing` covers the time in between.
@@ -851,12 +854,12 @@ new one.
 
 It is a gauge of the latest outcome rather than a count of failures because of
 what happens after the first one. That failure is free and the next pass
-retries. From the second consecutive failed store write, the CA withholds the
-entry's passes — 15m, then 30m, doubling to a cap of 24h, cleared outright by
-any successful write — so a counter would rise once and then sit flat for up to
-a day while the entry was still broken. A withheld pass leaves the gauge at `1`.
-Any other failure — a read, a lock, a signature — is retried on every pass, so
-for those the gauge clears as soon as a pass succeeds. The backoff exists
+retries. From the second consecutive failed store write, openvox-ca withholds
+the entry's passes — 15m, then 30m, doubling to a cap of 24h, cleared outright
+by any successful write — so a counter would rise once and then sit flat for up
+to a day while the entry was still broken. A withheld pass leaves the gauge at
+`1`. Any other failure — a read, a lock, a signature — is retried on every pass,
+so for those the gauge clears as soon as a pass succeeds. The backoff exists
 because every failed write revokes the serial it had just signed: without it a
 refused store cost one revoked serial per interval, and each stays on the CRL
 until its certificate's `NotAfter` — five years for an entry with no `ttl`.
@@ -874,26 +877,26 @@ interval. It fires for an entry that has never issued as well, beside
 series cannot see: a reconcile loop that never runs at all.
 
 Unlike that rule it is not qualified on `openvoxca_collector_scrape_success`,
-deliberately. Every pass takes its subject's lock in the CA's own storage, so an
-outage of that storage that outlasts the dwell fails every entry and fires this
-once per entry, the CA's own serving certificate included, beside
+deliberately. Every pass takes its subject's lock in openvox-ca's own storage,
+so an outage of that storage that outlasts the dwell fails every entry and fires
+this once per entry, openvox-ca's own serving certificate included, beside
 `OpenVoxCAScrapeFailing`. That is true — no entry can renew while it lasts — but
-the cause is then the CA's storage, not each entry's store.
+the cause is then openvox-ca's storage, not each entry's store.
 
 The logs say why. The first failure logs the failure itself; each withheld pass
 logs at `WARN` with the subject, the issue reason and `retry_in`, which is when
-the CA will next try.
+openvox-ca will next try.
 
 Fixing a store that refused writes does not clear the alert by itself. Only a
 pass that runs can clear the gauge, and nothing notices the fix until the next
 attempt, which `retry_in` names and which can be up to a day away. Restarting
-the CA retries at once: the backoff is held in memory per process, like the
+openvox-ca retries at once: the backoff is held in memory per process, like the
 gauge, and the reconcile loop runs immediately at startup.
 
 **Displacement is not a gap here, though it reads like one.** When a managed
-issuance replaces a certificate the CA already held for that name, the
+issuance replaces a certificate openvox-ca already held for that name, the
 *subject's* expiry series continues uninterrupted: the leaf series are built by
-walking the CA's certificates per subject, and the new certificate is at that
+walking the stored certificates per subject, and the new certificate is at that
 subject with an inventory row like any other. What stops being exported is the
 *displaced* certificate's own series — and that is the wanted behaviour, not a
 loss. An expiry alert for a certificate an operator deliberately replaced is
@@ -901,7 +904,7 @@ noise; it is supposed to expire.
 
 What displacement does leave is not a metrics problem. The displaced
 certificate stays valid and is no longer what `revoke --certname` resolves to,
-so retiring it early needs its serial. The CA logs that serial at the time,
+so retiring it early needs its serial. openvox-ca logs that serial at the time,
 with the remedy, and the certificate keeps its own inventory row — so an
 operator who missed the line finds it as a second row under one subject. Grep
 for `is replacing a different certificate stored for its name` and retire what
@@ -910,10 +913,10 @@ it names with `openvox-ca-ctl revoke --serial`.
 ### Kubernetes export
 
 Only present when [Kubernetes export](kubernetes-export.md) targets are
-configured. Export failures are logged but never stop the CA, so these series
-are the way to alert on a target that persistently fails. Two `applies_total`
-series per configured target, plus up to one of each timestamp gauge;
-cardinality is bounded by the configuration.
+configured. Export failures are logged but never stop openvox-ca, so these
+series are the way to alert on a target that persistently fails. Two
+`applies_total` series per configured target, plus up to one of each timestamp
+gauge; cardinality is bounded by the configuration.
 
 | Metric | Labels | Description |
 | --- | --- | --- |
@@ -922,8 +925,8 @@ cardinality is bounded by the configuration.
 | `openvoxca_k8s_export_last_error_timestamp_seconds` | `kind`, `namespace`, `name` | Time of the last failed apply for each target. |
 
 > Exports are event-driven (startup, CRL updates, and a retry a couple of
-> minutes after a failed cycle) and can be days apart on a quiet CA, so alert by
-> comparing `last_error` against `last_success` (the mixin's
+> minutes after a failed cycle) and can be days apart on a quiet deployment, so
+> alert by comparing `last_error` against `last_success` (the mixin's
 > `OpenVoxCAKubernetesExportFailing` does this) rather than with rate windows or
 > staleness thresholds, which misbehave between sparse attempts.
 
@@ -970,8 +973,8 @@ timestamps: `time() - openvoxca_file_export_last_success_timestamp_seconds` is
 how long the file may have been out of date. It also covers a write that never
 returns, which records no error at all. The mixin's `OpenVoxCAFileExportStale`
 alerts on it, and on a target with `syncs_total` but no `last_success`, which
-has never succeeded since the CA started. The timestamp gauges are left absent
-until something happens, for the reason given for the Kubernetes export's
+has never succeeded since openvox-ca started. The timestamp gauges are left
+absent until something happens, for the reason given for the Kubernetes export's
 above.
 
 ## Example queries
@@ -1014,7 +1017,7 @@ or
 )
 
 # Export targets that keep needing a retry to succeed. No shipped alert covers
-# this: the CA retries a failed cycle after two minutes, well inside the
+# this: openvox-ca retries a failed cycle after two minutes, well inside the
 # fifteen-minute debounce on OpenVoxCAKubernetesExportFailing, so a target that
 # fails first and succeeds second every cycle never pages.
 increase(openvoxca_k8s_export_applies_total{result="error"}[6h]) > 0
@@ -1045,12 +1048,12 @@ target selector.
 `openvoxca_crl_sync_failures_total` usually says why a replica is stuck. If it is
 flat, the reads are succeeding and the stored CRL genuinely has not advanced.
 
-Restarting the replica reloads the CRL, selecting the newest block this CA
-signed the same way the sync does. If the stored chain carries none, startup
-warns loudly and keeps serving from whatever block 0 holds — an availability
-trade rather than a fail-closed refusal — while the re-sign paths refuse that
-blob outright. The sync then replaces the foreign copy as soon as a CRL of ours
-is stored. See
+Restarting the replica reloads the CRL, selecting the newest block signed by the
+current CA certificate, the same way the sync does. If the stored chain carries
+none, startup warns loudly and keeps serving from whatever block 0 holds — an
+availability trade rather than a fail-closed refusal — while the re-sign paths
+refuse that blob outright. The sync then replaces the foreign copy as soon as a
+CRL signed by the CA certificate is stored. See
 [Revocation across replicas](configuration.md#revocation-across-replicas).
 
 ## Alerting
@@ -1062,7 +1065,7 @@ a clean that left something behind (`openvoxca_clean_failures_total`), an
 OpenBao signer that cannot log in (`openvoxca_openbao_authenticated`), a
 signer that has stopped answering (its `go_*` series gone while its process is
 present),
-CA/CRL/leaf expiry, pending requests, CRL update failures
+CA certificate, CRL and leaf expiry, pending requests, CRL update failures
 (`openvoxca_crl_update_failures_total`), a replica whose CRL has fallen behind
 the stored one (`openvoxca_crl_cached_number`,
 `openvoxca_crl_sync_failures_total`), a replica that cannot reload its OCSP
@@ -1088,7 +1091,8 @@ or whose reissue keeps failing
 thresholds. It does **not**
 alert on the fleet-relative `openvoxca_ocsp_index_serials` comparison — that one
 is left to the operator, since it needs a `by (job)` aggregation to avoid
-fanning in across unrelated CAs and the condition it catches is not fail-open.
+fanning in across unrelated deployments and the condition it catches is not
+fail-open.
 
 ### Storage-retry alerts
 
@@ -1105,7 +1109,7 @@ defaults:
 | --- | --- | --- |
 | `OpenVoxCACRLSyncFailing` | 3 failed reloads in 10 minutes | about 5 minutes |
 | `OpenVoxCAOCSPIndexSyncFailing` | 3 failed passes in 30 minutes | 15 to 20 minutes |
-| `OpenVoxCACRLUpdateFailing` | 2 failed amendments in 3 hours | for an unreadable CRL, at most about 2¼ hours on a CA revoking nothing, sooner on a busy one |
+| `OpenVoxCACRLUpdateFailing` | 2 failed amendments in 3 hours | for an unreadable CRL, at most about 2¼ hours on a deployment revoking nothing, sooner on a busy one |
 
 The CRL sync and OCSP index sync run on fixed intervals (`crl_sync_interval_sec`,
 `ocsp_index_sync_interval_sec`). CRL amendments have no cycle of their own, but
@@ -1115,12 +1119,13 @@ cannot be read, or whose lock cannot be taken, counts at least once an hour. It
 signs and writes only when the CRL is due for re-signing (a third of its
 validity, about every 20 days at the defaults), so a CRL that reads but cannot
 be signed or written — a full disk, a signer that is down — counts only when
-the CA tries to amend it. With `disable_crl_refresh` set there is no refresh
-pass at all, so every CRL fault counts only that way, and a quiet CA can go
-unreported until something is revoked. Each window holds at least one interval
-more than its threshold. **Lengthening one of those intervals without widening the
-matching window leaves its alert unable to fire at all** — see the knob table in
-the [mixin README](https://github.com/voxpupuli/openvox-ca/tree/main/mixin#configurable-thresholds).
+openvox-ca tries to amend it. With `disable_crl_refresh` set there is no refresh
+pass at all, so every CRL fault counts only that way, and a quiet deployment can
+go unreported until something is revoked. Each window holds at least one
+interval more than its threshold. **Lengthening one of those intervals without
+widening the matching window leaves its alert unable to fire at all** — see the
+knob table in the
+[mixin README](https://github.com/voxpupuli/openvox-ca/tree/main/mixin#configurable-thresholds).
 
 Two failures is enough margin for the CRL-update alert because a restart only
 counts there when it breaks an amendment or a refresh pass in flight, which is
@@ -1141,18 +1146,18 @@ so raise the threshold to match. The exception is a fresh store held unready for
 `crl_chain.urls`, which keeps that backoff until a merge lands, because it has
 nothing to serve until then: a restart there can count several.
 
-One failure the CA does not retry falls below the CRL-update threshold: a
-best-effort revocation, which the CA logs and abandons rather than returning an
-error. Each has a counter of its own that alerts at the first failure. The
+One failure openvox-ca does not retry falls below the CRL-update threshold: a
+best-effort revocation, which openvox-ca logs and abandons rather than returning
+an error. Each has a counter of its own that alerts at the first failure. The
 revocation in a clean is counted in
 [`openvoxca_clean_failures_total{step="revoke"}`](#revocation-and-cleaning),
 which `OpenVoxCACleanIncomplete` warns on. The immediate revocation of a
-certificate that a renewal replaced (where `superseded_cert_revoke_after_sec`
-is `0`) or that a managed certificate's reissue replaced (where its effective
+certificate that a renewal replaced (where `superseded_cert_revoke_after_sec` is
+`0`) or that a managed certificate's reissue replaced (where its effective
 `revoke_after` is `0`) is counted in
 [`openvoxca_supersede_failures_total`](#delayed-supersession), which
 `OpenVoxCASupersedeFailing` warns on; see the note under [CRL](#crl) for the
 lines that name the serial. So is the revocation of a certificate a managed
-reissue signed and then could not store. With an overlap window the revocation is on the
-pending list instead, and the same alert covers it. A revocation an operator
-asked for is not abandoned: it fails with an error to the caller.
+reissue signed and then could not store. With an overlap window the revocation
+is on the pending list instead, and the same alert covers it. A revocation an
+operator asked for is not abandoned: it fails with an error to the caller.
