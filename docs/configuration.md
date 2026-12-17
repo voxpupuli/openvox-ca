@@ -149,7 +149,10 @@ memory_budget_percent: 0     # share of a cgroup ceiling the tree may claim; 0 =
 # that size; an algorithm with no size takes that key's default below, so
 # `leaf_key_algo: rsa` alone is RSA 2048 and `ca_key_algo: rsa` alone RSA 4096.
 # A size the chosen algorithm does not accept is refused at startup. ECDSA with
-# no size is P-384; an explicit 256 gives P-256.
+# no size is P-384; an explicit 256 gives P-256. A CA whose key is ECDSA P-256,
+# however it got there, is warned about at every start and when it is imported:
+# it works, but P-384 or P-521 is stronger, and a CA key cannot be changed in
+# place.
 ca_key_algo: ""       # "rsa" (default) or "ecdsa"
 ca_key_size: 0        # RSA: 2048/3072/4096 (default 4096); ECDSA: 256/384/521 (default 384)
 leaf_key_algo: ""     # "rsa" (default) or "ecdsa"

@@ -29,6 +29,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/voxpupuli/openvox-ca/internal/storage"
 )
@@ -134,6 +135,52 @@ func checkCAKeyType(pub crypto.PublicKey) error {
 		return nil
 	default:
 		return fmt.Errorf("%w: the CA key is %T, and openvox-ca signs only with RSA or ECDSA keys", ErrCAKeyType, pub)
+	}
+}
+
+// caKeyP256Advice is what an operator is told about a CA whose key is ECDSA
+// P-256 (#768).
+const caKeyP256Advice = "The CA key is ECDSA P-256. It works and nothing needs changing now, " +
+	"but P-384 or P-521 is the stronger choice for a CA in long service. A CA key cannot be " +
+	"changed in place: moving off P-256 means a new CA and re-enrolling every agent."
+
+// CAKeyAdvice returns advice about pub, a CA certificate's public key, and the
+// curve it concerns, or two empty strings when there is nothing to say. Today
+// that is an ECDSA P-256 key, and only that: it is still accepted everywhere,
+// and the advice is that the next CA should be stronger, not that this one is
+// broken.
+//
+// Judged from the certificate's key rather than from ca_key_algo and
+// ca_key_size, because those describe only a CA this process would bootstrap.
+// A CA bootstrapped before the P-384 default, imported, mounted from outside or
+// held at a key provider is P-256 whatever the configuration says now, and an
+// explicit `ca_key_size: 256` is still a P-256 CA.
+//
+// The serving process logs it once per start (see LogCAKeyAdvice), and the two
+// import commands print it when they install such a certificate.
+func CAKeyAdvice(pub crypto.PublicKey) (advice, curve string) {
+	if k, ok := pub.(*ecdsa.PublicKey); ok && k.Curve == elliptic.P256() {
+		return caKeyP256Advice, k.Curve.Params().Name
+	}
+	return "", ""
+}
+
+// LogCAKeyAdvice logs CAKeyAdvice for the loaded CA certificate at WARN, with
+// the curve as a field. It says nothing before Init has loaded a certificate.
+//
+// The caller decides where it runs. The server calls it in the serving process
+// (the frontend, or the single process), after Init, so a default topology
+// says it once rather than once more from the signer child, and the offline
+// subcommands, which also call Init, stay quiet.
+func (c *CA) LogCAKeyAdvice() {
+	c.mu.RLock()
+	cert := c.CACert
+	c.mu.RUnlock()
+	if cert == nil {
+		return
+	}
+	if advice, curve := CAKeyAdvice(cert.PublicKey); advice != "" {
+		slog.Warn(advice, "curve", curve)
 	}
 }
 

@@ -340,6 +340,10 @@ openvox-ca-ctl import \
 # other type (Ed25519, say) is refused here and at startup, because the isolated
 # signer will not make the signatures it needs; see ca-key-security.md.
 #
+# An ECDSA P-256 CA key is accepted with a warning on standard error, which
+# openvox-ca repeats at every start: P-384 or P-521 is the stronger choice, and
+# a CA key cannot be changed in place.
+#
 # --encrypt-ca-key writes the key encrypted at rest, exactly as a CA bootstrapped
 # with encrypt_ca_key would hold it. The passphrase comes from
 # --ca-key-passphrase-file or OPENVOX_CA_KEY_PASSPHRASE, the sources the server
@@ -595,6 +599,10 @@ knowing before you ask the parent to sign rather than after:
   Ed25519 key signs with no hash, so such a CA could not sign at all in the
   default topology; see [CA key security](ca-key-security.md#process-isolation).
   `--out` applies this rule too.
+
+An ECDSA P-256 key is accepted, with a warning: P-384 or P-521 is the stronger
+choice for a CA in long service, and a CA key cannot be changed in place.
+openvox-ca repeats the warning at every start. `--out` warns too.
 
 The command never needs the private key *material*: it proves the certificate
 binds the key the configured `ca_key_provider` holds, which is what makes

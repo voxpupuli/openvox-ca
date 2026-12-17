@@ -21,7 +21,9 @@ import (
 	"bytes"
 	"context"
 	"crypto"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha1"
 	"crypto/x509"
@@ -32,6 +34,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -335,6 +338,64 @@ var _ = Describe("openvox-ca import-ca-cert", func() {
 		has, err := store.HasCACert(context.Background())
 		Expect(err).NotTo(HaveOccurred())
 		Expect(has).To(BeFalse())
+	})
+
+	// #768: the server advises at every start about a P-256 CA key; the import
+	// says it first, so the operator hears it before restarting into it. The
+	// key this Describe pins is P-256.
+	Describe("advice about the CA key", func() {
+		// The whole line, built from ca.CAKeyAdvice, so a call site that cut
+		// or reworded the advice would fail here.
+		var advice string
+
+		BeforeEach(func() {
+			key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+			Expect(err).NotTo(HaveOccurred())
+			text, _ := ca.CAKeyAdvice(&key.PublicKey)
+			Expect(text).NotTo(BeEmpty())
+			advice = "Warning: " + text + "\n"
+		})
+
+		signedBundle := func() {
+			GinkgoHelper()
+			csrPEM, err := runCSR("--cadir", caDir, "--hostname", "puppet.example.com", "--create-key")
+			Expect(err).NotTo(HaveOccurred())
+			signed := signCSRAsParent([]byte(csrPEM), chain.RootCert, chain.RootKey, chain.RootPEM)
+			Expect(os.WriteFile(bundle, signed, 0o644)).To(Succeed())
+		}
+
+		It("is given when the imported certificate binds a P-256 key", func() {
+			signedBundle()
+			msg, err := runImport("--cadir", caDir, "--cert-bundle", bundle)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(strings.Count(msg, advice)).To(Equal(1))
+		})
+
+		It("is given under --out as well, which installs the same certificate later", func() {
+			signedBundle()
+			msg, err := runImport("--cadir", caDir, "--cert-bundle", bundle,
+				"--out", filepath.Join(caDir, "validated.pem"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(strings.Count(msg, advice)).To(Equal(1))
+		})
+
+		// ca_key_algo: ecdsa alone, so this also pins the P-384 default from the
+		// config file through csr --create-key.
+		It("is not given for a P-384 key, the ECDSA default", func() {
+			cf := filepath.Join(GinkgoT().TempDir(), "default-curve.yaml")
+			Expect(os.WriteFile(cf, []byte("ca_key_algo: ecdsa\n"), 0o644)).To(Succeed())
+			setEnv(configEnvVar, cf)
+			signedBundle()
+
+			certs, err := ca.ParseCABundle(mustRead(bundle))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(certs[0].PublicKey.(*ecdsa.PublicKey).Curve).To(Equal(elliptic.P384()))
+
+			msg, err := runImport("--cadir", caDir, "--cert-bundle", bundle)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(msg).To(ContainSubstring("Imported CA certificate"))
+			Expect(msg).NotTo(ContainSubstring("P-256"))
+		})
 	})
 
 	It("refuses when no CA key exists to match against", func() {
