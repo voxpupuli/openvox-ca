@@ -283,8 +283,9 @@ func (s CertSpec) Validate() error {
 // ManagedCert is one entry of the reconcile loop: a spec, plus the store that
 // holds the material it describes.
 //
-// The store is two function fields rather than an interface, and that is a
-// decision rather than an omission. The stores this mechanism serves differ in
+// The store is function fields rather than an interface -- Load and Save, and
+// the optional MigrateLegacy hook -- and that is a decision rather than an
+// omission. The stores this mechanism serves differ in
 // failure semantics and not merely in mechanism -- a serving store must be
 // readable before the listener starts and its absence is fatal, whereas a
 // component store's absence is routine and self-heals on the next pass. An
@@ -311,6 +312,14 @@ type ManagedCert struct {
 	// replicas can each generate a key and each emit it before either takes the
 	// lock.
 	Save func(ctx context.Context, certPEM, keyPEM []byte) error
+
+	// MigrateLegacy, when set, moves a store v1.0.0-beta1 wrote over to the
+	// names this release writes under (#738), on a pass that issues nothing.
+	// A pass that issues needs no hook: Save does the same move as it writes.
+	// It is called inside the subject lock, like Save, and only on the
+	// current-material branch, so it never races an issuance. Optional: a
+	// store with nothing to migrate leaves it nil.
+	MigrateLegacy func(ctx context.Context) error
 }
 
 // issueReason says why a reconcile pass did or did not issue. Each value is a
@@ -1021,6 +1030,16 @@ func (c *CA) reconcileManagedCert(ctx context.Context, m ManagedCert, now time.T
 		if !issue {
 			slog.Debug("Managed certificate is current",
 				"subject", subject, "not_after", current.NotAfter.Format(time.RFC3339))
+			if m.MigrateLegacy != nil {
+				// Not an error for this pass: the material is current and the
+				// store still serves it under the old names. The next pass
+				// retries.
+				if err := m.MigrateLegacy(ctx); err != nil {
+					slog.Warn("Could not move a managed certificate's store to the names this "+
+						"release writes under; retrying on the next pass",
+						"subject", subject, "error", err)
+				}
+			}
 			return nil
 		}
 		// Withheld if this entry's store has been refusing writes. Checked

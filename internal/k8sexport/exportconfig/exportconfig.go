@@ -49,7 +49,14 @@ const (
 	// defaultFieldManager is the server-side apply field manager used when the
 	// operator does not set one. It scopes ownership of the fields this exporter
 	// writes so other managers (e.g. kubectl) can co-own unrelated fields.
-	defaultFieldManager = "cadno"
+	defaultFieldManager = DefaultFieldManager
+	// DefaultFieldManager is defaultFieldManager, exported for the exporter's
+	// release of LegacyDefaultFieldManager, which applies only under it.
+	DefaultFieldManager = "cadno"
+	// LegacyDefaultFieldManager is the default v1.0.0-beta1 applied under,
+	// before the rename (#738). An exporter on the default manager releases it
+	// from an object once it has written the object; see Exporter.applyTarget.
+	LegacyDefaultFieldManager = "openvox-ca"
 	// defaultCertKey / defaultCRLKey are the data keys used when a target does
 	// not override them. They follow common Kubernetes trust-bundle conventions.
 	defaultCertKey = "ca.crt"

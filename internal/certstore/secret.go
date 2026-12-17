@@ -20,6 +20,7 @@ package certstore
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/voxpupuli/openvox-ca/internal/k8sclient"
@@ -67,9 +68,17 @@ const managedCertFieldManager = "cadno-managed-certs"
 // the project was renamed (#738). ownedByUs accepts it as well as the current
 // name, so a Secret beta1 wrote is still recognised as ours: without it, every
 // existing managed certificate would read as foreign after the upgrade, the
-// apply would go unforced, and it would conflict on the keys beta1 owns. The
-// first forced apply moves those keys to the current name, so the old entry
-// empties and the API server drops it.
+// apply would go unforced, and it would conflict on the keys beta1 owns.
+//
+// Accepting the old name is not enough on its own. A forced apply moves a field
+// to the forcing manager only when the value changes; a field both managers
+// set to the same value (ca.crt, type, an unchanged label) is shared, so the
+// old entry would never empty, and a label later dropped from the
+// configuration would stay on the Secret because the old manager still owned
+// it. So the old entry is released outright, with an empty apply under its
+// name, after the first write under the current one -- which the reconcile
+// makes on its first pass after the upgrade, not at the next renewal: see
+// releaseLegacyOwner and MigrateLegacyOwner.
 //
 // The release that removes this needs a note: from then on a Secret no beta2
 // or later release has written since is foreign again.
@@ -84,7 +93,10 @@ const legacyManagedCertFieldManager = "openvox-ca-managed-certs"
 //
 // It bounds each call, not the pass. A reconcile that issues makes three of
 // them -- Load's get, Save's own get, and the apply -- inside one LockTimeout
-// budget, so the aggregate is capped by the caller rather than by this
+// budget, and four on a Secret v1.0.0-beta1 wrote, which adds the release in
+// releaseLegacyOwner. A pass that issues nothing makes one, or five when it
+// moves such a Secret over (Load's get, then MigrateLegacyOwner's get and the
+// Save it calls). The aggregate is capped by the caller rather than by this
 // constant, and a slow-but-not-dead API server surfaces as that closure's
 // deadline rather than as a per-call timeout. Either way the entry fails for
 // this pass and the next one retries; the distinction is what an operator
@@ -239,6 +251,17 @@ func (s *SecretStore) Save(ctx context.Context, certPEM, keyPEM []byte) error {
 	_, err = s.client.CoreV1().Secrets(s.namespace).Apply(applyCtx, ac,
 		metav1.ApplyOptions{FieldManager: managedCertFieldManager, Force: force})
 	if err == nil {
+		if hasLegacyApply(existing) {
+			// The write has happened, so this is not a failed Save: a reissue
+			// that reported one would revoke a serial the store already holds.
+			// A Secret left with the old entry still works, and the next pass
+			// releases it.
+			if relErr := s.releaseLegacyOwner(ctx); relErr != nil {
+				slog.Warn("Wrote a managed certificate, but could not release the "+
+					"v1.0.0-beta1 field manager; retrying on the next pass",
+					"secret", s.String(), "error", relErr)
+			}
+		}
 		return nil
 	}
 	if apierrors.IsConflict(err) && !force {
@@ -289,4 +312,58 @@ func ownedByUs(sec *corev1.Secret) bool {
 		}
 	}
 	return false
+}
+
+// hasLegacyApply reports whether sec still carries the Apply entry v1.0.0-beta1
+// wrote under legacyManagedCertFieldManager.
+func hasLegacyApply(sec *corev1.Secret) bool {
+	if sec == nil {
+		return false
+	}
+	for _, f := range sec.ManagedFields {
+		if f.Manager == legacyManagedCertFieldManager && f.Operation == metav1.ManagedFieldsOperationApply {
+			return true
+		}
+	}
+	return false
+}
+
+// releaseLegacyOwner gives up everything legacyManagedCertFieldManager owns, by
+// applying an object with no fields under that name. Server-side apply then
+// removes the name from every field: a field the current manager also sets
+// stays, and one only the old name held -- a label dropped from the
+// configuration since -- is pruned, which is what the configuration says.
+//
+// Called only after a successful write under the current name, so every field
+// this store still wants is already co-owned and survives the release.
+func (s *SecretStore) releaseLegacyOwner(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, secretAPITimeout)
+	defer cancel()
+	_, err := s.client.CoreV1().Secrets(s.namespace).Apply(ctx,
+		accorev1.Secret(s.cfg.Name, s.namespace),
+		metav1.ApplyOptions{FieldManager: legacyManagedCertFieldManager})
+	if err != nil {
+		return fmt.Errorf("releasing %s from the v1.0.0-beta1 field manager %q: %w",
+			s, legacyManagedCertFieldManager, err)
+	}
+	return nil
+}
+
+// MigrateLegacyOwner moves a Secret v1.0.0-beta1 wrote over to this release's
+// names on a reconcile pass that issues nothing, so the move does not wait for
+// the certificate's next renewal: the material already stored is written again
+// under the current field manager and label, and the old entry is then
+// released (Save does both). A Secret with no beta1 entry, or one without both
+// halves of its material -- which the next pass reissues, and Save migrates
+// then -- is left alone.
+func (s *SecretStore) MigrateLegacyOwner(ctx context.Context) error {
+	sec, err := s.get(ctx)
+	if err != nil || !hasLegacyApply(sec) {
+		return err
+	}
+	certPEM, keyPEM := sec.Data[secretKeyCert], sec.Data[secretKeyKey]
+	if len(certPEM) == 0 || len(keyPEM) == 0 {
+		return nil
+	}
+	return s.Save(ctx, certPEM, keyPEM)
 }

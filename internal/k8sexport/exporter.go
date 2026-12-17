@@ -25,6 +25,7 @@ import (
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	accorev1 "k8s.io/client-go/applyconfigurations/core/v1"
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/voxpupuli/openvox-ca/internal/k8sclient"
@@ -245,15 +246,61 @@ func (e *Exporter) applyTarget(ctx context.Context, t *Target, certPEM, crlPEM [
 	ctx, cancel := context.WithTimeout(ctx, applyTimeout)
 	defer cancel()
 
+	// release gives up everything v1.0.0-beta1's default manager still owns on
+	// the object just written (#738), by applying an object with no fields
+	// under that name. Force moves only the fields whose value changes; one
+	// beta1 set to the same value (an unchanged ca.crt, a label) is shared, and
+	// would otherwise stay owned by the old name for good, so dropping it from
+	// the configuration would never remove it.
+	//
+	// Only on the default manager. beta1 applied under the configured name
+	// too, so an exporter with a field_manager of its own never wrote as the
+	// old default, and an entry under that name on its object is a co-tenant's:
+	// releasing it would prune the co-tenant's fields at every export. A
+	// failure is logged rather than returned: the export succeeded, and the
+	// next one retries.
+	release := func(managed []metav1.ManagedFieldsEntry, apply func(metav1.ApplyOptions) error) {
+		if e.cfg.FieldManager != DefaultFieldManager || !hasApplyEntry(managed, LegacyDefaultFieldManager) {
+			return
+		}
+		if err := apply(metav1.ApplyOptions{FieldManager: LegacyDefaultFieldManager}); err != nil {
+			slog.Warn("Exported an object, but could not release the v1.0.0-beta1 field manager; "+
+				"retrying on the next export", "target", t.Metadata.Name, "namespace", ns,
+				"field_manager", LegacyDefaultFieldManager, "error", err)
+		}
+	}
+
 	switch t.Kind {
 	case KindSecret:
-		_, err := e.client.CoreV1().Secrets(ns).Apply(ctx, buildSecretApply(t, ns, certPEM, crlPEM), opts)
+		obj, err := e.client.CoreV1().Secrets(ns).Apply(ctx, buildSecretApply(t, ns, certPEM, crlPEM), opts)
+		if err == nil {
+			release(obj.ManagedFields, func(o metav1.ApplyOptions) error {
+				_, err := e.client.CoreV1().Secrets(ns).Apply(ctx, accorev1.Secret(t.Metadata.Name, ns), o)
+				return err
+			})
+		}
 		return err
 	case KindConfigMap:
-		_, err := e.client.CoreV1().ConfigMaps(ns).Apply(ctx, buildConfigMapApply(t, ns, certPEM, crlPEM), opts)
+		obj, err := e.client.CoreV1().ConfigMaps(ns).Apply(ctx, buildConfigMapApply(t, ns, certPEM, crlPEM), opts)
+		if err == nil {
+			release(obj.ManagedFields, func(o metav1.ApplyOptions) error {
+				_, err := e.client.CoreV1().ConfigMaps(ns).Apply(ctx, accorev1.ConfigMap(t.Metadata.Name, ns), o)
+				return err
+			})
+		}
 		return err
 	default:
 		// Unreachable after Validate, but fail loudly rather than silently skip.
 		return fmt.Errorf("unsupported kind %q", t.Kind)
 	}
+}
+
+// hasApplyEntry reports whether managed holds an Apply entry for manager.
+func hasApplyEntry(managed []metav1.ManagedFieldsEntry, manager string) bool {
+	for _, f := range managed {
+		if f.Manager == manager && f.Operation == metav1.ManagedFieldsOperationApply {
+			return true
+		}
+	}
+	return false
 }

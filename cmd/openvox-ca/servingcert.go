@@ -42,7 +42,7 @@ package main
 // A serving store must be readable before the listener binds and its absence is
 // fatal; a component store's absence is routine and self-heals on the next
 // pass. That asymmetry is a property of *this caller*, not of the store, which
-// is why internal/ca takes a store as two function fields rather than as an
+// is why internal/ca takes a store as function fields rather than as an
 // interface spanning both callers -- an interface would have to express the
 // difference in its contract, which is a worse place for it.
 //
@@ -89,8 +89,8 @@ type servingCertStore interface {
 // reconcile entry that keeps it current, and the holder the listener consults.
 type servingCert struct {
 	// store is where the material lives. Kept as a value rather than only as
-	// the two function fields handed to internal/ca, so a fatal message can
-	// name it.
+	// the function fields handed to internal/ca, so a fatal message can name
+	// it.
 	store servingCertStore
 
 	// holder is what tls.Config.GetCertificate reads. Populated before the
@@ -199,8 +199,24 @@ func newServingCert(store servingCertStore, spec ca.CertSpec) *servingCert {
 			return nil
 		},
 	}
+	// A Secret store carries the move from v1.0.0-beta1's names (#738); a file
+	// store has nothing to move.
+	if m, ok := store.(legacyMigrator); ok {
+		s.entry.MigrateLegacy = m.MigrateLegacyOwner
+	}
 	return s
 }
+
+// legacyMigrator is a serving-certificate store that can move material
+// v1.0.0-beta1 wrote over to this release's names; see ca.ManagedCert.
+type legacyMigrator interface {
+	MigrateLegacyOwner(ctx context.Context) error
+}
+
+// Held at compile time, because newServingCert finds the method by a type
+// assertion: a rename on the Secret store would otherwise leave the serving
+// certificate unmigrated without a word.
+var _ legacyMigrator = (*certstore.SecretStore)(nil)
 
 // record stores (or clears) this entry's own most recent failure.
 func (s *servingCert) record(err error) {
@@ -509,8 +525,11 @@ func servingCertDeps(one certstore.Config, caCerts certstore.CACertSource) (cert
 //
 // Build also constructs a store, and that one is discarded. This caller needs
 // the concrete value so that a fatal message can name it, and Build erases it
-// into two function fields; constructing a store touches nothing, so building
-// the same one twice costs a struct.
+// into function fields; constructing a store touches nothing, so building the
+// same one twice costs a struct. For the same reason newServingCert takes the
+// MigrateLegacy hook from the store it keeps, not from Build's entry: every
+// function the entry holds then belongs to the one store instance, and the
+// compile-time assertion beside newServingCert holds the Secret store to it.
 func buildServingCert1(one certstore.Config, deps certstore.Deps) (ca.CertSpec, servingCertStore, error) {
 	built, err := certstore.BuildIn(one, servingCertBlock, deps)
 	if err != nil {

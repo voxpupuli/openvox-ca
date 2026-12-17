@@ -23,8 +23,8 @@ running both at once against the same database lets them make conflicting
 changes. Stop every replica, then start beta2:
 
 - With the Helm chart, set `strategy: {type: Recreate}` for this upgrade, or
-  scale the Deployment to zero first. An external backend otherwise derives
-  `RollingUpdate`, which overlaps the two releases.
+  scale the Deployment to zero first. With `persistence.enabled: false` the
+  chart otherwise derives `RollingUpdate`, which overlaps the two releases.
 - With the packages, stop the service on every host before upgrading any of
   them.
 
@@ -33,21 +33,36 @@ names do not carry the project's name.
 
 ### Kubernetes: the managed-by label and field managers
 
-- Objects openvox-ca maintains in a cluster, the
-  [Kubernetes export](kubernetes-export.md) targets and the Secrets of
-  [managed certificates](configuration.md#managed-certificates), are labelled
-  `app.kubernetes.io/managed-by=cadno` rather than `=openvox-ca`. Each object
-  is relabelled the next time it is applied. Update any selector, policy or
-  dashboard that matches the old value. Objects no longer exported keep the old
-  label, since nothing applies to them any more.
+- Objects openvox-ca maintains in a cluster are labelled
+  `app.kubernetes.io/managed-by=cadno` rather than `=openvox-ca`. That covers
+  the [Kubernetes export](kubernetes-export.md) targets, the Secrets of
+  [managed certificates](configuration.md#managed-certificates) and the
+  Secret of the [serving certificate](configuration.md#the-cas-own-serving-certificate).
+  Export targets are relabelled at the first export after the upgrade, and the
+  Secrets at the first reconcile pass, whether or not the certificate is due
+  for renewal. Objects that nothing applies to any more, such as a target you
+  have since removed from the configuration, keep the old label. Until the
+  first pass has run, and for those leftovers, select on both values:
+  `-l 'app.kubernetes.io/managed-by in (cadno,openvox-ca)'`. Before you update
+  any selector, policy or dashboard that matches the old value, check that the
+  move has finished:
+  `kubectl get secret,configmap -A -l app.kubernetes.io/managed-by=openvox-ca`
+  should list only objects nothing applies to any more. A Secret the move could
+  not reach is logged with a warning, "Could not move a managed certificate's
+  store to the names this release writes under", on every pass until it
+  succeeds.
 - The Kubernetes export applies under the field manager `cadno` by default,
-  rather than `openvox-ca`. It always applies with `force`, so the first apply
-  after the upgrade takes the fields over. A `field_manager` you set yourself is
-  unchanged.
-- Managed certificates apply under `cadno-managed-certs` rather than
-  `openvox-ca-managed-certs`. A Secret beta1 wrote is still recognised as its
-  own, without `adopt_existing`, and the first apply moves its fields to the
-  new name.
+  rather than `openvox-ca`. Managed certificates and the serving certificate
+  apply under `cadno-managed-certs` rather than `openvox-ca-managed-certs`. A
+  Secret beta1 wrote is still recognised as its own, without
+  `adopt_existing`. After its first write under the new name, beta2 releases
+  everything the old name still owns, so a label or annotation you later
+  remove from the configuration is removed from the object as before. The
+  export does this only on the default field manager: a `field_manager` you
+  set yourself is unchanged, and nothing is released under it. If another
+  exporter still applies as `openvox-ca` to an object this one exports to
+  with the default manager, its fields are released at every export, so give
+  one of them a `field_manager` of its own.
 
 ### Outbound requests
 

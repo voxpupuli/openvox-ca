@@ -1620,6 +1620,10 @@ Pass `-f values.yaml` instead if you keep your values in a file.
 
 Worth knowing before you upgrade:
 
+- Some releases need a step of their own before or after the upgrade, which
+  [upgrading](upgrading.md) lists. From v1.0.0-beta1 to v1.0.0-beta2 with
+  PostgreSQL or MySQL, every replica must stop before the new release starts,
+  so set `strategy: {type: Recreate}` for that upgrade.
 - While `persistence.enabled` is true the derived strategy is Recreate, so
   there is a brief outage as the old pod releases the volume. External-backend
   deployments (`persistence.enabled: false`) derive RollingUpdate and roll
@@ -1658,12 +1662,14 @@ $ kubectl delete pvc openvox-ca --namespace puppet
 
 Objects created by [Kubernetes export](kubernetes-export.md) also survive —
 openvox-ca does not delete what it exported. They carry
-`app.kubernetes.io/managed-by=cadno` — and *only* that: the exporter sets no
-per-release label, so the selector cannot tell one CA's exports from another's.
-Find them cluster-wide:
+`app.kubernetes.io/managed-by=cadno`, or `=openvox-ca` if v1.0.0-beta1 was the
+last release to export them (see
+[upgrading](upgrading.md#kubernetes-the-managed-by-label-and-field-managers)) —
+and *only* that: the exporter sets no per-release label, so the selector cannot
+tell one CA's exports from another's. Find them cluster-wide:
 
 ```console
-$ kubectl get secret,configmap -A -l app.kubernetes.io/managed-by=cadno
+$ kubectl get secret,configmap -A -l 'app.kubernetes.io/managed-by in (cadno,openvox-ca)'
 ```
 
 > **Read that listing before deleting anything from it.** A

@@ -295,7 +295,9 @@ to initialise client` line in the CA log, which names the actual error.
 - In-cluster ServiceAccount authentication only (no external kubeconfig).
 - PEM encoding only (no DER).
 - Objects are not deleted when a target is removed from the config; delete them
-  manually. They carry the `app.kubernetes.io/managed-by=cadno` label — but
+  manually. They carry the `app.kubernetes.io/managed-by=cadno` label, or
+  `=openvox-ca` if v1.0.0-beta1 was the last release to export them (see
+  [upgrading](upgrading.md#kubernetes-the-managed-by-label-and-field-managers)) — but
   **that label alone is not a safe delete selector**: a
   [managed certificate](configuration.md#managed-certificates) Secret, and the
   one holding [the CA's own serving
