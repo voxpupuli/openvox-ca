@@ -5,6 +5,9 @@
     "config:best-practices",
     "helpers:pinGitHubActionDigestsToSemver"
   ],
+  "ignorePresets": [
+    ":ignoreModulesAndTests"
+  ],
 
   "rangeStrategy": "pin",
   "minimumReleaseAge": "2 days",
@@ -153,6 +156,32 @@
         "ghcr.io/voxpupuli/openvox-ca"
       ],
       "pinDigests": false
+    },
+    {
+      "description": "Renovate dates Docker releases only on Docker Hub, and with minimumReleaseAge set an undated update waits under Pending Status Checks until someone ticks it there: #711 is the only UBI update ever opened, and it was ticked. Test-fixture images from other registries skip the wait. matchFileNames keeps the rule off the shipped Dockerfiles, so their bases (distroless) keep the wait and open only when ticked",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchFileNames": [
+        "test/**",
+        "docker/puppet/**"
+      ],
+      "matchPackageNames": [
+        "/^[^/]+\\.[^/]+//",
+        "!docker.io/**",
+        "!index.docker.io/**"
+      ],
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "Red Hat tags each rebuild <version>-<build> and moves <version> to it, so every rebuild offered a tag update beside the digest one. The pins follow <version>, whose digest update carries each rebuild; this keeps tag updates for a new version, such as 10.4",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "registry.access.redhat.com/**"
+      ],
+      "allowedVersions": "/^\\d+\\.\\d+$/"
     },
     {
       "description": "The chart is validated against both Helm majors in ci.yml's chart matrix and packaged by one of them in helm-chart.yml; dev:check (verifyChartPins) refuses a packaging pin the matrix does not list, so the matrix leg and the packaging pin have to arrive together. Renovate's default branch topic already co-locates them (same depName, same newMajor); grouping per major states that requirement instead of inheriting it. The major must stay in the group name — a bare 'Helm' collapses both legs into one branch, which is the coupling ci.yml's fail-fast: false exists to avoid",
