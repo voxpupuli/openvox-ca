@@ -85,7 +85,7 @@ func sweepSupersededOnce(ctx context.Context, c *ca.CA) {
 	switch {
 	case ca.StoppedByShutdown(ctx, err):
 		// Not a failure, and not worded like one: the runbook for
-		// OpenVoxCASupersedeFailing reads the warning below as a storage
+		// VxCadnoSupersedeFailing reads the warning below as a storage
 		// fault. A pass the shutdown ended left every entry it did not reach on
 		// the list, and ReconcileSuperseded does not count it either.
 		slog.Info("Superseded-certificate revocation sweep stopped by shutdown; "+

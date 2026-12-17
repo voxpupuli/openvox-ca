@@ -803,8 +803,8 @@ func applyRateLimits(srv *api.Server, cfg *serverConfig) {
 		append(csr, "rate_limit_ipv6_prefix_length", srv.RateLimitIPv6PrefixLength)...)
 }
 
-// newOCSPRateLimitedCounter registers openvoxca_ocsp_rate_limited_total on reg.
-// Only while the responder is served, like the openvoxca_ocsp_index_* series.
+// newOCSPRateLimitedCounter registers vx_cadno_ocsp_rate_limited_total on reg.
+// Only while the responder is served, like the vx_cadno_ocsp_index_* series.
 func newOCSPRateLimitedCounter(reg prometheus.Registerer) prometheus.Counter {
 	c := prometheus.NewCounter(prometheus.CounterOpts{
 		Namespace: constants.MetricsNamespace,
@@ -813,14 +813,14 @@ func newOCSPRateLimitedCounter(reg prometheus.Registerer) prometheus.Counter {
 		Help: "Total OCSP requests refused with RFC 6960 tryLater over HTTP 429 because their " +
 			"client address was over ocsp_rate_limit, or was new while the limiter was already " +
 			"tracking its maximum of addresses and no sweep freed room. Unlike " +
-			"openvoxca_ca_signing_shed_total, which counts the responder at capacity, this " +
+			"vx_cadno_ca_signing_shed_total, which counts the responder at capacity, this " +
 			"counts clients over their own budget.",
 	})
 	reg.MustRegister(c)
 	return c
 }
 
-// newDestructiveOperationsCounter registers openvoxca_destructive_operations_total
+// newDestructiveOperationsCounter registers vx_cadno_destructive_operations_total
 // on reg and returns the hook api.Server.OnDestructiveOperation reports to.
 // Every operation is published at zero from the start, because an increase()
 // over a series that does not exist yet never fires.
@@ -863,7 +863,7 @@ func statusFingerprintAlgorithms(cfg *serverConfig) ([]ca.FingerprintAlgorithm, 
 	return algs, nil
 }
 
-// newCSRRateLimitedCounter registers openvoxca_csr_rate_limited_total on reg.
+// newCSRRateLimitedCounter registers vx_cadno_csr_rate_limited_total on reg.
 // Registered whatever csr_rate_limit says, since PUT /certificate_request is
 // always served: with the limit off it stays at 0.
 func newCSRRateLimitedCounter(reg prometheus.Registerer) prometheus.Counter {
@@ -1676,13 +1676,13 @@ func newRootCmd() *cobra.Command {
 			// --- Prometheus exporter ---
 			// The exporter owns a private registry holding the Go/process
 			// collectors, the CA/CRL/leaf certificate collector, and the HTTP
-			// request metrics; openvoxca_csr_rate_limited_total and
-			// openvoxca_destructive_operations_total are added to it below,
-			// openvoxca_ocsp_rate_limited_total while the responder is served,
-			// and openvoxca_openbao_authenticated where this process holds an
+			// request metrics; vx_cadno_csr_rate_limited_total and
+			// vx_cadno_destructive_operations_total are added to it below,
+			// vx_cadno_ocsp_rate_limited_total while the responder is served,
+			// and vx_cadno_openbao_authenticated where this process holds an
 			// OpenBao key provider (single-process; the signer reports it
 			// otherwise). When enabled, the API handler is instrumented so
-			// openvoxca_http_* counts requests to the Puppet API, while /metrics is
+			// vx_cadno_http_* counts requests to the Puppet API, while /metrics is
 			// served on a separate listener (see metricsServer below).
 			var exporter *metrics.Exporter
 			if cfg.MetricsListen != "" {
@@ -1792,7 +1792,7 @@ func newRootCmd() *cobra.Command {
 				if exporter != nil {
 					crlMetrics = newClientCRLMetrics(exporter.Registry())
 				}
-				// Publish openvoxca_client_crl_usable before serving. The sets
+				// Publish vx_cadno_client_crl_usable before serving. The sets
 				// themselves are already installed by buildTrustDomains, so this
 				// is not about the first request -- it is that `== 0` cannot fire
 				// on a series that does not exist, so a domain whose CRLs are

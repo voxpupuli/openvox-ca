@@ -11829,14 +11829,14 @@ var _ = Describe("verifyMixinPublishedNames", func() {
 	})
 
 	It("accepts an alert or a _config key the lists do not have yet", func() {
-		Expect(verifyMixinPublishedNames(append(alerts(), "OpenVoxCASomethingNew"),
+		Expect(verifyMixinPublishedNames(append(alerts(), "VxCadnoSomethingNew"),
 			append(keys(), "somethingNewFor"))).To(Succeed())
 	})
 
 	It("refuses a published alert renamed", func() {
-		renamed := append(without(alerts(), "OpenVoxCANotReady"), "OpenVoxCANotYetReady")
+		renamed := append(without(alerts(), "VxCadnoNotReady"), "VxCadnoNotYetReady")
 		Expect(verifyMixinPublishedNames(renamed, keys())).To(MatchError(SatisfyAll(
-			ContainSubstring("published alert OpenVoxCANotReady is gone"),
+			ContainSubstring("published alert VxCadnoNotReady is gone"),
 			ContainSubstring("needs a major release"))))
 	})
 

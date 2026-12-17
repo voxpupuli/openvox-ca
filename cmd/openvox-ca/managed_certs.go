@@ -32,7 +32,7 @@ import (
 //
 // Most of what this loop does needs no series of its own: a managed
 // certificate is a certificate at cert/<subject> with an inventory row, so once
-// one exists openvoxca_leaf_certificate_not_after_timestamp_seconds covers its
+// one exists vx_cadno_leaf_certificate_not_after_timestamp_seconds covers its
 // expiry and the shipped expiry alerts cover it. The CA publishes two series
 // for the outcomes that reasoning does not reach, both below.
 //
@@ -41,9 +41,9 @@ import (
 // certificate that does not exist, so no PromQL comparison can match its
 // absence; the Kubernetes exporter has the same hole and closes it with a
 // dedicated "not running" rule. The managed mechanism needs the equivalent, and
-// now has it: the CA publishes openvoxca_managed_certificate_configured, one
+// now has it: the CA publishes vx_cadno_managed_certificate_configured, one
 // series per configured entry, so that an entry which has never issued is a
-// value rather than an absence. OpenVoxCAManagedCertificateNeverIssued in
+// value rather than an absence. VxCadnoManagedCertificateNeverIssued in
 // mixin/alerts.libsonnet is the rule.
 //
 // The second: an entry that has issued before, whose reissue then keeps
@@ -52,12 +52,12 @@ import (
 // new key -- so a signed series remains, the component keeps working, and the
 // never-issued rule is right to stay quiet. The expiry alerts take over as that
 // predecessor ages. Between the failure and that point the CA publishes
-// openvoxca_managed_certificate_reconcile_failing, 1 while the entry's latest
-// pass failed, and OpenVoxCAManagedCertificateReissueFailing is the rule (#679).
+// vx_cadno_managed_certificate_reconcile_failing, 1 while the entry's latest
+// pass failed, and VxCadnoManagedCertificateReissueFailing is the rule (#679).
 // A gauge rather than a counter because the store-write backoff spaces a
 // failing entry's attempts up to a day apart; see ca.ManagedReconcileFailing.
 //
-// openvoxca_managed_certificate_configured is deliberately general -- one label,
+// vx_cadno_managed_certificate_configured is deliberately general -- one label,
 // the subject, and nothing about the store -- so that the CA's own serving
 // certificate (#326) can use it for a store with quite different failure
 // semantics.

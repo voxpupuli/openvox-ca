@@ -658,7 +658,7 @@ var _ = Describe("CA Revocation", func() {
 		//
 		// It matters beyond bookkeeping: a tamper signal answered as an
 		// uncounted "no inventory entry" would report a forged inventory as an
-		// unknown node and leave OpenVoxCACRLUpdateFailing silent.
+		// unknown node and leave VxCadnoCRLUpdateFailing silent.
 		csrPEM, err := testutil.GenerateCSR("tampered-node")
 		Expect(err).NotTo(HaveOccurred())
 		_, err = myCA.SaveRequest(context.Background(), "tampered-node", csrPEM)
@@ -866,7 +866,7 @@ var _ = Describe("CA Revocation", func() {
 		// single-node backends there is now one acquisition that *can* reject a
 		// spent deadline -- a wait for another process on this host -- and like
 		// the cross-node rejection it fails ahead of any CRL work, so it must not
-		// move the counter that drives OpenVoxCACRLUpdateFailing.
+		// move the counter that drives VxCadnoCRLUpdateFailing.
 		//
 		// A second FilesystemBackend value over the same cadir is a faithful
 		// stand-in for that other process: flock(2) is held per open file
@@ -2059,7 +2059,7 @@ var _ = Describe("CA Clean when part of it fails", func() {
 		// signal docs/api.md now points operators at instead of the warning.
 		Expect(myCA.CleanFailures()).To(Equal(map[string]uint64{
 			ca.CleanStepRevoke: 1, ca.CleanStepDeleteCert: 0, ca.CleanStepDeleteCSR: 0,
-		}), "openvoxca_clean_failures_total{step=\"revoke\"} must count the failed revocation")
+		}), "vx_cadno_clean_failures_total{step=\"revoke\"} must count the failed revocation")
 
 		// Both views operators are pointed at: the in-process CRL admission
 		// reads, and the published CRL the guidance says to confirm the serial
@@ -2098,7 +2098,7 @@ var _ = Describe("CA Clean when part of it fails", func() {
 			"the revoke half succeeded; the failed delete does not undo it")
 		Expect(myCA.CleanFailures()).To(Equal(map[string]uint64{
 			ca.CleanStepRevoke: 0, ca.CleanStepDeleteCert: 1, ca.CleanStepDeleteCSR: 0,
-		}), "openvoxca_clean_failures_total{step=\"delete_cert\"} must count the failed delete, and only it")
+		}), "vx_cadno_clean_failures_total{step=\"delete_cert\"} must count the failed delete, and only it")
 	})
 
 	It("reports success when the pending CSR cannot be deleted either", func() {
@@ -2119,7 +2119,7 @@ var _ = Describe("CA Clean when part of it fails", func() {
 			"the request is still pending despite the 204")
 		Expect(myCA.CleanFailures()).To(Equal(map[string]uint64{
 			ca.CleanStepRevoke: 0, ca.CleanStepDeleteCert: 0, ca.CleanStepDeleteCSR: 1,
-		}), "openvoxca_clean_failures_total{step=\"delete_csr\"} must count the failed delete, and only it")
+		}), "vx_cadno_clean_failures_total{step=\"delete_csr\"} must count the failed delete, and only it")
 	})
 
 	// The floor under the three above: without it, a counter that moved on

@@ -60,7 +60,7 @@ func newOpenBaoKeyProvider(ctx context.Context, cfg *serverConfig) (*openbao.Tok
 }
 
 // keyProviderCollectors returns what p reports about its own session for the
-// metrics exporter: an OpenBao provider's openvoxca_openbao_authenticated, and
+// metrics exporter: an OpenBao provider's vx_cadno_openbao_authenticated, and
 // nothing for a nil provider (a local PEM key, or the frontend, which reaches
 // the key only through the signer). Whichever process holds the provider
 // registers these: the single-process server on its own exporter, the isolated

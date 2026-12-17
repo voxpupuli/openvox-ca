@@ -126,7 +126,7 @@ var _ = Describe("which process the exporter's go_* and process_* series describ
 
 	It("leaves the CA's own series unlabelled, since they describe the CA and not a process", func() {
 		mfs := gather()
-		Expect(roleValues(mfs, "openvoxca_http_requests_in_flight")).To(Equal([]string{"<none>"}))
+		Expect(roleValues(mfs, "vx_cadno_http_requests_in_flight")).To(Equal([]string{"<none>"}))
 	})
 
 	Describe("AddProcess", func() {
@@ -201,19 +201,19 @@ var _ = Describe("which process the exporter's go_* and process_* series describ
 		})
 
 		It("takes only go_* families from the source", func() {
-			stray := prometheus.NewGauge(prometheus.GaugeOpts{Name: "openvoxca_ca_ready", Help: "stray"})
+			stray := prometheus.NewGauge(prometheus.GaugeOpts{Name: "vx_cadno_ca_ready", Help: "stray"})
 			exporter.AddRuntime("signer", fakeRuntime{mfs: runtimeOf(stray)})
 			mfs := gather()
 			Expect(roleValues(mfs, "go_goroutines")).To(ContainElement("signer"))
 			for _, mf := range mfs {
-				Expect(strings.HasPrefix(mf.GetName(), "openvoxca_") && mf.GetHelp() == "stray").To(BeFalse(),
+				Expect(strings.HasPrefix(mf.GetName(), "vx_cadno_") && mf.GetHelp() == "stray").To(BeFalse(),
 					"a non-go_* family from the source was served")
 			}
 		})
 
-		// The one openvoxca_* family the signer may report, because only the
+		// The one vx_cadno_* family the signer may report, because only the
 		// process holding the OpenBao token manager can see its state. Kept as
-		// sent: like every openvoxca_* series it describes the CA, so it
+		// sent: like every vx_cadno_* series it describes the CA, so it
 		// carries no role, and an alert on it must not have to say which
 		// process to look at.
 		It("takes the OpenBao authentication gauge from the source, without a role", func() {
@@ -236,7 +236,7 @@ var _ = Describe("which process the exporter's go_* and process_* series describ
 			exporter.AddRuntime("signer", fakeRuntime{err: errors.New("signer wedged")})
 			mfs := gather()
 			Expect(roleValues(mfs, "go_goroutines")).To(Equal([]string{"frontend"}))
-			Expect(roleValues(mfs, "openvoxca_http_requests_in_flight")).NotTo(BeEmpty())
+			Expect(roleValues(mfs, "vx_cadno_http_requests_in_flight")).NotTo(BeEmpty())
 		})
 
 		// The warning is the operator's only sign that the signer's series are

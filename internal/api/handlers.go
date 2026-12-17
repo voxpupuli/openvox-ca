@@ -158,7 +158,7 @@ type Server struct {
 	// OnDestructiveOperation, when set, is called after each successful
 	// revoke or clean with the operation (one of DestructiveOperations) and
 	// how many subjects it took out of service. The server points it at
-	// openvoxca_destructive_operations_total.
+	// vx_cadno_destructive_operations_total.
 	OnDestructiveOperation func(operation string, subjects int)
 
 	// OCSPEnabled registers the OCSP responder's routes, POST /ocsp and

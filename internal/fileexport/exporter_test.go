@@ -136,7 +136,7 @@ var _ = Describe("Exporter", func() {
 
 	syncs := func(path, result string) float64 {
 		GinkgoHelper()
-		v, found := metricValue(reg, "openvoxca_file_export_syncs_total",
+		v, found := metricValue(reg, "vx_cadno_file_export_syncs_total",
 			map[string]string{"path": path, "result": result})
 		Expect(found).To(BeTrue(), "syncs_total{path=%q,result=%q} must exist", path, result)
 		return v
@@ -144,7 +144,7 @@ var _ = Describe("Exporter", func() {
 
 	gauge := func(name, path string) (float64, bool) {
 		GinkgoHelper()
-		return metricValue(reg, "openvoxca_file_export_"+name, map[string]string{"path": path})
+		return metricValue(reg, "vx_cadno_file_export_"+name, map[string]string{"path": path})
 	}
 
 	// captureLogs sends slog to a buffer until the spec ends. Call it after the

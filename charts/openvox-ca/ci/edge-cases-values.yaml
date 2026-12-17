@@ -116,7 +116,7 @@ autoscaling:
     - type: Pods
       pods:
         metric:
-          name: openvoxca_http_requests_in_flight
+          name: vx_cadno_http_requests_in_flight
         target:
           type: AverageValue
           averageValue: "10"

@@ -12,7 +12,7 @@
 # requests -- are there for that alone. Beyond them, these cover the rules
 # whose firing behaviour is not obvious from reading the PromQL:
 #
-#   * OpenVoxCACRLStale, built from set operators (`or`, `unless`,
+#   * VxCadnoCRLStale, built from set operators (`or`, `unless`,
 #     `and on(...)`) like several rules below. Its two arms exist for
 #     different failure shapes and the qualifier on the second exists to keep it
 #     quiet during a third.
@@ -21,7 +21,7 @@
 #     a persistent fault flaps. The crl_chain.urls fetch rules turn on two
 #     more: crlChainFetchWindow must hold (crlChainFetchFailureThreshold + 1)
 #     intervals, and crlChainFetchStaleSeconds at least two.
-#   * OpenVoxCAUpstreamCRLExpiringSoon, whose threshold is a set-operator max
+#   * VxCadnoUpstreamCRLExpiringSoon, whose threshold is a set-operator max
 #     (`> floor or ... + floor`) of a tenth of each CRL's lifetime and the
 #     upstreamCRLExpiryWarningSeconds floor. The cases here pin the boundary, a
 #     re-sign margin that must stay quiet, the default floor's silence where
@@ -29,51 +29,51 @@
 #     floor's own arm does nothing at its default of 0, so tests-floor.yaml
 #     pins it, against a rendering with a one-day floor and a fraction of a
 #     fifth.
-#   * OpenVoxCAKubernetesExportFailing and OpenVoxCAKubernetesExportNotRunning,
+#   * VxCadnoKubernetesExportFailing and VxCadnoKubernetesExportNotRunning,
 #     which between them have to cover a target that fails and a target that is
 #     never attempted. The first cannot see the second — every arm of it needs a
 #     last_error series to match on — so the cases below pin which rule owns
 #     which shape, that neither double-pages for the other's, and that a CA not
 #     using the feature at all stays silent under both.
-#   * The three storage-retry rules, OpenVoxCACRLSyncFailing,
-#     OpenVoxCAOCSPIndexSyncFailing and OpenVoxCACRLUpdateFailing, which count
+#   * The three storage-retry rules, VxCadnoCRLSyncFailing,
+#     VxCadnoOCSPIndexSyncFailing and VxCadnoCRLUpdateFailing, which count
 #     failures against a threshold rather than firing on the first (#596). The
 #     cases pin both sides: one failure from a backend restart stays silent for
 #     the whole window, and a fault that fails every pass still fires, at the
 #     sync interval each one actually runs on. They also pin the window, since
 #     one too short to hold the threshold flaps or never fires at all.
-#   * OpenVoxCAInventoryTampered and OpenVoxCAInventoryUnreadable, keyed on
+#   * VxCadnoInventoryTampered and VxCadnoInventoryUnreadable, keyed on
 #     the two label values of one counter: the cases pin that each stays
 #     silent for the other's reason, because an unreadable backend paged as
 #     tampering would teach operators to ignore the page. Tampered fires on
 #     one detection; Unreadable counts failures against a threshold, and its
 #     cases pin both that a restart's single failure stays silent and that a
 #     failure on every pass fires.
-#   * OpenVoxCAFileExportStale, one threshold on the age of last_success plus an
+#   * VxCadnoFileExportStale, one threshold on the age of last_success plus an
 #     arm for a target that has never succeeded. The cases pin that it pages
 #     for a target that stops being confirmed, for one that never was --
 #     whether its syncs fail or never return -- and not for a healthy one, that
 #     a healthy sibling cannot mask a stale target, and that a healthy replica
 #     cannot mask another replica's target at the same path.
-#   * OpenVoxCASupersedeFailing, where what needs pinning is the debounce: it is
+#   * VxCadnoSupersedeFailing, where what needs pinning is the debounce: it is
 #     deliberately slower than its neighbours because the sweep retries on its
 #     own interval, so a case asserts it is quiet at 20m and firing at 40m. A
 #     single failure fires it, and a single failed immediate revocation, counted
-#     on the CRL counter as well, fires it and not OpenVoxCACRLUpdateFailing
+#     on the CRL counter as well, fires it and not VxCadnoCRLUpdateFailing
 #     (#679).
 #   * The leaf and CRL expiry rules, plain thresholds, pinned for how they meet
 #     the exporter rather than for their shape: a failed gather holds the series
 #     they read for an hour, so their `for:` clocks run on through the failure,
 #     but only while they stay ungated on scrape_success.
-#   * OpenVoxCADestructiveOperationsHigh, OpenVoxCACleanIncomplete and
-#     OpenVoxCAOpenBaoUnauthenticated, which replace log lines the docs used
+#   * VxCadnoDestructiveOperationsHigh, VxCadnoCleanIncomplete and
+#     VxCadnoOpenBaoUnauthenticated, which replace log lines the docs used
 #     to tell operators to alert on (#666). The cases pin that a bulk clean
 #     counts per subject, that the destructive-operations threshold is more
 #     than 25 and judged across replicas and per job and namespace, that one
 #     failed clean step fires, names its step and holds for the hour, and that
 #     the OpenBao alert waits out its dwell and stays silent on a CA with no
 #     OpenBao key.
-#   * OpenVoxCAManagedCertificateNeverIssued, whose two sides come from different
+#   * VxCadnoManagedCertificateNeverIssued, whose two sides come from different
 #     places -- the configured series from the in-process configuration, the
 #     leaf series from storage -- so they disagree once a gather has been
 #     failing for longer than the exporter holds the leaf series (an hour). The
@@ -82,7 +82,7 @@
 #     cannot satisfy another's entry, stays quiet for a revoked predecessor
 #     beside a signed certificate, PAGES for a subject whose only certificate is
 #     revoked, and stays quiet during a storage outage.
-#   * OpenVoxCAManagedCertificateReissueFailing, a gauge compared to 1 (#679).
+#   * VxCadnoManagedCertificateReissueFailing, a gauge compared to 1 (#679).
 #     The cases pin that it fires once the dwell has run, names only the failing
 #     entry, and stays quiet for a failure the next pass clears.
 #
@@ -109,18 +109,18 @@ tests:
   - interval: 1m
     name: an exporter that stops answering is down after the dwell
     input_series:
-      - series: 'up{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'up{job="vx-cadno",instance="ca-1:9140"}'
         values: "1x10 0x20"
     alert_rule_test:
       - eval_time: 14m
-        alertname: OpenVoxCAExporterDown
+        alertname: VxCadnoExporterDown
         exp_alerts: []
       - eval_time: 17m
-        alertname: OpenVoxCAExporterDown
+        alertname: VxCadnoExporterDown
         exp_alerts:
           - exp_labels:
               severity: critical
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               summary: "openvox-ca metrics exporter is down."
@@ -129,37 +129,37 @@ tests:
   - interval: 1m
     name: a gather that keeps failing and a CA that is not ready both warn after their dwells
     input_series:
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1x5 0x30"
-      - series: 'openvoxca_ca_ready{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_ca_ready{job="vx-cadno",instance="ca-1:9140"}'
         values: "1x5 0x30"
     alert_rule_test:
       - eval_time: 19m
-        alertname: OpenVoxCAScrapeFailing
+        alertname: VxCadnoScrapeFailing
         exp_alerts: []
       - eval_time: 22m
-        alertname: OpenVoxCAScrapeFailing
+        alertname: VxCadnoScrapeFailing
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               summary: "openvox-ca exporter cannot read from storage."
-              description: "The openvox-ca exporter on ca-1:9140 is failing to gather certificate metrics from storage (openvoxca_collector_scrape_success=0)."
+              description: "The openvox-ca exporter on ca-1:9140 is failing to gather certificate metrics from storage (vx_cadno_collector_scrape_success=0)."
       - eval_time: 14m
-        alertname: OpenVoxCANotReady
+        alertname: VxCadnoNotReady
         exp_alerts: []
       - eval_time: 17m
-        alertname: OpenVoxCANotReady
+        alertname: VxCadnoNotReady
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               summary: "openvox-ca is not ready."
-              description: "openvox-ca on ca-1:9140 has been reporting not-ready (openvoxca_ca_ready=0) and cannot serve signing requests."
+              description: "openvox-ca on ca-1:9140 has been reporting not-ready (vx_cadno_ca_ready=0) and cannot serve signing requests."
 
   # The CA certificate's expiry: 20 days out warns, 6 days out pages and does
   # not also warn, each after expiryFor. The common name comes from the info
@@ -167,35 +167,35 @@ tests:
   - interval: 1m
     name: the CA certificate warns at 30 days and pages at 7
     input_series:
-      - series: 'openvoxca_ca_certificate_not_after_timestamp_seconds{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_ca_certificate_not_after_timestamp_seconds{job="vx-cadno",instance="ca-1:9140"}'
         values: "1728000x90"
-      - series: 'openvoxca_ca_certificate_info{job="openvox-ca",instance="ca-1:9140",common_name="Puppet CA: ca.example.com",serial="01",issuer="Puppet CA: ca.example.com"}'
+      - series: 'vx_cadno_ca_certificate_info{job="vx-cadno",instance="ca-1:9140",common_name="Puppet CA: ca.example.com",serial="01",issuer="Puppet CA: ca.example.com"}'
         values: "1x90"
-      - series: 'openvoxca_ca_certificate_not_after_timestamp_seconds{job="openvox-ca",instance="ca-2:9140"}'
+      - series: 'vx_cadno_ca_certificate_not_after_timestamp_seconds{job="vx-cadno",instance="ca-2:9140"}'
         values: "518400x90"
-      - series: 'openvoxca_ca_certificate_info{job="openvox-ca",instance="ca-2:9140",common_name="Puppet CA: ca2.example.com",serial="02",issuer="Puppet CA: ca2.example.com"}'
+      - series: 'vx_cadno_ca_certificate_info{job="vx-cadno",instance="ca-2:9140",common_name="Puppet CA: ca2.example.com",serial="02",issuer="Puppet CA: ca2.example.com"}'
         values: "1x90"
     alert_rule_test:
       - eval_time: 59m
-        alertname: OpenVoxCACertificateExpiringSoon
+        alertname: VxCadnoCertificateExpiringSoon
         exp_alerts: []
       - eval_time: 61m
-        alertname: OpenVoxCACertificateExpiringSoon
+        alertname: VxCadnoCertificateExpiringSoon
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               common_name: "Puppet CA: ca.example.com"
             exp_annotations:
               summary: "The CA certificate is approaching expiry."
               description: "The CA certificate (Puppet CA: ca.example.com) on ca-1:9140 expires in 19d 22h 59m 0s."
       - eval_time: 61m
-        alertname: OpenVoxCACertificateExpiringCritical
+        alertname: VxCadnoCertificateExpiringCritical
         exp_alerts:
           - exp_labels:
               severity: critical
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-2:9140
               common_name: "Puppet CA: ca2.example.com"
             exp_annotations:
@@ -206,20 +206,20 @@ tests:
   - interval: 1m
     name: a certificate request pending past pendingFor warns
     input_series:
-      - series: 'openvoxca_leaf_certificate_info{job="openvox-ca",instance="ca-1:9140",subject="node1.example.com",serial="",state="requested"}'
+      - series: 'vx_cadno_leaf_certificate_info{job="vx-cadno",instance="ca-1:9140",subject="node1.example.com",serial="",state="requested"}'
         values: "1x90"
-      - series: 'openvoxca_leaf_certificate_info{job="openvox-ca",instance="ca-1:9140",subject="node2.example.com",serial="0A",state="signed"}'
+      - series: 'vx_cadno_leaf_certificate_info{job="vx-cadno",instance="ca-1:9140",subject="node2.example.com",serial="0A",state="signed"}'
         values: "1x90"
     alert_rule_test:
       - eval_time: 59m
-        alertname: OpenVoxCACertificateRequestPending
+        alertname: VxCadnoCertificateRequestPending
         exp_alerts: []
       - eval_time: 61m
-        alertname: OpenVoxCACertificateRequestPending
+        alertname: VxCadnoCertificateRequestPending
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               subject: node1.example.com
               state: requested
@@ -233,23 +233,23 @@ tests:
   - interval: 1m
     name: a burst of destructive operations fires, then clears
     input_series:
-      - series: 'openvoxca_destructive_operations_total{job="openvox-ca",instance="ca-1:9140",operation="bulk-clean"}'
+      - series: 'vx_cadno_destructive_operations_total{job="vx-cadno",instance="ca-1:9140",operation="bulk-clean"}'
         values: "0x10 30+0x30"
     alert_rule_test:
       - eval_time: 9m
-        alertname: OpenVoxCADestructiveOperationsHigh
+        alertname: VxCadnoDestructiveOperationsHigh
         exp_alerts: []
       - eval_time: 12m
-        alertname: OpenVoxCADestructiveOperationsHigh
+        alertname: VxCadnoDestructiveOperationsHigh
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
             exp_annotations:
               summary: "Many certificates are being revoked or cleaned."
-              description: "openvox-ca (openvox-ca) revoked or cleaned 30 subjects in the last 5m (openvoxca_destructive_operations_total). That is a compromised administrator credential or an operational mistake. The \"High rate of destructive operations detected\" warnings in the openvox-ca log name the client; see docs/ca-key-security.md."
+              description: "openvox-ca (vx-cadno) revoked or cleaned 30 subjects in the last 5m (vx_cadno_destructive_operations_total). That is a compromised administrator credential or an operational mistake. The \"High rate of destructive operations detected\" warnings in the openvox-ca log name the client; see docs/ca-key-security.md."
       - eval_time: 20m
-        alertname: OpenVoxCADestructiveOperationsHigh
+        alertname: VxCadnoDestructiveOperationsHigh
         exp_alerts: []
 
   # Summed across replicas: fifteen revocations on each of two is thirty on
@@ -259,44 +259,44 @@ tests:
   - interval: 1m
     name: destructive operations are counted across the CA, not per replica
     input_series:
-      - series: 'openvoxca_destructive_operations_total{job="openvox-ca",namespace="pki",instance="ca-1:9140",operation="revoke"}'
+      - series: 'vx_cadno_destructive_operations_total{job="vx-cadno",namespace="pki",instance="ca-1:9140",operation="revoke"}'
         values: "0x10 15+0x30"
-      - series: 'openvoxca_destructive_operations_total{job="openvox-ca",namespace="pki",instance="ca-2:9140",operation="revoke"}'
+      - series: 'vx_cadno_destructive_operations_total{job="vx-cadno",namespace="pki",instance="ca-2:9140",operation="revoke"}'
         values: "0x10 15+0x30"
-      - series: 'openvoxca_destructive_operations_total{job="openvox-ca",namespace="lab",instance="ca-3:9140",operation="clean"}'
+      - series: 'vx_cadno_destructive_operations_total{job="vx-cadno",namespace="lab",instance="ca-3:9140",operation="clean"}'
         values: "0x10 20+0x30"
     alert_rule_test:
       - eval_time: 12m
-        alertname: OpenVoxCADestructiveOperationsHigh
+        alertname: VxCadnoDestructiveOperationsHigh
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               namespace: pki
             exp_annotations:
               summary: "Many certificates are being revoked or cleaned."
-              description: "openvox-ca (openvox-ca) revoked or cleaned 30 subjects in the last 5m (openvoxca_destructive_operations_total). That is a compromised administrator credential or an operational mistake. The \"High rate of destructive operations detected\" warnings in the openvox-ca log name the client; see docs/ca-key-security.md."
+              description: "openvox-ca (vx-cadno) revoked or cleaned 30 subjects in the last 5m (vx_cadno_destructive_operations_total). That is a compromised administrator credential or an operational mistake. The \"High rate of destructive operations detected\" warnings in the openvox-ca log name the client; see docs/ca-key-security.md."
 
   # The threshold is "more than 25", which docs/metrics.md and the mixin's
   # README publish: exactly 25 stays silent and 26 fires.
   - interval: 1m
     name: the destructive-operations threshold is more than 25
     input_series:
-      - series: 'openvoxca_destructive_operations_total{job="openvox-ca",namespace="at",instance="ca-1:9140",operation="revoke"}'
+      - series: 'vx_cadno_destructive_operations_total{job="vx-cadno",namespace="at",instance="ca-1:9140",operation="revoke"}'
         values: "0x10 25+0x30"
-      - series: 'openvoxca_destructive_operations_total{job="openvox-ca",namespace="over",instance="ca-2:9140",operation="revoke"}'
+      - series: 'vx_cadno_destructive_operations_total{job="vx-cadno",namespace="over",instance="ca-2:9140",operation="revoke"}'
         values: "0x10 26+0x30"
     alert_rule_test:
       - eval_time: 12m
-        alertname: OpenVoxCADestructiveOperationsHigh
+        alertname: VxCadnoDestructiveOperationsHigh
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               namespace: over
             exp_annotations:
               summary: "Many certificates are being revoked or cleaned."
-              description: "openvox-ca (openvox-ca) revoked or cleaned 26 subjects in the last 5m (openvoxca_destructive_operations_total). That is a compromised administrator credential or an operational mistake. The \"High rate of destructive operations detected\" warnings in the openvox-ca log name the client; see docs/ca-key-security.md."
+              description: "openvox-ca (vx-cadno) revoked or cleaned 26 subjects in the last 5m (vx_cadno_destructive_operations_total). That is a compromised administrator credential or an operational mistake. The \"High rate of destructive operations detected\" warnings in the openvox-ca log name the client; see docs/ca-key-security.md."
 
   # One failed step is enough, since the clean itself reported success. The
   # step is kept, because the remedy depends on it, and a step that has not
@@ -304,39 +304,39 @@ tests:
   - interval: 1m
     name: a clean that left something behind fires on one failure
     input_series:
-      - series: 'openvoxca_clean_failures_total{job="openvox-ca",instance="ca-1:9140",step="revoke"}'
+      - series: 'vx_cadno_clean_failures_total{job="vx-cadno",instance="ca-1:9140",step="revoke"}'
         values: "0x10 1+0x120"
-      - series: 'openvoxca_clean_failures_total{job="openvox-ca",instance="ca-1:9140",step="delete_cert"}'
+      - series: 'vx_cadno_clean_failures_total{job="vx-cadno",instance="ca-1:9140",step="delete_cert"}'
         values: "0x130"
     alert_rule_test:
       - eval_time: 9m
-        alertname: OpenVoxCACleanIncomplete
+        alertname: VxCadnoCleanIncomplete
         exp_alerts: []
       - eval_time: 11m
-        alertname: OpenVoxCACleanIncomplete
+        alertname: VxCadnoCleanIncomplete
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               step: revoke
             exp_annotations:
               summary: "A clean left something behind."
-              description: "openvox-ca on ca-1:9140 reported a clean as successful while its revoke step failed (openvoxca_clean_failures_total). After a failed revoke the deleted certificate stays a valid credential until it expires: revoke it by serial. After a failed delete the subject cannot enrol again: clean it once more. The \"Clean:\" warnings in the openvox-ca log name the subject; see docs/api.md."
+              description: "openvox-ca on ca-1:9140 reported a clean as successful while its revoke step failed (vx_cadno_clean_failures_total). After a failed revoke the deleted certificate stays a valid credential until it expires: revoke it by serial. After a failed delete the subject cannot enrol again: clean it once more. The \"Clean:\" warnings in the openvox-ca log name the subject; see docs/api.md."
       # Still up just inside the hour cleanFailureWindow holds it for.
       - eval_time: 69m
-        alertname: OpenVoxCACleanIncomplete
+        alertname: VxCadnoCleanIncomplete
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               step: revoke
             exp_annotations:
               summary: "A clean left something behind."
-              description: "openvox-ca on ca-1:9140 reported a clean as successful while its revoke step failed (openvoxca_clean_failures_total). After a failed revoke the deleted certificate stays a valid credential until it expires: revoke it by serial. After a failed delete the subject cannot enrol again: clean it once more. The \"Clean:\" warnings in the openvox-ca log name the subject; see docs/api.md."
+              description: "openvox-ca on ca-1:9140 reported a clean as successful while its revoke step failed (vx_cadno_clean_failures_total). After a failed revoke the deleted certificate stays a valid credential until it expires: revoke it by serial. After a failed delete the subject cannot enrol again: clean it once more. The \"Clean:\" warnings in the openvox-ca log name the subject; see docs/api.md."
       - eval_time: 75m
-        alertname: OpenVoxCACleanIncomplete
+        alertname: VxCadnoCleanIncomplete
         exp_alerts: []
 
   # The signer retries a failed OpenBao login every five seconds, so a
@@ -345,24 +345,24 @@ tests:
   - interval: 1m
     name: a signer that cannot log in to OpenBao pages after the dwell
     input_series:
-      - series: 'openvoxca_openbao_authenticated{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_openbao_authenticated{job="vx-cadno",instance="ca-1:9140"}'
         values: "1x10 0x20 1x10"
     alert_rule_test:
       - eval_time: 14m
-        alertname: OpenVoxCAOpenBaoUnauthenticated
+        alertname: VxCadnoOpenBaoUnauthenticated
         exp_alerts: []
       - eval_time: 16m
-        alertname: OpenVoxCAOpenBaoUnauthenticated
+        alertname: VxCadnoOpenBaoUnauthenticated
         exp_alerts:
           - exp_labels:
               severity: critical
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               summary: "openvox-ca cannot log in to OpenBao."
-              description: "The openvox-ca signer on ca-1:9140 has been unable to log in to OpenBao for 5m (openvoxca_openbao_authenticated=0). Once its current token expires it cannot sign certificates, CRLs or OCSP responses. Check that OpenBao is reachable and that the source credential (AppRole secret_id, Kubernetes service account or token file) is still valid; see docs/openbao-transit.md."
+              description: "The openvox-ca signer on ca-1:9140 has been unable to log in to OpenBao for 5m (vx_cadno_openbao_authenticated=0). Once its current token expires it cannot sign certificates, CRLs or OCSP responses. Check that OpenBao is reachable and that the source credential (AppRole secret_id, Kubernetes service account or token file) is still valid; see docs/openbao-transit.md."
       - eval_time: 35m
-        alertname: OpenVoxCAOpenBaoUnauthenticated
+        alertname: VxCadnoOpenBaoUnauthenticated
         exp_alerts: []
 
   # A signer that stops answering keeps its process series, which the frontend
@@ -372,34 +372,34 @@ tests:
   - interval: 1m
     name: a signer that stops answering pages after the dwell
     input_series:
-      - series: 'process_start_time_seconds{job="openvox-ca",instance="ca-1:9140",role="signer"}'
+      - series: 'process_start_time_seconds{job="vx-cadno",instance="ca-1:9140",role="signer"}'
         values: "1700000000x40"
       # stale, as Prometheus marks a series a scrape stops carrying; a bare
       # gap would be bridged by the five-minute lookback.
-      - series: 'go_goroutines{job="openvox-ca",instance="ca-1:9140",role="signer"}'
+      - series: 'go_goroutines{job="vx-cadno",instance="ca-1:9140",role="signer"}'
         values: "12x10 stale _x19 12x10"
-      - series: 'go_goroutines{job="openvox-ca",instance="ca-1:9140",role="frontend"}'
+      - series: 'go_goroutines{job="vx-cadno",instance="ca-1:9140",role="frontend"}'
         values: "40x40"
     alert_rule_test:
       - eval_time: 8m
-        alertname: OpenVoxCASignerUnresponsive
+        alertname: VxCadnoSignerUnresponsive
         exp_alerts: []
       - eval_time: 15m
-        alertname: OpenVoxCASignerUnresponsive
+        alertname: VxCadnoSignerUnresponsive
         exp_alerts: []
       - eval_time: 18m
-        alertname: OpenVoxCASignerUnresponsive
+        alertname: VxCadnoSignerUnresponsive
         exp_alerts:
           - exp_labels:
               severity: critical
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               role: signer
             exp_annotations:
               summary: "The openvox-ca signer has stopped answering."
               description: "The isolated signer on ca-1:9140 is running but has not answered the frontend for 5m: its process series are present and its go_* series, which come over the same connection as its signatures, are not. It cannot be relied on to sign certificates, CRLs or OCSP responses. The frontend logs \"Could not read another process's Go runtime metrics\" with the error on each scrape; restarting openvox-ca restarts the signer. See docs/metrics.md."
       - eval_time: 38m
-        alertname: OpenVoxCASignerUnresponsive
+        alertname: VxCadnoSignerUnresponsive
         exp_alerts: []
 
   # Under --single-process there is no signer role at all, and a frontend
@@ -407,26 +407,26 @@ tests:
   - interval: 1m
     name: no signer role means no unresponsive-signer page
     input_series:
-      - series: 'go_goroutines{job="openvox-ca",instance="ca-1:9140",role="single-process"}'
+      - series: 'go_goroutines{job="vx-cadno",instance="ca-1:9140",role="single-process"}'
         values: "40x30"
-      - series: 'process_start_time_seconds{job="openvox-ca",instance="ca-1:9140",role="single-process"}'
+      - series: 'process_start_time_seconds{job="vx-cadno",instance="ca-1:9140",role="single-process"}'
         values: "1700000000x30"
-      - series: 'go_goroutines{job="openvox-ca",instance="ca-2:9140",role="frontend"}'
+      - series: 'go_goroutines{job="vx-cadno",instance="ca-2:9140",role="frontend"}'
         values: "40x30"
     alert_rule_test:
       - eval_time: 20m
-        alertname: OpenVoxCASignerUnresponsive
+        alertname: VxCadnoSignerUnresponsive
         exp_alerts: []
 
   # A CA whose key is not in OpenBao exports no such series, and must not page.
   - interval: 1m
     name: a CA without OpenBao never pages for it
     input_series:
-      - series: 'openvoxca_ca_ready{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_ca_ready{job="vx-cadno",instance="ca-1:9140"}'
         values: "1x30"
     alert_rule_test:
       - eval_time: 20m
-        alertname: OpenVoxCAOpenBaoUnauthenticated
+        alertname: VxCadnoOpenBaoUnauthenticated
         exp_alerts: []
 
   # A replica whose cached CRL trails the stored one is stale, and pages once
@@ -435,78 +435,78 @@ tests:
   - interval: 1m
     name: cached CRL behind the stored one
     input_series:
-      - series: 'openvoxca_crl_number{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_number{job="vx-cadno",instance="ca-1:9140"}'
         values: "7+0x30"
-      - series: 'openvoxca_crl_cached_number{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_cached_number{job="vx-cadno",instance="ca-1:9140"}'
         values: "6+0x30"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x30"
     alert_rule_test:
       - eval_time: 5m
-        alertname: OpenVoxCACRLStale
+        alertname: VxCadnoCRLStale
         exp_alerts: []
       - eval_time: 15m
-        alertname: OpenVoxCACRLStale
+        alertname: VxCadnoCRLStale
         exp_alerts:
           - exp_labels:
               severity: critical
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               summary: "An openvox-ca replica is enforcing an out-of-date CRL."
-              description: "openvox-ca on ca-1:9140 has not caught up with the CRL in storage for more than 10m, so certificates revoked on another replica are still being accepted here. Either it is behind the stored CRL, or the stored CRL cannot be read at all (in which case openvoxca_crl_number is absent for this instance). Check openvoxca_crl_sync_failures_total and the openvox-ca logs. A restart reloads the CRL, selecting the newest block signed by the current CA certificate; if the stored chain carries none, startup warns and the re-sign paths refuse it, so check the stored chain rather than restarting repeatedly."
+              description: "openvox-ca on ca-1:9140 has not caught up with the CRL in storage for more than 10m, so certificates revoked on another replica are still being accepted here. Either it is behind the stored CRL, or the stored CRL cannot be read at all (in which case vx_cadno_crl_number is absent for this instance). Check vx_cadno_crl_sync_failures_total and the openvox-ca logs. A restart reloads the CRL, selecting the newest block signed by the current CA certificate; if the stored chain carries none, startup warns and the re-sign paths refuse it, so check the stored chain rather than restarting repeatedly."
 
   # A replica in step with storage must never fire, however long it runs.
   - interval: 1m
     name: cached CRL level with the stored one
     input_series:
-      - series: 'openvoxca_crl_number{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_number{job="vx-cadno",instance="ca-1:9140"}'
         values: "7+0x30"
-      - series: 'openvoxca_crl_cached_number{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_cached_number{job="vx-cadno",instance="ca-1:9140"}'
         values: "7+0x30"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x30"
     alert_rule_test:
       - eval_time: 25m
-        alertname: OpenVoxCACRLStale
+        alertname: VxCadnoCRLStale
         exp_alerts: []
 
   # The second arm. An unreadable or unparseable stored CRL drops
-  # openvoxca_crl_number while the cached number keeps being published, so the
+  # vx_cadno_crl_number while the cached number keeps being published, so the
   # subtraction has no left operand — without this arm the alert would go silent
   # in one of the two cases it exists for.
   - interval: 1m
     name: stored CRL unreadable while the scrape still succeeds
     input_series:
-      - series: 'openvoxca_crl_cached_number{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_cached_number{job="vx-cadno",instance="ca-1:9140"}'
         values: "6+0x30"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x30"
     alert_rule_test:
       - eval_time: 15m
-        alertname: OpenVoxCACRLStale
+        alertname: VxCadnoCRLStale
         exp_alerts:
           - exp_labels:
               severity: critical
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               summary: "An openvox-ca replica is enforcing an out-of-date CRL."
-              description: "openvox-ca on ca-1:9140 has not caught up with the CRL in storage for more than 10m, so certificates revoked on another replica are still being accepted here. Either it is behind the stored CRL, or the stored CRL cannot be read at all (in which case openvoxca_crl_number is absent for this instance). Check openvoxca_crl_sync_failures_total and the openvox-ca logs. A restart reloads the CRL, selecting the newest block signed by the current CA certificate; if the stored chain carries none, startup warns and the re-sign paths refuse it, so check the stored chain rather than restarting repeatedly."
+              description: "openvox-ca on ca-1:9140 has not caught up with the CRL in storage for more than 10m, so certificates revoked on another replica are still being accepted here. Either it is behind the stored CRL, or the stored CRL cannot be read at all (in which case vx_cadno_crl_number is absent for this instance). Check vx_cadno_crl_sync_failures_total and the openvox-ca logs. A restart reloads the CRL, selecting the newest block signed by the current CA certificate; if the stored chain carries none, startup warns and the re-sign paths refuse it, so check the stored chain rather than restarting repeatedly."
 
   # ...and the qualifier on that arm. A storage outage drops the same series once
   # the exporter stops holding it, an hour in, but is already paged by
-  # OpenVoxCAScrapeFailing, so this must not double-page.
+  # VxCadnoScrapeFailing, so this must not double-page.
   - interval: 1m
     name: whole gather failing is left to the scrape alert
     input_series:
-      - series: 'openvoxca_crl_cached_number{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_cached_number{job="vx-cadno",instance="ca-1:9140"}'
         values: "6+0x30"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x30"
     alert_rule_test:
       - eval_time: 25m
-        alertname: OpenVoxCACRLStale
+        alertname: VxCadnoCRLStale
         exp_alerts: []
 
   # The case the sync-failure warning exists for: a replica holding a rotated
@@ -518,33 +518,33 @@ tests:
   - interval: 1m
     name: sync failures on every pass warn before the lag pages
     input_series:
-      - series: 'openvoxca_crl_sync_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_sync_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0 1+1x30"
-      - series: 'openvoxca_crl_number{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_number{job="vx-cadno",instance="ca-1:9140"}'
         values: "7+0x30"
-      - series: 'openvoxca_crl_cached_number{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_cached_number{job="vx-cadno",instance="ca-1:9140"}'
         values: "6+0x30"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x30"
     alert_rule_test:
       - eval_time: 4m
-        alertname: OpenVoxCACRLSyncFailing
+        alertname: VxCadnoCRLSyncFailing
         exp_alerts: []
       - eval_time: 6m
-        alertname: OpenVoxCACRLSyncFailing
+        alertname: VxCadnoCRLSyncFailing
         exp_alerts: &crlSyncFiring
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               summary: "openvox-ca cannot reload its CRL from storage."
-              description: "openvox-ca on ca-1:9140 could not reload the stored CRL 3 or more times in 10m (openvoxca_crl_sync_failures_total), so it is enforcing whichever CRL it already held; a single failure during a backend restart does not fire this. A certificate revoked on another replica may still be accepted here. Check CRL storage, and whether the CA certificate was replaced without restarting this replica."
+              description: "openvox-ca on ca-1:9140 could not reload the stored CRL 3 or more times in 10m (vx_cadno_crl_sync_failures_total), so it is enforcing whichever CRL it already held; a single failure during a backend restart does not fire this. A certificate revoked on another replica may still be accepted here. Check CRL storage, and whether the CA certificate was replaced without restarting this replica."
       - eval_time: 8m
-        alertname: OpenVoxCACRLSyncFailing
+        alertname: VxCadnoCRLSyncFailing
         exp_alerts: *crlSyncFiring
       - eval_time: 8m
-        alertname: OpenVoxCACRLStale
+        alertname: VxCadnoCRLStale
         exp_alerts: []
 
   # One failed pass and then success: what a backend restart costs. Before
@@ -554,19 +554,19 @@ tests:
   - interval: 1m
     name: one failed CRL sync during a backend restart does not warn
     input_series:
-      - series: 'openvoxca_crl_sync_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_sync_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0 1+0x60"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x60"
     alert_rule_test:
       - eval_time: 3m
-        alertname: OpenVoxCACRLSyncFailing
+        alertname: VxCadnoCRLSyncFailing
         exp_alerts: []
       - eval_time: 8m
-        alertname: OpenVoxCACRLSyncFailing
+        alertname: VxCadnoCRLSyncFailing
         exp_alerts: []
       - eval_time: 30m
-        alertname: OpenVoxCACRLSyncFailing
+        alertname: VxCadnoCRLSyncFailing
         exp_alerts: []
 
   # Two failed passes in a row, a restart slow enough to span a sync, is still
@@ -574,16 +574,16 @@ tests:
   - interval: 1m
     name: two consecutive failed CRL syncs do not warn
     input_series:
-      - series: 'openvoxca_crl_sync_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_sync_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0 1 2+0x60"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x60"
     alert_rule_test:
       - eval_time: 5m
-        alertname: OpenVoxCACRLSyncFailing
+        alertname: VxCadnoCRLSyncFailing
         exp_alerts: []
       - eval_time: 10m
-        alertname: OpenVoxCACRLSyncFailing
+        alertname: VxCadnoCRLSyncFailing
         exp_alerts: []
 
   # Exactly the threshold: three failed passes, then recovery. The cases above
@@ -597,16 +597,16 @@ tests:
   - interval: 1m
     name: three failed CRL syncs then recovery warns
     input_series:
-      - series: 'openvoxca_crl_sync_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_sync_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0 1 2 3+0x30"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x33"
     alert_rule_test:
       - eval_time: 7m
-        alertname: OpenVoxCACRLSyncFailing
+        alertname: VxCadnoCRLSyncFailing
         exp_alerts: *crlSyncFiring
       - eval_time: 12m
-        alertname: OpenVoxCACRLSyncFailing
+        alertname: VxCadnoCRLSyncFailing
         exp_alerts: []
 
   # A fault that fails for ten passes and then recovers. Firing while it lasts,
@@ -616,16 +616,16 @@ tests:
   - interval: 1m
     name: CRL sync warning clears once the window passes the fault
     input_series:
-      - series: 'openvoxca_crl_sync_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_sync_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0 1+1x9 10+0x40"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x50"
     alert_rule_test:
       - eval_time: 10m
-        alertname: OpenVoxCACRLSyncFailing
+        alertname: VxCadnoCRLSyncFailing
         exp_alerts: *crlSyncFiring
       - eval_time: 25m
-        alertname: OpenVoxCACRLSyncFailing
+        alertname: VxCadnoCRLSyncFailing
         exp_alerts: []
 
   # --- Kubernetes export ---
@@ -642,25 +642,25 @@ tests:
   - interval: 1m
     name: a failed material read alerts on every target that wanted it
     input_series:
-      - series: 'openvoxca_k8s_export_last_error_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",kind="Secret",namespace="ns1",name="trust"}'
+      - series: 'vx_cadno_k8s_export_last_error_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",kind="Secret",namespace="ns1",name="trust"}'
         values: "1000+0x30"
-      - series: 'openvoxca_k8s_export_last_error_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",kind="ConfigMap",namespace="ns2",name="bundle"}'
+      - series: 'vx_cadno_k8s_export_last_error_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",kind="ConfigMap",namespace="ns2",name="bundle"}'
         values: "1000+0x30"
-      - series: 'openvoxca_k8s_export_applies_total{job="openvox-ca",instance="ca-1:9140",kind="Secret",namespace="ns1",name="trust",result="error"}'
+      - series: 'vx_cadno_k8s_export_applies_total{job="vx-cadno",instance="ca-1:9140",kind="Secret",namespace="ns1",name="trust",result="error"}'
         values: "1+1x30"
-      - series: 'openvoxca_k8s_export_applies_total{job="openvox-ca",instance="ca-1:9140",kind="ConfigMap",namespace="ns2",name="bundle",result="error"}'
+      - series: 'vx_cadno_k8s_export_applies_total{job="vx-cadno",instance="ca-1:9140",kind="ConfigMap",namespace="ns2",name="bundle",result="error"}'
         values: "1+1x30"
     alert_rule_test:
       # k8sExportFailingFor (15m) debounces a failure corrected moments later.
       - eval_time: 10m
-        alertname: OpenVoxCAKubernetesExportFailing
+        alertname: VxCadnoKubernetesExportFailing
         exp_alerts: []
       - eval_time: 20m
-        alertname: OpenVoxCAKubernetesExportFailing
+        alertname: VxCadnoKubernetesExportFailing
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               kind: ConfigMap
               namespace: ns2
@@ -670,7 +670,7 @@ tests:
               description: "The most recent apply of ConfigMap/bundle in namespace ns2 from ca-1:9140 failed; the exported object may hold a stale CA certificate or CRL until the next successful export. Check the openvox-ca logs, RBAC, and API server connectivity."
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               kind: Secret
               namespace: ns1
@@ -681,7 +681,7 @@ tests:
       # Attempts are being recorded, so this is Failing's business, not
       # NotRunning's. A target that fails every time must not double-page.
       - eval_time: 40m
-        alertname: OpenVoxCAKubernetesExportNotRunning
+        alertname: VxCadnoKubernetesExportNotRunning
         exp_alerts: []
 
   # A CA with no export series at all. Both rules need a series to match on, so
@@ -699,14 +699,14 @@ tests:
   - interval: 1m
     name: a CA not using the export feature is silent
     input_series:
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x60"
     alert_rule_test:
       - eval_time: 60m
-        alertname: OpenVoxCAKubernetesExportFailing
+        alertname: VxCadnoKubernetesExportFailing
         exp_alerts: []
       - eval_time: 60m
-        alertname: OpenVoxCAKubernetesExportNotRunning
+        alertname: VxCadnoKubernetesExportNotRunning
         exp_alerts: []
 
   # What the exporter's hold is for (#435). A failed gather republishes the
@@ -722,29 +722,29 @@ tests:
   - interval: 1m
     name: an expiry alert keeps its clock while the gather fails
     input_series:
-      - series: 'openvoxca_leaf_certificate_not_after_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",subject="node.example.com",serial="0a1d",state="signed"}'
+      - series: 'vx_cadno_leaf_certificate_not_after_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",subject="node.example.com",serial="0a1d",state="signed"}'
         values: "259200+0x90"
-      - series: 'openvoxca_leaf_certificate_not_after_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",subject="soon.example.com",serial="0a1e",state="signed"}'
+      - series: 'vx_cadno_leaf_certificate_not_after_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",subject="soon.example.com",serial="0a1e",state="signed"}'
         values: "43200+0x90"
-      - series: 'openvoxca_leaf_certificate_not_after_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",subject="gone.example.com",serial="0a1f",state="signed"}'
+      - series: 'vx_cadno_leaf_certificate_not_after_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",subject="gone.example.com",serial="0a1f",state="signed"}'
         values: "0+0x90"
-      - series: 'openvoxca_crl_next_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_next_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140"}'
         values: "86400+0x90"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x20 0+0x70"
       # A second instance for the expired CRL: one instance has one CRL series,
       # and it cannot be both expiring and expired.
-      - series: 'openvoxca_crl_next_update_timestamp_seconds{job="openvox-ca",instance="ca-2:9140"}'
+      - series: 'vx_cadno_crl_next_update_timestamp_seconds{job="vx-cadno",instance="ca-2:9140"}'
         values: "0+0x90"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-2:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-2:9140"}'
         values: "1+0x20 0+0x70"
     alert_rule_test:
       - eval_time: 70m
-        alertname: OpenVoxCALeafCertificateExpiringSoon
+        alertname: VxCadnoLeafCertificateExpiringSoon
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               subject: node.example.com
               serial: 0a1d
@@ -753,11 +753,11 @@ tests:
               summary: "A leaf certificate is approaching expiry."
               description: "Certificate for node.example.com (serial 0a1d) expires in 2d 22h 50m 0s. The node may have stopped renewing."
       - eval_time: 70m
-        alertname: OpenVoxCALeafCertificateExpiringCritical
+        alertname: VxCadnoLeafCertificateExpiringCritical
         exp_alerts:
           - exp_labels:
               severity: critical
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               subject: soon.example.com
               serial: 0a1e
@@ -766,11 +766,11 @@ tests:
               summary: "A leaf certificate expires imminently."
               description: "Certificate for soon.example.com (serial 0a1e) expires in 10h 50m 0s."
       - eval_time: 70m
-        alertname: OpenVoxCALeafCertificateExpired
+        alertname: VxCadnoLeafCertificateExpired
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               subject: gone.example.com
               serial: 0a1f
@@ -779,58 +779,58 @@ tests:
               summary: "A non-revoked leaf certificate has expired."
               description: "Certificate for gone.example.com (serial 0a1f) on ca-1:9140 has expired but is not revoked."
       - eval_time: 70m
-        alertname: OpenVoxCACRLExpiringSoon
+        alertname: VxCadnoCRLExpiringSoon
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               summary: "The CA certificate's CRL is approaching its NextUpdate."
               description: "The CRL on ca-1:9140 reaches NextUpdate in 22h 50m 0s. openvox-ca normally auto-refreshes it; check the CRL refresher."
       - eval_time: 70m
-        alertname: OpenVoxCACRLExpired
+        alertname: VxCadnoCRLExpired
         exp_alerts:
           - exp_labels:
               severity: critical
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-2:9140
             exp_annotations:
               summary: "The CA certificate's CRL has expired."
               description: "The CRL on ca-2:9140 is past its NextUpdate. Relying parties may reject it and fail revocation checks."
 
-  # OpenVoxCAManagedCertificateNeverIssued, whose whole job is a shape no
+  # VxCadnoManagedCertificateNeverIssued, whose whole job is a shape no
   # comparison over the leaf series can express: a configured certificate that
   # does not exist. Eight cases, because each of them could go wrong on its own
   # and every one of those would look like the rule working.
   - interval: 1m
     name: a managed certificate that never appears
     input_series:
-      - series: 'openvoxca_managed_certificate_configured{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
+      - series: 'vx_cadno_managed_certificate_configured{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
         values: "1+0x90"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x90"
     alert_rule_test:
       # managedCertNeverIssuedFor (1h) rides out a slow start and the first
       # reconcile interval.
       - eval_time: 30m
-        alertname: OpenVoxCAManagedCertificateNeverIssued
+        alertname: VxCadnoManagedCertificateNeverIssued
         exp_alerts: []
       - eval_time: 70m
-        alertname: OpenVoxCAManagedCertificateNeverIssued
+        alertname: VxCadnoManagedCertificateNeverIssued
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               subject: puppetserver.openvox.svc.cluster.local
             exp_annotations:
               summary: "A managed certificate has never been issued, or holds only revoked ones."
               description: "openvox-ca on ca-1:9140 has puppetserver.openvox.svc.cluster.local configured in managed_certs or serving_cert but no usable certificate for it after 1h: either none was ever issued, or every certificate it has is revoked. Whatever depends on that certificate has nothing to present. Check the openvox-ca logs for the managed-certificate reconcile pass and for the store it writes to -- a Secret refused by RBAC, an unadoptable Secret holding somebody else's material, or a directory that does not exist. If the subject is openvox-ca's own certname it came from serving_cert, and openvox-ca would not have started at all had it never been issued -- so a certificate that existed no longer has a live inventory row. The rule fires on the absence of a non-revoked row, so revocation is the likeliest cause but not the only one -- check the CRL first, then the inventory itself."
 
-  # OpenVoxCAManagedCertificateReissueFailing (#679). The entry has issued
+  # VxCadnoManagedCertificateReissueFailing (#679). The entry has issued
   # before -- it has a signed leaf series throughout, which is what keeps
-  # OpenVoxCAManagedCertificateNeverIssued quiet -- and its reconcile starts
+  # VxCadnoManagedCertificateNeverIssued quiet -- and its reconcile starts
   # failing at 5m. The gauge stays at 1 through the passes the backoff
   # withholds, so the rule fires once managedCertReissueFailingFor (30m) has
   # run: quiet at 30m, firing at 40m. A second entry beside it stays healthy
@@ -838,33 +838,33 @@ tests:
   - interval: 1m
     name: a managed certificate whose reissue keeps failing
     input_series:
-      - series: 'openvoxca_managed_certificate_reconcile_failing{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
+      - series: 'vx_cadno_managed_certificate_reconcile_failing{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
         values: "0x5 1x85"
-      - series: 'openvoxca_managed_certificate_reconcile_failing{job="openvox-ca",instance="ca-1:9140",subject="puppetdb.openvox.svc.cluster.local"}'
+      - series: 'vx_cadno_managed_certificate_reconcile_failing{job="vx-cadno",instance="ca-1:9140",subject="puppetdb.openvox.svc.cluster.local"}'
         values: "0x90"
-      - series: 'openvoxca_managed_certificate_configured{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
+      - series: 'vx_cadno_managed_certificate_configured{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
         values: "1+0x90"
-      - series: 'openvoxca_leaf_certificate_not_after_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0A",state="signed"}'
+      - series: 'vx_cadno_leaf_certificate_not_after_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0A",state="signed"}'
         values: "2000000000+0x90"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x90"
     alert_rule_test:
       - eval_time: 30m
-        alertname: OpenVoxCAManagedCertificateReissueFailing
+        alertname: VxCadnoManagedCertificateReissueFailing
         exp_alerts: []
       - eval_time: 40m
-        alertname: OpenVoxCAManagedCertificateReissueFailing
+        alertname: VxCadnoManagedCertificateReissueFailing
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               subject: puppetserver.openvox.svc.cluster.local
             exp_annotations:
               summary: "A managed certificate is failing to reissue."
-              description: "openvox-ca on ca-1:9140 has failed to reconcile the managed certificate puppetserver.openvox.svc.cluster.local for at least 30m (openvoxca_managed_certificate_reconcile_failing). If it has issued before, the previous certificate is still in service, but it will not be renewed and the expiry alerts take over as it ages. openvox-ca retries on a backoff of up to a day, and a failed store write revokes the certificate it had just signed each time. Check the openvox-ca logs for \"Managed certificate not reconciled\", and for \"Not reissuing a managed certificate yet\", whose retry_in says when it will next try, then for the store it writes to -- a Secret refused by RBAC, an unadoptable Secret, or a directory that does not exist or is read-only. If every managed certificate fires at once beside OpenVoxCAScrapeFailing, the cause is openvox-ca's own storage instead: each pass takes a lock there. Fixing the store clears this only at the next attempt; restarting openvox-ca retries at once."
+              description: "openvox-ca on ca-1:9140 has failed to reconcile the managed certificate puppetserver.openvox.svc.cluster.local for at least 30m (vx_cadno_managed_certificate_reconcile_failing). If it has issued before, the previous certificate is still in service, but it will not be renewed and the expiry alerts take over as it ages. openvox-ca retries on a backoff of up to a day, and a failed store write revokes the certificate it had just signed each time. Check the openvox-ca logs for \"Managed certificate not reconciled\", and for \"Not reissuing a managed certificate yet\", whose retry_in says when it will next try, then for the store it writes to -- a Secret refused by RBAC, an unadoptable Secret, or a directory that does not exist or is read-only. If every managed certificate fires at once beside VxCadnoScrapeFailing, the cause is openvox-ca's own storage instead: each pass takes a lock there. Fixing the store clears this only at the next attempt; restarting openvox-ca retries at once."
       - eval_time: 40m
-        alertname: OpenVoxCAManagedCertificateNeverIssued
+        alertname: VxCadnoManagedCertificateNeverIssued
         exp_alerts: []
 
   # The first failure is free: the next pass, one managed_cert_interval_sec
@@ -875,11 +875,11 @@ tests:
   - interval: 1m
     name: a managed reissue failure the next pass clears stays quiet
     input_series:
-      - series: 'openvoxca_managed_certificate_reconcile_failing{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
+      - series: 'vx_cadno_managed_certificate_reconcile_failing{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
         values: "0x5 1x15 0x40"
     alert_rule_test:
       - eval_time: 21m
-        alertname: OpenVoxCAManagedCertificateReissueFailing
+        alertname: VxCadnoManagedCertificateReissueFailing
         exp_alerts: []
 
   # The serving_cert subject, which the description spends two sentences on and
@@ -893,20 +893,20 @@ tests:
   - interval: 1m
     name: the CA's own serving certificate with no live inventory row
     input_series:
-      - series: 'openvoxca_managed_certificate_configured{job="openvox-ca",instance="ca-1:9140",subject="ca.example.com"}'
+      - series: 'vx_cadno_managed_certificate_configured{job="vx-cadno",instance="ca-1:9140",subject="ca.example.com"}'
         values: "1+0x90"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x90"
     alert_rule_test:
       - eval_time: 30m
-        alertname: OpenVoxCAManagedCertificateNeverIssued
+        alertname: VxCadnoManagedCertificateNeverIssued
         exp_alerts: []
       - eval_time: 70m
-        alertname: OpenVoxCAManagedCertificateNeverIssued
+        alertname: VxCadnoManagedCertificateNeverIssued
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               subject: ca.example.com
             exp_annotations:
@@ -920,15 +920,15 @@ tests:
   - interval: 1m
     name: a managed certificate that has been issued is silent
     input_series:
-      - series: 'openvoxca_managed_certificate_configured{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
+      - series: 'vx_cadno_managed_certificate_configured{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
         values: "1+0x90"
-      - series: 'openvoxca_leaf_certificate_not_after_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0a1b",state="signed"}'
+      - series: 'vx_cadno_leaf_certificate_not_after_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0a1b",state="signed"}'
         values: "9999999999+0x90"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x90"
     alert_rule_test:
       - eval_time: 70m
-        alertname: OpenVoxCAManagedCertificateNeverIssued
+        alertname: VxCadnoManagedCertificateNeverIssued
         exp_alerts: []
 
   # Why the expression keeps the target labels instead of matching on subject
@@ -943,19 +943,19 @@ tests:
   - interval: 1m
     name: one replica configured, the certificate on the other
     input_series:
-      - series: 'openvoxca_managed_certificate_configured{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
+      - series: 'vx_cadno_managed_certificate_configured{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
         values: "1+0x90"
-      - series: 'openvoxca_leaf_certificate_not_after_timestamp_seconds{job="openvox-ca",instance="ca-2:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0a1b",state="signed"}'
+      - series: 'vx_cadno_leaf_certificate_not_after_timestamp_seconds{job="vx-cadno",instance="ca-2:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0a1b",state="signed"}'
         values: "9999999999+0x90"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x90"
     alert_rule_test:
       - eval_time: 70m
-        alertname: OpenVoxCAManagedCertificateNeverIssued
+        alertname: VxCadnoManagedCertificateNeverIssued
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               subject: puppetserver.openvox.svc.cluster.local
             exp_annotations:
@@ -971,17 +971,17 @@ tests:
   - interval: 1m
     name: a revoked predecessor beside a signed certificate is silent
     input_series:
-      - series: 'openvoxca_managed_certificate_configured{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
+      - series: 'vx_cadno_managed_certificate_configured{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
         values: "1+0x90"
-      - series: 'openvoxca_leaf_certificate_not_after_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0a1b",state="revoked"}'
+      - series: 'vx_cadno_leaf_certificate_not_after_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0a1b",state="revoked"}'
         values: "9999999999+0x90"
-      - series: 'openvoxca_leaf_certificate_not_after_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0a1c",state="signed"}'
+      - series: 'vx_cadno_leaf_certificate_not_after_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0a1c",state="signed"}'
         values: "9999999999+0x90"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x90"
     alert_rule_test:
       - eval_time: 70m
-        alertname: OpenVoxCAManagedCertificateNeverIssued
+        alertname: VxCadnoManagedCertificateNeverIssued
         exp_alerts: []
 
   # The case the rule existed for and could not reach. A store write that fails
@@ -999,24 +999,24 @@ tests:
   - interval: 1m
     name: a subject whose only certificate is revoked pages
     input_series:
-      - series: 'openvoxca_managed_certificate_configured{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
+      - series: 'vx_cadno_managed_certificate_configured{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
         values: "1+0x90"
-      - series: 'openvoxca_leaf_certificate_not_after_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0a1b",state="revoked"}'
+      - series: 'vx_cadno_leaf_certificate_not_after_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0a1b",state="revoked"}'
         values: "9999999999+0x90"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x90"
     alert_rule_test:
       # Inside managedCertNeverIssuedFor, which absorbs the moment between a
       # revocation and the reissue that normally follows it.
       - eval_time: 30m
-        alertname: OpenVoxCAManagedCertificateNeverIssued
+        alertname: VxCadnoManagedCertificateNeverIssued
         exp_alerts: []
       - eval_time: 70m
-        alertname: OpenVoxCAManagedCertificateNeverIssued
+        alertname: VxCadnoManagedCertificateNeverIssued
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               subject: puppetserver.openvox.svc.cluster.local
             exp_annotations:
@@ -1031,21 +1031,21 @@ tests:
   - interval: 1m
     name: one entry issued does not silence another that is not
     input_series:
-      - series: 'openvoxca_managed_certificate_configured{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
+      - series: 'vx_cadno_managed_certificate_configured{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
         values: "1+0x90"
-      - series: 'openvoxca_managed_certificate_configured{job="openvox-ca",instance="ca-1:9140",subject="puppetdb.openvox.svc.cluster.local"}'
+      - series: 'vx_cadno_managed_certificate_configured{job="vx-cadno",instance="ca-1:9140",subject="puppetdb.openvox.svc.cluster.local"}'
         values: "1+0x90"
-      - series: 'openvoxca_leaf_certificate_not_after_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0a1b",state="signed"}'
+      - series: 'vx_cadno_leaf_certificate_not_after_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0a1b",state="signed"}'
         values: "9999999999+0x90"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x90"
     alert_rule_test:
       - eval_time: 70m
-        alertname: OpenVoxCAManagedCertificateNeverIssued
+        alertname: VxCadnoManagedCertificateNeverIssued
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               subject: puppetdb.openvox.svc.cluster.local
             exp_annotations:
@@ -1061,7 +1061,7 @@ tests:
   # together. So an outage longer than that leaves the left side of the `unless`
   # standing with nothing on the right, and every configured entry matches --
   # healthy ones included. Without the qualifier this fires in an outage
-  # OpenVoxCAScrapeFailing has already been paging for, and sends an operator to
+  # VxCadnoScrapeFailing has already been paging for, and sends an operator to
   # check RBAC for certificates that exist and are fine.
   #
   # Both certificates here are healthy and present up to the point where the
@@ -1072,25 +1072,25 @@ tests:
   - interval: 1m
     name: a storage outage does not page for every managed certificate
     input_series:
-      - series: 'openvoxca_managed_certificate_configured{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
+      - series: 'vx_cadno_managed_certificate_configured{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local"}'
         values: "1+0x120"
-      - series: 'openvoxca_managed_certificate_configured{job="openvox-ca",instance="ca-1:9140",subject="puppetdb.openvox.svc.cluster.local"}'
+      - series: 'vx_cadno_managed_certificate_configured{job="vx-cadno",instance="ca-1:9140",subject="puppetdb.openvox.svc.cluster.local"}'
         values: "1+0x120"
-      - series: 'openvoxca_leaf_certificate_not_after_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0a1b",state="signed"}'
+      - series: 'vx_cadno_leaf_certificate_not_after_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",subject="puppetserver.openvox.svc.cluster.local",serial="0a1b",state="signed"}'
         values: "9999999999+0x40"
-      - series: 'openvoxca_leaf_certificate_not_after_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",subject="puppetdb.openvox.svc.cluster.local",serial="0a1c",state="signed"}'
+      - series: 'vx_cadno_leaf_certificate_not_after_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",subject="puppetdb.openvox.svc.cluster.local",serial="0a1c",state="signed"}'
         values: "9999999999+0x40"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x40 0+0x80"
     alert_rule_test:
       # Healthy, before the outage.
       - eval_time: 30m
-        alertname: OpenVoxCAManagedCertificateNeverIssued
+        alertname: VxCadnoManagedCertificateNeverIssued
         exp_alerts: []
       # Well past managedCertNeverIssuedFor into the outage: still silent,
       # because the gather is failing rather than the certificates missing.
       - eval_time: 110m
-        alertname: OpenVoxCAManagedCertificateNeverIssued
+        alertname: VxCadnoManagedCertificateNeverIssued
         exp_alerts: []
 
   # A CA not using the feature. The configured series is published from the
@@ -1101,11 +1101,11 @@ tests:
   - interval: 1m
     name: a CA with no managed certificates is silent
     input_series:
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x90"
     alert_rule_test:
       - eval_time: 70m
-        alertname: OpenVoxCAManagedCertificateNeverIssued
+        alertname: VxCadnoManagedCertificateNeverIssued
         exp_alerts: []
 
   # The backstop. The CA creates the apply counters at zero for every configured
@@ -1115,31 +1115,31 @@ tests:
   - interval: 1m
     name: a configured target that is never attempted
     input_series:
-      - series: 'openvoxca_k8s_export_applies_total{job="openvox-ca",instance="ca-1:9140",kind="Secret",namespace="ns1",name="trust",result="success"}'
+      - series: 'vx_cadno_k8s_export_applies_total{job="vx-cadno",instance="ca-1:9140",kind="Secret",namespace="ns1",name="trust",result="success"}'
         values: "0+0x60"
-      - series: 'openvoxca_k8s_export_applies_total{job="openvox-ca",instance="ca-1:9140",kind="Secret",namespace="ns1",name="trust",result="error"}'
+      - series: 'vx_cadno_k8s_export_applies_total{job="vx-cadno",instance="ca-1:9140",kind="Secret",namespace="ns1",name="trust",result="error"}'
         values: "0+0x60"
     alert_rule_test:
       # k8sExportNotRunningFor (30m) rides out a slow start.
       - eval_time: 20m
-        alertname: OpenVoxCAKubernetesExportNotRunning
+        alertname: VxCadnoKubernetesExportNotRunning
         exp_alerts: []
       - eval_time: 40m
-        alertname: OpenVoxCAKubernetesExportNotRunning
+        alertname: VxCadnoKubernetesExportNotRunning
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               kind: Secret
               namespace: ns1
               name: trust
             exp_annotations:
               summary: "A Kubernetes export target has never been attempted."
-              description: "openvox-ca on ca-1:9140 has Secret/trust in namespace ns1 configured for export but has not attempted a single apply in 30m. The exported object holds whatever it held before, and OpenVoxCAKubernetesExportFailing cannot report on a target with no apply results. Check the openvox-ca logs for the Kubernetes export job starting, and for errors initialising the in-cluster client."
+              description: "openvox-ca on ca-1:9140 has Secret/trust in namespace ns1 configured for export but has not attempted a single apply in 30m. The exported object holds whatever it held before, and VxCadnoKubernetesExportFailing cannot report on a target with no apply results. Check the openvox-ca logs for the Kubernetes export job starting, and for errors initialising the in-cluster client."
       # Nothing has failed, only nothing has happened, so Failing stays quiet.
       - eval_time: 40m
-        alertname: OpenVoxCAKubernetesExportFailing
+        alertname: VxCadnoKubernetesExportFailing
         exp_alerts: []
 
   # A target that succeeded and then failed: the '>' arm, and the proof that a
@@ -1150,19 +1150,19 @@ tests:
     name: a failure that a retry later clears
     input_series:
       # Fails at t=0, then a retry succeeds at t=25m with a newer timestamp.
-      - series: 'openvoxca_k8s_export_last_error_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",kind="Secret",namespace="ns1",name="trust"}'
+      - series: 'vx_cadno_k8s_export_last_error_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",kind="Secret",namespace="ns1",name="trust"}'
         values: "1000+0x60"
-      - series: 'openvoxca_k8s_export_last_success_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",kind="Secret",namespace="ns1",name="trust"}'
+      - series: 'vx_cadno_k8s_export_last_success_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",kind="Secret",namespace="ns1",name="trust"}'
         values: "900+0x24 2000+0x36"
-      - series: 'openvoxca_k8s_export_applies_total{job="openvox-ca",instance="ca-1:9140",kind="Secret",namespace="ns1",name="trust",result="error"}'
+      - series: 'vx_cadno_k8s_export_applies_total{job="vx-cadno",instance="ca-1:9140",kind="Secret",namespace="ns1",name="trust",result="error"}'
         values: "1+0x60"
     alert_rule_test:
       - eval_time: 20m
-        alertname: OpenVoxCAKubernetesExportFailing
+        alertname: VxCadnoKubernetesExportFailing
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               kind: Secret
               namespace: ns1
@@ -1172,7 +1172,7 @@ tests:
               description: "The most recent apply of Secret/trust in namespace ns1 from ca-1:9140 failed; the exported object may hold a stale CA certificate or CRL until the next successful export. Check the openvox-ca logs, RBAC, and API server connectivity."
       # The retry succeeded; last_success now leads and the alert resolves.
       - eval_time: 30m
-        alertname: OpenVoxCAKubernetesExportFailing
+        alertname: VxCadnoKubernetesExportFailing
         exp_alerts: []
 
   # Deployment-added labels must not be aggregated away. Under the shipped
@@ -1186,22 +1186,22 @@ tests:
     name: a sibling target does not mask a never-attempted one
     input_series:
       # ns1 is being exported normally.
-      - series: 'openvoxca_k8s_export_applies_total{job="openvox-ca",instance="ca-1:9140",namespace="pki",exported_namespace="ns1",kind="Secret",name="trust",result="success"}'
+      - series: 'vx_cadno_k8s_export_applies_total{job="vx-cadno",instance="ca-1:9140",namespace="pki",exported_namespace="ns1",kind="Secret",name="trust",result="success"}'
         values: "5+0x60"
-      - series: 'openvoxca_k8s_export_applies_total{job="openvox-ca",instance="ca-1:9140",namespace="pki",exported_namespace="ns1",kind="Secret",name="trust",result="error"}'
+      - series: 'vx_cadno_k8s_export_applies_total{job="vx-cadno",instance="ca-1:9140",namespace="pki",exported_namespace="ns1",kind="Secret",name="trust",result="error"}'
         values: "0+0x60"
       # ns2 is configured and has never been attempted.
-      - series: 'openvoxca_k8s_export_applies_total{job="openvox-ca",instance="ca-1:9140",namespace="pki",exported_namespace="ns2",kind="Secret",name="trust",result="success"}'
+      - series: 'vx_cadno_k8s_export_applies_total{job="vx-cadno",instance="ca-1:9140",namespace="pki",exported_namespace="ns2",kind="Secret",name="trust",result="success"}'
         values: "0+0x60"
-      - series: 'openvoxca_k8s_export_applies_total{job="openvox-ca",instance="ca-1:9140",namespace="pki",exported_namespace="ns2",kind="Secret",name="trust",result="error"}'
+      - series: 'vx_cadno_k8s_export_applies_total{job="vx-cadno",instance="ca-1:9140",namespace="pki",exported_namespace="ns2",kind="Secret",name="trust",result="error"}'
         values: "0+0x60"
     alert_rule_test:
       - eval_time: 40m
-        alertname: OpenVoxCAKubernetesExportNotRunning
+        alertname: VxCadnoKubernetesExportNotRunning
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               namespace: pki
               exported_namespace: ns2
@@ -1209,7 +1209,7 @@ tests:
               name: trust
             exp_annotations:
               summary: "A Kubernetes export target has never been attempted."
-              description: "openvox-ca on ca-1:9140 has Secret/trust in namespace pki configured for export but has not attempted a single apply in 30m. The exported object holds whatever it held before, and OpenVoxCAKubernetesExportFailing cannot report on a target with no apply results. Check the openvox-ca logs for the Kubernetes export job starting, and for errors initialising the in-cluster client."
+              description: "openvox-ca on ca-1:9140 has Secret/trust in namespace pki configured for export but has not attempted a single apply in 30m. The exported object holds whatever it held before, and VxCadnoKubernetesExportFailing cannot report on a target with no apply results. Check the openvox-ca logs for the Kubernetes export job starting, and for errors initialising the in-cluster client."
 
   # The inventory tamper alert fires on the first detection, with no dwell,
   # and latches for the window: quiet before the step, firing at once after
@@ -1219,42 +1219,42 @@ tests:
   - interval: 1m
     name: An inventory integrity mismatch pages at once and latches
     input_series:
-      - series: 'openvoxca_inventory_verify_failures_total{job="openvox-ca",instance="ca-1:9140",reason="tampered"}'
+      - series: 'vx_cadno_inventory_verify_failures_total{job="vx-cadno",instance="ca-1:9140",reason="tampered"}'
         values: "0 0 0 1+0x60"
-      - series: 'openvoxca_inventory_verify_failures_total{job="openvox-ca",instance="ca-1:9140",reason="read_error"}'
+      - series: 'vx_cadno_inventory_verify_failures_total{job="vx-cadno",instance="ca-1:9140",reason="read_error"}'
         values: "0+0x63"
     alert_rule_test:
       - eval_time: 2m
-        alertname: OpenVoxCAInventoryTampered
+        alertname: VxCadnoInventoryTampered
         exp_alerts: []
       - eval_time: 4m
-        alertname: OpenVoxCAInventoryTampered
+        alertname: VxCadnoInventoryTampered
         exp_alerts:
           - exp_labels:
               severity: critical
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               reason: tampered
             exp_annotations:
               summary: "openvox-ca's inventory failed its integrity check."
-              description: "openvox-ca on ca-1:9140 found that its certificate inventory no longer matches its stored integrity value (openvoxca_inventory_verify_failures_total{reason=\"tampered\"} is rising): rows were added, removed or edited outside openvox-ca. Treat the inventory as untrusted. The openvox-ca logs carry the scheme and a repair hint on the \"inventory HMAC mismatch\" line; see docs/metrics.md#inventory-verification, and docs/operator-cli.md (rebuild-inventory-hmac) for the way back once the cause is known."
+              description: "openvox-ca on ca-1:9140 found that its certificate inventory no longer matches its stored integrity value (vx_cadno_inventory_verify_failures_total{reason=\"tampered\"} is rising): rows were added, removed or edited outside openvox-ca. Treat the inventory as untrusted. The openvox-ca logs carry the scheme and a repair hint on the \"inventory HMAC mismatch\" line; see docs/metrics.md#inventory-verification, and docs/operator-cli.md (rebuild-inventory-hmac) for the way back once the cause is known."
       - eval_time: 44m
-        alertname: OpenVoxCAInventoryTampered
+        alertname: VxCadnoInventoryTampered
         exp_alerts:
           - exp_labels:
               severity: critical
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               reason: tampered
             exp_annotations:
               summary: "openvox-ca's inventory failed its integrity check."
-              description: "openvox-ca on ca-1:9140 found that its certificate inventory no longer matches its stored integrity value (openvoxca_inventory_verify_failures_total{reason=\"tampered\"} is rising): rows were added, removed or edited outside openvox-ca. Treat the inventory as untrusted. The openvox-ca logs carry the scheme and a repair hint on the \"inventory HMAC mismatch\" line; see docs/metrics.md#inventory-verification, and docs/operator-cli.md (rebuild-inventory-hmac) for the way back once the cause is known."
+              description: "openvox-ca on ca-1:9140 found that its certificate inventory no longer matches its stored integrity value (vx_cadno_inventory_verify_failures_total{reason=\"tampered\"} is rising): rows were added, removed or edited outside openvox-ca. Treat the inventory as untrusted. The openvox-ca logs carry the scheme and a repair hint on the \"inventory HMAC mismatch\" line; see docs/metrics.md#inventory-verification, and docs/operator-cli.md (rebuild-inventory-hmac) for the way back once the cause is known."
       - eval_time: 64m
-        alertname: OpenVoxCAInventoryTampered
+        alertname: VxCadnoInventoryTampered
         exp_alerts: []
       # A tamper is not an unreadable inventory either.
       - eval_time: 20m
-        alertname: OpenVoxCAInventoryUnreadable
+        alertname: VxCadnoInventoryUnreadable
         exp_alerts: []
 
   # A mismatch that persists is counted again on every pass, 5m apart by
@@ -1267,27 +1267,27 @@ tests:
   - interval: 1m
     name: A persisting inventory mismatch keeps paging between passes
     input_series:
-      - series: 'openvoxca_inventory_verify_failures_total{job="openvox-ca",instance="ca-1:9140",reason="tampered"}'
+      - series: 'vx_cadno_inventory_verify_failures_total{job="vx-cadno",instance="ca-1:9140",reason="tampered"}'
         values: "0x4 1x4 2x4 3x4 4x4 5x4 6x4 7x4 8x4 9+0x10"
-      - series: 'openvoxca_inventory_verify_failures_total{job="openvox-ca",instance="ca-1:9140",reason="read_error"}'
+      - series: 'vx_cadno_inventory_verify_failures_total{job="vx-cadno",instance="ca-1:9140",reason="read_error"}'
         values: "0+0x60"
     alert_rule_test:
       - eval_time: 14m
-        alertname: OpenVoxCAInventoryTampered
+        alertname: VxCadnoInventoryTampered
         exp_alerts: &inventoryTamperedFiring
           - exp_labels:
               severity: critical
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               reason: tampered
             exp_annotations:
               summary: "openvox-ca's inventory failed its integrity check."
-              description: "openvox-ca on ca-1:9140 found that its certificate inventory no longer matches its stored integrity value (openvoxca_inventory_verify_failures_total{reason=\"tampered\"} is rising): rows were added, removed or edited outside openvox-ca. Treat the inventory as untrusted. The openvox-ca logs carry the scheme and a repair hint on the \"inventory HMAC mismatch\" line; see docs/metrics.md#inventory-verification, and docs/operator-cli.md (rebuild-inventory-hmac) for the way back once the cause is known."
+              description: "openvox-ca on ca-1:9140 found that its certificate inventory no longer matches its stored integrity value (vx_cadno_inventory_verify_failures_total{reason=\"tampered\"} is rising): rows were added, removed or edited outside openvox-ca. Treat the inventory as untrusted. The openvox-ca logs carry the scheme and a repair hint on the \"inventory HMAC mismatch\" line; see docs/metrics.md#inventory-verification, and docs/operator-cli.md (rebuild-inventory-hmac) for the way back once the cause is known."
       - eval_time: 24m
-        alertname: OpenVoxCAInventoryTampered
+        alertname: VxCadnoInventoryTampered
         exp_alerts: *inventoryTamperedFiring
       - eval_time: 39m
-        alertname: OpenVoxCAInventoryTampered
+        alertname: VxCadnoInventoryTampered
         exp_alerts: *inventoryTamperedFiring
 
   # The inventory-verify job runs every inventory_verify_interval_sec (5m by
@@ -1301,33 +1301,33 @@ tests:
   - interval: 1m
     name: An inventory unreadable on every pass warns after the threshold and dwell, and does not page as tampering
     input_series:
-      - series: 'openvoxca_inventory_verify_failures_total{job="openvox-ca",instance="ca-1:9140",reason="read_error"}'
+      - series: 'vx_cadno_inventory_verify_failures_total{job="vx-cadno",instance="ca-1:9140",reason="read_error"}'
         values: "0x4 1x4 2x4 3x4 4x4 5x4 6+0x40"
-      - series: 'openvoxca_inventory_verify_failures_total{job="openvox-ca",instance="ca-1:9140",reason="tampered"}'
+      - series: 'vx_cadno_inventory_verify_failures_total{job="vx-cadno",instance="ca-1:9140",reason="tampered"}'
         values: "0+0x70"
     alert_rule_test:
       - eval_time: 22m
-        alertname: OpenVoxCAInventoryTampered
+        alertname: VxCadnoInventoryTampered
         exp_alerts: []
       - eval_time: 18m
-        alertname: OpenVoxCAInventoryUnreadable
+        alertname: VxCadnoInventoryUnreadable
         exp_alerts: []
       - eval_time: 22m
-        alertname: OpenVoxCAInventoryUnreadable
+        alertname: VxCadnoInventoryUnreadable
         exp_alerts: &inventoryUnreadableFiring
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               reason: read_error
             exp_annotations:
               summary: "openvox-ca cannot read its inventory to verify it."
-              description: "openvox-ca on ca-1:9140 could not read its certificate inventory for the periodic integrity check 3 or more times in 30m (openvoxca_inventory_verify_failures_total{reason=\"read_error\"}), so the inventory is not being verified; a single failure during a backend restart does not fire this. Check inventory storage and the \"Inventory verification failed\" warnings in the openvox-ca log."
+              description: "openvox-ca on ca-1:9140 could not read its certificate inventory for the periodic integrity check 3 or more times in 30m (vx_cadno_inventory_verify_failures_total{reason=\"read_error\"}), so the inventory is not being verified; a single failure during a backend restart does not fire this. Check inventory storage and the \"Inventory verification failed\" warnings in the openvox-ca log."
       - eval_time: 40m
-        alertname: OpenVoxCAInventoryUnreadable
+        alertname: VxCadnoInventoryUnreadable
         exp_alerts: *inventoryUnreadableFiring
       - eval_time: 60m
-        alertname: OpenVoxCAInventoryUnreadable
+        alertname: VxCadnoInventoryUnreadable
         exp_alerts: []
 
   # One failed pass and then success: what a backend restart costs. The old
@@ -1336,16 +1336,16 @@ tests:
   - interval: 1m
     name: one failed inventory read during a backend restart does not warn
     input_series:
-      - series: 'openvoxca_inventory_verify_failures_total{job="openvox-ca",instance="ca-1:9140",reason="read_error"}'
+      - series: 'vx_cadno_inventory_verify_failures_total{job="vx-cadno",instance="ca-1:9140",reason="read_error"}'
         values: "0x4 1+0x60"
-      - series: 'openvoxca_inventory_verify_failures_total{job="openvox-ca",instance="ca-1:9140",reason="tampered"}'
+      - series: 'vx_cadno_inventory_verify_failures_total{job="vx-cadno",instance="ca-1:9140",reason="tampered"}'
         values: "0+0x65"
     alert_rule_test:
       - eval_time: 25m
-        alertname: OpenVoxCAInventoryUnreadable
+        alertname: VxCadnoInventoryUnreadable
         exp_alerts: []
       - eval_time: 40m
-        alertname: OpenVoxCAInventoryUnreadable
+        alertname: VxCadnoInventoryUnreadable
         exp_alerts: []
 
   # Exactly the threshold, then recovery: three failed passes at 5, 10 and
@@ -1355,22 +1355,22 @@ tests:
   - interval: 1m
     name: exactly the threshold of failed inventory reads warns, then clears
     input_series:
-      - series: 'openvoxca_inventory_verify_failures_total{job="openvox-ca",instance="ca-1:9140",reason="read_error"}'
+      - series: 'vx_cadno_inventory_verify_failures_total{job="vx-cadno",instance="ca-1:9140",reason="read_error"}'
         values: "0x4 1x4 2x4 3+0x60"
-      - series: 'openvoxca_inventory_verify_failures_total{job="openvox-ca",instance="ca-1:9140",reason="tampered"}'
+      - series: 'vx_cadno_inventory_verify_failures_total{job="vx-cadno",instance="ca-1:9140",reason="tampered"}'
         values: "0+0x75"
     alert_rule_test:
       - eval_time: 18m
-        alertname: OpenVoxCAInventoryUnreadable
+        alertname: VxCadnoInventoryUnreadable
         exp_alerts: []
       - eval_time: 22m
-        alertname: OpenVoxCAInventoryUnreadable
+        alertname: VxCadnoInventoryUnreadable
         exp_alerts: *inventoryUnreadableFiring
       - eval_time: 30m
-        alertname: OpenVoxCAInventoryUnreadable
+        alertname: VxCadnoInventoryUnreadable
         exp_alerts: *inventoryUnreadableFiring
       - eval_time: 40m
-        alertname: OpenVoxCAInventoryUnreadable
+        alertname: VxCadnoInventoryUnreadable
         exp_alerts: []
 
   # Two consecutive failed passes, a ten-minute outage, are still a transient.
@@ -1378,16 +1378,16 @@ tests:
   - interval: 1m
     name: two consecutive failed inventory reads do not warn
     input_series:
-      - series: 'openvoxca_inventory_verify_failures_total{job="openvox-ca",instance="ca-1:9140",reason="read_error"}'
+      - series: 'vx_cadno_inventory_verify_failures_total{job="vx-cadno",instance="ca-1:9140",reason="read_error"}'
         values: "0x4 1x4 2+0x60"
-      - series: 'openvoxca_inventory_verify_failures_total{job="openvox-ca",instance="ca-1:9140",reason="tampered"}'
+      - series: 'vx_cadno_inventory_verify_failures_total{job="vx-cadno",instance="ca-1:9140",reason="tampered"}'
         values: "0+0x70"
     alert_rule_test:
       - eval_time: 20m
-        alertname: OpenVoxCAInventoryUnreadable
+        alertname: VxCadnoInventoryUnreadable
         exp_alerts: []
       - eval_time: 30m
-        alertname: OpenVoxCAInventoryUnreadable
+        alertname: VxCadnoInventoryUnreadable
         exp_alerts: []
 
   # --- File export ---
@@ -1403,22 +1403,22 @@ tests:
   - interval: 1m
     name: a file export target that stops being confirmed current
     input_series:
-      - series: 'openvoxca_file_export_last_success_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem"}'
+      - series: 'vx_cadno_file_export_last_success_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem"}'
         values: "0+60x10 600+0x50"
-      - series: 'openvoxca_file_export_syncs_total{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="success"}'
+      - series: 'vx_cadno_file_export_syncs_total{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="success"}'
         values: "1+1x10 11+0x50"
-      - series: 'openvoxca_file_export_syncs_total{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="error"}'
+      - series: 'vx_cadno_file_export_syncs_total{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="error"}'
         values: "0+0x60"
     alert_rule_test:
       - eval_time: 25m
-        alertname: OpenVoxCAFileExportStale
+        alertname: VxCadnoFileExportStale
         exp_alerts: []
       - eval_time: 26m
-        alertname: OpenVoxCAFileExportStale
+        alertname: VxCadnoFileExportStale
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               path: /etc/puppetlabs/puppet/ssl/crl.pem
             exp_annotations:
@@ -1430,15 +1430,15 @@ tests:
   - interval: 1m
     name: a file export target confirmed every minute stays quiet
     input_series:
-      - series: 'openvoxca_file_export_last_success_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem"}'
+      - series: 'vx_cadno_file_export_last_success_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem"}'
         values: "0+60x120"
-      - series: 'openvoxca_file_export_syncs_total{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="success"}'
+      - series: 'vx_cadno_file_export_syncs_total{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="success"}'
         values: "1+1x120"
-      - series: 'openvoxca_file_export_syncs_total{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="error"}'
+      - series: 'vx_cadno_file_export_syncs_total{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="error"}'
         values: "0+0x120"
     alert_rule_test:
       - eval_time: 2h
-        alertname: OpenVoxCAFileExportStale
+        alertname: VxCadnoFileExportStale
         exp_alerts: []
 
   # Never confirmed since the CA started: every sync fails, so only the error
@@ -1446,22 +1446,22 @@ tests:
   - interval: 1m
     name: a file export target that has never succeeded
     input_series:
-      - series: 'openvoxca_file_export_syncs_total{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="success"}'
+      - series: 'vx_cadno_file_export_syncs_total{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="success"}'
         values: "0+0x30"
-      - series: 'openvoxca_file_export_syncs_total{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="error"}'
+      - series: 'vx_cadno_file_export_syncs_total{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="error"}'
         values: "1+1x30"
-      - series: 'openvoxca_file_export_last_error_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem"}'
+      - series: 'vx_cadno_file_export_last_error_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem"}'
         values: "0+60x30"
     alert_rule_test:
       - eval_time: 3m
-        alertname: OpenVoxCAFileExportStale
+        alertname: VxCadnoFileExportStale
         exp_alerts: []
       - eval_time: 10m
-        alertname: OpenVoxCAFileExportStale
+        alertname: VxCadnoFileExportStale
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               path: /etc/puppetlabs/puppet/ssl/crl.pem
             exp_annotations:
@@ -1475,17 +1475,17 @@ tests:
   - interval: 1m
     name: a file export target whose first sync never returns
     input_series:
-      - series: 'openvoxca_file_export_syncs_total{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="success"}'
+      - series: 'vx_cadno_file_export_syncs_total{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="success"}'
         values: "0+0x30"
-      - series: 'openvoxca_file_export_syncs_total{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="error"}'
+      - series: 'vx_cadno_file_export_syncs_total{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="error"}'
         values: "0+0x30"
     alert_rule_test:
       - eval_time: 10m
-        alertname: OpenVoxCAFileExportStale
+        alertname: VxCadnoFileExportStale
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               path: /etc/puppetlabs/puppet/ssl/crl.pem
             exp_annotations:
@@ -1497,21 +1497,21 @@ tests:
   - interval: 1m
     name: a healthy file export target does not mask a stale sibling
     input_series:
-      - series: 'openvoxca_file_export_last_success_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/certs/ca.pem"}'
+      - series: 'vx_cadno_file_export_last_success_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/certs/ca.pem"}'
         values: "0+60x60"
-      - series: 'openvoxca_file_export_syncs_total{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/certs/ca.pem",result="success"}'
+      - series: 'vx_cadno_file_export_syncs_total{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/certs/ca.pem",result="success"}'
         values: "1+1x60"
-      - series: 'openvoxca_file_export_syncs_total{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="success"}'
+      - series: 'vx_cadno_file_export_syncs_total{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="success"}'
         values: "0+0x60"
-      - series: 'openvoxca_file_export_syncs_total{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="error"}'
+      - series: 'vx_cadno_file_export_syncs_total{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="error"}'
         values: "1+1x60"
     alert_rule_test:
       - eval_time: 30m
-        alertname: OpenVoxCAFileExportStale
+        alertname: VxCadnoFileExportStale
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               path: /etc/puppetlabs/puppet/ssl/crl.pem
             exp_annotations:
@@ -1528,23 +1528,23 @@ tests:
   - interval: 1m
     name: a healthy replica does not mask another replica's never-succeeded target at the same path
     input_series:
-      - series: 'openvoxca_file_export_last_success_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem"}'
+      - series: 'vx_cadno_file_export_last_success_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem"}'
         values: "0+60x30"
-      - series: 'openvoxca_file_export_syncs_total{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="success"}'
+      - series: 'vx_cadno_file_export_syncs_total{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="success"}'
         values: "1+1x30"
-      - series: 'openvoxca_file_export_syncs_total{job="openvox-ca",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="error"}'
+      - series: 'vx_cadno_file_export_syncs_total{job="vx-cadno",instance="ca-1:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="error"}'
         values: "0+0x30"
-      - series: 'openvoxca_file_export_syncs_total{job="openvox-ca",instance="ca-2:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="success"}'
+      - series: 'vx_cadno_file_export_syncs_total{job="vx-cadno",instance="ca-2:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="success"}'
         values: "0+0x30"
-      - series: 'openvoxca_file_export_syncs_total{job="openvox-ca",instance="ca-2:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="error"}'
+      - series: 'vx_cadno_file_export_syncs_total{job="vx-cadno",instance="ca-2:9140",path="/etc/puppetlabs/puppet/ssl/crl.pem",result="error"}'
         values: "1+1x30"
     alert_rule_test:
       - eval_time: 10m
-        alertname: OpenVoxCAFileExportStale
+        alertname: VxCadnoFileExportStale
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-2:9140
               path: /etc/puppetlabs/puppet/ssl/crl.pem
             exp_annotations:
@@ -1562,29 +1562,29 @@ tests:
   - interval: 1m
     name: OCSP index sync failing every pass warns after the threshold and dwell
     input_series:
-      - series: 'openvoxca_ocsp_index_sync_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_ocsp_index_sync_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0x4 1x4 2x4 3x4 4x4 5x4 6+0x40"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x70"
     alert_rule_test:
       - eval_time: 18m
-        alertname: OpenVoxCAOCSPIndexSyncFailing
+        alertname: VxCadnoOCSPIndexSyncFailing
         exp_alerts: []
       - eval_time: 22m
-        alertname: OpenVoxCAOCSPIndexSyncFailing
+        alertname: VxCadnoOCSPIndexSyncFailing
         exp_alerts: &ocspIndexSyncFiring
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               summary: "openvox-ca cannot reload its OCSP serial index from storage."
-              description: "openvox-ca on ca-1:9140 could not reload the inventory into its OCSP serial index 3 or more times in 30m (openvoxca_ocsp_index_sync_failures_total), so it is answering \"unknown\" for certificates its peers have signed since the last successful pass; a single failure during a backend restart does not fire this. Check inventory storage, and the inventory integrity MAC if the logs report a mismatch."
+              description: "openvox-ca on ca-1:9140 could not reload the inventory into its OCSP serial index 3 or more times in 30m (vx_cadno_ocsp_index_sync_failures_total), so it is answering \"unknown\" for certificates its peers have signed since the last successful pass; a single failure during a backend restart does not fire this. Check inventory storage, and the inventory integrity MAC if the logs report a mismatch."
       - eval_time: 40m
-        alertname: OpenVoxCAOCSPIndexSyncFailing
+        alertname: VxCadnoOCSPIndexSyncFailing
         exp_alerts: *ocspIndexSyncFiring
       - eval_time: 60m
-        alertname: OpenVoxCAOCSPIndexSyncFailing
+        alertname: VxCadnoOCSPIndexSyncFailing
         exp_alerts: []
 
   # One failed pass and then success: what a backend restart costs. Before
@@ -1593,16 +1593,16 @@ tests:
   - interval: 1m
     name: one failed OCSP index sync during a backend restart does not warn
     input_series:
-      - series: 'openvoxca_ocsp_index_sync_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_ocsp_index_sync_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0x4 1+0x60"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x65"
     alert_rule_test:
       - eval_time: 20m
-        alertname: OpenVoxCAOCSPIndexSyncFailing
+        alertname: VxCadnoOCSPIndexSyncFailing
         exp_alerts: []
       - eval_time: 35m
-        alertname: OpenVoxCAOCSPIndexSyncFailing
+        alertname: VxCadnoOCSPIndexSyncFailing
         exp_alerts: []
 
   # Two consecutive failed passes, a ten-minute backend outage, is still a
@@ -1610,16 +1610,16 @@ tests:
   - interval: 1m
     name: two consecutive failed OCSP index syncs do not warn
     input_series:
-      - series: 'openvoxca_ocsp_index_sync_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_ocsp_index_sync_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0x4 1x4 2+0x60"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x70"
     alert_rule_test:
       - eval_time: 20m
-        alertname: OpenVoxCAOCSPIndexSyncFailing
+        alertname: VxCadnoOCSPIndexSyncFailing
         exp_alerts: []
       - eval_time: 30m
-        alertname: OpenVoxCAOCSPIndexSyncFailing
+        alertname: VxCadnoOCSPIndexSyncFailing
         exp_alerts: []
 
   # A replica whose index reads are all succeeding must not appear, or the rule
@@ -1627,13 +1627,13 @@ tests:
   - interval: 1m
     name: OCSP index sync quiet when reads succeed
     input_series:
-      - series: 'openvoxca_ocsp_index_sync_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_ocsp_index_sync_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x40"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x40"
     alert_rule_test:
       - eval_time: 20m
-        alertname: OpenVoxCAOCSPIndexSyncFailing
+        alertname: VxCadnoOCSPIndexSyncFailing
         exp_alerts: []
 
   # A delayed revocation the CA could not schedule or carry out. The counter is
@@ -1646,63 +1646,63 @@ tests:
   - interval: 1m
     name: supersede failures warn once debounced
     input_series:
-      - series: 'openvoxca_supersede_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_supersede_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0 1+1x60"
-      - series: 'openvoxca_crl_update_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_update_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x60"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x60"
     alert_rule_test:
       - eval_time: 20m
-        alertname: OpenVoxCASupersedeFailing
+        alertname: VxCadnoSupersedeFailing
         exp_alerts: []
       - eval_time: 40m
-        alertname: OpenVoxCASupersedeFailing
+        alertname: VxCadnoSupersedeFailing
         exp_alerts: &supersedeFiring
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               summary: "openvox-ca is failing to revoke superseded certificates."
-              description: "openvox-ca on ca-1:9140 could not retire a certificate that a renewal or a managed certificate's reissue replaced (openvoxca_supersede_failures_total is rising), so that certificate is still a valid credential. Check the openvox-ca logs to tell the causes apart: \"Superseded-certificate revocation sweep failed\" means the sweep could not read the list, take the CRL lock or write the list back, which is the likeliest cause and blocks every pending revocation at once; if that warning also contains \"behind a priority caller\", the sweep stood aside for foreground CRL work (revocations, cleans and reissues) for its whole 15s budget, which is not a storage fault unless that foreground work is itself failing (look for \"Revoke failed\" warnings at the same time), and the next pass retries the entries; with several replicas sweeping a large backlog at once, a step can also run out of its wait behind other replicas' steps; that warning names the lock it was acquiring rather than a priority caller, and is contention, not a fault, while other replicas log cleanup or sweep progress; \"failed to retire replaced certificate\" means the supersession was never recorded or, with the window closed, the immediate revocation failed, and the serial is in the warning; \"could not be stored and could not then be revoked\" means a managed reissue could not revoke the certificate it had just signed, and names its serial; \"Could not revoke superseded certificates\" means they were recorded but the sweep could not amend the CRL; it re-signs once per step of up to 100 due entries and stops at the first step it cannot write, so every entry still due stays listed and is retried on the next pass; \"Discarding\" means the entry is gone and will never be retried. A store that cannot serve the superseded key raises this even where the overlap window is closed (superseded_cert_revoke_after_sec: 0) — look for \"cannot determine supersession status\" or \"Revoke: could not read pending supersessions\", which also mean renewals are being refused. Retire anything the sweep will not with openvox-ca-ctl revoke --serial <hex>. openvoxca_supersede_pending shows how many are still waiting."
+              description: "openvox-ca on ca-1:9140 could not retire a certificate that a renewal or a managed certificate's reissue replaced (vx_cadno_supersede_failures_total is rising), so that certificate is still a valid credential. Check the openvox-ca logs to tell the causes apart: \"Superseded-certificate revocation sweep failed\" means the sweep could not read the list, take the CRL lock or write the list back, which is the likeliest cause and blocks every pending revocation at once; if that warning also contains \"behind a priority caller\", the sweep stood aside for foreground CRL work (revocations, cleans and reissues) for its whole 15s budget, which is not a storage fault unless that foreground work is itself failing (look for \"Revoke failed\" warnings at the same time), and the next pass retries the entries; with several replicas sweeping a large backlog at once, a step can also run out of its wait behind other replicas' steps; that warning names the lock it was acquiring rather than a priority caller, and is contention, not a fault, while other replicas log cleanup or sweep progress; \"failed to retire replaced certificate\" means the supersession was never recorded or, with the window closed, the immediate revocation failed, and the serial is in the warning; \"could not be stored and could not then be revoked\" means a managed reissue could not revoke the certificate it had just signed, and names its serial; \"Could not revoke superseded certificates\" means they were recorded but the sweep could not amend the CRL; it re-signs once per step of up to 100 due entries and stops at the first step it cannot write, so every entry still due stays listed and is retried on the next pass; \"Discarding\" means the entry is gone and will never be retried. A store that cannot serve the superseded key raises this even where the overlap window is closed (superseded_cert_revoke_after_sec: 0) — look for \"cannot determine supersession status\" or \"Revoke: could not read pending supersessions\", which also mean renewals are being refused. Retire anything the sweep will not with openvox-ca-ctl revoke --serial <hex>. vx_cadno_supersede_pending shows how many are still waiting."
       - eval_time: 40m
-        alertname: OpenVoxCACRLUpdateFailing
+        alertname: VxCadnoCRLUpdateFailing
         exp_alerts: []
 
   # One supersede failure and nothing after it. Unlike the three storage-retry
   # rules this one has no count threshold: a certificate a renewal replaced is
   # still a valid credential, so one failure is worth the warning, and the
-  # docs set this out as the contrast with OpenVoxCACRLUpdateFailing. The case
+  # docs set this out as the contrast with VxCadnoCRLUpdateFailing. The case
   # above rises every minute, so a threshold added here would still pass it;
   # this one would not. Quiet at 20m, inside the 30m dwell, and firing at 40m.
   #
   # The CRL counter steps once alongside it, which is what one failed
   # immediate revocation (superseded_cert_revoke_after_sec: 0) looks like when
   # it reached the CRL work: counted on both. That single failure is below
-  # OpenVoxCACRLUpdateFailing's threshold, so this rule is the one that has to
+  # VxCadnoCRLUpdateFailing's threshold, so this rule is the one that has to
   # report it (#679), and the last assertion pins that the CRL rule does not.
   - interval: 1m
     name: one supersede failure warns once debounced
     input_series:
-      - series: 'openvoxca_supersede_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_supersede_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0 1+0x60"
-      - series: 'openvoxca_crl_update_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_update_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0 1+0x60"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x61"
     alert_rule_test:
       - eval_time: 20m
-        alertname: OpenVoxCASupersedeFailing
+        alertname: VxCadnoSupersedeFailing
         exp_alerts: []
       - eval_time: 40m
-        alertname: OpenVoxCASupersedeFailing
+        alertname: VxCadnoSupersedeFailing
         exp_alerts: *supersedeFiring
       - eval_time: 40m
-        alertname: OpenVoxCACRLUpdateFailing
+        alertname: VxCadnoCRLUpdateFailing
         exp_alerts: []
 
-  # OpenVoxCACRLUpdateFailing on a CA that revokes nothing and whose CRL
+  # VxCadnoCRLUpdateFailing on a CA that revokes nothing and whose CRL
   # storage stays broken. Amendments have no cycle of their own, but the CRL
   # refresh job reads the stored CRL on every pass (hourly by default) and
   # counts the failure, so this series steps once an hour: at 10m, 70m and
@@ -1720,31 +1720,31 @@ tests:
   - interval: 1m
     name: CRL update failing on every refresh pass warns by the second pass
     input_series:
-      - series: 'openvoxca_crl_update_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_update_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0x9 1x59 2x59 3x59"
-      - series: 'openvoxca_supersede_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_supersede_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x190"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x190"
     alert_rule_test:
       - eval_time: 80m
-        alertname: OpenVoxCACRLUpdateFailing
+        alertname: VxCadnoCRLUpdateFailing
         exp_alerts: []
       - eval_time: 90m
-        alertname: OpenVoxCACRLUpdateFailing
+        alertname: VxCadnoCRLUpdateFailing
         exp_alerts: &crlUpdateFiring
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               summary: "openvox-ca is failing to update its CRL."
-              description: "openvox-ca on ca-1:9140 could not amend its CRL 2 or more times in 3h (openvoxca_crl_update_failures_total); a single failure during a backend restart does not fire this. Revocations may not have taken effect and superseded certificates may still be valid. Check the openvox-ca logs to tell the causes apart: \"Renew:\"/\"AutoRenew:\"/\"ReconcileManaged: failed to retire replaced certificate\"/\"Clean:\" warnings are a real failure to maintain the CRL, and on filesystem or SQLite a \"Revoke failed\" warning on a request that took over a minute is instead a revocation that merely queued too long for its subject lock. The superseded-certificate sweep re-signs once per step of up to 100 due entries rather than once per entry, and stops at the first step it cannot write, so a failing sweep moves this counter once however many certificates were due: read a rising value as a count of failed CRL amendments, not of certificates left unrevoked, and use openvoxca_supersede_pending for those. A log line containing \"behind a priority caller\" from the CRL refresh, the crl_chain.file refresh, the crl_chain.urls merge or the expired-certificate cleanup is a background job that stood aside for foreground CRL work for its whole 15s budget, and is not a storage fault unless that foreground work is itself failing (look for \"Revoke failed\" warnings at the same time). With several replicas sweeping a large backlog at once, a step can also run out of its wait behind other replicas' steps; that warning names the lock it was acquiring rather than a priority caller, and is contention, not a fault, while other replicas log cleanup or sweep progress. With crl_chain.urls or crl_chain.file set, \"Could not merge fetched upstream CRLs into the published chain\" or \"Could not refresh the upstream CRL chain\" is that job's pass failing, once per crl_chain.refresh_interval_sec. Then check CRL storage."
+              description: "openvox-ca on ca-1:9140 could not amend its CRL 2 or more times in 3h (vx_cadno_crl_update_failures_total); a single failure during a backend restart does not fire this. Revocations may not have taken effect and superseded certificates may still be valid. Check the openvox-ca logs to tell the causes apart: \"Renew:\"/\"AutoRenew:\"/\"ReconcileManaged: failed to retire replaced certificate\"/\"Clean:\" warnings are a real failure to maintain the CRL, and on filesystem or SQLite a \"Revoke failed\" warning on a request that took over a minute is instead a revocation that merely queued too long for its subject lock. The superseded-certificate sweep re-signs once per step of up to 100 due entries rather than once per entry, and stops at the first step it cannot write, so a failing sweep moves this counter once however many certificates were due: read a rising value as a count of failed CRL amendments, not of certificates left unrevoked, and use vx_cadno_supersede_pending for those. A log line containing \"behind a priority caller\" from the CRL refresh, the crl_chain.file refresh, the crl_chain.urls merge or the expired-certificate cleanup is a background job that stood aside for foreground CRL work for its whole 15s budget, and is not a storage fault unless that foreground work is itself failing (look for \"Revoke failed\" warnings at the same time). With several replicas sweeping a large backlog at once, a step can also run out of its wait behind other replicas' steps; that warning names the lock it was acquiring rather than a priority caller, and is contention, not a fault, while other replicas log cleanup or sweep progress. With crl_chain.urls or crl_chain.file set, \"Could not merge fetched upstream CRLs into the published chain\" or \"Could not refresh the upstream CRL chain\" is that job's pass failing, once per crl_chain.refresh_interval_sec. Then check CRL storage."
       - eval_time: 135m
-        alertname: OpenVoxCACRLUpdateFailing
+        alertname: VxCadnoCRLUpdateFailing
         exp_alerts: *crlUpdateFiring
       - eval_time: 90m
-        alertname: OpenVoxCASupersedeFailing
+        alertname: VxCadnoSupersedeFailing
         exp_alerts: []
 
   # Two failed refresh passes, at 10m and 70m, and then recovery. The threshold
@@ -1758,16 +1758,16 @@ tests:
   - interval: 1m
     name: CRL update warning clears once the window passes the failures
     input_series:
-      - series: 'openvoxca_crl_update_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_update_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0x9 1x59 2+0x200"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x270"
     alert_rule_test:
       - eval_time: 120m
-        alertname: OpenVoxCACRLUpdateFailing
+        alertname: VxCadnoCRLUpdateFailing
         exp_alerts: *crlUpdateFiring
       - eval_time: 195m
-        alertname: OpenVoxCACRLUpdateFailing
+        alertname: VxCadnoCRLUpdateFailing
         exp_alerts: []
 
   # One failed amendment and then success: a backend restart that caught one
@@ -1776,16 +1776,16 @@ tests:
   - interval: 1m
     name: one failed CRL update during a backend restart does not warn
     input_series:
-      - series: 'openvoxca_crl_update_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_update_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0x9 1+0x200"
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x210"
     alert_rule_test:
       - eval_time: 30m
-        alertname: OpenVoxCACRLUpdateFailing
+        alertname: VxCadnoCRLUpdateFailing
         exp_alerts: []
       - eval_time: 150m
-        alertname: OpenVoxCACRLUpdateFailing
+        alertname: VxCadnoCRLUpdateFailing
         exp_alerts: []
 
   # --- Upstream CRL chain ---
@@ -1801,7 +1801,7 @@ tests:
   - interval: 1m
     name: a persistent chain-refresh fault does not flap
     input_series:
-      - series: 'openvoxca_crl_chain_refresh_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_chain_refresh_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x59 1+0x59 2+0x59 3+0x59"
     alert_rule_test:
       # Before the first increment. The counter exists and reads 0, which is the
@@ -1809,24 +1809,24 @@ tests:
       # state a rule written on the raw counter rather than its increase would
       # not.
       - eval_time: 30m
-        alertname: OpenVoxCAUpstreamCRLRefreshFailing
+        alertname: VxCadnoUpstreamCRLRefreshFailing
         exp_alerts: []
       - eval_time: 119m
-        alertname: OpenVoxCAUpstreamCRLRefreshFailing
+        alertname: VxCadnoUpstreamCRLRefreshFailing
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               summary: "openvox-ca cannot refresh its upstream CRL chain."
               description: "Refreshing crl_chain.file on ca-1:9140 is failing, so the published ancestor CRLs are ageing with nothing renewing them. The existing chain is left in place; check the file is readable, parseable, ends on a PEM block boundary, and is under 4 MiB. Note this also blocks revocation until it is fixed."
       - eval_time: 179m
-        alertname: OpenVoxCAUpstreamCRLRefreshFailing
+        alertname: VxCadnoUpstreamCRLRefreshFailing
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               summary: "openvox-ca cannot refresh its upstream CRL chain."
@@ -1841,17 +1841,17 @@ tests:
     name: a chain-refresh fault that stops resolves on its own
     input_series:
       # One failure at ten minutes, then nothing further for four hours.
-      - series: 'openvoxca_crl_chain_refresh_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_chain_refresh_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x9 1+0x240"
     alert_rule_test:
       # Fired: the increment is inside the 2h window and the 15m debounce has
       # passed.
       - eval_time: 30m
-        alertname: OpenVoxCAUpstreamCRLRefreshFailing
+        alertname: VxCadnoUpstreamCRLRefreshFailing
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               summary: "openvox-ca cannot refresh its upstream CRL chain."
@@ -1860,7 +1860,7 @@ tests:
       # it. A rule keyed on the counter's value rather than its increase would
       # still be firing here, for ever.
       - eval_time: 240m
-        alertname: OpenVoxCAUpstreamCRLRefreshFailing
+        alertname: VxCadnoUpstreamCRLRefreshFailing
         exp_alerts: []
 
   # --- Upstream CRL fetching (crl_chain.urls) ---
@@ -1872,14 +1872,14 @@ tests:
   - interval: 1m
     name: a crl_chain.urls entry that fails once and recovers stays silent
     input_series:
-      - series: 'openvoxca_crl_chain_fetch_failures_total{job="openvox-ca",instance="ca-1:9140",url="https://pki.example/root.crl"}'
+      - series: 'vx_cadno_crl_chain_fetch_failures_total{job="vx-cadno",instance="ca-1:9140",url="https://pki.example/root.crl"}'
         values: "0+0x9 1+0x240"
     alert_rule_test:
       - eval_time: 30m
-        alertname: OpenVoxCAUpstreamCRLFetchFailing
+        alertname: VxCadnoUpstreamCRLFetchFailing
         exp_alerts: []
       - eval_time: 60m
-        alertname: OpenVoxCAUpstreamCRLFetchFailing
+        alertname: VxCadnoUpstreamCRLFetchFailing
         exp_alerts: []
 
   # A persistent fault: the backoff retries within a minute or two, so the
@@ -1889,25 +1889,25 @@ tests:
   - interval: 1m
     name: a crl_chain.urls entry that keeps failing, then recovers
     input_series:
-      - series: 'openvoxca_crl_chain_fetch_failures_total{job="openvox-ca",instance="ca-1:9140",url="https://pki.example/root.crl"}'
+      - series: 'vx_cadno_crl_chain_fetch_failures_total{job="vx-cadno",instance="ca-1:9140",url="https://pki.example/root.crl"}'
         values: "0+0x9 1 2 3+0x240"
     alert_rule_test:
       - eval_time: 20m
-        alertname: OpenVoxCAUpstreamCRLFetchFailing
+        alertname: VxCadnoUpstreamCRLFetchFailing
         exp_alerts: []
       - eval_time: 30m
-        alertname: OpenVoxCAUpstreamCRLFetchFailing
+        alertname: VxCadnoUpstreamCRLFetchFailing
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               url: https://pki.example/root.crl
             exp_annotations:
               summary: "openvox-ca cannot get a usable upstream CRL from one of its crl_chain.urls."
               description: "ca-1:9140 is not getting a usable, current CRL from https://pki.example/root.crl. The openvox-ca log names the reason: a connection or HTTP failure, a response that is not exactly one CRL, one over 4 MiB as received or a CRL over 4 MiB as PEM, a CRL nothing in the CA bundle signed, a delta or IDP-scoped CRL, one older than the CRL already published, an expired one, or the CA certificate's own CRL. If every entry fails at once while each fetches cleanly, look for the log line \"The upstream CRLs from crl_chain.urls would make the published chain too large\": if it is there, the CRLs together would exceed 4 MiB and the round was refused as a whole. With several openvox-ca replicas and mirror entries, one short burst just after an upstream republishes is a mirror catching up with the CRL another replica already published. The published chain keeps what it had for that ancestor -- unless the entry served an expired CRL that is still newer, which is published anyway as strictly better -- and revocation is unaffected."
       - eval_time: 240m
-        alertname: OpenVoxCAUpstreamCRLFetchFailing
+        alertname: VxCadnoUpstreamCRLFetchFailing
         exp_alerts: []
 
   # The flap guard. Under a fault that never clears, the fetch job's backoff is
@@ -1923,26 +1923,26 @@ tests:
   - interval: 1m
     name: a crl_chain.urls fault failing once an hour does not flap
     input_series:
-      - series: 'openvoxca_crl_chain_fetch_failures_total{job="openvox-ca",instance="ca-1:9140",url="https://pki.example/root.crl"}'
+      - series: 'vx_cadno_crl_chain_fetch_failures_total{job="vx-cadno",instance="ca-1:9140",url="https://pki.example/root.crl"}'
         values: "0+0x59 1+0x59 2+0x59 3+0x59"
     alert_rule_test:
       - eval_time: 179m
-        alertname: OpenVoxCAUpstreamCRLFetchFailing
+        alertname: VxCadnoUpstreamCRLFetchFailing
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               url: https://pki.example/root.crl
             exp_annotations:
               summary: "openvox-ca cannot get a usable upstream CRL from one of its crl_chain.urls."
               description: "ca-1:9140 is not getting a usable, current CRL from https://pki.example/root.crl. The openvox-ca log names the reason: a connection or HTTP failure, a response that is not exactly one CRL, one over 4 MiB as received or a CRL over 4 MiB as PEM, a CRL nothing in the CA bundle signed, a delta or IDP-scoped CRL, one older than the CRL already published, an expired one, or the CA certificate's own CRL. If every entry fails at once while each fetches cleanly, look for the log line \"The upstream CRLs from crl_chain.urls would make the published chain too large\": if it is there, the CRLs together would exceed 4 MiB and the round was refused as a whole. With several openvox-ca replicas and mirror entries, one short burst just after an upstream republishes is a mirror catching up with the CRL another replica already published. The published chain keeps what it had for that ancestor -- unless the entry served an expired CRL that is still newer, which is published anyway as strictly better -- and revocation is unaffected."
       - eval_time: 239m
-        alertname: OpenVoxCAUpstreamCRLFetchFailing
+        alertname: VxCadnoUpstreamCRLFetchFailing
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               url: https://pki.example/root.crl
             exp_annotations:
@@ -1954,27 +1954,27 @@ tests:
   - interval: 1m
     name: a crl_chain.urls entry that never succeeds, beside one that does, until it does
     input_series:
-      - series: 'openvoxca_crl_chain_fetch_last_success_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",url="https://pki.example/root.crl"}'
+      - series: 'vx_cadno_crl_chain_fetch_last_success_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",url="https://pki.example/root.crl"}'
         values: "0+0x40 2460+0x20"
-      - series: 'openvoxca_crl_chain_fetch_last_success_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",url="https://pki.example/sub.crl"}'
+      - series: 'vx_cadno_crl_chain_fetch_last_success_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",url="https://pki.example/sub.crl"}'
         values: "60+0x60"
     alert_rule_test:
       - eval_time: 10m
-        alertname: OpenVoxCAUpstreamCRLNeverFetched
+        alertname: VxCadnoUpstreamCRLNeverFetched
         exp_alerts: []
       - eval_time: 30m
-        alertname: OpenVoxCAUpstreamCRLNeverFetched
+        alertname: VxCadnoUpstreamCRLNeverFetched
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               url: https://pki.example/root.crl
             exp_annotations:
               summary: "openvox-ca has never fetched a usable CRL from one of its crl_chain.urls."
-              description: "ca-1:9140 has not had a usable CRL from https://pki.example/root.crl since it started. Check the URL, the NetworkPolicy egress to it, and crl_chain.http_config; the openvox-ca log names the reason. On a store with no upstream CRL at all, openvox-ca is also being held unready until a fetch round stores one. If every crl_chain.urls entry on this instance is affected at once and OpenVoxCAUpstreamCRLFetchFailing is silent, the fetches are fine and the merge is failing: see OpenVoxCACRLUpdateFailing and the openvox-ca log line \"Could not merge fetched upstream CRLs\"."
+              description: "ca-1:9140 has not had a usable CRL from https://pki.example/root.crl since it started. Check the URL, the NetworkPolicy egress to it, and crl_chain.http_config; the openvox-ca log names the reason. On a store with no upstream CRL at all, openvox-ca is also being held unready until a fetch round stores one. If every crl_chain.urls entry on this instance is affected at once and VxCadnoUpstreamCRLFetchFailing is silent, the fetches are fine and the merge is failing: see VxCadnoCRLUpdateFailing and the openvox-ca log line \"Could not merge fetched upstream CRLs\"."
       - eval_time: 45m
-        alertname: OpenVoxCAUpstreamCRLNeverFetched
+        alertname: VxCadnoUpstreamCRLNeverFetched
         exp_alerts: []
 
   # FetchStale fires on age alone: the counter is flat throughout, which is the
@@ -1983,38 +1983,38 @@ tests:
   - interval: 5m
     name: a crl_chain.urls entry that stopped delivering without counting a failure, then recovers
     input_series:
-      - series: 'openvoxca_crl_chain_fetch_last_success_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",url="https://pki.example/root.crl"}'
+      - series: 'vx_cadno_crl_chain_fetch_last_success_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",url="https://pki.example/root.crl"}'
         values: "60+0x48 14700+0x11"
-      - series: 'openvoxca_crl_chain_fetch_last_success_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",url="https://pki.example/never.crl"}'
+      - series: 'vx_cadno_crl_chain_fetch_last_success_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",url="https://pki.example/never.crl"}'
         values: "0+0x60"
-      - series: 'openvoxca_crl_chain_fetch_failures_total{job="openvox-ca",instance="ca-1:9140",url="https://pki.example/root.crl"}'
+      - series: 'vx_cadno_crl_chain_fetch_failures_total{job="vx-cadno",instance="ca-1:9140",url="https://pki.example/root.crl"}'
         values: "0+0x60"
     alert_rule_test:
       - eval_time: 2h
-        alertname: OpenVoxCAUpstreamCRLFetchStale
+        alertname: VxCadnoUpstreamCRLFetchStale
         exp_alerts: []
       # Over crlChainFetchStaleSeconds since about 3h1m, but still inside the
       # 15-minute for:, so pending rather than firing.
       - eval_time: 3h10m
-        alertname: OpenVoxCAUpstreamCRLFetchStale
+        alertname: VxCadnoUpstreamCRLFetchStale
         exp_alerts: []
       - eval_time: 4h
-        alertname: OpenVoxCAUpstreamCRLFetchStale
+        alertname: VxCadnoUpstreamCRLFetchStale
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               url: https://pki.example/root.crl
             exp_annotations:
               summary: "An upstream CRL from crl_chain.urls has not been refreshed recently."
-              description: "ca-1:9140 last had a usable CRL from https://pki.example/root.crl 3h 59m 0s ago. The published copy is still being served, so nothing fails until that CRL reaches its nextUpdate; find out why the entry stopped delivering before it does. OpenVoxCAUpstreamCRLFetchFailing says why, if failures are being counted. If every crl_chain.urls entry on this instance is affected at once and OpenVoxCAUpstreamCRLFetchFailing is silent, the fetches are fine and the merge is failing: see OpenVoxCACRLUpdateFailing and the openvox-ca log line \"Could not merge fetched upstream CRLs\"."
+              description: "ca-1:9140 last had a usable CRL from https://pki.example/root.crl 3h 59m 0s ago. The published copy is still being served, so nothing fails until that CRL reaches its nextUpdate; find out why the entry stopped delivering before it does. VxCadnoUpstreamCRLFetchFailing says why, if failures are being counted. If every crl_chain.urls entry on this instance is affected at once and VxCadnoUpstreamCRLFetchFailing is silent, the fetches are fine and the merge is failing: see VxCadnoCRLUpdateFailing and the openvox-ca log line \"Could not merge fetched upstream CRLs\"."
       # The same entry, as FetchFailing sees it: a flat counter, so silent.
       - eval_time: 4h
-        alertname: OpenVoxCAUpstreamCRLFetchFailing
+        alertname: VxCadnoUpstreamCRLFetchFailing
         exp_alerts: []
       - eval_time: 4h10m
-        alertname: OpenVoxCAUpstreamCRLFetchStale
+        alertname: VxCadnoUpstreamCRLFetchStale
         exp_alerts: []
 
   # The band config.libsonnet and the README state: a healthy entry is never
@@ -2028,130 +2028,130 @@ tests:
   - interval: 1m
     name: a healthy crl_chain.urls entry on a 3h13m interval stays quiet
     input_series:
-      - series: 'openvoxca_crl_chain_fetch_last_success_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",url="https://pki.example/root.crl"}'
+      - series: 'vx_cadno_crl_chain_fetch_last_success_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",url="https://pki.example/root.crl"}'
         values: "60+0x193 11640+0x20"
     alert_rule_test:
       - eval_time: 193m
-        alertname: OpenVoxCAUpstreamCRLFetchStale
+        alertname: VxCadnoUpstreamCRLFetchStale
         exp_alerts: []
 
   - interval: 5m
     name: a healthy crl_chain.urls entry on a 3h30m interval fires between rounds
     input_series:
-      - series: 'openvoxca_crl_chain_fetch_last_success_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",url="https://pki.example/root.crl"}'
+      - series: 'vx_cadno_crl_chain_fetch_last_success_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",url="https://pki.example/root.crl"}'
         values: "60+0x41 12660+0x41"
     alert_rule_test:
       - eval_time: 3h25m
-        alertname: OpenVoxCAUpstreamCRLFetchStale
+        alertname: VxCadnoUpstreamCRLFetchStale
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               url: https://pki.example/root.crl
             exp_annotations:
               summary: "An upstream CRL from crl_chain.urls has not been refreshed recently."
-              description: "ca-1:9140 last had a usable CRL from https://pki.example/root.crl 3h 24m 0s ago. The published copy is still being served, so nothing fails until that CRL reaches its nextUpdate; find out why the entry stopped delivering before it does. OpenVoxCAUpstreamCRLFetchFailing says why, if failures are being counted. If every crl_chain.urls entry on this instance is affected at once and OpenVoxCAUpstreamCRLFetchFailing is silent, the fetches are fine and the merge is failing: see OpenVoxCACRLUpdateFailing and the openvox-ca log line \"Could not merge fetched upstream CRLs\"."
+              description: "ca-1:9140 last had a usable CRL from https://pki.example/root.crl 3h 24m 0s ago. The published copy is still being served, so nothing fails until that CRL reaches its nextUpdate; find out why the entry stopped delivering before it does. VxCadnoUpstreamCRLFetchFailing says why, if failures are being counted. If every crl_chain.urls entry on this instance is affected at once and VxCadnoUpstreamCRLFetchFailing is silent, the fetches are fine and the merge is failing: see VxCadnoCRLUpdateFailing and the openvox-ca log line \"Could not merge fetched upstream CRLs\"."
 
-  # OpenVoxCAUpstreamCRLDiscarded: event-driven, so it must fall silent once the cause stops
+  # VxCadnoUpstreamCRLDiscarded: event-driven, so it must fall silent once the cause stops
   # rather than latching on a counter that never descends.
   - interval: 1m
     name: an upstream CRL discarded once stops alerting when it stops happening
     input_series:
-      - series: 'openvoxca_crl_chain_discarded_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_chain_discarded_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x5 1+0x300"
     alert_rule_test:
       - eval_time: 10m
-        alertname: OpenVoxCAUpstreamCRLDiscarded
+        alertname: VxCadnoUpstreamCRLDiscarded
         exp_alerts: []
       - eval_time: 30m
-        alertname: OpenVoxCAUpstreamCRLDiscarded
+        alertname: VxCadnoUpstreamCRLDiscarded
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
-              description: "ca-1:9140 dropped an upstream CRL from crl_chain.file or crl_chain.urls because no certificate in its CA bundle signed it, or because it is a delta or IDP-scoped CRL rather than its issuer's full list; the openvox-ca log says which. From crl_chain.file, the published chain is then smaller than the file says; from a crl_chain.urls entry, that ancestor's published CRL is kept, and OpenVoxCAUpstreamCRLFetchFailing names the entry. Check that they hold CRLs from the CA certificate's own ancestors and that the bundle is complete. If the source is stale rather than the bundle incomplete, OpenVoxCAUpstreamCRLRegressed is the alert for that."
+              description: "ca-1:9140 dropped an upstream CRL from crl_chain.file or crl_chain.urls because no certificate in its CA bundle signed it, or because it is a delta or IDP-scoped CRL rather than its issuer's full list; the openvox-ca log says which. From crl_chain.file, the published chain is then smaller than the file says; from a crl_chain.urls entry, that ancestor's published CRL is kept, and VxCadnoUpstreamCRLFetchFailing names the entry. Check that they hold CRLs from the CA certificate's own ancestors and that the bundle is complete. If the source is stale rather than the bundle incomplete, VxCadnoUpstreamCRLRegressed is the alert for that."
               summary: "openvox-ca is discarding upstream CRLs it was given."
       - eval_time: 3h
-        alertname: OpenVoxCAUpstreamCRLDiscarded
+        alertname: VxCadnoUpstreamCRLDiscarded
         exp_alerts: []
 
-  # OpenVoxCAUpstreamCRLRegressed: event-driven, so it must fall silent once the cause stops
+  # VxCadnoUpstreamCRLRegressed: event-driven, so it must fall silent once the cause stops
   # rather than latching on a counter that never descends.
   - interval: 1m
     name: an upstream CRL regressed once stops alerting when it stops happening
     input_series:
-      - series: 'openvoxca_crl_chain_regressed_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_chain_regressed_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x5 1+0x300"
     alert_rule_test:
       - eval_time: 10m
-        alertname: OpenVoxCAUpstreamCRLRegressed
+        alertname: VxCadnoUpstreamCRLRegressed
         exp_alerts: []
       - eval_time: 30m
-        alertname: OpenVoxCAUpstreamCRLRegressed
+        alertname: VxCadnoUpstreamCRLRegressed
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
-              description: "An upstream CRL offered to ca-1:9140 -- by crl_chain.file, or by a crl_chain.urls entry -- is older than the one already published, so it was passed over and the newer one kept. Revocation is unaffected. The source is stale, rolled back or being replayed: check whatever refreshes the file, or the upstream behind the URL, which OpenVoxCAUpstreamCRLFetchFailing names. If the ancestor legitimately restarted its CRL numbering (a CA rebuilt from backup, still using the same key), drop it from the publish for one cycle and then add it back -- with nothing published to compare against, it is accepted. For crl_chain.file, drop it from the file. For crl_chain.urls, remove its entry, and any mirror of it; the removal then needs an authoritative round -- every entry yielding its issuer's full CRL, every entry over https:// or file:///, none serving the CA certificate's own CRL, no two naming the same ancestor -- and a list with an http:// entry never has one, so see configuration.md#fetching-upstream-crls for retiring an ancestor from such a list. Publishing the older list would have un-revoked, fleet-wide, everything that ancestor revoked in between. With several openvox-ca replicas and mirror entries for one ancestor, a short burst of regressions just after the upstream republishes -- re-counted by the fetch job's retries until the mirror catches up -- is a mirror a few minutes behind, and needs nothing unless it persists."
+              description: "An upstream CRL offered to ca-1:9140 -- by crl_chain.file, or by a crl_chain.urls entry -- is older than the one already published, so it was passed over and the newer one kept. Revocation is unaffected. The source is stale, rolled back or being replayed: check whatever refreshes the file, or the upstream behind the URL, which VxCadnoUpstreamCRLFetchFailing names. If the ancestor legitimately restarted its CRL numbering (a CA rebuilt from backup, still using the same key), drop it from the publish for one cycle and then add it back -- with nothing published to compare against, it is accepted. For crl_chain.file, drop it from the file. For crl_chain.urls, remove its entry, and any mirror of it; the removal then needs an authoritative round -- every entry yielding its issuer's full CRL, every entry over https:// or file:///, none serving the CA certificate's own CRL, no two naming the same ancestor -- and a list with an http:// entry never has one, so see configuration.md#fetching-upstream-crls for retiring an ancestor from such a list. Publishing the older list would have un-revoked, fleet-wide, everything that ancestor revoked in between. With several openvox-ca replicas and mirror entries for one ancestor, a short burst of regressions just after the upstream republishes -- re-counted by the fetch job's retries until the mirror catches up -- is a mirror a few minutes behind, and needs nothing unless it persists."
               summary: "openvox-ca is being offered stale upstream CRLs."
       - eval_time: 3h
-        alertname: OpenVoxCAUpstreamCRLRegressed
+        alertname: VxCadnoUpstreamCRLRegressed
         exp_alerts: []
 
-  # OpenVoxCAUpstreamCRLRemoved: event-driven, so it must fall silent once the cause stops
+  # VxCadnoUpstreamCRLRemoved: event-driven, so it must fall silent once the cause stops
   # rather than latching on a counter that never descends.
   - interval: 1m
     name: an upstream CRL removed once stops alerting when it stops happening
     input_series:
-      - series: 'openvoxca_crl_chain_removed_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_chain_removed_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x5 1+0x300"
     alert_rule_test:
       - eval_time: 10m
-        alertname: OpenVoxCAUpstreamCRLRemoved
+        alertname: VxCadnoUpstreamCRLRemoved
         exp_alerts: []
       - eval_time: 30m
-        alertname: OpenVoxCAUpstreamCRLRemoved
+        alertname: VxCadnoUpstreamCRLRemoved
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               description: "An ancestor CRL has been dropped from the published chain on ca-1:9140. The configured source is authoritative, so this is honoured -- and it cannot be undone here, because openvox-ca cannot re-sign another CA's list. It happens one of three ways, and the log line says which: crl_chain.file stopped listing the ancestor (check whatever writes the file -- a glob that matched one file fewer produces exactly this); an authoritative crl_chain.urls round, meaning every entry yielded its issuer's full CRL, every entry was fetched over https:// or file:///, none served the CA certificate's own CRL and no two named the same ancestor, no longer served it (check the URL list was meant to lose it); or the ancestor's own certificate has left the stored CA bundle, so nothing signs its CRL any more (re-import the bundle; the file and the URL list are not at fault). Agents on the default certificate_revocation = chain will stop seeing anything that ancestor revoked. Act on this when you see it rather than waiting: the removal is a single event, so this alert clears after the window closes even though the ancestor stays dropped, a restart zeroes the counter, and that ancestor's own expiry series has simply vanished. Nothing afterwards distinguishes the shrunken chain from a correct one."
               summary: "openvox-ca has dropped an ancestor CRL from its published chain."
       - eval_time: 3h
-        alertname: OpenVoxCAUpstreamCRLRemoved
+        alertname: VxCadnoUpstreamCRLRemoved
         exp_alerts: []
 
-  # OpenVoxCAUpstreamCRLNeverRead: zero means never read, which is a
+  # VxCadnoUpstreamCRLNeverRead: zero means never read, which is a
   # configuration fault rather than a stale one -- distinct from the refresh
   # alert, which needs a read to have succeeded at least once.
   - interval: 1m
     name: a chain file that has never been read alerts, and stops once it is
     input_series:
-      - series: 'openvoxca_crl_chain_last_read_timestamp_seconds{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_chain_last_read_timestamp_seconds{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x40 1000+0x40"
     alert_rule_test:
       - eval_time: 10m
-        alertname: OpenVoxCAUpstreamCRLNeverRead
+        alertname: VxCadnoUpstreamCRLNeverRead
         exp_alerts: []
       - eval_time: 30m
-        alertname: OpenVoxCAUpstreamCRLNeverRead
+        alertname: VxCadnoUpstreamCRLNeverRead
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
-              description: "crl_chain.file is set on ca-1:9140 but has never been opened -- a wrong path, or a Secret that never mounted. The feature is doing nothing, and because an absent file is treated as \"no statement\" rather than an error, nothing else reports it. Note this does not catch a subPath mount: that reads successfully forever, so it looks healthy here and shows up as OpenVoxCAUpstreamCRLExpiringSoon instead."
+              description: "crl_chain.file is set on ca-1:9140 but has never been opened -- a wrong path, or a Secret that never mounted. The feature is doing nothing, and because an absent file is treated as \"no statement\" rather than an error, nothing else reports it. Note this does not catch a subPath mount: that reads successfully forever, so it looks healthy here and shows up as VxCadnoUpstreamCRLExpiringSoon instead."
               summary: "openvox-ca has never read its configured crl_chain.file."
       - eval_time: 70m
-        alertname: OpenVoxCAUpstreamCRLNeverRead
+        alertname: VxCadnoUpstreamCRLNeverRead
         exp_alerts: []
 
   # The two upstream expiry alerts turn on time(), so the case has to bracket
@@ -2164,23 +2164,23 @@ tests:
   - interval: 5m
     name: an upstream CRL crosses into the expiry window and then expires
     input_series:
-      - series: 'openvoxca_crl_chain_this_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="Upstream Root CA"}'
+      - series: 'vx_cadno_crl_chain_this_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="Upstream Root CA"}'
         values: "0x900"
-      - series: 'openvoxca_crl_chain_next_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="Upstream Root CA"}'
+      - series: 'vx_cadno_crl_chain_next_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="Upstream Root CA"}'
         values: "259200x900"
     alert_rule_test:
       # 8 hours left, more than a tenth of 72, so neither rule has anything to
       # say. A flat or larger threshold, a fifth of life say, fires here.
       - eval_time: 64h
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts: []
       # Past the boundary, and past the 1h debounce.
       - eval_time: 66h
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               issuer: Upstream Root CA
             exp_annotations:
@@ -2189,7 +2189,7 @@ tests:
       # Expiring-soon is scoped to CRLs that have not yet expired, so it must
       # hand over rather than fire alongside the expired rule.
       - eval_time: 66h
-        alertname: OpenVoxCAUpstreamCRLExpired
+        alertname: VxCadnoUpstreamCRLExpired
         exp_alerts: []
 
   # #665's bug, as it would recur with too large a fraction. OpenBao and Vault
@@ -2202,9 +2202,9 @@ tests:
     name: an upstream that rebuilds a 72-hour CRL 12 hours early never warns
     input_series:
       # Rebuilt at 60h and 120h: each new CRL is issued then and lives 72h.
-      - series: 'openvoxca_crl_chain_this_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="OpenBao Root"}'
+      - series: 'vx_cadno_crl_chain_this_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="OpenBao Root"}'
         values: "0x719 216000x719 432000x719"
-      - series: 'openvoxca_crl_chain_next_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="OpenBao Root"}'
+      - series: 'vx_cadno_crl_chain_next_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="OpenBao Root"}'
         values: "259200x719 475200x719 691200x719"
     alert_rule_test:
       # At the same point in each CRL's life, 12h05m before its nextUpdate --
@@ -2212,38 +2212,38 @@ tests:
       # left, which a third of its life (24h) would have been firing on for
       # nearly 11 hours.
       - eval_time: 59h55m
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts: []
       - eval_time: 119h55m
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts: []
       - eval_time: 179h55m
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts: []
 
   - interval: 1m
     name: an expired upstream CRL pages and stops being merely expiring
     input_series:
       # nextUpdate in the past for the whole window.
-      - series: 'openvoxca_crl_chain_next_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="Upstream Root CA"}'
+      - series: 'vx_cadno_crl_chain_next_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="Upstream Root CA"}'
         values: "1x400"
     alert_rule_test:
       - eval_time: 30m
-        alertname: OpenVoxCAUpstreamCRLExpired
+        alertname: VxCadnoUpstreamCRLExpired
         exp_alerts: []
       - eval_time: 2h
-        alertname: OpenVoxCAUpstreamCRLExpired
+        alertname: VxCadnoUpstreamCRLExpired
         exp_alerts:
           - exp_labels:
               severity: critical
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               issuer: Upstream Root CA
             exp_annotations:
               description: "The CRL issued by Upstream Root CA and republished by ca-1:9140 is past its NextUpdate. Agents using the default certificate_revocation = chain will fail verification against the whole chain. Get a current CRL from the issuing CA, through crl_chain.urls or crl_chain.file."
               summary: "An upstream CRL published by openvox-ca has expired."
       - eval_time: 2h
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts: []
 
   # At the default floor of 0, a lifetime that cannot be worked out gets no
@@ -2254,11 +2254,11 @@ tests:
   - interval: 5m
     name: at the default floor a lifetime that cannot be worked out gets no warning
     input_series:
-      - series: 'openvoxca_crl_chain_next_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="Old CA"}'
+      - series: 'vx_cadno_crl_chain_next_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="Old CA"}'
         values: "21600x100"
-      - series: 'openvoxca_crl_chain_this_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="Backwards Root"}'
+      - series: 'vx_cadno_crl_chain_this_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="Backwards Root"}'
         values: "86400x100"
-      - series: 'openvoxca_crl_chain_next_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="Backwards Root"}'
+      - series: 'vx_cadno_crl_chain_next_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="Backwards Root"}'
         values: "21600x100"
     alert_rule_test:
       # A minute before nextUpdate. The rule's 1h expiryFor means a threshold
@@ -2266,7 +2266,7 @@ tests:
       # so this pins the default floor down to about that debounce: anything
       # above 1h01m would be firing here.
       - eval_time: 5h59m
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts: []
 
   # The handover at nextUpdate itself, which no case above reaches: each
@@ -2280,32 +2280,32 @@ tests:
     input_series:
       # Constant, so nextUpdate - time() falls through zero at exactly 6h. A
       # 24-hour CRL, so the warning holds from 3h36m and has fired by 5h.
-      - series: 'openvoxca_crl_chain_this_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="Upstream Root CA"}'
+      - series: 'vx_cadno_crl_chain_this_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="Upstream Root CA"}'
         values: "-64800x600"
-      - series: 'openvoxca_crl_chain_next_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="Upstream Root CA"}'
+      - series: 'vx_cadno_crl_chain_next_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="Upstream Root CA"}'
         values: "21600x600"
     alert_rule_test:
       # An hour out: still the warning's side of the boundary, and firing.
       - eval_time: 5h
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               issuer: Upstream Root CA
             exp_annotations:
               description: "The CRL issued by Upstream Root CA and republished by ca-1:9140 reaches NextUpdate in 1h 0m 0s. openvox-ca cannot reissue it: get a current one from the issuing CA, through crl_chain.urls or crl_chain.file."
               summary: "An upstream CRL published by openvox-ca is approaching its NextUpdate."
       - eval_time: 5h
-        alertname: OpenVoxCAUpstreamCRLExpired
+        alertname: VxCadnoUpstreamCRLExpired
         exp_alerts: []
       # Exactly at nextUpdate, and this is the assertion the pair turns on:
       # ExpiringSoon requires "> 0", so it must stop here. With ">= 0" it would
       # still be firing, its condition having held continuously since 3h36m,
       # and it would page alongside the critical below.
       - eval_time: 6h
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts: []
       # One debounce later the critical is up. Expired's condition becomes true
       # at 6h exactly, so "for: 1h" puts its first firing at 7h on the dot; with
@@ -2313,22 +2313,22 @@ tests:
       # and this would still be pending, leaving the gap the handover exists to
       # close.
       - eval_time: 7h
-        alertname: OpenVoxCAUpstreamCRLExpired
+        alertname: VxCadnoUpstreamCRLExpired
         exp_alerts:
           - exp_labels:
               severity: critical
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               issuer: Upstream Root CA
             exp_annotations:
               description: "The CRL issued by Upstream Root CA and republished by ca-1:9140 is past its NextUpdate. Agents using the default certificate_revocation = chain will fail verification against the whole chain. Get a current CRL from the issuing CA, through crl_chain.urls or crl_chain.file."
               summary: "An upstream CRL published by openvox-ca has expired."
       - eval_time: 7h
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts: []
 
-  # The flap guard for OpenVoxCAUpstreamCRLDiscarded, mirroring the one on
-  # OpenVoxCAUpstreamCRLRefreshFailing above. All four chain-health rules share
+  # The flap guard for VxCadnoUpstreamCRLDiscarded, mirroring the one on
+  # VxCadnoUpstreamCRLRefreshFailing above. All four chain-health rules share
   # the `increase(...[crlChainWindow]) > 0` shape and the same window/for pair,
   # but only RefreshFailing was driven by a *recurring* fault. The sibling cases
   # drive a single increment, which proves fire-then-resolve and cannot
@@ -2342,36 +2342,36 @@ tests:
   - interval: 1m
     name: a persistent discarded fault does not flap
     input_series:
-      - series: 'openvoxca_crl_chain_discarded_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_chain_discarded_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x59 1+0x59 2+0x59 3+0x59"
     alert_rule_test:
       # Quiet while the counter exists and reads 0.
       - eval_time: 30m
-        alertname: OpenVoxCAUpstreamCRLDiscarded
+        alertname: VxCadnoUpstreamCRLDiscarded
         exp_alerts: []
       - eval_time: 119m
-        alertname: OpenVoxCAUpstreamCRLDiscarded
+        alertname: VxCadnoUpstreamCRLDiscarded
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
-              description: "ca-1:9140 dropped an upstream CRL from crl_chain.file or crl_chain.urls because no certificate in its CA bundle signed it, or because it is a delta or IDP-scoped CRL rather than its issuer's full list; the openvox-ca log says which. From crl_chain.file, the published chain is then smaller than the file says; from a crl_chain.urls entry, that ancestor's published CRL is kept, and OpenVoxCAUpstreamCRLFetchFailing names the entry. Check that they hold CRLs from the CA certificate's own ancestors and that the bundle is complete. If the source is stale rather than the bundle incomplete, OpenVoxCAUpstreamCRLRegressed is the alert for that."
+              description: "ca-1:9140 dropped an upstream CRL from crl_chain.file or crl_chain.urls because no certificate in its CA bundle signed it, or because it is a delta or IDP-scoped CRL rather than its issuer's full list; the openvox-ca log says which. From crl_chain.file, the published chain is then smaller than the file says; from a crl_chain.urls entry, that ancestor's published CRL is kept, and VxCadnoUpstreamCRLFetchFailing names the entry. Check that they hold CRLs from the CA certificate's own ancestors and that the bundle is complete. If the source is stale rather than the bundle incomplete, VxCadnoUpstreamCRLRegressed is the alert for that."
               summary: "openvox-ca is discarding upstream CRLs it was given."
       - eval_time: 179m
-        alertname: OpenVoxCAUpstreamCRLDiscarded
+        alertname: VxCadnoUpstreamCRLDiscarded
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
-              description: "ca-1:9140 dropped an upstream CRL from crl_chain.file or crl_chain.urls because no certificate in its CA bundle signed it, or because it is a delta or IDP-scoped CRL rather than its issuer's full list; the openvox-ca log says which. From crl_chain.file, the published chain is then smaller than the file says; from a crl_chain.urls entry, that ancestor's published CRL is kept, and OpenVoxCAUpstreamCRLFetchFailing names the entry. Check that they hold CRLs from the CA certificate's own ancestors and that the bundle is complete. If the source is stale rather than the bundle incomplete, OpenVoxCAUpstreamCRLRegressed is the alert for that."
+              description: "ca-1:9140 dropped an upstream CRL from crl_chain.file or crl_chain.urls because no certificate in its CA bundle signed it, or because it is a delta or IDP-scoped CRL rather than its issuer's full list; the openvox-ca log says which. From crl_chain.file, the published chain is then smaller than the file says; from a crl_chain.urls entry, that ancestor's published CRL is kept, and VxCadnoUpstreamCRLFetchFailing names the entry. Check that they hold CRLs from the CA certificate's own ancestors and that the bundle is complete. If the source is stale rather than the bundle incomplete, VxCadnoUpstreamCRLRegressed is the alert for that."
               summary: "openvox-ca is discarding upstream CRLs it was given."
 
-  # The flap guard for OpenVoxCAUpstreamCRLRegressed, mirroring the one on
-  # OpenVoxCAUpstreamCRLRefreshFailing above. All four chain-health rules share
+  # The flap guard for VxCadnoUpstreamCRLRegressed, mirroring the one on
+  # VxCadnoUpstreamCRLRefreshFailing above. All four chain-health rules share
   # the `increase(...[crlChainWindow]) > 0` shape and the same window/for pair,
   # but only RefreshFailing was driven by a *recurring* fault. The sibling cases
   # drive a single increment, which proves fire-then-resolve and cannot
@@ -2385,36 +2385,36 @@ tests:
   - interval: 1m
     name: a persistent regressed fault does not flap
     input_series:
-      - series: 'openvoxca_crl_chain_regressed_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_chain_regressed_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x59 1+0x59 2+0x59 3+0x59"
     alert_rule_test:
       # Quiet while the counter exists and reads 0.
       - eval_time: 30m
-        alertname: OpenVoxCAUpstreamCRLRegressed
+        alertname: VxCadnoUpstreamCRLRegressed
         exp_alerts: []
       - eval_time: 119m
-        alertname: OpenVoxCAUpstreamCRLRegressed
+        alertname: VxCadnoUpstreamCRLRegressed
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
-              description: "An upstream CRL offered to ca-1:9140 -- by crl_chain.file, or by a crl_chain.urls entry -- is older than the one already published, so it was passed over and the newer one kept. Revocation is unaffected. The source is stale, rolled back or being replayed: check whatever refreshes the file, or the upstream behind the URL, which OpenVoxCAUpstreamCRLFetchFailing names. If the ancestor legitimately restarted its CRL numbering (a CA rebuilt from backup, still using the same key), drop it from the publish for one cycle and then add it back -- with nothing published to compare against, it is accepted. For crl_chain.file, drop it from the file. For crl_chain.urls, remove its entry, and any mirror of it; the removal then needs an authoritative round -- every entry yielding its issuer's full CRL, every entry over https:// or file:///, none serving the CA certificate's own CRL, no two naming the same ancestor -- and a list with an http:// entry never has one, so see configuration.md#fetching-upstream-crls for retiring an ancestor from such a list. Publishing the older list would have un-revoked, fleet-wide, everything that ancestor revoked in between. With several openvox-ca replicas and mirror entries for one ancestor, a short burst of regressions just after the upstream republishes -- re-counted by the fetch job's retries until the mirror catches up -- is a mirror a few minutes behind, and needs nothing unless it persists."
+              description: "An upstream CRL offered to ca-1:9140 -- by crl_chain.file, or by a crl_chain.urls entry -- is older than the one already published, so it was passed over and the newer one kept. Revocation is unaffected. The source is stale, rolled back or being replayed: check whatever refreshes the file, or the upstream behind the URL, which VxCadnoUpstreamCRLFetchFailing names. If the ancestor legitimately restarted its CRL numbering (a CA rebuilt from backup, still using the same key), drop it from the publish for one cycle and then add it back -- with nothing published to compare against, it is accepted. For crl_chain.file, drop it from the file. For crl_chain.urls, remove its entry, and any mirror of it; the removal then needs an authoritative round -- every entry yielding its issuer's full CRL, every entry over https:// or file:///, none serving the CA certificate's own CRL, no two naming the same ancestor -- and a list with an http:// entry never has one, so see configuration.md#fetching-upstream-crls for retiring an ancestor from such a list. Publishing the older list would have un-revoked, fleet-wide, everything that ancestor revoked in between. With several openvox-ca replicas and mirror entries for one ancestor, a short burst of regressions just after the upstream republishes -- re-counted by the fetch job's retries until the mirror catches up -- is a mirror a few minutes behind, and needs nothing unless it persists."
               summary: "openvox-ca is being offered stale upstream CRLs."
       - eval_time: 179m
-        alertname: OpenVoxCAUpstreamCRLRegressed
+        alertname: VxCadnoUpstreamCRLRegressed
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
-              description: "An upstream CRL offered to ca-1:9140 -- by crl_chain.file, or by a crl_chain.urls entry -- is older than the one already published, so it was passed over and the newer one kept. Revocation is unaffected. The source is stale, rolled back or being replayed: check whatever refreshes the file, or the upstream behind the URL, which OpenVoxCAUpstreamCRLFetchFailing names. If the ancestor legitimately restarted its CRL numbering (a CA rebuilt from backup, still using the same key), drop it from the publish for one cycle and then add it back -- with nothing published to compare against, it is accepted. For crl_chain.file, drop it from the file. For crl_chain.urls, remove its entry, and any mirror of it; the removal then needs an authoritative round -- every entry yielding its issuer's full CRL, every entry over https:// or file:///, none serving the CA certificate's own CRL, no two naming the same ancestor -- and a list with an http:// entry never has one, so see configuration.md#fetching-upstream-crls for retiring an ancestor from such a list. Publishing the older list would have un-revoked, fleet-wide, everything that ancestor revoked in between. With several openvox-ca replicas and mirror entries for one ancestor, a short burst of regressions just after the upstream republishes -- re-counted by the fetch job's retries until the mirror catches up -- is a mirror a few minutes behind, and needs nothing unless it persists."
+              description: "An upstream CRL offered to ca-1:9140 -- by crl_chain.file, or by a crl_chain.urls entry -- is older than the one already published, so it was passed over and the newer one kept. Revocation is unaffected. The source is stale, rolled back or being replayed: check whatever refreshes the file, or the upstream behind the URL, which VxCadnoUpstreamCRLFetchFailing names. If the ancestor legitimately restarted its CRL numbering (a CA rebuilt from backup, still using the same key), drop it from the publish for one cycle and then add it back -- with nothing published to compare against, it is accepted. For crl_chain.file, drop it from the file. For crl_chain.urls, remove its entry, and any mirror of it; the removal then needs an authoritative round -- every entry yielding its issuer's full CRL, every entry over https:// or file:///, none serving the CA certificate's own CRL, no two naming the same ancestor -- and a list with an http:// entry never has one, so see configuration.md#fetching-upstream-crls for retiring an ancestor from such a list. Publishing the older list would have un-revoked, fleet-wide, everything that ancestor revoked in between. With several openvox-ca replicas and mirror entries for one ancestor, a short burst of regressions just after the upstream republishes -- re-counted by the fetch job's retries until the mirror catches up -- is a mirror a few minutes behind, and needs nothing unless it persists."
               summary: "openvox-ca is being offered stale upstream CRLs."
 
-  # The flap guard for OpenVoxCAUpstreamCRLRemoved, mirroring the one on
-  # OpenVoxCAUpstreamCRLRefreshFailing above. All four chain-health rules share
+  # The flap guard for VxCadnoUpstreamCRLRemoved, mirroring the one on
+  # VxCadnoUpstreamCRLRefreshFailing above. All four chain-health rules share
   # the `increase(...[crlChainWindow]) > 0` shape and the same window/for pair,
   # but only RefreshFailing was driven by a *recurring* fault. The sibling cases
   # drive a single increment, which proves fire-then-resolve and cannot
@@ -2428,29 +2428,29 @@ tests:
   - interval: 1m
     name: a persistent removed fault does not flap
     input_series:
-      - series: 'openvoxca_crl_chain_removed_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_chain_removed_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x59 1+0x59 2+0x59 3+0x59"
     alert_rule_test:
       # Quiet while the counter exists and reads 0.
       - eval_time: 30m
-        alertname: OpenVoxCAUpstreamCRLRemoved
+        alertname: VxCadnoUpstreamCRLRemoved
         exp_alerts: []
       - eval_time: 119m
-        alertname: OpenVoxCAUpstreamCRLRemoved
+        alertname: VxCadnoUpstreamCRLRemoved
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               description: "An ancestor CRL has been dropped from the published chain on ca-1:9140. The configured source is authoritative, so this is honoured -- and it cannot be undone here, because openvox-ca cannot re-sign another CA's list. It happens one of three ways, and the log line says which: crl_chain.file stopped listing the ancestor (check whatever writes the file -- a glob that matched one file fewer produces exactly this); an authoritative crl_chain.urls round, meaning every entry yielded its issuer's full CRL, every entry was fetched over https:// or file:///, none served the CA certificate's own CRL and no two named the same ancestor, no longer served it (check the URL list was meant to lose it); or the ancestor's own certificate has left the stored CA bundle, so nothing signs its CRL any more (re-import the bundle; the file and the URL list are not at fault). Agents on the default certificate_revocation = chain will stop seeing anything that ancestor revoked. Act on this when you see it rather than waiting: the removal is a single event, so this alert clears after the window closes even though the ancestor stays dropped, a restart zeroes the counter, and that ancestor's own expiry series has simply vanished. Nothing afterwards distinguishes the shrunken chain from a correct one."
               summary: "openvox-ca has dropped an ancestor CRL from its published chain."
       - eval_time: 179m
-        alertname: OpenVoxCAUpstreamCRLRemoved
+        alertname: VxCadnoUpstreamCRLRemoved
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
             exp_annotations:
               description: "An ancestor CRL has been dropped from the published chain on ca-1:9140. The configured source is authoritative, so this is honoured -- and it cannot be undone here, because openvox-ca cannot re-sign another CA's list. It happens one of three ways, and the log line says which: crl_chain.file stopped listing the ancestor (check whatever writes the file -- a glob that matched one file fewer produces exactly this); an authoritative crl_chain.urls round, meaning every entry yielded its issuer's full CRL, every entry was fetched over https:// or file:///, none served the CA certificate's own CRL and no two named the same ancestor, no longer served it (check the URL list was meant to lose it); or the ancestor's own certificate has left the stored CA bundle, so nothing signs its CRL any more (re-import the bundle; the file and the URL list are not at fault). Agents on the default certificate_revocation = chain will stop seeing anything that ancestor revoked. Act on this when you see it rather than waiting: the removal is a single event, so this alert clears after the window closes even though the ancestor stays dropped, a restart zeroes the counter, and that ancestor's own expiry series has simply vanished. Nothing afterwards distinguishes the shrunken chain from a correct one."
@@ -2460,8 +2460,8 @@ tests:
   # crl_chain.file or crl_chain.urls. The last-read gauge and the per-URL fetch
   # series are exported only where the feature is on, and the four chain
   # counters always are, at zero, so silence here is the absence of the gauges
-  # and a flat zero on the counters -- and OpenVoxCAUpstreamCRLNeverRead and
-  # OpenVoxCAUpstreamCRLNeverFetched are the rules that make that fragile,
+  # and a flat zero on the counters -- and VxCadnoUpstreamCRLNeverRead and
+  # VxCadnoUpstreamCRLNeverFetched are the rules that make that fragile,
   # because "never read" and "not configured" both look like nothing.
   #
   # This is the guard against closing that gap the wrong way: an `absent()` arm
@@ -2472,40 +2472,40 @@ tests:
   - interval: 1m
     name: a CA not publishing an upstream chain is silent
     input_series:
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x60"
-      - series: 'openvoxca_crl_chain_refresh_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_chain_refresh_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x60"
-      - series: 'openvoxca_crl_chain_discarded_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_chain_discarded_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x60"
-      - series: 'openvoxca_crl_chain_regressed_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_chain_regressed_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x60"
-      - series: 'openvoxca_crl_chain_removed_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_chain_removed_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x60"
     alert_rule_test:
       - eval_time: 60m
-        alertname: OpenVoxCAUpstreamCRLRefreshFailing
+        alertname: VxCadnoUpstreamCRLRefreshFailing
         exp_alerts: []
       - eval_time: 60m
-        alertname: OpenVoxCAUpstreamCRLDiscarded
+        alertname: VxCadnoUpstreamCRLDiscarded
         exp_alerts: []
       - eval_time: 60m
-        alertname: OpenVoxCAUpstreamCRLRegressed
+        alertname: VxCadnoUpstreamCRLRegressed
         exp_alerts: []
       - eval_time: 60m
-        alertname: OpenVoxCAUpstreamCRLRemoved
+        alertname: VxCadnoUpstreamCRLRemoved
         exp_alerts: []
       - eval_time: 60m
-        alertname: OpenVoxCAUpstreamCRLNeverRead
+        alertname: VxCadnoUpstreamCRLNeverRead
         exp_alerts: []
       - eval_time: 60m
-        alertname: OpenVoxCAUpstreamCRLFetchFailing
+        alertname: VxCadnoUpstreamCRLFetchFailing
         exp_alerts: []
       - eval_time: 60m
-        alertname: OpenVoxCAUpstreamCRLNeverFetched
+        alertname: VxCadnoUpstreamCRLNeverFetched
         exp_alerts: []
       - eval_time: 4h
-        alertname: OpenVoxCAUpstreamCRLFetchStale
+        alertname: VxCadnoUpstreamCRLFetchStale
         exp_alerts: []
 
   # The same, for a CA publishing its chain from crl_chain.file: the fetch
@@ -2515,24 +2515,24 @@ tests:
   - interval: 1m
     name: a CA using crl_chain.file is silent under the crl_chain.urls rules
     input_series:
-      - series: 'openvoxca_collector_scrape_success{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
         values: "1+0x300"
-      - series: 'openvoxca_crl_chain_last_read_timestamp_seconds{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_chain_last_read_timestamp_seconds{job="vx-cadno",instance="ca-1:9140"}'
         values: "60+60x300"
-      - series: 'openvoxca_crl_chain_refresh_failures_total{job="openvox-ca",instance="ca-1:9140"}'
+      - series: 'vx_cadno_crl_chain_refresh_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x300"
     alert_rule_test:
       - eval_time: 60m
-        alertname: OpenVoxCAUpstreamCRLFetchFailing
+        alertname: VxCadnoUpstreamCRLFetchFailing
         exp_alerts: []
       - eval_time: 60m
-        alertname: OpenVoxCAUpstreamCRLNeverFetched
+        alertname: VxCadnoUpstreamCRLNeverFetched
         exp_alerts: []
       - eval_time: 4h
-        alertname: OpenVoxCAUpstreamCRLFetchStale
+        alertname: VxCadnoUpstreamCRLFetchStale
         exp_alerts: []
       - eval_time: 60m
-        alertname: OpenVoxCAUpstreamCRLNeverRead
+        alertname: VxCadnoUpstreamCRLNeverRead
         exp_alerts: []
 
   # --- Client trust domains ---
@@ -2547,45 +2547,45 @@ tests:
   - interval: 1m
     name: a trust domain with no usable CRL pages, but not before the debounce
     input_series:
-      - series: 'openvoxca_client_crl_usable{job="openvox-ca",instance="ca-1:9140",client_ca="server"}'
+      - series: 'vx_cadno_client_crl_usable{job="vx-cadno",instance="ca-1:9140",client_ca="server"}'
         values: "0+0x30"
     alert_rule_test:
       # Under `for`, so pending rather than firing: a reload in progress must
       # not page.
       - eval_time: 5m
-        alertname: OpenVoxCAClientCRLUnusable
+        alertname: VxCadnoClientCRLUnusable
         exp_alerts: []
       - eval_time: 11m
-        alertname: OpenVoxCAClientCRLUnusable
+        alertname: VxCadnoClientCRLUnusable
         exp_alerts:
           - exp_labels:
               severity: critical
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               client_ca: server
             exp_annotations:
               summary: "An openvox-ca client trust domain has no usable CRL."
-              description: "client_ca server on ca-1:9140 holds no currently valid CRL at all — every CRL expired, every one was discarded as unverifiable, or every one was discarded as partial-scope (a delta CRL, or one scoped to an issuing distribution point, which lists only a fraction of what its issuer has revoked). Under client_revocation_policy=require every client of that issuer is rejected. Refresh its crl_file from the issuing CA, and if the delivery was recently changed check the openvox-ca log for discard warnings — a full CRL is required here, since openvox-ca is handed a file and fetches no distribution points. Note this fires only on total loss: a domain holding one anchor's CRL and not another's reads healthy here, and shows up as OpenVoxCAClientCRLRefusals instead."
+              description: "client_ca server on ca-1:9140 holds no currently valid CRL at all — every CRL expired, every one was discarded as unverifiable, or every one was discarded as partial-scope (a delta CRL, or one scoped to an issuing distribution point, which lists only a fraction of what its issuer has revoked). Under client_revocation_policy=require every client of that issuer is rejected. Refresh its crl_file from the issuing CA, and if the delivery was recently changed check the openvox-ca log for discard warnings — a full CRL is required here, since openvox-ca is handed a file and fetches no distribution points. Note this fires only on total loss: a domain holding one anchor's CRL and not another's reads healthy here, and shows up as VxCadnoClientCRLRefusals instead."
 
   - interval: 1m
     name: a domain whose crl_file stopped being applied goes stale, not before
     input_series:
       # The gauge holds the timestamp of the last successful apply, so a domain
       # that never applies again leaves it fixed while time() runs on.
-      - series: 'openvoxca_client_crl_last_reload_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",client_ca="server"}'
+      - series: 'vx_cadno_client_crl_last_reload_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",client_ca="server"}'
         values: "0+0x240"
     alert_rule_test:
       # clientCRLStaleSeconds is three refresh passes at the 1h default, so two
       # hours of staleness is a missed pass and not yet a fault.
       - eval_time: 2h
-        alertname: OpenVoxCAClientCRLStale
+        alertname: VxCadnoClientCRLStale
         exp_alerts: []
       - eval_time: 3h20m
-        alertname: OpenVoxCAClientCRLStale
+        alertname: VxCadnoClientCRLStale
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               client_ca: server
             exp_annotations:
@@ -2598,15 +2598,15 @@ tests:
       # Refusals for the first twenty minutes, then none. Event-driven, so the
       # rule must fall silent on its own once the cause is fixed rather than
       # latching -- the counter never goes down.
-      - series: 'openvoxca_client_crl_refusals_total{job="openvox-ca",instance="ca-1:9140",client_ca="server"}'
+      - series: 'vx_cadno_client_crl_refusals_total{job="vx-cadno",instance="ca-1:9140",client_ca="server"}'
         values: "0+1x20 21+0x120"
     alert_rule_test:
       - eval_time: 40m
-        alertname: OpenVoxCAClientCRLRefusals
+        alertname: VxCadnoClientCRLRefusals
         exp_alerts:
           - exp_labels:
               severity: critical
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               client_ca: server
             exp_annotations:
@@ -2614,5 +2614,5 @@ tests:
               description: "client_ca server on ca-1:9140 is refusing clients because revocation information was missing: an issuer in their chain has no currently valid CRL, or the presented certificate is itself one of the entry's anchors, which nothing can attest to. Unlike the gauge this is a fact rather than an estimate: these are requests that were turned away. The usual cause is an anchor whose CRL is missing or expired while the entry's other anchors are fine, or an entry anchored on a shared root whose intermediates cannot have their CRLs verified — see the crl_file notes in the configuration guide."
       # An hour and the debounce after the last refusal, the window has emptied.
       - eval_time: 2h
-        alertname: OpenVoxCAClientCRLRefusals
+        alertname: VxCadnoClientCRLRefusals
         exp_alerts: []

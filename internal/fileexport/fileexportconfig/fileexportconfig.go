@@ -56,7 +56,7 @@ const (
 	// same schedule as it reaches this replica's own revocation checks.
 	DefaultInterval = 60 * time.Second
 
-	// MaxIntervalSec caps interval_sec. The mixin's OpenVoxCAFileExportStale
+	// MaxIntervalSec caps interval_sec. The mixin's VxCadnoFileExportStale
 	// alert treats a target as stale once it has gone ten minutes without a
 	// successful sync; an interval longer than half that would let a single
 	// failed attempt, or none at all, look like an outage. Raising this means

@@ -1223,9 +1223,9 @@ func (c *CA) Clean(ctx context.Context, subject string) error {
 			// as "never issued", which hasCert has just disproved, and which is
 			// why that sentinel is worded for the inventory rather than for an
 			// issuance history. docs/metrics.md names this path as uncounted on
-			// the lock arm. All of that is about openvoxca_crl_update_failures_total;
+			// the lock arm. All of that is about vx_cadno_crl_update_failures_total;
 			// every failure of this step, both of those arms included, counts in
-			// openvoxca_clean_failures_total{step="revoke"}, which asks only
+			// vx_cadno_clean_failures_total{step="revoke"}, which asks only
 			// whether the clean left an unrevoked certificate behind.
 			if err := c.Storage.WithLock(ctx, lockNameCRL, func() error {
 				c.mu.Lock()

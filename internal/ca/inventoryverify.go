@@ -60,7 +60,7 @@ func (c *CA) VerifyInventory(ctx context.Context) error {
 // InventoryVerifyFailures returns how many periodic inventory verifications
 // found the integrity value mismatched (tampered) and how many could not read
 // the inventory at all (readErrors). The metrics exporter surfaces them as
-// openvoxca_inventory_verify_failures_total{reason}.
+// vx_cadno_inventory_verify_failures_total{reason}.
 func (c *CA) InventoryVerifyFailures() (tampered, readErrors uint64) {
 	return c.inventoryVerifyTampered.Load(), c.inventoryVerifyReadErrors.Load()
 }

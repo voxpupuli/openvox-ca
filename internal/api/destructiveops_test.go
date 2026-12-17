@@ -33,8 +33,8 @@ import (
 	"github.com/voxpupuli/openvox-ca/internal/testutil"
 )
 
-// openvoxca_destructive_operations_total is what docs/ca-key-security.md and
-// the mixin's OpenVoxCADestructiveOperationsHigh alert read in place of the
+// vx_cadno_destructive_operations_total is what docs/ca-key-security.md and
+// the mixin's VxCadnoDestructiveOperationsHigh alert read in place of the
 // "High rate of destructive operations detected" warning, so every route that
 // takes a credential out of service has to report to it, once per subject,
 // and only when it succeeded.

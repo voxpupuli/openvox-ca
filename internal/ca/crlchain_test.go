@@ -576,7 +576,7 @@ var _ = Describe("CRL chain read failures", func() {
 		// clean counter is documented as the complete signal for that: this is
 		// one of the two revoke arms the CRL counter leaves out.
 		Expect(myCA.CleanFailures()).To(HaveKeyWithValue(ca.CleanStepRevoke, uint64(1)),
-			"openvoxca_clean_failures_total{step=\"revoke\"} must count a revocation the CRL counter does not")
+			"vx_cadno_clean_failures_total{step=\"revoke\"} must count a revocation the CRL counter does not")
 	})
 
 	It("reads the stored blob once per re-sign, not once per purpose", func() {
@@ -736,7 +736,7 @@ var _ = Describe("CRL chain read failures", func() {
 		// the same, and nothing will retry it: the supersede counter takes
 		// every arm, this one included (#679).
 		Expect(myCA.SupersedeFailures()).To(Equal(superseded+1),
-			"openvoxca_supersede_failures_total must count a revocation the CRL lock refused")
+			"vx_cadno_supersede_failures_total must count a revocation the CRL lock refused")
 	})
 
 	It("counts a lock AutoRenew could not take for its best-effort revoke as a supersede failure, not a CRL one", func() {
@@ -773,14 +773,14 @@ var _ = Describe("CRL chain read failures", func() {
 		// the same, and nothing will retry it: the supersede counter takes
 		// every arm, this one included (#679).
 		Expect(myCA.SupersedeFailures()).To(Equal(superseded+1),
-			"openvoxca_supersede_failures_total must count a revocation the CRL lock refused")
+			"vx_cadno_supersede_failures_total must count a revocation the CRL lock refused")
 	})
 
 	It("blames the file, not storage, when the refresh pass fails on the file itself", func() {
 		// The other half of the attribution rule. Rounds 3 and 4 spent two
 		// commits separating these two counters; without this assertion the
 		// sentinel check can be deleted and the split collapses back to counting
-		// a file fault twice, firing OpenVoxCACRLUpdateFailing alongside and
+		// a file fault twice, firing VxCadnoCRLUpdateFailing alongside and
 		// sending the responder to check storage that is perfectly healthy.
 		ctx := context.Background()
 		store := storage.New(GinkgoT().TempDir())
@@ -852,7 +852,7 @@ var _ = Describe("CRL chain read failures", func() {
 		// cleanup and reissue all reach it through signCRLLocked, which had no
 		// exemption -- so a file the operator had broken moved
 		// crl_update_failures on every revocation, sending whoever answered
-		// OpenVoxCACRLUpdateFailing to inspect storage that was working
+		// VxCadnoCRLUpdateFailing to inspect storage that was working
 		// perfectly. The refresh pass alone was exempt, which made the split
 		// look correct from the one path that had a test.
 		ctx := context.Background()

@@ -37,13 +37,13 @@ import (
 	"github.com/voxpupuli/openvox-ca/internal/storage"
 )
 
-var _ = Describe("openvoxca_destructive_operations_total", func() {
+var _ = Describe("vx_cadno_destructive_operations_total", func() {
 	values := func(reg *prometheus.Registry) map[string]float64 {
 		GinkgoHelper()
 		mfs, err := reg.Gather()
 		Expect(err).NotTo(HaveOccurred())
 		Expect(mfs).To(HaveLen(1))
-		Expect(mfs[0].GetName()).To(Equal("openvoxca_destructive_operations_total"))
+		Expect(mfs[0].GetName()).To(Equal("vx_cadno_destructive_operations_total"))
 		out := map[string]float64{}
 		for _, m := range mfs[0].GetMetric() {
 			Expect(m.GetLabel()).To(HaveLen(1))
@@ -154,12 +154,12 @@ var _ = Describe("the serve command's operator-signal series", func() {
 		return string(body)
 	}
 
-	It("exports openvoxca_destructive_operations_total for every operation", func() {
+	It("exports vx_cadno_destructive_operations_total for every operation", func() {
 		startServe(configPath)
 		Eventually(scrape).Should(SatisfyAll(
-			ContainSubstring(`openvoxca_destructive_operations_total{operation="revoke"} 0`),
-			ContainSubstring(`openvoxca_destructive_operations_total{operation="clean"} 0`),
-			ContainSubstring(`openvoxca_destructive_operations_total{operation="bulk-clean"} 0`),
+			ContainSubstring(`vx_cadno_destructive_operations_total{operation="revoke"} 0`),
+			ContainSubstring(`vx_cadno_destructive_operations_total{operation="clean"} 0`),
+			ContainSubstring(`vx_cadno_destructive_operations_total{operation="bulk-clean"} 0`),
 		))
 	})
 
@@ -179,7 +179,7 @@ var _ = Describe("the serve command's operator-signal series", func() {
 		// The floor under the spec above: a server whose key is local has no
 		// session to report, so the series must be absent rather than 0.
 		startServe(configPath)
-		Eventually(scrape).Should(ContainSubstring("openvoxca_destructive_operations_total"))
+		Eventually(scrape).Should(ContainSubstring("vx_cadno_destructive_operations_total"))
 		Expect(scrape(Default)).NotTo(ContainSubstring(constants.OpenBaoAuthenticatedMetric))
 	})
 })

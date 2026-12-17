@@ -8,7 +8,7 @@
 // thresholds, e.g.:
 //
 //   (import 'openvox-ca-mixin/mixin.libsonnet') + {
-//     _config+:: { openvoxCASelector: 'job="pki/openvox-ca"' },
+//     _config+:: { vxCadnoSelector: 'job="pki/vx-cadno"' },
 //   }
 (import 'config.libsonnet') +
 (import 'alerts.libsonnet')

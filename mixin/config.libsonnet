@@ -1,9 +1,9 @@
 {
   _config+:: {
-    // openvoxCASelector matches the Prometheus targets that scrape the
+    // vxCadnoSelector matches the Prometheus targets that scrape the
     // openvox-ca exporter. Override it to pin the alerts to a specific job,
-    // namespace, or instance — e.g. 'job="openvox-ca",namespace="pki"'.
-    openvoxCASelector: 'job="openvox-ca"',
+    // namespace, or instance — e.g. 'job="vx-cadno",namespace="pki"'.
+    vxCadnoSelector: 'job="vx-cadno"',
 
     // alertLabels are merged onto every alert (e.g. a team or severity routing
     // label). 'severity' is set per-alert below and should not be put here.
@@ -25,7 +25,7 @@
     // Relative to each upstream CRL's own lifetime (nextUpdate - thisUpdate),
     // not a flat threshold, because upstream lifetimes differ by more than any
     // one threshold can serve: OpenBao and Vault default to 72 hours, which a
-    // flat two weeks would fire on permanently. OpenVoxCAUpstreamCRLExpiringSoon
+    // flat two weeks would fire on permanently. VxCadnoUpstreamCRLExpiringSoon
     // fires once less than upstreamCRLExpiryWarningFraction of a CRL's life
     // remains. That is a trade: below a 140-day lifetime it gives less notice
     // than a flat two weeks would -- three days on a 30-day CRL -- which is
@@ -38,7 +38,7 @@
     // leaves three quarters. A tenth is quiet on both, and still warns before
     // nextUpdate on an upstream that has stopped re-signing, provided a tenth
     // of its life outlasts expiryFor: a CRL living 10 hours or less hands
-    // straight to OpenVoxCAUpstreamCRLExpired unless the floor below is set.
+    // straight to VxCadnoUpstreamCRLExpired unless the floor below is set.
     //
     // An upstream that re-signs only inside a short overlap before nextUpdate
     // leaves less. Active Directory Certificate Services at its default
@@ -51,7 +51,7 @@
     // overlap).
     //
     // What a warning here means depends on how the chain is kept current.
-    // With crl_chain.urls a stopped *fetch* is OpenVoxCAUpstreamCRLFetchStale's
+    // With crl_chain.urls a stopped *fetch* is VxCadnoUpstreamCRLFetchStale's
     // to report, much sooner, so this alert is left with the parent CA itself.
     // With crl_chain.file, or a chain only ever imported, it is still the one
     // sign that whatever refreshes the file, or whoever re-imports, has
@@ -68,9 +68,9 @@
     // short-lived upstream's re-sign margin brings back the permanent firing
     // the fraction exists to end. It is also the whole threshold where the
     // lifetime cannot be worked out: for an issuer with no
-    // openvoxca_crl_chain_this_update_timestamp_seconds series, and for a
+    // vx_cadno_crl_chain_this_update_timestamp_seconds series, and for a
     // non-conforming CRL whose thisUpdate is not before its nextUpdate. At the
-    // default 0 those get no warning, only OpenVoxCAUpstreamCRLExpired.
+    // default 0 those get no warning, only VxCadnoUpstreamCRLExpired.
     upstreamCRLExpiryWarningSeconds: 0,
 
     // --- Upstream CRL chain health ---
@@ -99,7 +99,7 @@
 
     // --- Upstream CRL fetching (crl_chain.urls) ---
     // How long a crl_chain.urls entry may go without a usable, current CRL
-    // before OpenVoxCAUpstreamCRLFetchStale fires.
+    // before VxCadnoUpstreamCRLFetchStale fires.
     //
     // Sized against openvox-ca's crl_chain.refresh_interval_sec (default 1h). A
     // healthy entry is never older than about one interval, and the rule's for:
@@ -122,7 +122,7 @@
     crlChainFetchStaleSeconds: 10800,  // 3 hours; a literal, which cmd/openvox-ca's specs read
 
     // How many failed rounds of one crl_chain.urls entry within
-    // crlChainFetchWindow fire OpenVoxCAUpstreamCRLFetchFailing. Two, not one:
+    // crlChainFetchWindow fire VxCadnoUpstreamCRLFetchFailing. Two, not one:
     // a single blip on an outbound fetch fails one round, the retry 30 seconds
     // later succeeds, and increase(...) > 0 would have held that one failure
     // for the whole window -- the shape #596 moved the CRL-update alert away
@@ -132,7 +132,7 @@
     // at the defaults.
     crlChainFetchFailureThreshold: 2,
 
-    // The window OpenVoxCAUpstreamCRLFetchFailing counts failed rounds over.
+    // The window VxCadnoUpstreamCRLFetchFailing counts failed rounds over.
     // Its own, not crlChainWindow, because it is sized against a threshold.
     //
     // Under a persistent fault the fetch job's backoff is capped at
@@ -166,7 +166,7 @@
     pendingFor: '1h',
 
     // --- Destructive operations ---
-    // OpenVoxCADestructiveOperationsHigh fires when more than
+    // VxCadnoDestructiveOperationsHigh fires when more than
     // destructiveOpsThreshold subjects are revoked or cleaned across the
     // replicas of one openvox-ca deployment within destructiveOpsWindow. The
     // defaults carry openvox-ca's own per-client warning (more than 5 in a
@@ -183,13 +183,13 @@
 
     // --- Incomplete cleans ---
     // A clean carries on past a failed step and still reports success, so
-    // OpenVoxCACleanIncomplete fires on one failed step, and stays up for the
+    // VxCadnoCleanIncomplete fires on one failed step, and stays up for the
     // window so that it is seen.
     cleanFailureWindow: '1h',
 
     // --- OpenBao Transit session ---
     // How long the signer may go without a successful OpenBao login before
-    // OpenVoxCAOpenBaoUnauthenticated pages. The signer retries every five
+    // VxCadnoOpenBaoUnauthenticated pages. The signer retries every five
     // seconds, after a failed login a request prompted as well as one its
     // background loop made, so this is about sixty attempts: long enough to
     // ride out an OpenBao restart, short enough to act before a token's lease
@@ -199,7 +199,7 @@
     // --- Unresponsive signer ---
     // How long the isolated signer may go without answering the frontend's
     // metrics request, while its process is present, before
-    // OpenVoxCASignerUnresponsive pages. The frontend asks once per scrape and
+    // VxCadnoSignerUnresponsive pages. The frontend asks once per scrape and
     // waits five seconds, so a single slow answer under load costs one scrape;
     // this keeps that from paging while catching a wedged signer well before
     // the CRL refresh would.
@@ -211,8 +211,8 @@
     // swallowed — e.g. the revoke step of a clean, or of a renewal on a
     // deployment that has set superseded_cert_revoke_after_sec to 0 — leaving
     // the old certificate valid for its key. Each of those is also counted on a
-    // counter of its own that alerts on one failure: OpenVoxCACleanIncomplete
-    // and OpenVoxCASupersedeFailing. With a window configured, the default, a
+    // counter of its own that alerts on one failure: VxCadnoCleanIncomplete
+    // and VxCadnoSupersedeFailing. With a window configured, the default, a
     // renewal records the supersession instead and only the latter counts it.
     // The counter resets on restart, so the alert looks at increase() over
     // crlUpdateWindow.
@@ -263,7 +263,7 @@
     // revoke_after, is 0). Failing once, either leaves the certificate valid —
     // under a sign- or write-only fault as well as a transient one, since the
     // refresh pass does not count that fault — so neither is left to this rule:
-    // OpenVoxCACleanIncomplete and OpenVoxCASupersedeFailing each fire on one.
+    // VxCadnoCleanIncomplete and VxCadnoSupersedeFailing each fire on one.
     // A revocation an operator asked for is not in this list: it fails with an
     // error to the caller.
     crlUpdateWindow: '3h',
@@ -273,7 +273,7 @@
     // --- CRL propagation across replicas ---
     // Each replica decides revocation from its own in-memory copy of the CRL
     // and reloads it on a timer (crl_sync_interval_sec, 60s by default), so
-    // openvoxca_crl_cached_number trails openvoxca_crl_number for a moment after
+    // vx_cadno_crl_cached_number trails vx_cadno_crl_number for a moment after
     // every revocation. crlLagFor is how long a replica may keep trailing
     // before that counts as stuck rather than in flight: comfortably longer
     // than the sync interval, and short enough that a revocation is still an
@@ -301,7 +301,7 @@
     crlSyncThreshold: 3,
     crlSyncFor: '2m',
 
-    // Window, threshold and dwell for OpenVoxCAOCSPIndexSyncFailing. Same
+    // Window, threshold and dwell for VxCadnoOCSPIndexSyncFailing. Same
     // shape as the CRL sync trio above: the counter resets on restart, so the
     // rule alerts on increase() over a window, and on ocspIndexSyncThreshold
     // failures in it rather than one. A backend restart costs one failed pass,
@@ -327,7 +327,7 @@
     ocspIndexSyncThreshold: 3,
     ocspIndexSyncFor: '5m',
 
-    // Window for OpenVoxCAInventoryTampered. The counter resets on restart,
+    // Window for VxCadnoInventoryTampered. The counter resets on restart,
     // so the rule alerts on increase() over a window, and the window is how
     // long one detection keeps the alert firing. Keep it at least twice
     // inventory_verify_interval_sec (5m by default), the rule crlChainWindow
@@ -337,7 +337,7 @@
     // re-fires on every pass instead of staying up.
     inventoryTamperWindow: '1h',
 
-    // Window, threshold and dwell for OpenVoxCAInventoryUnreadable. The
+    // Window, threshold and dwell for VxCadnoInventoryUnreadable. The
     // inventory-verify job runs every inventory_verify_interval_sec (5m by
     // default), and a backend restart costs it one failed pass, which the
     // next pass repairs. So the rule counts inventoryUnreadableThreshold
@@ -403,7 +403,7 @@
     k8sExportNotRunningFor: '30m',
 
     // How long a file export target may go without a successful sync before
-    // OpenVoxCAFileExportStale considers it stale, in seconds. openvox-ca syncs
+    // VxCadnoFileExportStale considers it stale, in seconds. openvox-ca syncs
     // every file_export.interval_sec (60s by default, 300s at most) and a
     // success is stamped whether or not the file needed rewriting, so this only
     // has to outlast a couple of attempts at the longest interval openvox-ca
@@ -451,7 +451,7 @@
     // and only needs to ride out a reload.
     clientCRLUnusableFor: '10m',
 
-    // Window for OpenVoxCAClientCRLRefusals. Unlike the gauge this is
+    // Window for VxCadnoClientCRLRefusals. Unlike the gauge this is
     // event-driven -- it moves when a client is actually refused -- so it is
     // sized like the other increase() windows rather than against the
     // refresh interval.

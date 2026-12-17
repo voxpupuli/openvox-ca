@@ -42,7 +42,7 @@ import (
 
 // namespace is the common Prometheus metric prefix for every CA-specific
 // series. It is deliberately distinct from the Go/process collectors so that
-// openvoxca_* groups the exporter's domain metrics together.
+// vx_cadno_* groups the exporter's domain metrics together.
 const namespace = constants.MetricsNamespace
 
 // Leaf certificate issuance states reported via the `state` label. "expired" is
@@ -149,7 +149,7 @@ type Collector struct {
 // Option adjusts what a Collector reports.
 type Option func(*Collector)
 
-// WithoutOCSPResponder omits the openvoxca_ocsp_index_* series, for a server
+// WithoutOCSPResponder omits the vx_cadno_ocsp_index_* series, for a server
 // that does not serve /ocsp (enable_ocsp unset). There nothing answers from the
 // serial index and the sync job that refreshes it from peers does not run, so
 // its size would track only this replica's own issuance and its sync failures
@@ -159,7 +159,7 @@ func WithoutOCSPResponder() Option {
 }
 
 // NewCollector returns a Collector for the given CA. The CA need not be fully
-// initialised yet: until it is, the exporter reports openvoxca_ca_ready 0 and
+// initialised yet: until it is, the exporter reports vx_cadno_ca_ready 0 and
 // omits the CA/CRL/leaf series rather than failing the scrape.
 func NewCollector(c *ca.CA, opts ...Option) *Collector {
 	col := &Collector{
@@ -180,7 +180,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 			prometheus.BuildFQName(namespace, "collector", "last_success_timestamp_seconds"),
 			"When this replica last gathered its storage-derived metrics: the CRL, "+
 				"delayed-revocation and leaf certificate series. "+
-				"While openvoxca_collector_scrape_success is 0, those series are the ones "+
+				"While vx_cadno_collector_scrape_success is 0, those series are the ones "+
 				"gathered at this time, republished for up to an hour and then dropped. "+
 				"Absent until the first successful gather.",
 			nil, nil),
@@ -199,8 +199,8 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 				"missed the CRL lands here: one refused at a cross-node lock acquisition, or at a "+
 				"same-host one on filesystem and SQLite, fails ahead of any CRL work and is not "+
 				"counted here, so this is a lower bound (where openvox-ca swallows such a failure, the "+
-				"renewal and reissue retire steps count it on openvoxca_supersede_failures_total and "+
-				"a clean's revoke step on openvoxca_clean_failures_total), while on filesystem and "+
+				"renewal and reissue retire steps count it on vx_cadno_supersede_failures_total and "+
+				"a clean's revoke step on vx_cadno_clean_failures_total), while on filesystem and "+
 				"SQLite a revocation that queued past lockTimeout behind another goroutine in this "+
 				"process fails at that inventory read and is counted. A rising value means the CRL "+
 				"is not being maintained; for revocations it means a superseded certificate may "+
@@ -251,7 +251,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 			prometheus.BuildFQName(namespace, "ca_signing", "in_flight"),
 			"CA-key signatures in flight right now, across certificate issuance, CRL re-signing and "+
 				"the OCSP responder together — they share one bound because they share one key. "+
-				"Read it against openvoxca_ca_signing_limit: what matters is the headroom, not the "+
+				"Read it against vx_cadno_ca_signing_limit: what matters is the headroom, not the "+
 				"absolute number. Always 0 when signing is unbounded.",
 			nil, nil),
 		signingLimit: prometheus.NewDesc(
@@ -289,7 +289,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 				"pending-revocation list that could not be read or parsed, which the sweep, every "+
 				"renewal and every subject revocation read whatever the setting says. One pass "+
 				"counts once however many entries it failed on. An immediate revocation that "+
-				"reached the CRL work counts in openvoxca_crl_update_failures_total too. A rising "+
+				"reached the CRL work counts in vx_cadno_crl_update_failures_total too. A rising "+
 				"value means a replaced certificate may still be a valid credential.",
 			nil, nil),
 		supersedePending: prometheus.NewDesc(
@@ -300,7 +300,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 				"superseded_cert_revoke_after_sec buys. Read from storage, so after a failed gather "+
 				"it is the last successful one's value, for up to an hour. It returns to zero as the sweep drains "+
 				"the list; a value that does not fall means the sweep is not completing — check "+
-				"openvoxca_supersede_failures_total, which a failing pass raises once however many "+
+				"vx_cadno_supersede_failures_total, which a failing pass raises once however many "+
 				"entries were due, and the log for 'Could not revoke superseded certificates'. "+
 				"Absent, "+
 				"rather than zero, when the list could not be read: zero is what a drained list "+
@@ -309,7 +309,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 		crlCachedNumber: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "crl", "cached_number"),
 			"CRL sequence number of the copy this replica is answering revocation checks from. "+
-				"Lags openvoxca_crl_number by at most one sync interval; a persistent gap means this "+
+				"Lags vx_cadno_crl_number by at most one sync interval; a persistent gap means this "+
 				"replica is enforcing an out-of-date revocation list.",
 			nil, nil),
 		caInfo: prometheus.NewDesc(
@@ -340,14 +340,14 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 			prometheus.BuildFQName(namespace, "crl_chain", "next_update_timestamp_seconds"),
 			"NextUpdate (expiry) time of each upstream CRL published alongside the CA certificate's "+
 				"own, labelled by issuer, in seconds since the Unix epoch. Deliberately a separate "+
-				"series from openvoxca_crl_next_update_timestamp_seconds: an expiring upstream CRL is "+
+				"series from vx_cadno_crl_next_update_timestamp_seconds: an expiring upstream CRL is "+
 				"fixed at the parent CA, not here, so it needs its own alert and its own runbook.",
 			[]string{"issuer"}, nil),
 		crlChainThisUpdate: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "crl_chain", "this_update_timestamp_seconds"),
 			"ThisUpdate (issue) time of each upstream CRL published alongside the CA certificate's "+
 				"own, labelled by issuer, in seconds since the Unix epoch. Taken from the same CRL as "+
-				"openvoxca_crl_chain_next_update_timestamp_seconds for that issuer, so the two give "+
+				"vx_cadno_crl_chain_next_update_timestamp_seconds for that issuer, so the two give "+
 				"its lifetime, which the upstream expiry warning is measured against.",
 			[]string{"issuer"}, nil),
 		crlChainLastRead: prometheus.NewDesc(
@@ -367,7 +367,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 				"CRL amendment as well as on each refresh pass, and revocation is blocked until "+
 				"the file is fixed. The published chain is left alone and the next attempt retries. "+
 				"A refresh pass that fails for some other reason -- a lock it could not take, "+
-				"storage it could not read -- moves openvoxca_crl_update_failures_total instead, so "+
+				"storage it could not read -- moves vx_cadno_crl_update_failures_total instead, so "+
 				"a rise here always means the file.",
 			nil, nil),
 		crlChainDiscarded: prometheus.NewDesc(
@@ -381,7 +381,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 				"counts as a fetch failure. The remedy is to complete the CA bundle, or to point "+
 				"the source at the right CA or at its full CRL; the log line says which. A CRL "+
 				"passed over for being stale is counted separately, by "+
-				"openvoxca_crl_chain_regressed_total.",
+				"vx_cadno_crl_chain_regressed_total.",
 			nil, nil),
 		crlChainRemoved: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "crl_chain", "removed_total"),
@@ -397,7 +397,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 				"the same way, which is why it is worth an alert. The log line names which cause "+
 				"fired, and the remedies differ: fix the file or the URL list, or re-import the "+
 				"CA bundle. An incomplete bundle moves this counter and "+
-				"openvoxca_crl_chain_discarded_total together.",
+				"vx_cadno_crl_chain_discarded_total together.",
 			nil, nil),
 		crlChainFetchSuccess: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "crl_chain", "fetch_last_success_timestamp_seconds"),
@@ -418,10 +418,10 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 				"expired one, or the CA certificate's own CRL; or, in a round whose CRLs together "+
 				"would push the published upstream chain past 4 MiB, every entry that would "+
 				"otherwise have succeeded. The log line names the reason. A merge that fails on the "+
-				"lock or storage counts in openvoxca_crl_update_failures_total instead, not here. A "+
+				"lock or storage counts in vx_cadno_crl_update_failures_total instead, not here. A "+
 				"failing entry never blocks revocation or shrinks the published chain; only an "+
 				"authoritative round can remove an ancestor, counted by "+
-				"openvoxca_crl_chain_removed_total.",
+				"vx_cadno_crl_chain_removed_total.",
 			[]string{"url"}, nil),
 		crlChainRegressed: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "crl_chain", "regressed_total"),
@@ -529,7 +529,7 @@ func (c *Collector) Describe(ch chan<- *prometheus.Desc) {
 
 // Collect implements prometheus.Collector. It gathers a fresh snapshot of CA
 // state under its own deadline and emits the corresponding metrics. A gather
-// failure is reported via openvoxca_collector_scrape_success rather than
+// failure is reported via vx_cadno_collector_scrape_success rather than
 // aborting the whole /metrics response, so the Go/process/HTTP metrics still
 // scrape even when storage is momentarily unavailable, and the storage-derived
 // series are those of the last successful gather for up to staleSnapshotLimit.
@@ -628,7 +628,7 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	// configured. Emitting it after the return would give absence a second
 	// meaning, "the last gather failed", which is the ambiguity crlChainLastRead
 	// above is placed here to avoid. It would also reset
-	// OpenVoxCAManagedCertificateNeverIssued's `for` clock on every storage blip,
+	// VxCadnoManagedCertificateNeverIssued's `for` clock on every storage blip,
 	// suppressing the alert during exactly the outages that also stop issuance.
 	//
 	// ManagedCerts is written once during startup, before the listener binds and
@@ -986,7 +986,7 @@ func parseCert(pemData []byte) (*x509.Certificate, error) {
 // parseCRL decodes a PEM-encoded X.509 CRL, taking the first block.
 //
 // The cache reads whichever block this CA signed most recently (ca.selectOwnCRL)
-// rather than block 0, so openvoxca_crl_number and openvoxca_crl_cached_number
+// rather than block 0, so vx_cadno_crl_number and vx_cadno_crl_cached_number
 // agree only while block 0 is that block — which it is on any CA whose chain was
 // written by import or a re-sign, both of which put ours first. On a
 // hand-assembled blob that leads with an ancestor the two describe different

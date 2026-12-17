@@ -21,12 +21,12 @@
 package constants
 
 // MetricsNamespace is the Prometheus namespace every openvox-ca metric is
-// registered under, so each series is exported as openvoxca_<subsystem>_<name>.
+// registered under, so each series is exported as vx_cadno_<subsystem>_<name>.
 // It is an operator-facing contract: dashboards, recording rules and the
 // shipped mixin's alerts all match on it.
-const MetricsNamespace = "openvoxca"
+const MetricsNamespace = "vx_cadno"
 
-// OpenBaoAuthenticatedMetric is the one openvoxca_* family the isolated signer
+// OpenBaoAuthenticatedMetric is the one vx_cadno_* family the isolated signer
 // reports over its Metrics RPC: the OpenBao Transit session's state, which only
 // the process holding the token manager can see. The signer registers it and
 // the frontend's exporter lets it through, and nothing else in the namespace,

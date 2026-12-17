@@ -362,7 +362,7 @@ var _ = Describe("a server whose file_export writes into its own cadir", func() 
 //
 // With the metrics exporter on, because the metrics are wired on a branch of
 // their own (fileexport.NewMetrics only when the exporter exists) and they are
-// the only input OpenVoxCAFileExportStale has. A serve run without
+// the only input VxCadnoFileExportStale has. A serve run without
 // metrics_listen skips that branch, so dropping it, passing nil, or a
 // registration that collides and panics would all pass a spec that only
 // checked the files.
@@ -406,10 +406,10 @@ var _ = Describe("the serve command with file_export configured", func() {
 		}
 		for _, p := range []string{crlPath, certPath} {
 			Eventually(scrape).WithTimeout(10*time.Second).Should(MatchRegexp(
-				`(?m)^openvoxca_file_export_syncs_total\{path="%s",result="success"\} [1-9]`,
+				`(?m)^vx_cadno_file_export_syncs_total\{path="%s",result="success"\} [1-9]`,
 				regexp.QuoteMeta(p)), "the sync of %s must be counted on the CA's own registry", p)
 			Eventually(scrape).WithTimeout(10 * time.Second).Should(MatchRegexp(
-				`(?m)^openvoxca_file_export_last_success_timestamp_seconds\{path="%s"\} `,
+				`(?m)^vx_cadno_file_export_last_success_timestamp_seconds\{path="%s"\} `,
 				regexp.QuoteMeta(p)))
 		}
 	})

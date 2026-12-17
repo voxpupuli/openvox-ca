@@ -192,7 +192,7 @@ openvox-ca-ctl revoke --certname agent.example.com
 # With superseded_cert_revoke_after_sec set, --certname does reach a predecessor
 # still inside its overlap window, so this is for the cases it cannot: a
 # supersession that was never recorded, or an immediate revocation that failed
-# (openvoxca_supersede_failures_total is what tells you either exists), a
+# (vx_cadno_supersede_failures_total is what tells you either exists), a
 # certificate replaced by signing a request queued under allow_duplicate_certs
 # (nothing counts it; the INFO line "Accepting a duplicate certificate request"
 # names the serial), and cutting an active window short for a certificate you
@@ -210,8 +210,8 @@ openvox-ca-ctl revoke --serial 472C95FAA0DAE424BD7E911E26066010 --force
 # while a subject holds either, PUT /certificate_request refuses it with a 400
 # (unless allow_duplicate_certs is set). The delete happens even if the revocation
 # fails, and clean still reports success, so watch
-# openvoxca_clean_failures_total{step} (the shipped mixin's
-# OpenVoxCACleanIncomplete), and read the server log's "Clean:" WARN lines for
+# vx_cadno_clean_failures_total{step} (the shipped mixin's
+# VxCadnoCleanIncomplete), and read the server log's "Clean:" WARN lines for
 # the subject: a certificate that could not be revoked
 # stays a valid credential until it expires, and it is no longer in storage
 # to clean again. See docs/api.md for the state that causes it. To recover, fix
@@ -959,7 +959,7 @@ get wrong:
 2. **Wait for every replica to reload the CRL.** Each holds its own CRL cache,
    so a revocation made elsewhere is not honoured until the process reloads it,
    which it does within `crl_sync_interval_sec` (60 seconds by default). A
-   replica whose `openvoxca_crl_sync_failures_total` keeps rising keeps the CRL
+   replica whose `vx_cadno_crl_sync_failures_total` keeps rising keeps the CRL
    it already holds: restart it. Even afterwards a pre-signed OCSP response
    already handed out can vouch for the revoked serial for up to another four
    hours.

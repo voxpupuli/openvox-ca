@@ -240,7 +240,7 @@ The service also sets `MemoryDenyWriteExecute=yes` and `UMask=0077`, and on a pa
 
 It applies a third time, and there the consequence is worse. A [`serving_cert`](configuration.md#openvox-cas-own-serving-certificate) file store always needs the same `ReadWritePaths=` drop-in: it must sit outside the `cadir`, which openvox-ca reserves against every file store, and the CA directory is the only path the unit makes writable. An unwritable serving store is **fatal** — openvox-ca refuses to start rather than logging and retrying, because the listener has nothing to present. A managed certificate in the same position is merely retried on the next pass.
 
-A [file export](file-export.md) target needs the drop-in too, for the directory that holds it. Without it every sync fails and `OpenVoxCAFileExportStale` fires, but openvox-ca keeps serving.
+A [file export](file-export.md) target needs the drop-in too, for the directory that holds it. Without it every sync fails and `VxCadnoFileExportStale` fires, but openvox-ca keeps serving.
 
 Check your changes with:
 

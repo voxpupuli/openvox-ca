@@ -204,15 +204,15 @@ material in a Secret or ConfigMap that any pod can mount.
 ## Metrics and alerting
 
 When the [Prometheus exporter](metrics.md) is enabled, each sync of each target
-is counted in `openvoxca_file_export_syncs_total{path,result}`, and per-target
+is counted in `vx_cadno_file_export_syncs_total{path,result}`, and per-target
 `last_success_timestamp_seconds` and `last_error_timestamp_seconds` gauges
 record the most recent outcomes. A success means the file was confirmed to
 hold the current material, whether or not it had to be rewritten, so
-`time() - openvoxca_file_export_last_success_timestamp_seconds` is how stale
+`time() - vx_cadno_file_export_last_success_timestamp_seconds` is how stale
 the file may be.
 
 The [monitoring mixin](https://github.com/voxpupuli/openvox-ca/tree/main/mixin)
-ships one alert, `OpenVoxCAFileExportStale` (warning). It fires when a target
+ships one alert, `VxCadnoFileExportStale` (warning). It fires when a target
 has not been confirmed current for more than ten minutes and stays so for five
 more, or when a target has not succeeded once in the five minutes since openvox-ca
 started. It covers failed writes, failed storage reads and a write that never

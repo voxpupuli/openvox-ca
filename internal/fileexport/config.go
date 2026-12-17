@@ -41,7 +41,7 @@
 // make the consumer fail closed at once rather than when the old CRL expires,
 // which on the default 30-day validity is days away. The
 // last_success_timestamp_seconds gauge, stamped every time a target is
-// confirmed current, is what OpenVoxCAFileExportStale alerts on.
+// confirmed current, is what VxCadnoFileExportStale alerts on.
 package fileexport
 
 import "github.com/voxpupuli/openvox-ca/internal/fileexport/fileexportconfig"

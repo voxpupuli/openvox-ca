@@ -87,7 +87,7 @@ var _ = Describe("sweepSupersededOnce", func() {
 		Expect(out).NotTo(ContainSubstring("stopped by shutdown"))
 	})
 
-	// The OpenVoxCASupersedeFailing runbook reads the sweep's warning as a
+	// The VxCadnoSupersedeFailing runbook reads the sweep's warning as a
 	// storage fault, so a pass that a shutdown ended must not emit it.
 	It("logs a pass that a shutdown ended as stopped, not failed", func() {
 		c, store := newRefresherTestCA()

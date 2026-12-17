@@ -24,7 +24,7 @@ import (
 )
 
 // metricsNamespace is the namespace internal/metrics registers under, so the
-// export series appear alongside the other openvoxca_* metrics.
+// export series appear alongside the other vx_cadno_* metrics.
 const (
 	metricsNamespace = constants.MetricsNamespace
 	metricsSubsystem = "k8s_export"
@@ -72,7 +72,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 // Prometheus does not export a child that has never been touched, so a target
 // nothing has ever recorded against is an absent series -- and no PromQL
 // comparison matches an absence. Publishing these at zero is what lets
-// OpenVoxCAKubernetesExportNotRunning tell a configured target that has never
+// VxCadnoKubernetesExportNotRunning tell a configured target that has never
 // been attempted from one that is not configured at all; see that rule in
 // mixin/alerts.libsonnet for the argument in full.
 //

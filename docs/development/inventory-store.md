@@ -565,13 +565,13 @@ therefore what bounds how long an edit can go unnoticed.
 What a mismatch then does depends on the caller. At `CA.Init` it returns
 `ErrInventoryTampered` and startup fails. On the periodic path it does **not**
 fail closed: `VerifyInventory` counts it into
-`openvoxca_inventory_verify_failures_total{reason="tampered"}`,
+`vx_cadno_inventory_verify_failures_total{reason="tampered"}`,
 `verifyInventoryOnce` logs `Inventory verification failed` at `Warn`, and the CA
 keeps serving. Where the OCSP index sync also runs, it meets the same mismatch
-and counts it into `openvoxca_ocsp_index_sync_failures_total` as well.
+and counts it into `vx_cadno_ocsp_index_sync_failures_total` as well.
 
 The signal to alert on is that `tampered` reason, which the shipped
-`OpenVoxCAInventoryTampered` alert pages on. It is specific: an inventory that
+`VxCadnoInventoryTampered` alert pages on. It is specific: an inventory that
 cannot be read at all counts under `reason="read_error"` instead, so an
 unreachable backend does not look like tampering. The storage layer's own
 warning — `inventory HMAC mismatch; integrity check failed`, carrying a
@@ -580,12 +580,12 @@ the record that says which scheme failed.
 
 Other paths still report a mismatch under another name. On filesystem a
 revocation that meets one reads through a verifying call, so the failure lands
-in `openvoxca_crl_update_failures_total` and can raise
-`OpenVoxCACRLUpdateFailing` once a second failure follows within its window (see
+in `vx_cadno_crl_update_failures_total` and can raise
+`VxCadnoCRLUpdateFailing` once a second failure follows within its window (see
 [storage-retry alerts](../metrics.md#storage-retry-alerts)), naming a tamper
 signal a CRL problem; and the OCSP index sync's counter rises for any failed
 read, a mismatch included. A refused start aborts before the metrics listener binds, so it shows up as
-`OpenVoxCAExporterDown` (or a bare `absent(up)`) rather than `OpenVoxCANotReady`.
+`VxCadnoExporterDown` (or a bare `absent(up)`) rather than `VxCadnoNotReady`.
 
 Several read paths do not verify at all. `SerialExists` reads through
 `inventoryEntriesLocked`, which checks nothing on any backend.

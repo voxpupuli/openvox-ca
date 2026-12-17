@@ -328,7 +328,7 @@ func losesCoverage(current, candidate *api.ClientCRLSet, now time.Time) bool {
 // the intermediate and so is discarded. The chain then has an issuer with no
 // CRL and every client is refused, with full anchor coverage reported here.
 // Nothing at load time can distinguish that from a healthy entry;
-// openvoxca_client_crl_refusals_total is what reports it, because by then a
+// vx_cadno_client_crl_refusals_total is what reports it, because by then a
 // client has actually been turned away.
 func warnAboutCRLCoverage(entry *config.ClientCA, policy string, crls []*x509.RevocationList,
 	anchors []*x509.Certificate,
@@ -625,7 +625,7 @@ func newClientCRLMetrics(reg prometheus.Registerer) *clientCRLMetrics {
 				"a domain without CRLs is correct there and publishing 0 would alert on a healthy " +
 				"server. This does NOT report partial coverage: whether an uncovered anchor matters " +
 				"depends on chains that have not arrived, so a domain can read 1 while clients of " +
-				"one of its anchors are refused. openvoxca_client_crl_refusals_total is the signal " +
+				"one of its anchors are refused. vx_cadno_client_crl_refusals_total is the signal " +
 				"for that, because it counts refusals that actually happened.",
 		}, []string{"client_ca"}),
 		refusals: prometheus.NewCounterVec(prometheus.CounterOpts{

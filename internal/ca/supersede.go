@@ -92,7 +92,7 @@ var ErrCertSuperseded = fmt.Errorf("%w: superseded and awaiting revocation", Err
 // copy to fall back on, and admitting a renewal here is the one decision that
 // cannot be walked back later. The cost is that a store whose superseded key
 // alone is unreadable refuses renewals while the rest of the CA keeps serving;
-// that is loud (counted into supersedeFailures, so OpenVoxCASupersedeFailing
+// that is loud (counted into supersedeFailures, so VxCadnoSupersedeFailing
 // fires) and the remedy is in docs/storage-backends.md. An *absent* list is not
 // a failure — it is the steady state of every CA that has never enabled a
 // window, and it is the common case this stays cheap for.
@@ -365,7 +365,7 @@ func (c *CA) ReconcileSuperseded(ctx context.Context) (int, error) {
 		// entries, and the entries it failed go back on the list still due,
 		// so the next step would only pick them up and fail again. Stopping
 		// also keeps a failing pass to one crl_update_failures increment
-		// however large the backlog, which OpenVoxCACRLUpdateFailing's
+		// however large the backlog, which VxCadnoCRLUpdateFailing's
 		// description relies on. The next pass retries them.
 		if err != nil || !step.more || step.unwritten {
 			break
@@ -753,7 +753,7 @@ func (c *CA) drainDueLocked(ctx context.Context, due []supersededEntry) drainOut
 		// Every affected identity is named, not just counted. These
 		// certificates are still valid credentials past the window their
 		// supersession granted them, so "which ones" is the question
-		// OpenVoxCASupersedeFailing sends an operator to the log to answer, and
+		// VxCadnoSupersedeFailing sends an operator to the log to answer, and
 		// that alert's runbook closes by telling them to retire what the sweep
 		// will not with `openvox-ca-ctl revoke --serial <hex>` — which needs a
 		// serial this line has to carry. The per-entry loop named each one as
@@ -902,7 +902,7 @@ func (c *CA) PendingSupersessions(ctx context.Context) (int, error) {
 // and each sweep that left an entry unrevoked or discarded one it never could
 // revoke. A rising value means a replaced certificate may still be a valid
 // credential; the metrics exporter surfaces it as
-// openvoxca_supersede_failures_total.
+// vx_cadno_supersede_failures_total.
 func (c *CA) SupersedeFailures() uint64 {
 	return c.supersedeFailures.Load()
 }

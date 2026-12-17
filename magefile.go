@@ -8963,46 +8963,46 @@ func (Test) Unit() error {
 // an addition, which is allowed; add it here when it ships, so that it is
 // protected from then on.
 var publishedMixinAlerts = []string{
-	"OpenVoxCAExporterDown",
-	"OpenVoxCAScrapeFailing",
-	"OpenVoxCANotReady",
-	"OpenVoxCADestructiveOperationsHigh",
-	"OpenVoxCACleanIncomplete",
-	"OpenVoxCAOpenBaoUnauthenticated",
-	"OpenVoxCASignerUnresponsive",
-	"OpenVoxCACertificateExpiringSoon",
-	"OpenVoxCACertificateExpiringCritical",
-	"OpenVoxCACRLExpiringSoon",
-	"OpenVoxCACRLExpired",
-	"OpenVoxCAUpstreamCRLExpiringSoon",
-	"OpenVoxCAUpstreamCRLExpired",
-	"OpenVoxCAUpstreamCRLDiscarded",
-	"OpenVoxCAUpstreamCRLRegressed",
-	"OpenVoxCAUpstreamCRLRemoved",
-	"OpenVoxCAUpstreamCRLNeverRead",
-	"OpenVoxCAUpstreamCRLRefreshFailing",
-	"OpenVoxCAUpstreamCRLFetchFailing",
-	"OpenVoxCAUpstreamCRLNeverFetched",
-	"OpenVoxCAUpstreamCRLFetchStale",
-	"OpenVoxCAClientCRLUnusable",
-	"OpenVoxCAClientCRLStale",
-	"OpenVoxCAClientCRLRefusals",
-	"OpenVoxCALeafCertificateExpiringSoon",
-	"OpenVoxCALeafCertificateExpiringCritical",
-	"OpenVoxCALeafCertificateExpired",
-	"OpenVoxCACertificateRequestPending",
-	"OpenVoxCACRLUpdateFailing",
-	"OpenVoxCASupersedeFailing",
-	"OpenVoxCACRLSyncFailing",
-	"OpenVoxCAOCSPIndexSyncFailing",
-	"OpenVoxCAInventoryTampered",
-	"OpenVoxCAInventoryUnreadable",
-	"OpenVoxCACRLStale",
-	"OpenVoxCAKubernetesExportFailing",
-	"OpenVoxCAKubernetesExportNotRunning",
-	"OpenVoxCAFileExportStale",
-	"OpenVoxCAManagedCertificateNeverIssued",
-	"OpenVoxCAManagedCertificateReissueFailing",
+	"VxCadnoExporterDown",
+	"VxCadnoScrapeFailing",
+	"VxCadnoNotReady",
+	"VxCadnoDestructiveOperationsHigh",
+	"VxCadnoCleanIncomplete",
+	"VxCadnoOpenBaoUnauthenticated",
+	"VxCadnoSignerUnresponsive",
+	"VxCadnoCertificateExpiringSoon",
+	"VxCadnoCertificateExpiringCritical",
+	"VxCadnoCRLExpiringSoon",
+	"VxCadnoCRLExpired",
+	"VxCadnoUpstreamCRLExpiringSoon",
+	"VxCadnoUpstreamCRLExpired",
+	"VxCadnoUpstreamCRLDiscarded",
+	"VxCadnoUpstreamCRLRegressed",
+	"VxCadnoUpstreamCRLRemoved",
+	"VxCadnoUpstreamCRLNeverRead",
+	"VxCadnoUpstreamCRLRefreshFailing",
+	"VxCadnoUpstreamCRLFetchFailing",
+	"VxCadnoUpstreamCRLNeverFetched",
+	"VxCadnoUpstreamCRLFetchStale",
+	"VxCadnoClientCRLUnusable",
+	"VxCadnoClientCRLStale",
+	"VxCadnoClientCRLRefusals",
+	"VxCadnoLeafCertificateExpiringSoon",
+	"VxCadnoLeafCertificateExpiringCritical",
+	"VxCadnoLeafCertificateExpired",
+	"VxCadnoCertificateRequestPending",
+	"VxCadnoCRLUpdateFailing",
+	"VxCadnoSupersedeFailing",
+	"VxCadnoCRLSyncFailing",
+	"VxCadnoOCSPIndexSyncFailing",
+	"VxCadnoInventoryTampered",
+	"VxCadnoInventoryUnreadable",
+	"VxCadnoCRLStale",
+	"VxCadnoKubernetesExportFailing",
+	"VxCadnoKubernetesExportNotRunning",
+	"VxCadnoFileExportStale",
+	"VxCadnoManagedCertificateNeverIssued",
+	"VxCadnoManagedCertificateReissueFailing",
 }
 
 var publishedMixinConfigKeys = []string{
@@ -9046,7 +9046,7 @@ var publishedMixinConfigKeys = []string{
 	"ocspIndexSyncThreshold",
 	"ocspIndexSyncWindow",
 	"openBaoUnauthenticatedFor",
-	"openvoxCASelector",
+	"vxCadnoSelector",
 	"pendingFor",
 	"readyFor",
 	"scrapeFor",
@@ -9119,7 +9119,7 @@ type mixinRendering struct{ rendered, override, tests string }
 // relative to that file, hence the ../ there. The second rendering exists
 // because some rule terms change nothing at the default configuration:
 // upstreamCRLExpiryWarningSeconds is a floor that defaults to 0, so only a
-// non-zero one can show the floor arm of OpenVoxCAUpstreamCRLExpiringSoon
+// non-zero one can show the floor arm of VxCadnoUpstreamCRLExpiringSoon
 // doing anything. It also moves upstreamCRLExpiryWarningFraction off its
 // default, so the cases there show the rule reads that key too.
 var mixinRenderings = []mixinRendering{
@@ -9151,7 +9151,7 @@ func unwiredMixinSuites(suites []string, renderings []mixinRendering) []string {
 // mixin/tests.yaml). It renders twice, the second time with a one-day
 // upstreamCRLExpiryWarningSeconds and a fraction of a fifth, and runs
 // mixin/tests-floor.yaml against that: the floor defaults to 0, where its arm
-// of OpenVoxCAUpstreamCRLExpiringSoon changes nothing a test could see.
+// of VxCadnoUpstreamCRLExpiringSoon changes nothing a test could see.
 //
 // The mixin ships rules but no Go code, so nothing else in the suite would
 // notice a malformed selector substitution, or an expression that parses fine
