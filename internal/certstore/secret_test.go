@@ -52,7 +52,7 @@ func (s stubCA) GetCACert(context.Context) ([]byte, error) { return s.pem, s.err
 // managedCertFieldManagerName is the field manager these specs seed and assert
 // against. Named once: a fixture that spelled it differently from production
 // would test nothing, and would look exactly like a passing spec.
-const managedCertFieldManagerName = "cadno-managed-certs"
+const managedCertFieldManagerName = "vx-cadno-managed-certs"
 
 // beta1ManagedCertFieldManagerName is the field manager v1.0.0-beta1 applied
 // under (#738), which the store still accepts as its own.
@@ -231,7 +231,7 @@ var _ = Describe("SecretStore", func() {
 
 			sec := get()
 			Expect(sec.Labels).To(HaveKeyWithValue("app", "puppetserver"))
-			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
+			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "vx-cadno"))
 			Expect(sec.Annotations).To(HaveKeyWithValue("owner", "platform"))
 		})
 
@@ -240,7 +240,7 @@ var _ = Describe("SecretStore", func() {
 				Labels: map[string]string{"app.kubernetes.io/managed-by": "someone-else"},
 			}).Save(ctx, []byte("CERT"), []byte("KEY"))).To(Succeed())
 
-			Expect(get().Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
+			Expect(get().Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "vx-cadno"))
 		})
 
 		// The chain is read before anything is applied, so a chain that cannot
@@ -459,7 +459,7 @@ var _ = Describe("SecretStore", func() {
 			seedBeta1("BETA1", "BETA1-KEY")
 			Expect(newStore(beta1Config()).Save(ctx, []byte("CERT"), []byte("KEY"))).To(Succeed())
 			Expect(get().Data).To(HaveKeyWithValue("tls.crt", []byte("CERT")))
-			Expect(get().Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
+			Expect(get().Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "vx-cadno"))
 		})
 
 		It("releases beta1's field manager once it has written, including the fields it left unchanged", func() {
@@ -552,7 +552,7 @@ var _ = Describe("SecretStore", func() {
 
 				sec := get()
 				Expect(applyManagers()).To(ConsistOf(managedCertFieldManagerName))
-				Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
+				Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "vx-cadno"))
 				Expect(sec.Data).To(HaveKeyWithValue("tls.crt", []byte("BETA1")))
 				Expect(sec.Data).To(HaveKeyWithValue("tls.key", []byte("BETA1-KEY")))
 			})
@@ -619,7 +619,7 @@ var _ = Describe("SecretStore", func() {
 			sec := get()
 			Expect(sec.Labels).NotTo(HaveKey("tier"))
 			Expect(sec.Labels).To(HaveKeyWithValue("app", "puppetserver"))
-			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
+			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "vx-cadno"))
 		})
 
 		// The same guarantee for annotations, which had none -- and the reason
@@ -665,7 +665,7 @@ var _ = Describe("SecretStore", func() {
 			// The labels are untouched by an annotation change, including the
 			// mandatory one -- a removal that reached across would be worse
 			// than one that did not happen.
-			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
+			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "vx-cadno"))
 		})
 	})
 })

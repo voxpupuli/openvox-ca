@@ -6,7 +6,7 @@ something from you before or after you upgrade.
 
 ## From v1.0.0-beta1
 
-v1.0.0-beta2 is the first release under the project's new name, Cadno
+v1.0.0-beta2 is the first release under the project's new name, vx-cadno
 ([#738](https://github.com/voxpupuli/openvox-ca/issues/738)). The
 compatibility promise v1.0.0-beta1 made was withdrawn for the rename and is
 made again from v1.0.0-beta2; see [what the version number
@@ -34,7 +34,7 @@ names do not carry the project's name.
 ### Kubernetes: the managed-by label and field managers
 
 - Objects openvox-ca maintains in a cluster are labelled
-  `app.kubernetes.io/managed-by=cadno` rather than `=openvox-ca`. That covers
+  `app.kubernetes.io/managed-by=vx-cadno` rather than `=openvox-ca`. That covers
   the [Kubernetes export](kubernetes-export.md) targets, the Secrets of
   [managed certificates](configuration.md#managed-certificates) and the
   Secret of the [serving certificate](configuration.md#openvox-cas-own-serving-certificate).
@@ -43,7 +43,7 @@ names do not carry the project's name.
   for renewal. Objects that nothing applies to any more, such as a target you
   have since removed from the configuration, keep the old label. Until the
   first pass has run, and for those leftovers, select on both values:
-  `-l 'app.kubernetes.io/managed-by in (cadno,openvox-ca)'`. Before you update
+  `-l 'app.kubernetes.io/managed-by in (vx-cadno,openvox-ca)'`. Before you update
   any selector, policy or dashboard that matches the old value, check that the
   move has finished:
   `kubectl get secret,configmap -A -l app.kubernetes.io/managed-by=openvox-ca`
@@ -51,9 +51,9 @@ names do not carry the project's name.
   not reach is logged with a warning, "Could not move a managed certificate's
   store to the names this release writes under", on every pass until it
   succeeds.
-- The Kubernetes export applies under the field manager `cadno` by default,
+- The Kubernetes export applies under the field manager `vx-cadno` by default,
   rather than `openvox-ca`. Managed certificates and the serving certificate
-  apply under `cadno-managed-certs` rather than `openvox-ca-managed-certs`. A
+  apply under `vx-cadno-managed-certs` rather than `openvox-ca-managed-certs`. A
   Secret beta1 wrote is still recognised as its own, without
   `adopt_existing`. After its first write under the new name, beta2 releases
   everything the old name still owns, so a label or annotation you later
@@ -68,5 +68,5 @@ names do not carry the project's name.
 
 Requests openvox-ca makes, such as fetching upstream CRLs from
 [`crl_chain.urls`](configuration.md#fetching-upstream-crls), send
-`User-Agent: cadno/<version>` rather than `openvox-ca/<version>`. Update any
+`User-Agent: vx-cadno/<version>` rather than `openvox-ca/<version>`. Update any
 server-side rule that matches on it.

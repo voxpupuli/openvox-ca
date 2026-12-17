@@ -244,7 +244,7 @@ func checkDir(path string) error {
 	// filesystem is mounted read-only. AtomicWriteFile creates its temporary
 	// file in this same directory, so this probe is the same operation the write
 	// will perform.
-	probe, err := os.CreateTemp(dir, ".cadno-writable-*")
+	probe, err := os.CreateTemp(dir, ".vx-cadno-writable-*")
 	if err != nil {
 		return fmt.Errorf("the directory for %s is not writable by this process: %s "+
 			"(it will hold a private key, so check ownership and mode rather than "+

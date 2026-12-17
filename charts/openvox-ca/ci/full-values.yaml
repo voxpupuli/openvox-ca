@@ -104,7 +104,7 @@ metrics:
 
 kubernetesExport:
   enabled: true
-  fieldManager: cadno
+  fieldManager: vx-cadno
   targets:
     - kind: Secret
       metadata:
