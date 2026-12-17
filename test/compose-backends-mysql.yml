@@ -14,7 +14,7 @@ name: openvox-ca-backends-mysql
 
 services:
   mysql:
-    image: docker.io/mysql:26.7.0@sha256:66aec17cd21a956029b83f083b813073859e8355dc1a00e55df6ba02f0e32345
+    image: docker.io/mysql:26.10.0@sha256:b2d806b60b499a55279a781a292f057263190c4a769e81cd18af013b31ebee92
     environment:
       MYSQL_ROOT_PASSWORD: root
       MYSQL_DATABASE: puppetca
