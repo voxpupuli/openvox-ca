@@ -353,12 +353,6 @@ var _ = Describe("SecretStore", func() {
 			Expect(get().Data).To(HaveKeyWithValue("tls.crt", []byte("CERT-2")))
 		})
 
-		// The upgrade from v1.0.0-beta1, which applied under the field manager
-		// name the project used before the rename (#738). A Secret beta1 wrote
-		// carries only that entry, so without the legacy accept the store reads
-		// it as foreign, applies unforced, and conflicts on every key beta1
-		// owns, unless adopt_existing is set. The seeded entry is a real apply
-		// under the old name, as beta1 made it, rather than a hand-built one.
 		// The second half of the ownership test, which the specs above leave to
 		// prose. A managedFields entry under one of our manager names but a
 		// non-Apply operation is somebody running `kubectl --field-manager`,
