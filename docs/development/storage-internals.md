@@ -348,7 +348,7 @@ Lock names, holders, and ordering are documented in
 - **MySQL/MariaDB** uses named locks via `GET_LOCK` / `RELEASE_LOCK` on a
   dedicated connection. The lock name is mapped to a stable identifier within
   MySQL's 64-character `GET_LOCK` limit, partitioned on the same principle:
-  `openvox-ca:0:<name>` for a reserved singleton, `openvox-ca:1:<128-bit hex>`
+  `cadno:0:<name>` for a reserved singleton, `cadno:1:<128-bit hex>`
   for everything else; acquisition polls with a one-second
   server-side wait so caller-context cancellation is honoured. Concurrent
   inventory appends serialise on a `FOR UPDATE` transaction; an InnoDB deadlock

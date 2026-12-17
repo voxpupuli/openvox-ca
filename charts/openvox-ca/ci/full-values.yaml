@@ -104,7 +104,7 @@ metrics:
 
 kubernetesExport:
   enabled: true
-  fieldManager: openvox-ca
+  fieldManager: cadno
   targets:
     - kind: Secret
       metadata:

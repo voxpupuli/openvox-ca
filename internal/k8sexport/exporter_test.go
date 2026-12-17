@@ -25,8 +25,10 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/prometheus/client_golang/prometheus"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	accorev1 "k8s.io/client-go/applyconfigurations/core/v1"
 	"k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
 
@@ -116,7 +118,7 @@ var _ = Describe("Exporter", func() {
 		Expect(sec.Data).To(HaveKeyWithValue("ca.crl", []byte("CRL-PEM")))
 		Expect(string(sec.Type)).To(Equal("Opaque"))
 		Expect(sec.Labels).To(HaveKeyWithValue("app", "demo"))
-		Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "openvox-ca"))
+		Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
 	})
 
 	It("does not set the type when none is configured, so it is not owned", func() {
@@ -152,7 +154,7 @@ var _ = Describe("Exporter", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cm.Data).To(HaveKeyWithValue("openvox.crl", "CRL-PEM"))
 		Expect(cm.Data).NotTo(HaveKey("ca.crt"))
-		Expect(cm.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "openvox-ca"))
+		Expect(cm.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
 	})
 
 	It("uses the default namespace for targets without one", func() {
@@ -323,7 +325,7 @@ var _ = Describe("Exporter", func() {
 
 		sec, err := client.CoreV1().Secrets("ns1").Get(ctx, "trust", metav1.GetOptions{})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "openvox-ca"))
+		Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
 	})
 
 	It("propagates configured annotations onto applied objects", func() {
@@ -603,6 +605,196 @@ var _ = Describe("Exporter", func() {
 		}}}
 		mustValidate(cfg)
 		Expect(func() { k8sexport.InitTargetMetrics(*cfg, nil) }).NotTo(Panic())
+	})
+})
+
+// v1.0.0-beta1 applied exports under the default field manager "openvox-ca"
+// and the label value of the same name (#738). Each seed is what beta1 wrote:
+// some values the next export repeats (ca.crt, the type, the labels it kept)
+// and one it changes (the CRL), because server-side apply treats the two
+// differently -- a changed value moves to the forcing manager, a repeated one
+// is shared with the old manager and would stay owned by it for good.
+var _ = Describe("Exporter, upgrading from v1.0.0-beta1", func() {
+	const beta1Manager = "openvox-ca"
+
+	var (
+		ctx    context.Context
+		client *fake.Clientset
+		src    stubSource
+	)
+
+	BeforeEach(func() {
+		ctx = context.Background()
+		client = fake.NewClientset()
+		src = stubSource{cert: []byte("CERT-PEM"), crl: []byte("CRL-PEM")}
+	})
+
+	beta1Labels := map[string]string{
+		"app.kubernetes.io/managed-by": "openvox-ca", "app": "demo", "tier": "edge",
+	}
+	beta1Data := map[string]string{"ca.crt": "CERT-PEM", "ca.crl": "BETA1-CRL-PEM"}
+
+	seedSecret := func() {
+		GinkgoHelper()
+		data := map[string][]byte{}
+		for k, v := range beta1Data {
+			data[k] = []byte(v)
+		}
+		_, err := client.CoreV1().Secrets("ns1").Apply(ctx,
+			accorev1.Secret("trust", "ns1").WithType("Opaque").WithLabels(beta1Labels).WithData(data),
+			metav1.ApplyOptions{FieldManager: beta1Manager})
+		Expect(err).NotTo(HaveOccurred())
+	}
+
+	target := func(kind string, labels map[string]string) *k8sexport.Config {
+		GinkgoHelper()
+		t := k8sexport.Target{
+			Kind:     kind,
+			Metadata: k8sexport.Metadata{Name: "trust", Namespace: "ns1", Labels: labels},
+			Cert:     true, CRL: true,
+		}
+		if kind == k8sexport.KindSecret {
+			t.Type = "Opaque"
+		}
+		cfg := &k8sexport.Config{Targets: []k8sexport.Target{t}}
+		Expect(cfg.Validate()).To(Succeed())
+		return cfg
+	}
+
+	applyManagers := func(managed []metav1.ManagedFieldsEntry) []string {
+		var out []string
+		for _, f := range managed {
+			if f.Operation == metav1.ManagedFieldsOperationApply {
+				out = append(out, f.Manager)
+			}
+		}
+		return out
+	}
+
+	getSecret := func() *corev1.Secret {
+		GinkgoHelper()
+		sec, err := client.CoreV1().Secrets("ns1").Get(ctx, "trust", metav1.GetOptions{})
+		Expect(err).NotTo(HaveOccurred())
+		return sec
+	}
+
+	keptLabels := map[string]string{"app": "demo", "tier": "edge"}
+
+	// The takeover every upgraded object depends on: beta1's CRL differs from
+	// the one exported now, so the apply conflicts unless it forces.
+	It("takes the object over, replacing beta1's values", func() {
+		seedSecret()
+		Expect(k8sexport.New(client, *target(k8sexport.KindSecret, keptLabels), src, "", nil).ExportAll(ctx)).To(Succeed())
+
+		sec := getSecret()
+		Expect(sec.Data).To(HaveKeyWithValue("ca.crl", []byte("CRL-PEM")))
+		Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
+	})
+
+	It("releases beta1's field manager, keeping the values it still exports", func() {
+		seedSecret()
+		Expect(k8sexport.New(client, *target(k8sexport.KindSecret, keptLabels), src, "", nil).ExportAll(ctx)).To(Succeed())
+
+		sec := getSecret()
+		Expect(applyManagers(sec.ManagedFields)).To(ConsistOf("cadno"))
+		Expect(sec.Data).To(HaveKeyWithValue("ca.crt", []byte("CERT-PEM")))
+		Expect(string(sec.Type)).To(Equal("Opaque"))
+		Expect(sec.Labels).To(HaveKeyWithValue("tier", "edge"))
+	})
+
+	It("prunes a label dropped from the target after the upgrade", func() {
+		seedSecret()
+		Expect(k8sexport.New(client, *target(k8sexport.KindSecret, keptLabels), src, "", nil).ExportAll(ctx)).To(Succeed())
+		Expect(k8sexport.New(client, *target(k8sexport.KindSecret, map[string]string{"app": "demo"}), src, "", nil).ExportAll(ctx)).To(Succeed())
+
+		sec := getSecret()
+		Expect(sec.Labels).NotTo(HaveKey("tier"))
+		Expect(sec.Labels).To(HaveKeyWithValue("app", "demo"))
+	})
+
+	It("releases beta1's field manager from a ConfigMap too", func() {
+		_, err := client.CoreV1().ConfigMaps("ns1").Apply(ctx,
+			accorev1.ConfigMap("trust", "ns1").WithLabels(beta1Labels).WithData(beta1Data),
+			metav1.ApplyOptions{FieldManager: beta1Manager})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sexport.New(client, *target(k8sexport.KindConfigMap, keptLabels), src, "", nil).ExportAll(ctx)).To(Succeed())
+
+		cm, err := client.CoreV1().ConfigMaps("ns1").Get(ctx, "trust", metav1.GetOptions{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(applyManagers(cm.ManagedFields)).To(ConsistOf("cadno"))
+		Expect(cm.Data).To(HaveKeyWithValue("ca.crt", "CERT-PEM"))
+		Expect(cm.Labels).To(HaveKeyWithValue("tier", "edge"))
+	})
+
+	// beta1 applied under the configured name, so an exporter with a manager
+	// of its own never wrote as the old default: an "openvox-ca" entry on its
+	// object is another exporter's, and releasing it would prune that
+	// exporter's keys at every export.
+	It("leaves a co-tenant's old-default entry alone when field_manager is its own", func() {
+		_, err := client.CoreV1().Secrets("ns1").Apply(ctx,
+			accorev1.Secret("trust", "ns1").WithData(map[string][]byte{"other-ca.crt": []byte("OTHER")}),
+			metav1.ApplyOptions{FieldManager: beta1Manager})
+		Expect(err).NotTo(HaveOccurred())
+
+		cfg := target(k8sexport.KindSecret, keptLabels)
+		cfg.FieldManager = "platform-trust"
+		Expect(k8sexport.New(client, *cfg, src, "", nil).ExportAll(ctx)).To(Succeed())
+
+		sec := getSecret()
+		Expect(sec.Data).To(HaveKeyWithValue("other-ca.crt", []byte("OTHER")))
+		Expect(applyManagers(sec.ManagedFields)).To(ConsistOf(beta1Manager, "platform-trust"))
+	})
+
+	// The release is one extra apply, made only while the old entry is
+	// there. Counted in patches, since a no-op apply changes nothing visible.
+	It("makes no release apply on an object beta1 never wrote", func() {
+		exp := k8sexport.New(client, *target(k8sexport.KindSecret, keptLabels), src, "", nil)
+		Expect(exp.ExportAll(ctx)).To(Succeed())
+		client.ClearActions()
+
+		Expect(exp.ExportAll(ctx)).To(Succeed())
+		var patches int
+		for _, a := range client.Actions() {
+			if a.GetVerb() == "patch" {
+				patches++
+			}
+		}
+		Expect(patches).To(Equal(1))
+	})
+
+	// The export itself succeeded; a release that fails is retried by the
+	// next one rather than reported as a failed export.
+	It("reports the export as successful when only the release fails", func() {
+		seedSecret()
+		client.PrependReactor("patch", "secrets",
+			func(a ktesting.Action) (bool, runtime.Object, error) {
+				p, ok := a.(ktesting.PatchActionImpl)
+				if !ok || p.GetPatchOptions().FieldManager != beta1Manager {
+					return false, nil, nil
+				}
+				return true, nil, errors.New("apply refused by the spec")
+			})
+
+		Expect(k8sexport.New(client, *target(k8sexport.KindSecret, keptLabels), src, "", nil).ExportAll(ctx)).To(Succeed())
+		sec := getSecret()
+		Expect(sec.Data).To(HaveKeyWithValue("ca.crl", []byte("CRL-PEM")))
+		Expect(applyManagers(sec.ManagedFields)).To(ContainElement(beta1Manager))
+	})
+
+	// An operator who pinned field_manager to the old default is still
+	// applying under it. Releasing that name would be releasing the
+	// exporter's own fields, and every one only it owns would be pruned.
+	It("keeps the old name's fields when field_manager is still set to it", func() {
+		seedSecret()
+		cfg := target(k8sexport.KindSecret, keptLabels)
+		cfg.FieldManager = beta1Manager
+		Expect(k8sexport.New(client, *cfg, src, "", nil).ExportAll(ctx)).To(Succeed())
+
+		sec := getSecret()
+		Expect(applyManagers(sec.ManagedFields)).To(ConsistOf(beta1Manager))
+		Expect(sec.Data).To(HaveKeyWithValue("ca.crt", []byte("CERT-PEM")))
+		Expect(sec.Data).To(HaveKeyWithValue("ca.crl", []byte("CRL-PEM")))
 	})
 })
 

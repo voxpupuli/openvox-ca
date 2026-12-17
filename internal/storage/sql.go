@@ -353,7 +353,7 @@ func openSQLDB(cfg SQLConfig, target sqliteTarget) (*sql.DB, schema.Dialect, err
 		// (otherwise the driver returns raw bytes and ModTime scanning fails).
 		mycfg.ParseTime = true
 		if cfg.TLS != nil {
-			name := fmt.Sprintf("openvox-ca-%d", sqlTLSConfigSeq.Add(1))
+			name := fmt.Sprintf("cadno-%d", sqlTLSConfigSeq.Add(1))
 			if err := mysqldriver.RegisterTLSConfig(name, cfg.TLS); err != nil {
 				return nil, nil, fmt.Errorf("registering mysql tls config: %w", err)
 			}
@@ -1392,17 +1392,17 @@ var reservedLockOrdinals = map[string]int64{
 // old FNV-1a keys got this property by accident, being pseudorandom; the
 // partition has to ask for it.
 //
-// "ovca" in the high 32 bits, which leaves bit 63 clear (0x6f < 0x80) and so
+// "cdno" in the high 32 bits, which leaves bit 63 clear (0x63 < 0x80) and so
 // keeps the reserved half on the correct side of the partition, with the low 32
 // bits free for ordinals. A literal rather than a digest of lockKeyDomain on
 // purpose: deriving it would tie every reserved key to that string, so editing
 // a comment-adjacent constant would silently become a protocol break.
-const reservedLockKeyBase int64 = 0x6f76_6361_0000_0000
+const reservedLockKeyBase int64 = 0x6364_6e6f_0000_0000
 
 // lockKeyDomain prefixes the digest input so a lock key cannot be confused with
 // any other SHA-256 this package derives from a caller-supplied string (the
 // same-host lock filename in fileLockFileName is the one that matters).
-const lockKeyDomain = "openvox-ca/sql-advisory-lock/v1\x00"
+const lockKeyDomain = "cadno/sql-advisory-lock/v1\x00"
 
 // advisoryLockKey maps a lock name to the int64 key that PostgreSQL's
 // pg_advisory_lock family requires. The 64-bit key space is partitioned so that
@@ -1506,9 +1506,9 @@ func (b *SQLBackend) acquireMySQLLock(ctx context.Context, name string) (Unlocke
 // 64-character GET_LOCK name limit, partitioned on the same principle as
 // advisoryLockKey but with room to be stricter:
 //
-//	openvox-ca:0:<name>     reserved: the singleton name, spelled out.
-//	openvox-ca:1:<32 hex>   derived:  SHA-256 of the domain-separated name,
-//	                                  truncated to 128 bits.
+//	cadno:0:<name>     reserved: the singleton name, spelled out.
+//	cadno:1:<32 hex>   derived:  SHA-256 of the domain-separated name,
+//	                             truncated to 128 bits.
 //
 // The class tag is the character between the two colons, so the two forms are
 // disjoint whatever the name contains and a subject lock can never name the
@@ -1538,7 +1538,7 @@ func mysqlLockName(name string) string {
 // MySQL server take the same names and do exclude each other. That is
 // unchanged from the previous scheme, which was equally server-global, and
 // docs/storage-backends.md tells operators not to share a server that way.
-const mysqlLockPrefix = "openvox-ca:"
+const mysqlLockPrefix = "cadno:"
 
 // mysqlLockNameLimit is MySQL's maximum GET_LOCK name length. Every name
 // mysqlLockName produces must fit: the derived form is fixed-width and the

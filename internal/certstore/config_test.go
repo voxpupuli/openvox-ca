@@ -86,6 +86,19 @@ var _ = Describe("the managed_certs configuration", func() {
 		return managed
 	}
 
+	// The reconcile reaches a Secret store's move off v1.0.0-beta1's names
+	// (#738) only through this field. A file store has nothing to move.
+	It("hands a Secret store's beta1 migration to the reconcile, and none to a file store", func() {
+		Expect(build(decode(minimal))[0].MigrateLegacy).NotTo(BeNil())
+		Expect(build(decode(`
+managed_certs:
+  - certname: a.example.com
+    names: [a]
+    renew_before: 720h
+    store: {files: {cert: /c.pem, key: /k.pem}}
+`))[0].MigrateLegacy).To(BeNil())
+	})
+
 	Describe("durations", func() {
 		It("reads Go duration syntax", func() {
 			cfg := decode(`

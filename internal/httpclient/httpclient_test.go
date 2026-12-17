@@ -582,7 +582,7 @@ var _ = Describe("httpclient", func() {
 		DeferCleanup(ts.Close)
 		_, err := get(newClient(config.HTTPClientConfig{}), ts.URL)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(ua.Load()).To(HavePrefix("openvox-ca/"))
+		Expect(ua.Load()).To(HavePrefix("cadno/"))
 	})
 
 	It("refuses to build from a block that does not validate", func() {

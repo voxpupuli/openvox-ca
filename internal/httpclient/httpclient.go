@@ -137,7 +137,7 @@ func New(ctx context.Context, cfg config.HTTPClientConfig, block string) (*Clien
 func (c *Client) Do(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
 	if req.Header.Get("User-Agent") == "" {
-		req.Header.Set("User-Agent", "openvox-ca/"+version.Version)
+		req.Header.Set("User-Agent", "cadno/"+version.Version)
 	}
 	if c.auth != nil {
 		if err := c.auth(req); err != nil {

@@ -142,8 +142,9 @@ type Deps struct {
 // Build turns a validated configuration into the entries internal/ca's
 // reconcile loop walks. Call [Config.Validate] first.
 //
-// Each entry becomes a ca.ManagedCert whose Load and Save are the methods of
-// one concrete store. They are two function fields rather than an interface
+// Each entry becomes a ca.ManagedCert whose Load and Save (and, for a Secret
+// store, MigrateLegacy) are the methods of one concrete store. They are
+// function fields rather than an interface
 // value because the mechanism takes them that way, and it takes them that way
 // deliberately: the stores it must serve differ in failure semantics and not
 // merely in mechanism. A component store's absence is routine and self-heals on
@@ -186,8 +187,9 @@ func BuildIn(c Config, block Block, deps Deps) ([]ca.ManagedCert, error) {
 		// the length of this loop, which is how a stated design stops matching
 		// the code that is supposed to embody it.
 		var (
-			load func(context.Context) ([]byte, []byte, error)
-			save func(context.Context, []byte, []byte) error
+			load    func(context.Context) ([]byte, []byte, error)
+			save    func(context.Context, []byte, []byte) error
+			migrate func(context.Context) error // nil for a store with nothing to migrate
 		)
 		switch {
 		case e.Store.Secret != nil:
@@ -201,7 +203,7 @@ func BuildIn(c Config, block Block, deps Deps) ([]ca.ManagedCert, error) {
 					block.WithCertname(i, e.Certname), e.Store.Secret.Name)
 			}
 			store := NewSecretStore(deps.Client, *e.Store.Secret, ns, deps.CACerts)
-			load, save = store.Load, store.Save
+			load, save, migrate = store.Load, store.Save, store.MigrateLegacyOwner
 		case e.Store.Files != nil:
 			store := NewFileStore(*e.Store.Files, deps.CACerts)
 			load, save = store.Load, store.Save
@@ -221,9 +223,10 @@ func BuildIn(c Config, block Block, deps Deps) ([]ca.ManagedCert, error) {
 		}
 
 		out = append(out, ca.ManagedCert{
-			Spec: spec,
-			Load: load,
-			Save: save,
+			Spec:          spec,
+			Load:          load,
+			Save:          save,
+			MigrateLegacy: migrate,
 		})
 	}
 	return out, nil

@@ -40,7 +40,11 @@ type (
 const (
 	KindSecret    = exportconfig.KindSecret
 	KindConfigMap = exportconfig.KindConfigMap
-	ScopeSelf     = exportconfig.ScopeSelf
-	ScopeChain    = exportconfig.ScopeChain
-	ScopeRoot     = exportconfig.ScopeRoot
+	// DefaultFieldManager is the field manager used when none is configured.
+	DefaultFieldManager = exportconfig.DefaultFieldManager
+	// LegacyDefaultFieldManager is v1.0.0-beta1's default field manager (#738).
+	LegacyDefaultFieldManager = exportconfig.LegacyDefaultFieldManager
+	ScopeSelf                 = exportconfig.ScopeSelf
+	ScopeChain                = exportconfig.ScopeChain
+	ScopeRoot                 = exportconfig.ScopeRoot
 )

@@ -46,10 +46,16 @@ const (
 )
 
 const (
-	// defaultFieldManager is the server-side apply field manager used when the
+	// DefaultFieldManager is the server-side apply field manager used when the
 	// operator does not set one. It scopes ownership of the fields this exporter
 	// writes so other managers (e.g. kubectl) can co-own unrelated fields.
-	defaultFieldManager = "openvox-ca"
+	// Exported for the exporter's release of LegacyDefaultFieldManager, which
+	// applies only under it.
+	DefaultFieldManager = "cadno"
+	// LegacyDefaultFieldManager is the default v1.0.0-beta1 applied under,
+	// before the rename (#738). An exporter on the default manager releases it
+	// from an object once it has written the object; see Exporter.applyTarget.
+	LegacyDefaultFieldManager = "openvox-ca"
 	// defaultCertKey / defaultCRLKey are the data keys used when a target does
 	// not override them. They follow common Kubernetes trust-bundle conventions.
 	defaultCertKey = "ca.crt"
@@ -74,7 +80,7 @@ const (
 // considered enabled when Targets is non-empty.
 type Config struct {
 	// FieldManager is the server-side apply field manager name. Empty selects
-	// defaultFieldManager.
+	// DefaultFieldManager.
 	FieldManager string `yaml:"field_manager"`
 	// Targets is the set of Secrets/ConfigMaps to maintain.
 	Targets []Target `yaml:"targets"`
@@ -140,7 +146,7 @@ func (c *Config) Enabled() bool {
 // safe to call once at startup before constructing an Exporter.
 func (c *Config) Validate() error {
 	if c.FieldManager == "" {
-		c.FieldManager = defaultFieldManager
+		c.FieldManager = DefaultFieldManager
 	}
 	for i := range c.Targets {
 		if err := c.Targets[i].validate(); err != nil {

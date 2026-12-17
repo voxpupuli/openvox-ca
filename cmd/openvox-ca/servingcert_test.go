@@ -1350,6 +1350,16 @@ var _ = Describe("the serving certificate holder's diagnostics", func() {
 		Expect(err).To(MatchError(ContainSubstring("cannot be presented by the listener")))
 	})
 
+	It("hands the reconcile a store's move off v1.0.0-beta1's names, and none to a store without one", func() {
+		m := &migratingStore{}
+		sc := newServingCert(m, ca.CertSpec{Subject: "ca.test"})
+		Expect(sc.entry.MigrateLegacy).NotTo(BeNil())
+		Expect(sc.entry.MigrateLegacy(context.Background())).To(Succeed())
+		Expect(m.calls).To(Equal(1))
+
+		Expect(newServingCert(acceptingStore{}, ca.CertSpec{Subject: "ca.test"}).entry.MigrateLegacy).To(BeNil())
+	})
+
 	It("reports a store that cannot be read, and keeps what it has", func() {
 		// The Load wrapper's error arm, which returns rather than installing.
 		sc := newServingCert(refusingStore{}, ca.CertSpec{Subject: "ca.test"})
@@ -1358,6 +1368,14 @@ var _ = Describe("the serving certificate holder's diagnostics", func() {
 		Expect(sc.ownError()).To(HaveOccurred())
 	})
 })
+
+// migratingStore is an accepting store that can also move off beta1's names.
+type migratingStore struct {
+	acceptingStore
+	calls int
+}
+
+func (m *migratingStore) MigrateLegacyOwner(context.Context) error { m.calls++; return nil }
 
 // acceptingStore takes any write and holds nothing, for the Save-side arm.
 type acceptingStore struct{}

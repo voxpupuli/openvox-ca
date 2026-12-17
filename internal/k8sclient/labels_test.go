@@ -35,14 +35,14 @@ var _ = Describe("WithManagedByLabel", func() {
 		// documentation and in the chart, and changing it orphans every object
 		// already carrying the old one.
 		Expect(k8sclient.ManagedByLabelKey).To(Equal("app.kubernetes.io/managed-by"))
-		Expect(k8sclient.ManagedByLabelValue).To(Equal("openvox-ca"))
+		Expect(k8sclient.ManagedByLabelValue).To(Equal("cadno"))
 	})
 
 	It("adds the label to configured labels", func() {
 		Expect(k8sclient.WithManagedByLabel(map[string]string{"app": "puppetserver"})).
 			To(Equal(map[string]string{
 				"app":                          "puppetserver",
-				"app.kubernetes.io/managed-by": "openvox-ca",
+				"app.kubernetes.io/managed-by": "cadno",
 			}))
 	})
 
@@ -51,7 +51,7 @@ var _ = Describe("WithManagedByLabel", func() {
 		// skipped an object this CA is overwriting is worse than none.
 		Expect(k8sclient.WithManagedByLabel(map[string]string{
 			"app.kubernetes.io/managed-by": "flux",
-		})).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "openvox-ca"))
+		})).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
 	})
 
 	It("does not modify what it was given", func() {
@@ -64,6 +64,6 @@ var _ = Describe("WithManagedByLabel", func() {
 
 	It("works on a nil map, which is what an unconfigured entry has", func() {
 		Expect(k8sclient.WithManagedByLabel(nil)).
-			To(Equal(map[string]string{"app.kubernetes.io/managed-by": "openvox-ca"}))
+			To(Equal(map[string]string{"app.kubernetes.io/managed-by": "cadno"}))
 	})
 })

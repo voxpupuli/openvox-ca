@@ -32,6 +32,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -293,6 +294,80 @@ var _ = Describe("Reconciling a managed certificate", func() {
 		Expect(issued).To(BeFalse(), "a certificate that satisfies its spec must not be reissued")
 		Expect(fake.saveCount()).To(Equal(1))
 		Expect(fake.stored().SerialNumber).To(Equal(first))
+	})
+
+	// The hook a store uses to move off v1.0.0-beta1's names (#738) without
+	// waiting for a renewal. It belongs to the pass that issues nothing; a pass
+	// that issues writes through Save, which migrates as it goes.
+	Describe("MigrateLegacy", func() {
+		var calls int
+
+		BeforeEach(func() {
+			calls = 0
+			entry.MigrateLegacy = func(context.Context) error {
+				calls++
+				return nil
+			}
+		})
+
+		It("is not called on a pass that issues", func() {
+			issued, err := reconcile()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(issued).To(BeTrue())
+			Expect(calls).To(BeZero())
+		})
+
+		It("is called on a pass that finds the certificate current", func() {
+			_, err := reconcile()
+			Expect(err).NotTo(HaveOccurred())
+
+			issued, err := reconcile()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(issued).To(BeFalse())
+			Expect(calls).To(Equal(1))
+		})
+
+		// The hook reads the store and writes it back, so outside the subject
+		// lock it could put the old material back over a certificate another
+		// replica has just issued. Asserted from inside the hook, through the
+		// lock-order observer, which records the locks each goroutine holds: a
+		// second taker of the lock cannot be used instead, because a
+		// same-process acquisition of a held name ignores its deadline.
+		It("is called inside the subject lock", func() {
+			obs := newLockOrderObserver(storeDir)
+			observed := storage.NewWithBackend(obs, storeDir+"/private")
+			myCA = New(observed, AutosignConfig{Mode: "off"}, "puppet.test")
+			myCA.CAKeyConfig = KeyConfig{Algo: KeyAlgoECDSA, Size: 256}
+			myCA.LeafKeyConfig = KeyConfig{Algo: KeyAlgoECDSA, Size: 256}
+			Expect(myCA.Init(ctx)).To(Succeed())
+			_, err := reconcile()
+			Expect(err).NotTo(HaveOccurred())
+
+			var heldThen []string
+			entry.MigrateLegacy = func(context.Context) error {
+				obs.mu.Lock()
+				defer obs.mu.Unlock()
+				heldThen = append([]string(nil), obs.held[goID()]...)
+				return nil
+			}
+
+			_, err = reconcile()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(heldThen).To(ContainElement(subjectClass))
+		})
+
+		// The material is current and the store still serves it; a migration
+		// that fails costs nothing but a retry, so it must not fail the pass.
+		It("does not fail the pass when it fails", func() {
+			_, err := reconcile()
+			Expect(err).NotTo(HaveOccurred())
+			entry.MigrateLegacy = func(context.Context) error { return errors.New("forbidden") }
+
+			issued, err := reconcile()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(issued).To(BeFalse())
+			Expect(fake.saveCount()).To(Equal(1))
+		})
 	})
 
 	Describe("per-certificate settings", func() {

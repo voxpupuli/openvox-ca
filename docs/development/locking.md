@@ -821,8 +821,8 @@ path — still provides no cross-replica guarantee anyway.
     Nothing a caller supplies crosses that line, so the aliasing is
     structurally impossible and `ValidateSubject` is no longer load-bearing
     for it. `mysqlLockName` partitions the same way,
-    on a class tag in the `GET_LOCK` name (`openvox-ca:0:<name>` reserved,
-    `openvox-ca:1:<128-bit hex>` derived); it has 64 characters to spend rather
+    on a class tag in the `GET_LOCK` name (`cadno:0:<name>` reserved,
+    `cadno:1:<128-bit hex>` derived); it has 64 characters to spend rather
     than 64 bits, so its derived form puts collisions between two derived names
     out of reach too.
 

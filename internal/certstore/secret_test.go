@@ -52,7 +52,11 @@ func (s stubCA) GetCACert(context.Context) ([]byte, error) { return s.pem, s.err
 // managedCertFieldManagerName is the field manager these specs seed and assert
 // against. Named once: a fixture that spelled it differently from production
 // would test nothing, and would look exactly like a passing spec.
-const managedCertFieldManagerName = "openvox-ca-managed-certs"
+const managedCertFieldManagerName = "cadno-managed-certs"
+
+// beta1ManagedCertFieldManagerName is the field manager v1.0.0-beta1 applied
+// under (#738), which the store still accepts as its own.
+const beta1ManagedCertFieldManagerName = "openvox-ca-managed-certs"
 
 var _ = Describe("SecretStore", func() {
 	const (
@@ -82,6 +86,29 @@ var _ = Describe("SecretStore", func() {
 		sec, err := client.CoreV1().Secrets(ns).Get(ctx, name, metav1.GetOptions{})
 		Expect(err).NotTo(HaveOccurred())
 		return sec
+	}
+
+	// applyManagers lists the managers holding an Apply entry on the Secret.
+	applyManagers := func() []string {
+		GinkgoHelper()
+		var out []string
+		for _, f := range get().ManagedFields {
+			if f.Operation == metav1.ManagedFieldsOperationApply {
+				out = append(out, f.Manager)
+			}
+		}
+		return out
+	}
+
+	// writeVerbs lists the verbs of every recorded action that is not a read.
+	writeVerbs := func() []string {
+		var out []string
+		for _, a := range client.Actions() {
+			if v := a.GetVerb(); v != "get" && v != "list" && v != "watch" {
+				out = append(out, v)
+			}
+		}
+		return out
 	}
 
 	// applyAs writes data into the Secret under some other manager's name, the
@@ -204,7 +231,7 @@ var _ = Describe("SecretStore", func() {
 
 			sec := get()
 			Expect(sec.Labels).To(HaveKeyWithValue("app", "puppetserver"))
-			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "openvox-ca"))
+			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
 			Expect(sec.Annotations).To(HaveKeyWithValue("owner", "platform"))
 		})
 
@@ -213,7 +240,7 @@ var _ = Describe("SecretStore", func() {
 				Labels: map[string]string{"app.kubernetes.io/managed-by": "someone-else"},
 			}).Save(ctx, []byte("CERT"), []byte("KEY"))).To(Succeed())
 
-			Expect(get().Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "openvox-ca"))
+			Expect(get().Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
 		})
 
 		// The chain is read before anything is applied, so a chain that cannot
@@ -327,52 +354,58 @@ var _ = Describe("SecretStore", func() {
 		})
 
 		// The second half of the ownership test, which the specs above leave to
-		// prose. A managedFields entry under our own manager name but a
+		// prose. A managedFields entry under one of our manager names but a
 		// non-Apply operation is somebody running `kubectl --field-manager`,
 		// not this CA writing -- so it must not count as ours. Without this the
 		// Operation clause can be deleted and every other spec stays green,
-		// because they discriminate on the manager name alone.
-		It("does not treat a non-Apply entry under our own manager name as ours", func() {
-			Expect(applyAs("flux", false, map[string][]byte{
-				"tls.crt": []byte("THEIRS"),
-			}, nil)).To(Succeed())
+		// because they discriminate on the manager name alone. Both names,
+		// because the legacy one is a separate arm of the same test (#738).
+		DescribeTable("does not treat a non-Apply entry under one of our manager names as ours",
+			func(manager string) {
+				Expect(applyAs("flux", false, map[string][]byte{
+					"tls.crt": []byte("THEIRS"),
+				}, nil)).To(Succeed())
 
-			sec, err := client.CoreV1().Secrets(ns).Get(ctx, name, metav1.GetOptions{})
-			Expect(err).NotTo(HaveOccurred())
+				sec, err := client.CoreV1().Secrets(ns).Get(ctx, name, metav1.GetOptions{})
+				Expect(err).NotTo(HaveOccurred())
 
-			// APIVersion and FieldsType are load-bearing, not decoration: the
-			// field-managed tracker refuses to decode an entry missing either,
-			// and on a decode failure it discards the whole incoming list and
-			// keeps the live one. An entry without them evaporates silently,
-			// which is how the first version of this spec passed without ever
-			// creating the state it names.
-			sec.ManagedFields = append(sec.ManagedFields, metav1.ManagedFieldsEntry{
-				Manager:    managedCertFieldManagerName,
-				Operation:  metav1.ManagedFieldsOperationUpdate,
-				APIVersion: "v1",
-				FieldsType: "FieldsV1",
-				FieldsV1:   metav1.NewFieldsV1(`{"f:data":{"f:tls.key":{}}}`),
-			})
-			Expect(client.Tracker().Update(
-				corev1.SchemeGroupVersion.WithResource("secrets"), sec, ns)).To(Succeed())
+				// APIVersion and FieldsType are load-bearing, not decoration:
+				// the field-managed tracker refuses to decode an entry missing
+				// either, and on a decode failure it discards the whole
+				// incoming list and keeps the live one. An entry without them
+				// evaporates silently, which is how the first version of this
+				// spec passed without ever creating the state it names.
+				sec.ManagedFields = append(sec.ManagedFields, metav1.ManagedFieldsEntry{
+					Manager:    manager,
+					Operation:  metav1.ManagedFieldsOperationUpdate,
+					APIVersion: "v1",
+					FieldsType: "FieldsV1",
+					FieldsV1:   metav1.NewFieldsV1(`{"f:data":{"f:tls.key":{}}}`),
+				})
+				Expect(client.Tracker().Update(
+					corev1.SchemeGroupVersion.WithResource("secrets"), sec, ns)).To(Succeed())
 
-			// The precondition. Without it the fixture can evaporate again and
-			// this spec goes back to passing for flux's sake rather than ours.
-			seeded, err := client.CoreV1().Secrets(ns).Get(ctx, name, metav1.GetOptions{})
-			Expect(err).NotTo(HaveOccurred())
-			var ours []metav1.ManagedFieldsEntry
-			for _, f := range seeded.ManagedFields {
-				if f.Manager == managedCertFieldManagerName {
-					ours = append(ours, f)
+				// The precondition. Without it the fixture can evaporate again
+				// and this spec goes back to passing for flux's sake rather
+				// than ours.
+				seeded, err := client.CoreV1().Secrets(ns).Get(ctx, name, metav1.GetOptions{})
+				Expect(err).NotTo(HaveOccurred())
+				var ours []metav1.ManagedFieldsEntry
+				for _, f := range seeded.ManagedFields {
+					if f.Manager == manager {
+						ours = append(ours, f)
+					}
 				}
-			}
-			Expect(ours).To(HaveLen(1), "precondition: the seeded entry must have survived")
-			Expect(ours[0].Operation).To(Equal(metav1.ManagedFieldsOperationUpdate))
+				Expect(ours).To(HaveLen(1), "precondition: the seeded entry must have survived")
+				Expect(ours[0].Operation).To(Equal(metav1.ManagedFieldsOperationUpdate))
 
-			err = newStore(certstore.SecretConfig{}).Save(ctx, []byte("OURS"), []byte("OURS-KEY"))
-			Expect(err).To(MatchError(ContainSubstring("adopt_existing")),
-				"an Update entry under our name is not this CA having written the Secret")
-		})
+				err = newStore(certstore.SecretConfig{}).Save(ctx, []byte("OURS"), []byte("OURS-KEY"))
+				Expect(err).To(MatchError(ContainSubstring("adopt_existing")),
+					"an Update entry under our name is not this CA having written the Secret")
+			},
+			Entry("the current name", managedCertFieldManagerName),
+			Entry("v1.0.0-beta1's name", beta1ManagedCertFieldManagerName),
+		)
 
 		It("reverts a hand-edited value rather than preserving it", func() {
 			s := newStore(certstore.SecretConfig{})
@@ -382,6 +415,177 @@ var _ = Describe("SecretStore", func() {
 
 			Expect(s.Save(ctx, []byte("CERT"), []byte("KEY"))).To(Succeed())
 			Expect(get().Data).To(HaveKeyWithValue("ca.crt", []byte("CA-CHAIN-PEM")))
+		})
+	})
+
+	// v1.0.0-beta1 applied under another field manager name and label value
+	// (#738). Each spec seeds exactly what beta1's Save applied -- the type,
+	// the labels, the annotations and all three data keys -- because the
+	// defect these guard against lives in the fields whose value does NOT
+	// change at the upgrade: server-side apply shares those between the two
+	// managers rather than moving them, so a seed holding only changed values
+	// cannot see it.
+	Describe("upgrading from v1.0.0-beta1", func() {
+		beta1Labels := map[string]string{"app.kubernetes.io/managed-by": "openvox-ca", "app": "puppetserver", "tier": "control"}
+		beta1Annotations := map[string]string{"team": "platform", "ticket": "OPS-1"}
+
+		seedBeta1 := func(certPEM, keyPEM string) {
+			GinkgoHelper()
+			ac := accorev1.Secret(name, ns).
+				WithType(corev1.SecretTypeTLS).
+				WithLabels(beta1Labels).
+				WithAnnotations(beta1Annotations).
+				WithData(map[string][]byte{
+					"tls.crt": []byte(certPEM),
+					"tls.key": []byte(keyPEM),
+					"ca.crt":  src.pem,
+				})
+			_, err := client.CoreV1().Secrets(ns).Apply(ctx, ac,
+				metav1.ApplyOptions{FieldManager: beta1ManagedCertFieldManagerName})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(applyManagers()).To(ConsistOf(beta1ManagedCertFieldManagerName),
+				"precondition: only beta1's entry")
+		}
+
+		// The configuration beta1 was running with, carried over unchanged.
+		beta1Config := func() certstore.SecretConfig {
+			return certstore.SecretConfig{
+				Labels:      map[string]string{"app": "puppetserver", "tier": "control"},
+				Annotations: map[string]string{"team": "platform", "ticket": "OPS-1"},
+			}
+		}
+
+		It("reconciles the Secret without adopt_existing", func() {
+			seedBeta1("BETA1", "BETA1-KEY")
+			Expect(newStore(beta1Config()).Save(ctx, []byte("CERT"), []byte("KEY"))).To(Succeed())
+			Expect(get().Data).To(HaveKeyWithValue("tls.crt", []byte("CERT")))
+			Expect(get().Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
+		})
+
+		It("releases beta1's field manager once it has written, including the fields it left unchanged", func() {
+			seedBeta1("BETA1", "BETA1-KEY")
+			Expect(newStore(beta1Config()).Save(ctx, []byte("CERT"), []byte("KEY"))).To(Succeed())
+			Expect(applyManagers()).To(ConsistOf(managedCertFieldManagerName))
+			// Released, not removed: what the current manager also sends stays.
+			sec := get()
+			Expect(sec.Data).To(HaveKeyWithValue("ca.crt", src.pem))
+			Expect(sec.Type).To(Equal(corev1.SecretTypeTLS))
+			Expect(sec.Labels).To(HaveKeyWithValue("tier", "control"))
+			Expect(sec.Annotations).To(HaveKeyWithValue("ticket", "OPS-1"))
+		})
+
+		// The consequence that makes the release necessary. Without it the
+		// label and annotation stay co-owned by beta1's entry, and server-side
+		// apply never prunes a field another applier still owns.
+		It("prunes a label and an annotation dropped from the configuration after the upgrade", func() {
+			seedBeta1("BETA1", "BETA1-KEY")
+			Expect(newStore(beta1Config()).Save(ctx, []byte("CERT"), []byte("KEY"))).To(Succeed())
+
+			cfg := beta1Config()
+			delete(cfg.Labels, "tier")
+			delete(cfg.Annotations, "ticket")
+			Expect(newStore(cfg).Save(ctx, []byte("CERT"), []byte("KEY"))).To(Succeed())
+
+			sec := get()
+			Expect(sec.Labels).NotTo(HaveKey("tier"))
+			Expect(sec.Annotations).NotTo(HaveKey("ticket"))
+			Expect(sec.Labels).To(HaveKeyWithValue("app", "puppetserver"))
+			Expect(sec.Annotations).To(HaveKeyWithValue("team", "platform"))
+		})
+
+		// failApplyAs makes every apply under manager fail, while *on holds,
+		// and lets every other call through to the tracker.
+		failApplyAs := func(manager string, on *bool) {
+			client.PrependReactor("patch", "secrets",
+				func(a ktesting.Action) (bool, runtime.Object, error) {
+					p, ok := a.(ktesting.PatchActionImpl)
+					if !ok || !*on || p.GetPatchOptions().FieldManager != manager {
+						return false, nil, nil
+					}
+					return true, nil, apierrors.NewServiceUnavailable("apply refused by the spec")
+				})
+		}
+
+		// The release is safe only because the write under the current name
+		// has already made every wanted field co-owned. After a failed write,
+		// beta1's entry is the only owner of tls.key, and releasing it would
+		// prune the one copy of the key.
+		It("releases nothing when the write under the current name fails", func() {
+			seedBeta1("BETA1", "BETA1-KEY")
+			on := true
+			failApplyAs(managedCertFieldManagerName, &on)
+
+			Expect(newStore(beta1Config()).Save(ctx, []byte("CERT"), []byte("KEY"))).NotTo(Succeed())
+
+			sec := get()
+			Expect(sec.Data).To(HaveKeyWithValue("tls.crt", []byte("BETA1")))
+			Expect(sec.Data).To(HaveKeyWithValue("tls.key", []byte("BETA1-KEY")))
+			Expect(sec.Data).To(HaveKeyWithValue("ca.crt", src.pem))
+			Expect(applyManagers()).To(ConsistOf(beta1ManagedCertFieldManagerName))
+		})
+
+		// A release that fails after the write is not a failed Save: the
+		// reconcile revokes the serial of a certificate whose Save failed, and
+		// this one is already in the store. The next pass retries the release.
+		It("reports a failed release as a successful write, and retries it on the next pass", func() {
+			seedBeta1("BETA1", "BETA1-KEY")
+			on := true
+			failApplyAs(beta1ManagedCertFieldManagerName, &on)
+
+			s := newStore(beta1Config())
+			Expect(s.Save(ctx, []byte("CERT"), []byte("KEY"))).To(Succeed())
+			Expect(get().Data).To(HaveKeyWithValue("tls.crt", []byte("CERT")))
+			Expect(applyManagers()).To(ContainElement(beta1ManagedCertFieldManagerName),
+				"precondition: the release must actually have failed")
+
+			on = false
+			Expect(s.MigrateLegacyOwner(ctx)).To(Succeed())
+			Expect(applyManagers()).To(ConsistOf(managedCertFieldManagerName))
+		})
+
+		Describe("MigrateLegacyOwner", func() {
+			// The pass that issues nothing, which is most of them: a current
+			// certificate is not rewritten by Save until its renew window.
+			It("moves a current Secret to the current names without changing its material", func() {
+				seedBeta1("BETA1", "BETA1-KEY")
+				Expect(newStore(beta1Config()).MigrateLegacyOwner(ctx)).To(Succeed())
+
+				sec := get()
+				Expect(applyManagers()).To(ConsistOf(managedCertFieldManagerName))
+				Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
+				Expect(sec.Data).To(HaveKeyWithValue("tls.crt", []byte("BETA1")))
+				Expect(sec.Data).To(HaveKeyWithValue("tls.key", []byte("BETA1-KEY")))
+			})
+
+			// Counted in actions rather than read off the resourceVersion: an
+			// apply that changes nothing leaves the resourceVersion alone, so
+			// a needless rewrite of a current Secret would not show there.
+			It("writes nothing to a Secret beta1 never wrote", func() {
+				s := newStore(certstore.SecretConfig{})
+				Expect(s.Save(ctx, []byte("CERT"), []byte("KEY"))).To(Succeed())
+				client.ClearActions()
+
+				Expect(s.MigrateLegacyOwner(ctx)).To(Succeed())
+				Expect(writeVerbs()).To(BeEmpty())
+			})
+
+			It("creates nothing when there is no Secret", func() {
+				Expect(newStore(certstore.SecretConfig{}).MigrateLegacyOwner(ctx)).To(Succeed())
+				_, err := client.CoreV1().Secrets(ns).Get(ctx, name, metav1.GetOptions{})
+				Expect(apierrors.IsNotFound(err)).To(BeTrue(), "got %v", err)
+			})
+
+			// Half a pair is reissued on the next pass, and Save migrates then.
+			// Writing it back here would only restate material the decision is
+			// about to replace.
+			It("leaves a beta1 Secret holding half a pair to the reissue", func() {
+				seedBeta1("BETA1", "")
+				client.ClearActions()
+
+				Expect(newStore(beta1Config()).MigrateLegacyOwner(ctx)).To(Succeed())
+				Expect(writeVerbs()).To(BeEmpty())
+				Expect(applyManagers()).To(ConsistOf(beta1ManagedCertFieldManagerName))
+			})
 		})
 	})
 
@@ -415,7 +619,7 @@ var _ = Describe("SecretStore", func() {
 			sec := get()
 			Expect(sec.Labels).NotTo(HaveKey("tier"))
 			Expect(sec.Labels).To(HaveKeyWithValue("app", "puppetserver"))
-			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "openvox-ca"))
+			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
 		})
 
 		// The same guarantee for annotations, which had none -- and the reason
@@ -461,7 +665,7 @@ var _ = Describe("SecretStore", func() {
 			// The labels are untouched by an annotation change, including the
 			// mandatory one -- a removal that reached across would be worse
 			// than one that did not happen.
-			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "openvox-ca"))
+			Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
 		})
 	})
 })
