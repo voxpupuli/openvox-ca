@@ -18,12 +18,17 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -188,4 +193,54 @@ var _ = Describe("import subcommand CRL validity", func() {
 		// The first day count a time.Duration cannot hold: it would wrap.
 		Entry("one past the largest Duration", "106752"),
 	)
+})
+
+// #768: import advises about a P-256 CA key on standard error, as the server
+// will at every start once it runs on the imported CA, and says nothing about
+// any other key.
+var _ = Describe("import subcommand CA key advice", func() {
+	var caDir, certFile, keyFile, ctlCfg string
+
+	BeforeEach(func() {
+		saveCtlGlobals()
+		clearCtlEnv()
+		ctlCfg = writeTempCtlConfig("")
+		dir := GinkgoT().TempDir()
+		caDir = filepath.Join(dir, "cadir")
+		certFile = filepath.Join(dir, "ca_crt.pem")
+		keyFile = filepath.Join(dir, "ca_key.pem")
+	})
+
+	runImportWith := func(gen func() ([]byte, []byte, []byte, error)) string {
+		GinkgoHelper()
+		keyPEM, crtPEM, _, err := gen()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(os.WriteFile(certFile, crtPEM, 0o600)).To(Succeed())
+		Expect(os.WriteFile(keyFile, keyPEM, 0o600)).To(Succeed())
+
+		var stderr bytes.Buffer
+		cmd := newRootCmd()
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(&stderr)
+		cmd.SetArgs([]string{"import", "--config", ctlCfg, "--cadir", caDir, "--cert-bundle", certFile,
+			"--private-key", keyFile})
+		Expect(cmd.Execute()).To(Succeed())
+		return stderr.String()
+	}
+
+	// The whole line, built from ca.CAKeyAdvice, so a call site that cut or
+	// reworded the advice would fail here.
+	It("advises once about a P-256 CA key, giving the advice in full", func() {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		Expect(err).NotTo(HaveOccurred())
+		advice, _ := ca.CAKeyAdvice(&key.PublicKey)
+		Expect(advice).NotTo(BeEmpty())
+
+		Expect(strings.Count(runImportWith(testutil.GenerateTestCAECDSA),
+			"Warning: "+advice+"\n")).To(Equal(1))
+	})
+
+	It("says nothing about an RSA CA key", func() {
+		Expect(runImportWith(testutil.GenerateTestCA)).NotTo(ContainSubstring("P-256"))
+	})
 })

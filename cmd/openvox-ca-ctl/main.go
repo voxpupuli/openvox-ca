@@ -1043,6 +1043,14 @@ func newImportCmd() *cobra.Command {
 				return err
 			}
 			fmt.Printf("CA imported into %s\n", absDir)
+			// The import has parsed and validated this bundle already, so a
+			// parse failure here cannot happen; if it did, the import still
+			// stands and there is simply no advice to give.
+			if certs, err := ca.ParseCABundle(certPEM); err == nil && len(certs) > 0 {
+				if advice, _ := ca.CAKeyAdvice(certs[0].PublicKey); advice != "" {
+					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s\n", advice)
+				}
+			}
 			return nil
 		},
 	}

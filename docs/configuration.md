@@ -148,11 +148,15 @@ memory_budget_percent: 0     # share of a cgroup ceiling the tree may claim; 0 =
 # Either half of a pair may be set alone. A size with no algorithm means RSA of
 # that size; an algorithm with no size takes that key's default below, so
 # `leaf_key_algo: rsa` alone is RSA 2048 and `ca_key_algo: rsa` alone RSA 4096.
-# A size the chosen algorithm does not accept is refused at startup.
+# A size the chosen algorithm does not accept is refused at startup. ECDSA with
+# no size is P-384; an explicit 256 gives P-256. A CA whose key is ECDSA P-256,
+# however it got there, is warned about at every start and when it is imported:
+# it works, but P-384 or P-521 is stronger, and a CA key cannot be changed in
+# place.
 ca_key_algo: ""       # "rsa" (default) or "ecdsa"
-ca_key_size: 0        # RSA: 2048/3072/4096 (default 4096); ECDSA: 256/384/521 (default 256)
+ca_key_size: 0        # RSA: 2048/3072/4096 (default 4096); ECDSA: 256/384/521 (default 384)
 leaf_key_algo: ""     # "rsa" (default) or "ecdsa"
-leaf_key_size: 0      # RSA: 2048/3072/4096 (default 2048); ECDSA: 256/384/521 (default 256)
+leaf_key_size: 0      # RSA: 2048/3072/4096 (default 2048); ECDSA: 256/384/521 (default 384)
 # CA certificate subject fields (applied only when bootstrapping a new CA).
 ca_subject_org: ""
 ca_subject_ou: ""
@@ -1846,9 +1850,9 @@ the same interaction; the default only means nobody chose it.
 
 **`key_algo` and `key_size` inherit as a pair.** Setting either one stops the
 other inheriting: the unset half falls to the algorithm's own built-in — RSA
-4096, or ECDSA P-256 — rather than to `leaf_key_size`. So on a CA configured
-`leaf_key_algo: ecdsa` with `leaf_key_size: 384`, an entry writing `key_algo:
-ecdsa` alone gets P-256, not P-384. Write both or neither.
+4096, or ECDSA P-384 — rather than to `leaf_key_size`. So on a deployment configured
+`leaf_key_algo: ecdsa` with `leaf_key_size: 521`, an entry writing `key_algo:
+ecdsa` alone gets P-384, not P-521. Write both or neither.
 
 Durations are written in Go's syntax — `2160h` for ninety days, `720h` for
 thirty, `24h`, `90m`. That differs from the `_sec` integers elsewhere in this

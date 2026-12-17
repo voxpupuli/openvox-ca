@@ -144,7 +144,10 @@ Not covered, so free to change in a minor or patch release:
   Every other default is covered and changes only in a major release. That includes one that grants access, accepts input
   or relaxes a refusal (`allow_public_status`, `client_revocation_policy`,
   `allow_subject_alt_names`, the `insecure_*` settings, rate limits that refuse
-  requests); one that sets how strong a key is (key sizes and algorithms); one
+  requests); one that sets how strong a newly generated key is (key sizes and
+  algorithms), where weakening is breaking and strengthening is not, because a
+  size you set keeps its meaning and no existing key changes, and a release
+  that strengthens one says so in its release notes; one
   that sets how long a credential or a CRL is valid (certificate and CRL
   validity, the OCSP response lifetime, `superseded_cert_revoke_after_sec`),
   which is breaking in either direction; and one that bounds how long a
@@ -389,8 +392,9 @@ never name an image that does not exist.
    apply into the release's summary: a release that cannot be rolled out one
    replica at a time, or must reach every replica before a feature is turned
    on; a moved default that a shipped mixin window (a `*Window` key in
-   `mixin/config.libsonnet`) is sized against; and a break made under the
-   security-fix reservation.
+   `mixin/config.libsonnet`) is sized against; a strengthened key-size or
+   key-algorithm default; and a break made under the security-fix
+   reservation.
 
 5. **Decide whether this is a pre-release.** See
    [Pre-1.0 and pre-release tags](#pre-10-and-pre-release-tags) below —

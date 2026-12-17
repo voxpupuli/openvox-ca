@@ -82,14 +82,14 @@ func TestTransitKeyType(t *testing.T) {
 		wantErr bool
 	}{
 		// Zero Size must select the same defaults ca.generateKey applies
-		// locally (RSA 4096, ECDSA P-256) so OpenBao- and file-provisioned CAs
+		// locally (RSA 4096, ECDSA P-384) so OpenBao- and file-provisioned CAs
 		// bootstrap identically.
 		{"rsa default size", ca.KeyConfig{Algo: ca.KeyAlgoRSA, Size: 0}, "rsa-4096", false},
 		{"empty algo defaults to rsa-4096", ca.KeyConfig{Algo: "", Size: 0}, "rsa-4096", false},
 		{"rsa 2048", ca.KeyConfig{Algo: ca.KeyAlgoRSA, Size: 2048}, "rsa-2048", false},
 		{"rsa 3072", ca.KeyConfig{Algo: ca.KeyAlgoRSA, Size: 3072}, "rsa-3072", false},
 		{"rsa 4096", ca.KeyConfig{Algo: ca.KeyAlgoRSA, Size: 4096}, "rsa-4096", false},
-		{"ecdsa default size", ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 0}, "ecdsa-p256", false},
+		{"ecdsa default size", ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 0}, "ecdsa-p384", false},
 		{"ecdsa 256", ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}, "ecdsa-p256", false},
 		{"ecdsa 384", ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 384}, "ecdsa-p384", false},
 		{"ecdsa 521", ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 521}, "ecdsa-p521", false},

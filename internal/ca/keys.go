@@ -29,6 +29,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/voxpupuli/openvox-ca/internal/storage"
 )
@@ -53,8 +54,9 @@ const (
 // For ECDSA, Size selects the NIST curve: 256 (P-256), 384 (P-384), or 521 (P-521).
 // A zero Size takes the key role's default: resolveKeyConfig fills it for the
 // CA key (RSA: 4096) and leaf keys (RSA: 2048), and an ECDSA key of either role
-// gets P-256. generateKey falls back to RSA 4096 or P-256 for a config that
-// reaches it unresolved. A zero Algo defaults to RSA.
+// gets DefaultECDSASize (P-384). generateKey falls back to RSA 4096 or P-384
+// for a config that reaches it unresolved, as a managed certificate's
+// `key_algo: ecdsa` with no `key_size` does. A zero Algo defaults to RSA.
 type KeyConfig struct {
 	Algo KeyAlgo
 	Size int
@@ -66,6 +68,16 @@ var DefaultCAKeyConfig = KeyConfig{Algo: KeyAlgoRSA, Size: 4096}
 // DefaultLeafKeyConfig is the built-in key config for leaf certificates
 // issued via server-side key generation (Generate).
 var DefaultLeafKeyConfig = KeyConfig{Algo: KeyAlgoRSA, Size: 2048}
+
+// DefaultECDSASize is the curve an ECDSA key gets when no size is set, in every
+// role: the CA key, leaf keys and managed certificates alike.
+//
+// P-384 rather than P-256 since #768. NSA's December 2026 guidance reportedly
+// flags elliptic curves other than P-384 and P-521, and Go 1.27.5 moved P-384
+// and P-521 ahead of X25519 and P-256 in its default TLS groups. An explicit
+// size of 256 still gives P-256, and no existing key changes: this decides only
+// what a new key is generated with.
+const DefaultECDSASize = 384
 
 // ValidateKeyConfig returns an error if cfg contains an unsupported algorithm or
 // key size. A zero Algo is treated as RSA; a zero Size is accepted (the
@@ -88,7 +100,7 @@ func ValidateKeyConfig(cfg KeyConfig) error {
 		}
 	case KeyAlgoECDSA:
 		if cfg.Size == 0 {
-			return nil // default P-256
+			return nil // DefaultECDSASize will be applied
 		}
 		if cfg.Size != 256 && cfg.Size != 384 && cfg.Size != 521 {
 			return fmt.Errorf("unsupported ECDSA key size %d (must be 256, 384, or 521)", cfg.Size)
@@ -126,6 +138,52 @@ func checkCAKeyType(pub crypto.PublicKey) error {
 	}
 }
 
+// caKeyP256Advice is what an operator is told about a CA whose key is ECDSA
+// P-256 (#768).
+const caKeyP256Advice = "The CA key is ECDSA P-256. It works and nothing needs changing now, " +
+	"but P-384 or P-521 is the stronger choice for a CA in long service. A CA key cannot be " +
+	"changed in place: moving off P-256 means a new CA and re-enrolling every agent."
+
+// CAKeyAdvice returns advice about pub, a CA certificate's public key, and the
+// curve it concerns, or two empty strings when there is nothing to say. Today
+// that is an ECDSA P-256 key, and only that: it is still accepted everywhere,
+// and the advice is that the next CA should be stronger, not that this one is
+// broken.
+//
+// Judged from the certificate's key rather than from ca_key_algo and
+// ca_key_size, because those describe only a CA this process would bootstrap.
+// A CA bootstrapped before the P-384 default, imported, mounted from outside or
+// held at a key provider is P-256 whatever the configuration says now, and an
+// explicit `ca_key_size: 256` is still a P-256 CA.
+//
+// The serving process logs it once per start (see LogCAKeyAdvice), and the two
+// import commands print it when they install such a certificate.
+func CAKeyAdvice(pub crypto.PublicKey) (advice, curve string) {
+	if k, ok := pub.(*ecdsa.PublicKey); ok && k.Curve == elliptic.P256() {
+		return caKeyP256Advice, k.Curve.Params().Name
+	}
+	return "", ""
+}
+
+// LogCAKeyAdvice logs CAKeyAdvice for the loaded CA certificate at WARN, with
+// the curve as a field. It says nothing before Init has loaded a certificate.
+//
+// The caller decides where it runs. The server calls it in the serving process
+// (the frontend, or the single process), after Init, so a default topology
+// says it once rather than once more from the signer child, and the offline
+// subcommands, which also call Init, stay quiet.
+func (c *CA) LogCAKeyAdvice() {
+	c.mu.RLock()
+	cert := c.CACert
+	c.mu.RUnlock()
+	if cert == nil {
+		return
+	}
+	if advice, curve := CAKeyAdvice(cert.PublicKey); advice != "" {
+		slog.Warn(advice, "curve", curve)
+	}
+}
+
 // validatePublicKey enforces the CA's key-strength policy on a client-submitted
 // public key, mirroring ValidateKeyConfig (which governs server-side key
 // generation): RSA keys must be at least 2048 bits, and ECDSA keys must use an
@@ -158,8 +216,8 @@ func validatePublicKey(pub crypto.PublicKey) error {
 // that setting's built-in default. Each half falls back on its own: nothing
 // set is def; a size alone is that size of RSA, the default algorithm; and an
 // algorithm alone is that algorithm at def's size when it is def's algorithm,
-// or at its own built-in (P-256) when it is not. An unknown algorithm is left
-// as it is, for ValidateKeyConfig to refuse.
+// or at its own built-in (DefaultECDSASize) when it is not. An unknown
+// algorithm is left as it is, for ValidateKeyConfig to refuse.
 //
 // It exists because the two halves were once resolved as a pair, which
 // dropped whichever one was set alone (#681): `ca_key_size: 2048` bootstrapped
@@ -180,7 +238,7 @@ func resolveKeyConfig(cfg, def KeyConfig) KeyConfig {
 		case def.Algo:
 			cfg.Size = def.Size
 		case KeyAlgoECDSA:
-			cfg.Size = 256
+			cfg.Size = DefaultECDSASize
 		}
 	}
 	return cfg
@@ -206,7 +264,8 @@ func (c *CA) leafKeyConfig() KeyConfig {
 }
 
 // generateKey creates a fresh private key according to cfg.
-// RSA with Size 0 defaults to 4096 bits; ECDSA with Size 0 defaults to P-256.
+// RSA with Size 0 defaults to 4096 bits; ECDSA with Size 0 defaults to
+// DefaultECDSASize (P-384).
 func generateKey(cfg KeyConfig) (crypto.Signer, error) {
 	if err := ValidateKeyConfig(cfg); err != nil {
 		return nil, err
@@ -236,9 +295,9 @@ func generateKey(cfg KeyConfig) (crypto.Signer, error) {
 	case KeyAlgoECDSA:
 		var curve elliptic.Curve
 		switch cfg.Size {
-		case 0, 256:
+		case 256:
 			curve = elliptic.P256()
-		case 384:
+		case 0, DefaultECDSASize:
 			curve = elliptic.P384()
 		case 521:
 			curve = elliptic.P521()

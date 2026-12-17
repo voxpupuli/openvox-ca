@@ -1620,6 +1620,9 @@ func newRootCmd() *cobra.Command {
 			// and the signer and offline subcommands, which also call Init, do
 			// not repeat it.
 			myCA.WarnUnissuableSubjects(ctx)
+			// The same reasoning places this here: once per start, from the
+			// process that serves.
+			myCA.LogCAKeyAdvice()
 
 			// Before anything binds, and fatal. A serving store that is absent
 			// or unreadable leaves the listener with nothing to present, which

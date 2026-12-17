@@ -48,7 +48,7 @@ var _ = DescribeTable("ValidateKeyConfig valid configs",
 	Entry("ECDSA P-256", ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}),
 	Entry("ECDSA P-384", ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 384}),
 	Entry("ECDSA P-521", ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 521}),
-	Entry("ECDSA size 0 (default P-256)", ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 0}),
+	Entry("ECDSA size 0 (default P-384)", ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 0}),
 )
 
 var _ = DescribeTable("ValidateKeyConfig invalid configs",
@@ -123,6 +123,16 @@ var _ = DescribeTable("NewKeyLike follows the key it is given",
 	}, "EC PRIVATE KEY", func(key any) {
 		Expect(key.(*ecdsa.PrivateKey).Curve).To(Equal(elliptic.P521()))
 	}),
+	// #768 moved the ECDSA default to P-384. Renewal re-keys like for like, so
+	// a P-256 certificate comes back P-256: the default decides what a new key
+	// is generated with when nothing else does, and here the old key does.
+	Entry("ECDSA P-256 stays P-256, not the P-384 default", func() any {
+		k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		Expect(err).NotTo(HaveOccurred())
+		return &k.PublicKey
+	}, "EC PRIVATE KEY", func(key any) {
+		Expect(key.(*ecdsa.PrivateKey).Curve).To(Equal(elliptic.P256()))
+	}),
 )
 
 var _ = DescribeTable("NewKeyLike refuses a key this CA would not certify",
@@ -151,6 +161,10 @@ var _ = Describe("Default key config constants", func() {
 	It("DefaultLeafKeyConfig is RSA 2048", func() {
 		Expect(ca.DefaultLeafKeyConfig.Algo).To(Equal(ca.KeyAlgoRSA))
 		Expect(ca.DefaultLeafKeyConfig.Size).To(Equal(2048))
+	})
+
+	It("DefaultECDSASize is P-384 (#768)", func() {
+		Expect(ca.DefaultECDSASize).To(Equal(384))
 	})
 })
 
@@ -210,6 +224,27 @@ var _ = Describe("CA Bootstrap key algorithms", func() {
 		Expect(string(keyData)).To(ContainSubstring("EC PRIVATE KEY"))
 
 		Expect(myCA.CACert.PublicKeyAlgorithm).To(Equal(x509.ECDSA))
+	})
+
+	// #768: ca_key_algo: ecdsa with no ca_key_size used to bootstrap P-256.
+	It("bootstraps ECDSA P-384 when the algorithm is set with no size", func() {
+		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA}
+		Expect(myCA.Init(context.Background())).To(Succeed())
+		ecKey, ok := myCA.CAKey.(*ecdsa.PrivateKey)
+		Expect(ok).To(BeTrue(), "expected *ecdsa.PrivateKey")
+		Expect(ecKey.Curve).To(Equal(elliptic.P384()), "an ECDSA CA key with no size must take the P-384 default")
+		Expect(myCA.CACert.PublicKey.(*ecdsa.PublicKey).Curve).To(Equal(elliptic.P384()))
+	})
+
+	// The same default down `openvox-ca csr --create-key`'s path, which
+	// resolves the CA key configuration for itself rather than through Init.
+	It("creates an ECDSA P-384 key for a CSR when the algorithm is set with no size", func() {
+		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA}
+		key, err := myCA.LoadOrCreateCAKey(context.Background(), true)
+		Expect(err).NotTo(HaveOccurred())
+		ecKey, ok := key.(*ecdsa.PrivateKey)
+		Expect(ok).To(BeTrue(), "expected *ecdsa.PrivateKey")
+		Expect(ecKey.Curve).To(Equal(elliptic.P384()))
 	})
 
 	It("bootstraps ECDSA P-384", func() {
@@ -379,7 +414,8 @@ var _ = Describe("Generate with LeafKeyConfig", func() {
 		Expect(rsaKey.N.BitLen()).To(Equal(2048), "leaf_key_algo: rsa alone must take the leaf default, not the CA's")
 	})
 
-	It("generates ECDSA P-256 when the algorithm is set with no size", func() {
+	// #768 moved this default from P-256 to P-384.
+	It("generates ECDSA P-384 when the algorithm is set with no size", func() {
 		// docs/configuration.md states it: an algorithm set with no size takes
 		// that algorithm's default curve.
 		myCA.LeafKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA}
@@ -391,7 +427,7 @@ var _ = Describe("Generate with LeafKeyConfig", func() {
 		Expect(keyBlock).NotTo(BeNil())
 		ecKey, err := x509.ParseECPrivateKey(keyBlock.Bytes)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(ecKey.Curve).To(Equal(elliptic.P256()))
+		Expect(ecKey.Curve).To(Equal(elliptic.P384()), "leaf_key_algo: ecdsa alone must take the P-384 default")
 	})
 
 	It("generates ECDSA P-256 when LeafKeyConfig={ECDSA,256}", func() {

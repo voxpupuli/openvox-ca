@@ -143,7 +143,12 @@ for deployments where the CA certificate is mounted read-only from outside
 			}
 
 			if outFile != "" {
-				return writeValidatedBundle(cmd, outFile, certs)
+				if err := writeValidatedBundle(cmd, outFile, certs); err != nil {
+					return err
+				}
+				// Best-effort for the reason given below: the file is written.
+				_, _ = fmt.Fprint(cmd.ErrOrStderr(), caKeyAdviceLine(certs[0]))
+				return nil
 			}
 
 			replaced, err := ca.ImportCACertificate(cmd.Context(), rt.Store, bundlePEM, signer,
@@ -159,6 +164,7 @@ for deployments where the CA certificate is mounted read-only from outside
 				// replica keeps serving under the certificate it replaced.
 				msg += "The previous CA certificate was replaced: restart every replica before it issues again.\n"
 			}
+			msg += caKeyAdviceLine(certs[0])
 			// Best-effort, and deliberately not returned: the import has
 			// committed, and under --force the previous certificate is already
 			// gone. An EPIPE from a closed pipe in a wrapper script would
@@ -195,6 +201,17 @@ func writeValidatedBundle(cmd *cobra.Command, path string, certs []*x509.Certifi
 		"Validated CA certificate %q written to %s (not installed; load it into the configured ca_cert_file)\n",
 		certs[0].Subject.CommonName, path)
 	return err
+}
+
+// caKeyAdviceLine is ca.CAKeyAdvice for an imported CA certificate, as a line
+// of the import's output, or "" when there is no advice. The server repeats it
+// at every start; this is so the operator hears it before restarting into it.
+func caKeyAdviceLine(cert *x509.Certificate) string {
+	advice, _ := ca.CAKeyAdvice(cert.PublicKey)
+	if advice == "" {
+		return ""
+	}
+	return "Warning: " + advice + "\n"
 }
 
 // annotateOverlayWriteError appends guidance when writing the CA certificate

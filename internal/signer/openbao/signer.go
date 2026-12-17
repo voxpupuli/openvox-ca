@@ -400,8 +400,8 @@ func (p *KeyProvider) Generate(ctx context.Context, cfg ca.KeyConfig) (crypto.Si
 
 // transitKeyType maps a ca.KeyConfig to OpenBao Transit's key "type" string.
 // Zero Size selects the same defaults ca.generateKey applies locally (RSA
-// 4096, ECDSA P-256) so OpenBao-provisioned and file-provisioned CAs
-// bootstrap with matching defaults.
+// 4096, ECDSA ca.DefaultECDSASize) so OpenBao-provisioned and file-provisioned
+// CAs bootstrap with matching defaults.
 func transitKeyType(cfg ca.KeyConfig) (string, error) {
 	algo := cfg.Algo
 	if algo == "" {
@@ -421,9 +421,9 @@ func transitKeyType(cfg ca.KeyConfig) (string, error) {
 		}
 	case ca.KeyAlgoECDSA:
 		switch cfg.Size {
-		case 0, 256:
+		case 256:
 			return "ecdsa-p256", nil
-		case 384:
+		case 0, ca.DefaultECDSASize:
 			return "ecdsa-p384", nil
 		case 521:
 			return "ecdsa-p521", nil

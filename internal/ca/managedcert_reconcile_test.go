@@ -188,6 +188,20 @@ var _ = Describe("Reconciling a managed certificate", func() {
 			Expect(fake.keyPEM).NotTo(BeEmpty(), "the certificate is useless without its key")
 		})
 
+		// #768: an entry's `key_algo: ecdsa` with no `key_size` does not inherit
+		// leaf_key_size (the pair inherits together), so it reaches generateKey
+		// with no size and takes the ECDSA default there: P-384, not the CA's
+		// P-256 configured above.
+		It("generates P-384 for an entry that sets the ECDSA algorithm with no size", func() {
+			entry.Spec.KeyConfig = KeyConfig{Algo: KeyAlgoECDSA}
+			_, err := reconcile()
+			Expect(err).NotTo(HaveOccurred())
+
+			pub, ok := fake.stored().PublicKey.(*ecdsa.PublicKey)
+			Expect(ok).To(BeTrue(), "expected an ECDSA key")
+			Expect(pub.Curve).To(Equal(elliptic.P384()))
+		})
+
 		It("records the certificate the way every other issuance does", func() {
 			// A managed certificate is an ordinary certificate in every respect
 			// that matters to the CA: a blob at cert/<subject>, an inventory
