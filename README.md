@@ -495,6 +495,7 @@ The [operator CLI reference](docs/operator-cli.md) covers the other subcommands.
 | [Running under systemd](docs/systemd.md) | The `Type=notify` unit, status text, `systemctl reload`, watchdog, hardening, and installing from a package with its first-boot provisioning |
 | [Container images](docs/container-images.md) | Pulling and running the published images |
 | [Migration guide](docs/migrating-from-puppet-server.md) | Replacing an OpenVox/Puppet Server built-in CA |
+| [Upgrading](docs/upgrading.md) | What changes between releases that needs something from you, and what to do |
 
 ## Authorisation behaviour worth knowing
 
