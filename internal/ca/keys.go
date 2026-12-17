@@ -53,8 +53,9 @@ const (
 // For ECDSA, Size selects the NIST curve: 256 (P-256), 384 (P-384), or 521 (P-521).
 // A zero Size takes the key role's default: resolveKeyConfig fills it for the
 // CA key (RSA: 4096) and leaf keys (RSA: 2048), and an ECDSA key of either role
-// gets P-256. generateKey falls back to RSA 4096 or P-256 for a config that
-// reaches it unresolved. A zero Algo defaults to RSA.
+// gets DefaultECDSASize (P-384). generateKey falls back to RSA 4096 or P-384
+// for a config that reaches it unresolved, as a managed certificate's
+// `key_algo: ecdsa` with no `key_size` does. A zero Algo defaults to RSA.
 type KeyConfig struct {
 	Algo KeyAlgo
 	Size int
@@ -66,6 +67,16 @@ var DefaultCAKeyConfig = KeyConfig{Algo: KeyAlgoRSA, Size: 4096}
 // DefaultLeafKeyConfig is the built-in key config for leaf certificates
 // issued via server-side key generation (Generate).
 var DefaultLeafKeyConfig = KeyConfig{Algo: KeyAlgoRSA, Size: 2048}
+
+// DefaultECDSASize is the curve an ECDSA key gets when no size is set, in every
+// role: the CA key, leaf keys and managed certificates alike.
+//
+// P-384 rather than P-256 since #768. NSA's December 2026 guidance reportedly
+// flags elliptic curves other than P-384 and P-521, and Go 1.27.5 moved P-384
+// and P-521 ahead of X25519 and P-256 in its default TLS groups. An explicit
+// size of 256 still gives P-256, and no existing key changes: this decides only
+// what a new key is generated with.
+const DefaultECDSASize = 384
 
 // ValidateKeyConfig returns an error if cfg contains an unsupported algorithm or
 // key size. A zero Algo is treated as RSA; a zero Size is accepted (the
@@ -88,7 +99,7 @@ func ValidateKeyConfig(cfg KeyConfig) error {
 		}
 	case KeyAlgoECDSA:
 		if cfg.Size == 0 {
-			return nil // default P-256
+			return nil // DefaultECDSASize will be applied
 		}
 		if cfg.Size != 256 && cfg.Size != 384 && cfg.Size != 521 {
 			return fmt.Errorf("unsupported ECDSA key size %d (must be 256, 384, or 521)", cfg.Size)
@@ -158,8 +169,8 @@ func validatePublicKey(pub crypto.PublicKey) error {
 // that setting's built-in default. Each half falls back on its own: nothing
 // set is def; a size alone is that size of RSA, the default algorithm; and an
 // algorithm alone is that algorithm at def's size when it is def's algorithm,
-// or at its own built-in (P-256) when it is not. An unknown algorithm is left
-// as it is, for ValidateKeyConfig to refuse.
+// or at its own built-in (DefaultECDSASize) when it is not. An unknown
+// algorithm is left as it is, for ValidateKeyConfig to refuse.
 //
 // It exists because the two halves were once resolved as a pair, which
 // dropped whichever one was set alone (#681): `ca_key_size: 2048` bootstrapped
@@ -180,7 +191,7 @@ func resolveKeyConfig(cfg, def KeyConfig) KeyConfig {
 		case def.Algo:
 			cfg.Size = def.Size
 		case KeyAlgoECDSA:
-			cfg.Size = 256
+			cfg.Size = DefaultECDSASize
 		}
 	}
 	return cfg
@@ -206,7 +217,8 @@ func (c *CA) leafKeyConfig() KeyConfig {
 }
 
 // generateKey creates a fresh private key according to cfg.
-// RSA with Size 0 defaults to 4096 bits; ECDSA with Size 0 defaults to P-256.
+// RSA with Size 0 defaults to 4096 bits; ECDSA with Size 0 defaults to
+// DefaultECDSASize (P-384).
 func generateKey(cfg KeyConfig) (crypto.Signer, error) {
 	if err := ValidateKeyConfig(cfg); err != nil {
 		return nil, err
@@ -236,9 +248,9 @@ func generateKey(cfg KeyConfig) (crypto.Signer, error) {
 	case KeyAlgoECDSA:
 		var curve elliptic.Curve
 		switch cfg.Size {
-		case 0, 256:
+		case 256:
 			curve = elliptic.P256()
-		case 384:
+		case 0, DefaultECDSASize:
 			curve = elliptic.P384()
 		case 521:
 			curve = elliptic.P521()

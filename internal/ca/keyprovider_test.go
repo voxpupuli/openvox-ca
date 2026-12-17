@@ -426,6 +426,15 @@ var _ = Describe("BuildCSR and LoadOrCreateCAKey against a key provider", func()
 		Expect(provider.generatedWith).To(Equal(ca.KeyConfig{Algo: ca.KeyAlgoRSA, Size: 2048}))
 	})
 
+	// #768: likewise the ECDSA algorithm alone reaches the provider as P-384,
+	// not as a zero size the provider would have to default for itself.
+	It("asks the provider for P-384 when only the ECDSA algorithm is set", func() {
+		subject.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA}
+		_, err := subject.LoadOrCreateCAKey(ctx, true)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(provider.generatedWith).To(Equal(ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 384}))
+	})
+
 	It("does not rotate a key the provider already holds, even with --create-key", func() {
 		existing, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 		Expect(err).NotTo(HaveOccurred())

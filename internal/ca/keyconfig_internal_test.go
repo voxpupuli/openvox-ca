@@ -23,6 +23,8 @@
 package ca
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rsa"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -45,7 +47,8 @@ var _ = Describe("Resolving the CA's own key settings", func() {
 		Entry("a size alone is that size of RSA, not the built-in",
 			KeyConfig{Size: 2048}, KeyConfig{Algo: KeyAlgoRSA, Size: 2048}),
 		Entry("RSA alone is the built-in's size", KeyConfig{Algo: KeyAlgoRSA}, KeyConfig{Algo: KeyAlgoRSA, Size: 4096}),
-		Entry("ECDSA alone is P-256", KeyConfig{Algo: KeyAlgoECDSA}, KeyConfig{Algo: KeyAlgoECDSA, Size: 256}),
+		Entry("ECDSA alone is P-384 (#768)", KeyConfig{Algo: KeyAlgoECDSA}, KeyConfig{Algo: KeyAlgoECDSA, Size: 384}),
+		Entry("ECDSA 256 is kept", KeyConfig{Algo: KeyAlgoECDSA, Size: 256}, KeyConfig{Algo: KeyAlgoECDSA, Size: 256}),
 		Entry("both set are kept", KeyConfig{Algo: KeyAlgoECDSA, Size: 384}, KeyConfig{Algo: KeyAlgoECDSA, Size: 384}),
 		Entry("an unknown algorithm is left for validation to refuse",
 			KeyConfig{Algo: "dsa"}, KeyConfig{Algo: "dsa"}),
@@ -60,7 +63,8 @@ var _ = Describe("Resolving the CA's own key settings", func() {
 		Entry("a size alone is that size of RSA", KeyConfig{Size: 4096}, KeyConfig{Algo: KeyAlgoRSA, Size: 4096}),
 		Entry("RSA alone is the leaf built-in's 2048, not generateKey's 4096",
 			KeyConfig{Algo: KeyAlgoRSA}, KeyConfig{Algo: KeyAlgoRSA, Size: 2048}),
-		Entry("ECDSA alone is P-256", KeyConfig{Algo: KeyAlgoECDSA}, KeyConfig{Algo: KeyAlgoECDSA, Size: 256}),
+		Entry("ECDSA alone is P-384 (#768)", KeyConfig{Algo: KeyAlgoECDSA}, KeyConfig{Algo: KeyAlgoECDSA, Size: 384}),
+		Entry("ECDSA 256 is kept", KeyConfig{Algo: KeyAlgoECDSA, Size: 256}, KeyConfig{Algo: KeyAlgoECDSA, Size: 256}),
 		Entry("both set are kept", KeyConfig{Algo: KeyAlgoRSA, Size: 3072}, KeyConfig{Algo: KeyAlgoRSA, Size: 3072}),
 	)
 
@@ -78,6 +82,23 @@ var _ = Describe("Resolving the CA's own key settings", func() {
 		Entry("3072", 3072, 3072),
 		Entry("4096", 4096, 4096),
 		Entry("no size, generateKey's own default", 0, 4096),
+	)
+
+	// The ECDSA counterpart. No size is generateKey's own fallback, which a
+	// managed certificate's `key_algo: ecdsa` alone reaches without the
+	// resolver: P-384 since #768.
+	DescribeTable("generates an ECDSA key on the curve each setting names",
+		func(size int, want elliptic.Curve) {
+			key, err := generateKey(KeyConfig{Algo: KeyAlgoECDSA, Size: size})
+			Expect(err).NotTo(HaveOccurred())
+			ecKey, ok := key.(*ecdsa.PrivateKey)
+			Expect(ok).To(BeTrue())
+			Expect(ecKey.Curve).To(Equal(want))
+		},
+		Entry("256", 256, elliptic.P256()),
+		Entry("384", 384, elliptic.P384()),
+		Entry("521", 521, elliptic.P521()),
+		Entry("no size, generateKey's own default", 0, elliptic.P384()),
 	)
 
 	It("refuses an RSA size it does not generate", func() {

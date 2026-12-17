@@ -73,8 +73,7 @@ commonAnnotations: {}
 # Example:
 #   config:
 #     storage_backend: postgres
-#     leaf_key_algo: ecdsa
-#     leaf_key_size: 256
+#     leaf_key_algo: ecdsa   # P-384 unless leaf_key_size names another curve
 #     crl_validity_days: 90
 #     crl_url: https://ca.example.com/puppet-ca/v1/certificate_revocation_list/ca
 #     enable_expired_cert_cleanup: true
