@@ -718,9 +718,10 @@ var _ = Describe("the scheduled scan's tracking issue", func() {
 	var work, ghLog string
 
 	BeforeEach(func() {
-		if _, err := exec.LookPath("jq"); err != nil {
-			Skip("jq is not on PATH")
-		}
+		// Required, not skipped: a skip would pass having checked none of the
+		// issue-filing path. GitHub's runners and the dev setup both have jq.
+		_, err := exec.LookPath("jq")
+		Expect(err).NotTo(HaveOccurred(), "these specs run the step's --jq filter with jq, which is not on PATH")
 		work = GinkgoT().TempDir()
 		bin := GinkgoT().TempDir()
 		ghLog = filepath.Join(work, "gh.log")

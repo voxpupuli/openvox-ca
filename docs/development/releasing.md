@@ -292,17 +292,20 @@ never name an image that does not exist.
 > tagged commit: *CI success* includes one, but from a push that may be days
 > old, and an advisory published since then stops the release here rather
 > than shipping. Each of the three workflows runs the scan for itself, so
-> read the failed step's log before acting, because the two failures need
-> opposite remedies:
+> read the failed step's log before acting, because the failures need
+> opposite remedies. Go by what the log names, not by the exit status alone:
+> a stale entry exits 1, as a scan that could not run does.
 >
-> - **A finding** (exit status 3, an advisory listed with `FAILS` beneath
->   it, or an accepted entry no longer reachable): the scan is the same in
->   all three workflows, so none of them published. The fix (a dependency or
->   toolchain bump, or a reviewed `vulncheckAccepted` entry) lands on `main`
+> - **Something to fix**: an advisory listed with `FAILS` beneath it (exit
+>   status 3), or an error saying an entry is accepted in
+>   `vulncheckAccepted` but no longer reachable, so remove the entry (exit
+>   status 1). The scan is the same in all three workflows, so none of them
+>   published. The fix (a dependency or toolchain bump, a reviewed
+>   `vulncheckAccepted` entry, or the stale entry's removal) lands on `main`
 >   like any other change, and the tag moves to the commit that carries it,
 >   as for any tag the gate refuses.
-> - **A scan that could not run** (exit status 1 with no finding, such as
->   vuln.go.dev or the module proxy unreachable): re-run that workflow's
+> - **A scan that could not run**: exit status 1 with neither of those, such
+>   as vuln.go.dev or the module proxy unreachable. Re-run that workflow's
 >   failed jobs, and the tag stays. Check that the other two workflows
 >   published too: a transient failure in one gate does not stop the others,
 >   and moving the tag now would rebuild a version that is partly out.
