@@ -291,11 +291,33 @@ never name an image that does not exist.
 > `main`. A merged PR's head commit does not qualify, though it is an ancestor
 > of `main` and passed its own PR runs: `main` never built that tree.
 > Tagging an unprepared, unmerged, or red commit fails the gate instead of
-> publishing. (The artefact builds themselves are also exercised on every PR
-> by CI's per-variant *Release artefact build* jobs, the packages by its
-> *Packages* legs, which build them with `mage build:packages` and install
-> each into a container booted with systemd, and the chart by its *Helm
-> chart* job.)
+> publishing. The gate then runs a fresh full `mage dev:vulncheck` on the
+> tagged commit: *CI success* includes one, but from a push that may be days
+> old, and an advisory published since then stops the release here rather
+> than shipping. Each of the three workflows runs the scan for itself, so
+> read the failed step's log before acting, because the failures need
+> opposite remedies. Go by what the log names, not by the exit status alone:
+> a stale entry exits 1, as a scan that could not run does.
+>
+> - **Something to fix**: an advisory listed with `FAILS` beneath it (exit
+>   status 3), or an error saying an entry is accepted in
+>   `vulncheckAccepted` but no longer reachable, so remove the entry (exit
+>   status 1). The scan is the same in all three workflows, so none of them
+>   published. The fix (a dependency or toolchain bump, a reviewed
+>   `vulncheckAccepted` entry, or the stale entry's removal) lands on `main`
+>   like any other change, and the tag moves to the commit that carries it,
+>   as for any tag the gate refuses.
+> - **A scan that could not run**: exit status 1 with neither of those, such
+>   as vuln.go.dev or the module proxy unreachable. Re-run that workflow's
+>   failed jobs, and the tag stays. Check that the other two workflows
+>   published too: a transient failure in one gate does not stop the others,
+>   and moving the tag now would rebuild a version that is partly out.
+>   [testing.md](testing.md) has the full triage.
+>
+> (The artefact builds themselves are also exercised on every PR by CI's
+> per-variant *Release artefact build* jobs, the packages by its *Packages*
+> legs, which build them with `mage build:packages` and install each into a
+> container booted with systemd, and the chart by its *Helm chart* job.)
 
 ## Before you tag
 
@@ -342,6 +364,12 @@ never name an image that does not exist.
    commit whose runs completed, normally the tip. A tag pushed before they
    finish needs no re-tag: once both pass, re-run the tag's failed workflows,
    and the gate reads the commit's checks afresh.
+
+   The gate also scans the commit for vulnerabilities afresh, so check that
+   no scheduled-scan tracking issue is open
+   (`gh issue list --label ci --search 'govulncheck in:title'`), or run
+   `mage dev:vulncheck` on the commit yourself. Either shows a new advisory
+   before three tag workflows do.
 
 3. **Check the tree builds the release artefacts.** This catches
    cross-compilation breakage before the workflow does:

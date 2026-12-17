@@ -519,7 +519,10 @@ var _ = Describe("Dev.Vulncheck", func() {
 			GinkgoT().Setenv("STUB_REPORTS", reportDir)
 			GinkgoT().Setenv("STUB_CLEAN", vulncheckConfig)
 			GinkgoT().Setenv("STUB_OPFAIL", "")
-			for _, name := range []string{"GOOS", "GOARCH", "CGO_ENABLED", "GOEXPERIMENT"} {
+			// GITHUB_* too: under CI's own runner they are set, and change
+			// what dev:vulncheck prints and where its summary goes.
+			for _, name := range []string{"GOOS", "GOARCH", "CGO_ENABLED", "GOEXPERIMENT",
+				"GITHUB_ACTIONS", "GITHUB_STEP_SUMMARY"} {
 				GinkgoT().Setenv(name, "")
 			}
 		})
@@ -772,7 +775,10 @@ var _ = Describe("Dev.Vulncheck", func() {
 		GinkgoT().Setenv("PATH", dir)
 		GinkgoT().Setenv("STUB_REPORTS", reportDir)
 		GinkgoT().Setenv("STUB_CLEAN", vulncheckConfig)
-		for _, name := range []string{"GOOS", "GOARCH", "CGO_ENABLED", "GOEXPERIMENT"} {
+		// GITHUB_* too: under CI's own runner they are set, and change
+		// what dev:vulncheck prints and where its summary goes.
+		for _, name := range []string{"GOOS", "GOARCH", "CGO_ENABLED", "GOEXPERIMENT",
+			"GITHUB_ACTIONS", "GITHUB_STEP_SUMMARY"} {
 			GinkgoT().Setenv(name, "")
 		}
 		if len(vulncheckAccepted) == 0 {
@@ -819,8 +825,8 @@ var _ = Describe("Dev.Vulncheck", func() {
 	})
 
 	// The hint is only worth printing if it installs what CI runs. Renovate
-	// bumps all three copies in one PR only while its manager matches each of
-	// them, so check the copies and the manager together.
+	// bumps every copy in one PR only while its manager matches each of them,
+	// so check the copies and the manager together.
 	It("names the version ci.yml installs, in every file renovate bumps", func() {
 		renovateSrc, err := os.ReadFile("renovate.json")
 		Expect(err).NotTo(HaveOccurred())
@@ -842,7 +848,10 @@ var _ = Describe("Dev.Vulncheck", func() {
 		}
 		Expect(matchStrings).NotTo(BeEmpty(), "renovate must own the govulncheck pin")
 
-		for _, path := range []string{filepath.Join(".github", "workflows", "ci.yml"), "magefile.go", "CONTRIBUTING.md"} {
+		for _, path := range []string{filepath.Join(".github", "workflows", "ci.yml"),
+			filepath.Join(".github", "workflows", "vulncheck-schedule.yml"),
+			filepath.Join(".github", "actions", "verify-release-tag", "action.yml"),
+			"magefile.go", "CONTRIBUTING.md"} {
 			src, err := os.ReadFile(path)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(src)).To(ContainSubstring(govulncheckInstall), "%s installs another govulncheck", path)

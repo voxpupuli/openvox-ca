@@ -8,9 +8,11 @@ description: >
   for each aggregate main's ruleset requires ("CI success" and "Container
   images success") from a push to the default branch, and is reachable from
   it (so a commit that never went green on main cannot be released, a merged
-  PR's head included). Requires the repository to be checked out and the
-  calling workflow to grant checks: read (for the check-run lookup),
-  actions: read (for the workflow runs that tie them to a push) and
+  PR's head included). It then runs a fresh full govulncheck scan of the
+  tagged commit (mage dev:vulncheck), so an advisory published since that
+  push run still stops the release. Requires the repository to be checked
+  out and the calling workflow to grant checks: read (for the check-run
+  lookup), actions: read (for the workflow runs that tie them to a push) and
   contents: read (the compare API reads repository contents).
 
 runs:
@@ -148,3 +150,24 @@ runs:
             exit 1
             ;;
         esac
+
+    # A fresh scan of the tagged commit, last because it is the slowest. The
+    # "CI success" checked above includes a full govulncheck scan, but from the
+    # push that built this commit, which may be days old: an advisory
+    # published since then would otherwise ship. All three publishing
+    # workflows run this gate, so none of them publishes a release that reaches
+    # a known vulnerability vulncheckAccepted does not accept. The module cache
+    # is not restored, for the reason release.yml's builds give.
+    - name: Set up Go for the vulnerability scan
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache: false
+    - name: Install Mage and govulncheck
+      shell: bash
+      run: |
+        go install github.com/magefile/mage@v1.17.2
+        go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+    - name: Scan the tagged commit for reachable vulnerabilities (mage dev:vulncheck)
+      shell: bash
+      run: mage dev:vulncheck

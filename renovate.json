@@ -21,9 +21,10 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Update mage version pinned via 'go install' in GitHub Actions workflows",
+      "description": "Update mage version pinned via 'go install' in GitHub Actions workflows and actions",
       "managerFilePatterns": [
-        "/^\\.github/workflows/.*\\.ya?ml$/"
+        "/^\\.github/workflows/.*\\.ya?ml$/",
+        "/^\\.github/actions/.*\\.ya?ml$/"
       ],
       "matchStrings": [
         "go install github\\.com/magefile/mage@(?<currentValue>v\\d+\\.\\d+\\.\\d+)"
@@ -59,9 +60,10 @@
     },
     {
       "customType": "regex",
-      "description": "Update govulncheck version pinned via 'go install' in GitHub Actions workflows, the magefile, and the contributor guide",
+      "description": "Update govulncheck version pinned via 'go install' in GitHub Actions workflows and actions, the magefile, and the contributor guide",
       "managerFilePatterns": [
         "/^\\.github/workflows/.*\\.ya?ml$/",
+        "/^\\.github/actions/.*\\.ya?ml$/",
         "/^magefile\\.go$/",
         "/^CONTRIBUTING\\.md$/"
       ],
