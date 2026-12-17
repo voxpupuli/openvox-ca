@@ -275,6 +275,16 @@ type supervisor struct {
 	crash time.Duration
 }
 
+// unexpectedExitStatus formats the status the service manager sees. A nil
+// cause is left out rather than rendered as (<nil>), matching the wording of
+// the error returned from run().
+func unexpectedExitStatus(result childResult) string {
+	if result.err == nil {
+		return fmt.Sprintf("The %s process exited unexpectedly; stopping", result.name)
+	}
+	return fmt.Sprintf("The %s process exited unexpectedly (%v); stopping", result.name, result.err)
+}
+
 // run blocks until a termination signal arrives or a child exits, and returns
 // the launcher's exit status.
 func (s *supervisor) run() error {
@@ -306,17 +316,37 @@ func (s *supervisor) run() error {
 
 		case result := <-s.exitCh:
 			slog.Error("CA child process exited unexpectedly", "process", result.name, "error", result.err)
-			crashStatus := fmt.Sprintf("The %s process exited unexpectedly (%v); stopping", result.name, result.err)
+			crashStatus := unexpectedExitStatus(result)
 			s.notify.Stopping(crashStatus)
 			timer := s.stopBoth(s.crash)
-			<-s.exitCh // wait for the other child
+			other := <-s.exitCh // wait for the other child
 			timer.Stop()
+			// The child that won the race with a nil error exited on its own
+			// before stopBoth() ran, presumably because its peer failed. A
+			// nil result.err must not replace the real cause: naming that
+			// child would blame the wrong process, and a nil cause renders as
+			// `%!w(<nil>)` in the last line an operator reads.
+			cause := result
+			if cause.err == nil && other.err != nil {
+				cause = other
+			}
+			// The first log record above has to go out immediately, but when
+			// the clean exit won the race it names the child that exited on
+			// its own rather than the peer that failed. Log the real cause
+			// once the other child has exited too.
+			if cause.name != result.name {
+				slog.Error("CA child process exited unexpectedly", "process", cause.name, "error", cause.err)
+			}
+			crashStatus = unexpectedExitStatus(cause)
 			// Re-send the cause: the surviving child publishes its own drain
 			// status on the way out, which would otherwise be the last thing
 			// on the socket and would replace the named failure in
 			// `systemctl status` at exactly the moment an operator looks.
 			s.notify.Stopping(crashStatus)
-			return fmt.Errorf("%s process exited unexpectedly: %w", result.name, result.err)
+			if cause.err == nil {
+				return fmt.Errorf("%s process exited unexpectedly", cause.name)
+			}
+			return fmt.Errorf("%s process exited unexpectedly: %w", cause.name, cause.err)
 		}
 	}
 }

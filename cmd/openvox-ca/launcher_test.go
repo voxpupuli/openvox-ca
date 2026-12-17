@@ -844,6 +844,102 @@ var _ = Describe("Launcher supervisor loop", func() {
 			Expect(err).To(MatchError(ContainSubstring("signer process exited unexpectedly")))
 		})
 
+		It("names the failed child when the first child exits cleanly", func() {
+			// The first child to exit had a nil error on its own, before
+			// stopBoth() ran; taken at face value it becomes the cause, so the
+			// logs blame the child that exited cleanly instead of its failed peer.
+			var logBuf syncBuffer
+			orig := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelError})))
+			defer slog.SetDefault(orig)
+
+			done := run()
+			exitCh <- childResult{"frontend", nil}
+			exitCh <- childResult{"signer", errors.New("boom")}
+
+			var err error
+			Eventually(done).Should(Receive(&err))
+			Expect(err).To(MatchError(ContainSubstring("signer process exited unexpectedly")))
+			Expect(err.Error()).NotTo(ContainSubstring("frontend"))
+			Expect(err.Error()).NotTo(ContainSubstring("%!w(<nil>)"))
+
+			var seen []string
+			for {
+				select {
+				case m := <-rec.msgs:
+					seen = append(seen, m)
+					continue
+				default:
+				}
+				break
+			}
+			Expect(seen).NotTo(BeEmpty())
+			Expect(seen[len(seen)-1]).To(ContainSubstring("The signer process exited unexpectedly (boom)"),
+				"the corrected status must name the failed child")
+			Expect(seen[len(seen)-1]).NotTo(ContainSubstring("frontend"))
+
+			Eventually(logBuf.String).Should(ContainSubstring("process=signer"))
+			lines := strings.Split(strings.TrimSpace(logBuf.String()), "\n")
+			Expect(lines).To(HaveLen(2), "the immediate error record and the corrected cause are both logged")
+			Expect(lines[0]).To(ContainSubstring("process=frontend"))
+			Expect(lines[len(lines)-1]).To(ContainSubstring("process=signer"))
+			Expect(lines[len(lines)-1]).To(ContainSubstring("error=boom"))
+		})
+
+		It("keeps the first failure as the cause when both children fail", func() {
+			boom := errors.New("boom")
+			done := run()
+			exitCh <- childResult{"signer", boom}
+			exitCh <- childResult{"frontend", errors.New("signal: killed")}
+
+			var err error
+			Eventually(done).Should(Receive(&err))
+			Expect(err).To(MatchError(boom))
+			Expect(err.Error()).To(ContainSubstring("signer process exited unexpectedly"))
+			Expect(err.Error()).NotTo(ContainSubstring("frontend"))
+
+			var seen []string
+			for {
+				select {
+				case m := <-rec.msgs:
+					seen = append(seen, m)
+					continue
+				default:
+				}
+				break
+			}
+			Expect(seen).NotTo(BeEmpty())
+			Expect(seen[len(seen)-1]).To(ContainSubstring("The signer process exited unexpectedly (boom)"),
+				"the status must name the failed child, not the killed peer")
+			Expect(seen[len(seen)-1]).NotTo(ContainSubstring("frontend"))
+		})
+
+		It("never renders a nil cause as %!w(<nil>)", func() {
+			done := run()
+			exitCh <- childResult{"signer", nil}
+			exitCh <- childResult{"frontend", nil}
+
+			var err error
+			Eventually(done).Should(Receive(&err))
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).NotTo(ContainSubstring("%!w(<nil>)"))
+			Expect(err.Error()).To(ContainSubstring("exited unexpectedly"))
+
+			var seen []string
+			for {
+				select {
+				case m := <-rec.msgs:
+					seen = append(seen, m)
+					continue
+				default:
+				}
+				break
+			}
+			Expect(seen).NotTo(BeEmpty())
+			Expect(seen[len(seen)-1]).To(ContainSubstring("STATUS=The signer process exited unexpectedly; stopping"))
+			Expect(seen[len(seen)-1]).NotTo(ContainSubstring("<nil>"))
+		})
+
 		It("re-sends the cause so the surviving child's drain text does not bury it", func() {
 			// The frontend publishes its own "draining connections" status on
 			// the way out. Without the second send that generic line is the
