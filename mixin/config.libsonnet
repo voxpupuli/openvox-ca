@@ -465,4 +465,17 @@
     readyFor: '10m',
     downFor: '5m',
   },
+
+  // _config keys v1.0.0-beta1 published under the project's old name. Each
+  // maps to the key that replaced it. An override that still sets one would
+  // otherwise be ignored without a word, and the alerts would quietly go back
+  // to the default, so rendering refuses it and names the replacement.
+  local retiredConfigKeys = { openvoxCASelector: 'vxCadnoSelector' },
+  local setRetired = [k for k in std.objectFields(retiredConfigKeys) if std.objectHasAll(self._config, k)],
+  assert setRetired == [] :
+         '_config.%s was renamed to %s in v1.0.0-beta2 and is no longer read; set %s instead' % [
+           setRetired[0],
+           retiredConfigKeys[setRetired[0]],
+           retiredConfigKeys[setRetired[0]],
+         ],
 }

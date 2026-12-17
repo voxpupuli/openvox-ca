@@ -9057,6 +9057,35 @@ var publishedMixinConfigKeys = []string{
 	"upstreamCRLExpiryWarningSeconds",
 }
 
+// retiredMixinConfigKeys are _config keys a release published and the rename
+// to vx-cadno (#738) replaced, each mapped to its replacement. They are
+// deliberately absent from publishedMixinConfigKeys. jsonnet ignores an
+// override of a key nothing reads, so an operator's override of one would
+// silently stop applying; mixin/config.libsonnet asserts on each instead, and
+// verifyMixinRefusesRetiredKeys holds it to that.
+var retiredMixinConfigKeys = map[string]string{
+	"openvoxCASelector": "vxCadnoSelector",
+}
+
+// verifyMixinRefusesRetiredKeys renders the mixin once per retired _config key,
+// with that key overridden, and requires the render to fail naming the key that
+// replaced it. Called from Test.Mixin; it needs jsonnet.
+func verifyMixinRefusesRetiredKeys() error {
+	for old, replacement := range retiredMixinConfigKeys {
+		expr := fmt.Sprintf("((import 'mixin/mixin.libsonnet') + { _config+:: { %s: 'job=\"x\"' } }).prometheusAlerts", old)
+		out, err := exec.Command("jsonnet", "-J", "mixin", "-e", expr).CombinedOutput()
+		if err == nil {
+			return fmt.Errorf("the mixin renders with the retired _config key %s set, so an operator's "+
+				"override of it is silently ignored; mixin/config.libsonnet must refuse it", old)
+		}
+		if !strings.Contains(string(out), replacement) {
+			return fmt.Errorf("the mixin refuses the retired _config key %s without naming %s, its "+
+				"replacement: %s", old, replacement, strings.TrimSpace(string(out)))
+		}
+	}
+	return nil
+}
+
 // verifyMixinPublishedNames refuses a published alert name or _config key the
 // rendered mixin no longer has. Additions pass. Called from Test.Mixin, which
 // renders the mixin; it needs jsonnet, so it is not part of dev:check.
@@ -9208,7 +9237,7 @@ func (Test) Mixin() error {
 	if err := verifyMixinPublishedNames(alerts, configKeys); err != nil {
 		return err
 	}
-	return nil
+	return verifyMixinRefusesRetiredKeys()
 }
 
 // IntegCompose builds the binaries locally then runs the multi-host compose
