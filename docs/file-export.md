@@ -211,7 +211,7 @@ hold the current material, whether or not it had to be rewritten, so
 `time() - vx_cadno_file_export_last_success_timestamp_seconds` is how stale
 the file may be.
 
-The [monitoring mixin](https://github.com/voxpupuli/openvox-ca/tree/main/mixin)
+The [monitoring mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin)
 ships one alert, `VxCadnoFileExportStale` (warning). It fires when a target
 has not been confirmed current for more than ten minutes and stays so for five
 more, or when a target has not succeeded once in the five minutes since openvox-ca

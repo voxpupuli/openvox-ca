@@ -7,7 +7,7 @@ something from you before or after you upgrade.
 ## From v1.0.0-beta1
 
 v1.0.0-beta2 is the first release under the project's new name, vx-cadno
-([#738](https://github.com/voxpupuli/openvox-ca/issues/738)). The
+([#738](https://github.com/voxpupuli/vx-cadno/issues/738)). The
 compatibility promise v1.0.0-beta1 made was withdrawn for the rename and is
 made again from v1.0.0-beta2; see [what the version number
 promises](development/releasing.md#what-the-version-number-promises). The
@@ -63,6 +63,19 @@ names do not carry the project's name.
   exporter still applies as `openvox-ca` to an object this one exports to
   with the default manager, its fields are released at every export, so give
   one of them a `field_manager` of its own.
+
+### Repository and signing identities
+
+The repository is now `voxpupuli/vx-cadno`. GitHub redirects links to the old
+name, but the identity a release is signed with is not a link. Releases from
+v1.0.0-beta2 are signed as `voxpupuli/vx-cadno`, so `gh attestation verify`'s
+`--repo` and `--signer-workflow`, and cosign's `--certificate-identity` or
+`--certificate-identity-regexp`, must name it: a check pinned to
+`voxpupuli/openvox-ca` refuses every new release. Releases up to v1.0.0-beta1
+stay signed as they were, so keep the old identity to verify those.
+[Verifying what you downloaded](../README.md#verifying-what-you-downloaded)
+shows the new one. The [alerting mixin](#metrics-and-alerts) is vendored from
+the new path too.
 
 ### Container images: renamed to vx-cadno
 
@@ -312,11 +325,13 @@ Renovate. For the Helm chart, see the next section.
   your own that names an `openvoxca_` metric; the mixin can only update its
   own rules. A query that has to span the upgrade can match both names, as in
   `{__name__=~"(openvoxca|vx_cadno)_ca_ready"}`.
-- The [alerting mixin](https://github.com/voxpupuli/openvox-ca/tree/main/mixin)'s
+- The [alerting mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin)'s
   alerts are renamed from `OpenVoxCA*` to `VxCadno*`: for example,
   `OpenVoxCACRLExpired` is now `VxCadnoCRLExpired`. Its rule groups are renamed
   from `openvox-ca-*` to `vx-cadno-*`. Update any Alertmanager route,
   inhibition or silence that matches on `alertname`.
+- Vendor the mixin from `github.com/voxpupuli/vx-cadno/mixin` rather than
+  `github.com/voxpupuli/openvox-ca/mixin`, and import it from that path.
 - The mixin's `_config.openvoxCASelector` is now `vxCadnoSelector`. Rendering
   the mixin with the old key still set fails, with an error naming the new one,
   rather than ignoring your override.

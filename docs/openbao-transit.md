@@ -608,7 +608,7 @@ failure and throughput profile; plan for it:
 - **OCSP signs against the same backend, and it does not serialise.** The
   serialisation above is a property of *issuance*, not of every signature. The
   OCSP responder signs outside that process-wide lock
-  ([#197](https://github.com/voxpupuli/openvox-ca/issues/197)), so concurrent
+  ([#197](https://github.com/voxpupuli/vx-cadno/issues/197)), so concurrent
   OCSP requests produce concurrent Transit `sign` calls against the same
   backend that issuance uses. This applies only while
   [`enable_ocsp`](configuration.md#serving-ocsp) serves the responder, which
@@ -626,7 +626,7 @@ failure and throughput profile; plan for it:
     cache or a proxy-level rate limit.
 
   `ca_signing_concurrency` is that aggregate bound
-  ([#274](https://github.com/voxpupuli/openvox-ca/issues/274)); the bullet
+  ([#274](https://github.com/voxpupuli/vx-cadno/issues/274)); the bullet
   below says why you should set it explicitly here rather than take its
   default.
 - **A stalled backend cannot pin openvox-ca indefinitely.** Each signing round

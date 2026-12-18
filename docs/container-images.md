@@ -47,7 +47,7 @@ names the commit it was built from. Verify the digest before you pin it.
 ```console
 $ cosign verify ghcr.io/voxpupuli/vx-cadno@sha256:… \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-    --certificate-identity https://github.com/voxpupuli/openvox-ca/.github/workflows/container-images.yml@refs/heads/main
+    --certificate-identity https://github.com/voxpupuli/vx-cadno/.github/workflows/container-images.yml@refs/heads/main
 ```
 
 ## Available tags
@@ -72,8 +72,13 @@ pull-request builds are signed too:
 ```console
 $ cosign verify ghcr.io/voxpupuli/vx-cadno:1.2.3 \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-    --certificate-identity-regexp '^https://github\.com/voxpupuli/openvox-ca/\.github/workflows/container-images\.yml@refs/tags/v'
+    --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/container-images\.yml@refs/tags/v'
 ```
+
+Images up to 1.0.0-beta1 were published and signed under the old name, so
+verify those as `ghcr.io/voxpupuli/openvox-ca:X.Y.Z`, with `voxpupuli/openvox-ca`
+in place of `voxpupuli/vx-cadno` in the identity. See
+[upgrading](upgrading.md#repository-and-signing-identities).
 
 Each per-architecture image also carries an SBOM in both SPDX-JSON and
 CycloneDX-JSON, catalogued from the image itself so the base-layer packages are
@@ -118,7 +123,7 @@ CA's private key stays in the signer process rather than on the listener (see
 
 That comes from the configuration baked into the image at
 `/etc/vx-cadno/config.yaml`
-([its source](https://github.com/voxpupuli/openvox-ca/blob/main/packaging/container/config.yaml)),
+([its source](https://github.com/voxpupuli/vx-cadno/blob/main/packaging/container/config.yaml)),
 which sets [`serving_cert`](configuration.md#openvox-cas-own-serving-certificate)
 and nothing else. To serve another name, or to configure anything else (mTLS,
 a storage backend, autosigning), mount your own file over it, or set
@@ -318,7 +323,7 @@ cost the pod nothing between checks.
 
 ### Compose
 
-The [`compose.yml`](https://github.com/voxpupuli/openvox-ca/blob/main/compose.yml) at the repository root is the equivalent
+The [`compose.yml`](https://github.com/voxpupuli/vx-cadno/blob/main/compose.yml) at the repository root is the equivalent
 Docker/Podman Compose deployment: `docker compose up -d` (or `podman-compose
 up -d`). It restates the image's [health check](#health-check) as its own, so
 the service reports its health under Podman as well as Docker. The

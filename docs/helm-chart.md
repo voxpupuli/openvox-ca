@@ -1,13 +1,13 @@
 # Deploying with Helm
 
 The `vx-cadno` Helm chart deploys vx-cadno on Kubernetes. It is maintained in
-this repository under [`charts/vx-cadno`](https://github.com/voxpupuli/openvox-ca/tree/main/charts/vx-cadno) and released
-in lockstep with the server: the chart's `version` and `appVersion` are always
+this repository under [`charts/vx-cadno`](https://github.com/voxpupuli/vx-cadno/tree/main/charts/vx-cadno) and released
+in lockstep with vx-cadno: the chart's `version` and `appVersion` are always
 the release version, so chart `0.9.0` deploys vx-cadno `0.9.0` and defaults
 to that release's image.
 
 This is the narrative guide. The exhaustive values table is the
-[chart's own README](https://github.com/voxpupuli/openvox-ca/blob/main/charts/vx-cadno/README.md); the settings you place in
+[chart's own README](https://github.com/voxpupuli/vx-cadno/blob/main/charts/vx-cadno/README.md); the settings you place in
 `config` are documented in [configuring the server](configuration.md).
 
 ## Installing
@@ -63,8 +63,13 @@ repository signed:
 ```console
 $ cosign verify ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno:X.Y.Z \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-    --certificate-identity-regexp '^https://github\.com/voxpupuli/openvox-ca/\.github/workflows/helm-chart\.yml@refs/tags/v'
+    --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/tags/v'
 ```
+
+Charts up to 1.0.0-beta1 were published and signed under the old name, so
+verify those as `ghcr.io/voxpupuli/openvox-ca-charts/openvox-ca:X.Y.Z`, with
+`voxpupuli/openvox-ca` in place of `voxpupuli/vx-cadno` in the identity. See
+[upgrading](upgrading.md#repository-and-signing-identities).
 
 The rolling development chart is signed too, but from `main` rather than from a
 tag, so its certificate identity ends `@refs/heads/main` and the pattern above
@@ -814,7 +819,7 @@ networkPolicy:
     - monitoring
 ```
 
-A [Jsonnet alerting mixin](https://github.com/voxpupuli/openvox-ca/tree/main/mixin) ships with the project for the expiry and
+A [Jsonnet alerting mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin) ships with the project for the expiry and
 export-failure alerts. Its selector is a fixed `job="vx-cadno"`, and the
 chart leaves `metrics.serviceMonitor.jobLabel` empty so the Prometheus Operator
 derives `job` from the Service name.

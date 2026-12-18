@@ -13011,7 +13011,7 @@ var _ = Describe("the retired image and chart references", func() {
 		regexp.QuoteMeta(oldPackage) + `-charts\b|charts/` + regexp.QuoteMeta(oldPackage) + `\b`)
 	exempt := map[string]bool{"docs/upgrading.md": true}
 	allowed := map[string]int{
-		"README.md": 2, "docs/container-images.md": 1, "docs/operator-cli.md": 1,
+		"README.md": 2, "docs/container-images.md": 2, "docs/helm-chart.md": 1, "docs/operator-cli.md": 1,
 		"magefile.go": 2, "magefile_chart_test.go": 4, ".lefthook/pre-push/verify-tags.sh": 2,
 	}
 

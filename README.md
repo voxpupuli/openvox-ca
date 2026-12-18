@@ -8,7 +8,7 @@
 > security fixes. Until 1.0.0 is tagged, releases carry fixes only.
 > v1.0.0-alpha1 predates this promise. v1.0.0-beta1 made it, and it was
 > withdrawn so that the project could be renamed
-> ([#738](https://github.com/voxpupuli/openvox-ca/issues/738)); beta2's
+> ([#738](https://github.com/voxpupuli/vx-cadno/issues/738)); beta2's
 > release notes list every name that changed. As with any beta, test it before
 > you rely on it for your production fleet.
 >
@@ -74,7 +74,7 @@ wire-compatible with your existing Puppet/OpenVox fleet.
 - **Delayed supersession:** a renewal records the certificate it replaced rather than revoking it inside the call, and a background job revokes it once an overlap window elapses (`superseded_cert_revoke_after_sec`, 24h by default) — the overlap a certificate other parties are actively verifying needs in order to be replaced without a gap. The window is a deliberate weakening, so it is bounded at both ends: a superseded certificate cannot renew itself into a fresh one, and revoking a subject retires anything of its own still inside a window. Set `0` to revoke inside the renewal instead. Safe across replicas (serialised on the shared CRL lock). See [delayed supersession](docs/configuration.md#delayed-supersession)
 - **OCSP responder (opt-in):** built-in RFC 6960 OCSP responder, served when `enable_ocsp` is set and rate-limited per client address (`ocsp_rate_limit`); AIA extension embedded in issued certs when `--ocsp-url` is set, which does not serve it; in-memory cache with nonce bypass. On the HA backends each replica reloads the set of serials it recognises on a timer (`ocsp_index_sync_interval_sec`, 5m by default), so a certificate signed on one replica is not reported `unknown` by the others. See [serving OCSP](docs/configuration.md#serving-ocsp)
 - **Health probes:** `/healthz/live`, `/healthz/ready`, and `/healthz/startup` endpoints for Kubernetes-style liveness/readiness checks, and a `vx-cadno healthcheck` subcommand that the container images declare as their `HEALTHCHECK`. See [health check](docs/container-images.md#health-check)
-- **Prometheus exporter:** optional `/metrics` listener (`--metrics-listen`) exposing Go runtime/process and HTTP metrics plus CA certificate, CRL, and per–leaf-certificate expiry and issuance-status series; ships with a [Jsonnet alerting mixin](https://github.com/voxpupuli/openvox-ca/tree/main/mixin). See [metrics & monitoring](docs/metrics.md)
+- **Prometheus exporter:** optional `/metrics` listener (`--metrics-listen`) exposing Go runtime/process and HTTP metrics plus CA certificate, CRL, and per–leaf-certificate expiry and issuance-status series; ships with a [Jsonnet alerting mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin). See [metrics & monitoring](docs/metrics.md)
 - **Managed certificates (opt-in):** `managed_certs` names certificates openvox-ca issues and renews on behalf of OpenVox components, writing each into a Kubernetes Secret or a local file pair and superseding its predecessor with an overlap window. Nothing submits a CSR: the configuration is the request, and openvox-ca keeps each name alive for as long as it is configured. A certname listed in `puppet_server` makes that certificate an openvox-ca admin credential, which openvox-ca says at startup. See [managed certificates](docs/configuration.md#managed-certificates)
 - **openvox-ca's own serving certificate (opt-in):** `serving_cert` makes openvox-ca issue and renew the certificate its own listener presents, into a Kubernetes Secret or a local file pair, instead of being handed one through `tls_cert` / `tls_key` — the two are mutually exclusive. It is the only way to have that certificate renewed unattended once the CA key is held at a provider, where cert-manager cannot act as a CA issuer without the key and `vx-cadno-ctl generate` needs an admin certificate that does not exist until openvox-ca is already serving. See [openvox-ca's own serving certificate](docs/configuration.md#openvox-cas-own-serving-certificate)
 - **Kubernetes export (opt-in):** publish the CA certificate and/or CRL into any number of Kubernetes Secrets and ConfigMaps via in-cluster server-side apply, with configurable names, namespaces, data keys, labels, annotations, Secret `type`, and how much of the chain to publish (`cert_scope`/`crl_scope`, which publish the whole stored chain by default — set them to `self` on a target whose consumer wants the CA certificate alone); CRL-bearing objects are refreshed whenever the CRL changes. See [Kubernetes export](docs/kubernetes-export.md)
@@ -82,7 +82,7 @@ wire-compatible with your existing Puppet/OpenVox fleet.
 - **Helm chart:** an OCI-published chart, versioned in lockstep with the server, covering dual-stack Services, TLS-passthrough Ingress and Gateway API routes, an opt-in ServiceMonitor and network policies; it derives the RBAC for managed certificates kept in Secrets from the server's own configuration; and the server's settings pass straight through to its config file, so the whole configuration reference is reachable. See [deploying with Helm](docs/helm-chart.md)
 - **Graceful shutdown:** `SIGTERM`/`SIGINT` drains in-flight requests with a configurable window (25s default) before exiting; background jobs are stopped and waited for, then deferred storage and signer cleanup always runs
 - **Configuration reload:** `SIGHUP` (or `systemctl reload`) re-reads the TLS keypair and the admin allow list without dropping connections, so renewing openvox-ca's server certificate or decommissioning a compile server needs no restart. See [reloading configuration](docs/configuration.md#reloading-configuration)
-- **systemd integration:** `Type=notify` readiness (`systemctl start` returns once the listener is actually accepting), a live status line covering the listener, CA certificate expiry and CRL freshness, watchdog keep-alives, and `systemctl reload` for TLS certificate renewal and admin allow-list changes; ships a hardened unit, rendered per channel from [one template](https://github.com/voxpupuli/openvox-ca/blob/main/packaging/systemd/vx-cadno.service) — installed by the packages, and in every release tarball ready to use. See [running under systemd](docs/systemd.md)
+- **systemd integration:** `Type=notify` readiness (`systemctl start` returns once the listener is actually accepting), a live status line covering the listener, CA certificate expiry and CRL freshness, watchdog keep-alives, and `systemctl reload` for TLS certificate renewal and admin allow-list changes; ships a hardened unit, rendered per channel from [one template](https://github.com/voxpupuli/vx-cadno/blob/main/packaging/systemd/vx-cadno.service) — installed by the packages, and in every release tarball ready to use. See [running under systemd](docs/systemd.md)
 - **FIPS-compatible:** openvox-ca's core uses the standard library only (`crypto/x509`, `net/http`); no CGO by default; FIPS build available via `GOEXPERIMENT=boringcrypto` (the optional Kubernetes export and a managed certificate stored in a Secret add the `client-go` dependency)
 - **`vx-cadno-ctl`:** operator CLI modelled on `puppetserver ca`; the [CLI command mapping](docs/migrating-from-puppet-server.md#cli-command-mapping) lists where it differs. See the [operator CLI reference](docs/operator-cli.md)
 
@@ -90,9 +90,11 @@ wire-compatible with your existing Puppet/OpenVox fleet.
 
 This README and `docs/` describe the `main` branch, which can be ahead of the
 newest release. The tarball download and checksum steps below work for every
-published release, v1.0.0-alpha1 included. For what a release's features do,
+published release, v1.0.0-alpha1 included, but releases up to 1.0.0-beta1 name
+their files `openvox-ca_*`: for those, use `openvox-ca` in place of `vx-cadno`
+in each file name. For what a release's features do,
 read the docs at its tag: the files under
-`https://github.com/voxpupuli/openvox-ca/tree/v<version>/`.
+`https://github.com/voxpupuli/vx-cadno/tree/v<version>/`.
 
 ### Container images (recommended)
 
@@ -125,7 +127,7 @@ images](docs/container-images.md#pulling) has the command for `edge`.
 Every tag comes in two variants: distroless (the unsuffixed tags, also
 published with a `-distroless` suffix) and Alpine (`-alpine`). See [container
 images](docs/container-images.md) for how they differ, the available tags and
-a `docker run` example, or use the [compose.yml](https://github.com/voxpupuli/openvox-ca/blob/main/compose.yml) at the repository
+a `docker run` example, or use the [compose.yml](https://github.com/voxpupuli/vx-cadno/blob/main/compose.yml) at the repository
 root for a Docker/Podman Compose deployment.
 
 ### Release tarballs
@@ -140,16 +142,16 @@ want and download by tag. The first command below asks the GitHub API for the ne
 final release through the GitHub CLI, which must be signed in
 (`gh auth login`, or `GH_TOKEN` set) even though the repository is public; the second says so
 if that produced no version. It skips pre-releases, as the `latest` link on the [releases
-page](https://github.com/voxpupuli/openvox-ca/releases) does, so a pre-release
+page](https://github.com/voxpupuli/vx-cadno/releases) does, so a pre-release
 is only ever downloaded by name: set `VERSION` to it by hand (`VERSION=1.0.0-beta1`). Until
 1.0.0 every release is a pre-release, so the first command finds none and the second stops
 there. Without the CLI, take a version from the releases page.
 
 ```console
-$ VERSION=$(gh api repos/voxpupuli/openvox-ca/releases --jq '([.[] | select((.draft or .prerelease) | not)][0].tag_name // empty) | ltrimstr("v")')
+$ VERSION=$(gh api repos/voxpupuli/vx-cadno/releases --jq '([.[] | select((.draft or .prerelease) | not)][0].tag_name // empty) | ltrimstr("v")')
 $ : "${VERSION:?no release found, or gh failed (see above); set VERSION by hand}"
-$ curl -fLO https://github.com/voxpupuli/openvox-ca/releases/download/v${VERSION}/vx-cadno_${VERSION}_linux_amd64.tar.gz
-$ curl -fLO https://github.com/voxpupuli/openvox-ca/releases/download/v${VERSION}/checksums.txt
+$ curl -fLO https://github.com/voxpupuli/vx-cadno/releases/download/v${VERSION}/vx-cadno_${VERSION}_linux_amd64.tar.gz
+$ curl -fLO https://github.com/voxpupuli/vx-cadno/releases/download/v${VERSION}/checksums.txt
 $ sha256sum --ignore-missing -c checksums.txt
 $ tar xzf vx-cadno_${VERSION}_linux_amd64.tar.gz
 ```
@@ -211,8 +213,8 @@ With the GitHub CLI, verification is one command per artefact:
 
 ```console
 $ gh attestation verify vx-cadno_${VERSION}_linux_amd64.tar.gz \
-    --repo voxpupuli/openvox-ca \
-    --signer-workflow voxpupuli/openvox-ca/.github/workflows/release.yml \
+    --repo voxpupuli/vx-cadno \
+    --signer-workflow voxpupuli/vx-cadno/.github/workflows/release.yml \
     --source-ref refs/tags/v${VERSION}
 ```
 
@@ -227,17 +229,22 @@ exact URL is known, `--certificate-identity-regexp` where the version is not
 fixed in advance — because the identity URL carries repository, workflow path
 and ref together.
 
+Releases up to 1.0.0-beta1 were published and signed under the old name, so
+verify those with `openvox-ca` in place of `vx-cadno` throughout this section:
+in the file names and the image and chart references as well as in each
+identity. See [upgrading](docs/upgrading.md#repository-and-signing-identities).
+
 The provenance bundle is also published as a release asset, so verification needs
 nothing but `cosign` and `curl` — no GitHub API call, and it works air-gapped.
 It is a Sigstore-format bundle, so it wants cosign v3 or newer (on cosign v2.4
 and later, add `--new-bundle-format`; earlier v2 releases cannot read it):
 
 ```console
-$ curl -fLO https://github.com/voxpupuli/openvox-ca/releases/download/v${VERSION}/provenance.sigstore.json
+$ curl -fLO https://github.com/voxpupuli/vx-cadno/releases/download/v${VERSION}/provenance.sigstore.json
 $ cosign verify-blob-attestation vx-cadno_${VERSION}_linux_amd64.tar.gz \
     --bundle provenance.sigstore.json \
     --type slsaprovenance1 \
-    --certificate-identity https://github.com/voxpupuli/openvox-ca/.github/workflows/release.yml@refs/tags/v${VERSION} \
+    --certificate-identity https://github.com/voxpupuli/vx-cadno/.github/workflows/release.yml@refs/tags/v${VERSION} \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -255,7 +262,7 @@ identity to the release shape rather than accepting any identity from this repos
 ```console
 $ cosign verify ghcr.io/voxpupuli/vx-cadno:${VERSION} \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-    --certificate-identity-regexp '^https://github\.com/voxpupuli/openvox-ca/\.github/workflows/container-images\.yml@refs/tags/v'
+    --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/container-images\.yml@refs/tags/v'
 ```
 
 **SBOMs.** Each tarball ships an SBOM in both SPDX-JSON (`.spdx.json`, ISO/IEC 5962)
@@ -272,8 +279,8 @@ carries provenance only:
 $ digest="$(docker buildx imagetools inspect ghcr.io/voxpupuli/vx-cadno:${VERSION} \
     --format '{{range .Manifest.Manifests}}{{if eq .Platform.Architecture "amd64"}}{{.Digest}}{{end}}{{end}}')"
 $ gh attestation verify oci://ghcr.io/voxpupuli/vx-cadno@${digest} \
-    --repo voxpupuli/openvox-ca \
-    --signer-workflow voxpupuli/openvox-ca/.github/workflows/container-images.yml \
+    --repo voxpupuli/vx-cadno \
+    --signer-workflow voxpupuli/vx-cadno/.github/workflows/container-images.yml \
     --source-ref refs/tags/v${VERSION} \
     --predicate-type https://spdx.dev/Document/v2.3
 ```
@@ -308,13 +315,13 @@ published as `oci://ghcr.io/voxpupuli/openvox-ca-charts/openvox-ca`: see
 [installing](docs/helm-chart.md#installing).
 
 See [deploying with Helm](docs/helm-chart.md) for the guide and the
-[chart README](https://github.com/voxpupuli/openvox-ca/blob/main/charts/vx-cadno/README.md) for the values reference. The chart is
+[chart README](https://github.com/voxpupuli/vx-cadno/blob/main/charts/vx-cadno/README.md) for the values reference. The chart is
 signed and attested like the images:
 
 ```console
 $ cosign verify ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno:${VERSION} \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-    --certificate-identity-regexp '^https://github\.com/voxpupuli/openvox-ca/\.github/workflows/helm-chart\.yml@refs/tags/v'
+    --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/tags/v'
 ```
 
 ### Building from source
@@ -327,7 +334,7 @@ that toolchain itself under its default `GOTOOLCHAIN=auto`; one before 1.21, or 
 distribution package that sets `GOTOOLCHAIN=local`, fails to build instead.
 
 ```bash
-git clone https://github.com/voxpupuli/openvox-ca.git
+git clone https://github.com/voxpupuli/vx-cadno.git
 cd openvox-ca
 mage build:all      # → bin/vx-cadno and bin/vx-cadno-ctl
 # or, without mage installed:
@@ -335,7 +342,7 @@ go run mage.go build:all
 ```
 
 Full build instructions (including the FIPS build) are in
-[`CONTRIBUTING.md`](https://github.com/voxpupuli/openvox-ca/blob/main/CONTRIBUTING.md#building).
+[`CONTRIBUTING.md`](https://github.com/voxpupuli/vx-cadno/blob/main/CONTRIBUTING.md#building).
 
 ## Quick start
 
@@ -497,7 +504,7 @@ The [operator CLI reference](docs/operator-cli.md) covers the other subcommands.
 | [Deploying with Helm](docs/helm-chart.md) | The `vx-cadno` chart: installation, TLS passthrough, ingress and Gateway API, monitoring |
 | [Kubernetes export](docs/kubernetes-export.md) | Publishing the CA cert/CRL into Secrets and ConfigMaps |
 | [File export](docs/file-export.md) | Keeping local copies of the CA cert/CRL current on disk |
-| [Metrics & monitoring](docs/metrics.md) | The Prometheus exporter and the alerting [mixin](https://github.com/voxpupuli/openvox-ca/tree/main/mixin) |
+| [Metrics & monitoring](docs/metrics.md) | The Prometheus exporter and the alerting [mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin) |
 | [Running under systemd](docs/systemd.md) | The `Type=notify` unit, status text, `systemctl reload`, watchdog, hardening, and installing from a package with its first-boot provisioning |
 | [Container images](docs/container-images.md) | Pulling and running the published images |
 | [Migration guide](docs/migrating-from-puppet-server.md) | Replacing an OpenVox/Puppet Server built-in CA |
@@ -542,7 +549,7 @@ community's channels are listed on the
 - **Mailing list:** [voxpupuli on groups.io](https://groups.io/g/voxpupuli/topics),
   for announcements and project decisions.
 - **Bugs and feature requests:**
-  [GitHub issues](https://github.com/voxpupuli/openvox-ca/issues).
+  [GitHub issues](https://github.com/voxpupuli/vx-cadno/issues).
 - **Security vulnerabilities:** report these privately, following the
   [Vox Pupuli security policy](https://voxpupuli.org/security/), not in a
   public channel or issue.
@@ -552,8 +559,8 @@ Help is offered on a best-effort basis, with no guarantees. The Vox Pupuli
 
 ## Contributing
 
-Contributions are welcome. See [`CONTRIBUTING.md`](https://github.com/voxpupuli/openvox-ca/blob/main/CONTRIBUTING.md) for how to
-build, test, and submit changes, [`AGENTS.md`](https://github.com/voxpupuli/openvox-ca/blob/main/AGENTS.md) for the repository
+Contributions are welcome. See [`CONTRIBUTING.md`](https://github.com/voxpupuli/vx-cadno/blob/main/CONTRIBUTING.md) for how to
+build, test, and submit changes, [`AGENTS.md`](https://github.com/voxpupuli/vx-cadno/blob/main/AGENTS.md) for the repository
 conventions, and the [development documentation](docs/development/) for internal
 design notes and the test suites.
 

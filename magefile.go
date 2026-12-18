@@ -744,9 +744,9 @@ type attestationIdentity struct {
 // provenance per platform and for its index, and an SPDX and a CycloneDX SBOM
 // (`--predicate-type`); the chart carries provenance.
 var attestationIdentities = []attestationIdentity{
-	{"release.yml", "--signer-workflow voxpupuli/openvox-ca/.github/workflows/release.yml", 1, 0},
-	{"container-images.yml", "--signer-workflow voxpupuli/openvox-ca/.github/workflows/container-images.yml", 2, 2},
-	{"helm-chart.yml", `^https://github\.com/voxpupuli/openvox-ca/\.github/workflows/helm-chart\.yml@refs/tags/v`, 1, 0},
+	{"release.yml", "--signer-workflow voxpupuli/vx-cadno/.github/workflows/release.yml", 1, 0},
+	{"container-images.yml", "--signer-workflow voxpupuli/vx-cadno/.github/workflows/container-images.yml", 2, 2},
+	{"helm-chart.yml", `^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/tags/v`, 1, 0},
 }
 
 // attestInputs are the actions/attest inputs that choose subjects or how the

@@ -55,7 +55,7 @@ convention — do not add plain `testing.T` test functions (other than the singl
 suite bootstrap per package), and do not introduce `testify` or any other
 assertion library. The one legacy exception is `internal/signer/openbao`, whose
 older plain `testing.T` tests run beside its Ginkgo bootstrap until
-[#713](https://github.com/voxpupuli/openvox-ca/issues/713) converts them; they
+[#713](https://github.com/voxpupuli/vx-cadno/issues/713) converts them; they
 are not a precedent.
 
 ### Suite bootstrap
@@ -347,7 +347,7 @@ Two halves, and both matter:
   files makes an arbitrary-uid platform work. Such a restart also has to
   reacquire the same-host locks, and for as long as their files were created
   0600 in a 0750 directory it failed there whatever the data files allowed.
-  Since [#493](https://github.com/voxpupuli/openvox-ca/issues/493) they are
+  Since [#493](https://github.com/voxpupuli/vx-cadno/issues/493) they are
   `lockFilePerm` (0660) in a `lockDirPerm` (0770) directory, ceilings the umask
   narrows like the database's, and `sql_sqlite_perms_test.go` pins the two
   together. Even now it holds only for state in the SQLite database and its
@@ -531,7 +531,7 @@ documentation tells an operator to depend on, not only what its list names)
 needs a new major version, except as its security-fix reservation allows.
 
 One sanctioned exception is in progress: the project is being renamed before
-v1.0.0-beta2 ([#738](https://github.com/voxpupuli/openvox-ca/issues/738)), so
+v1.0.0-beta2 ([#738](https://github.com/voxpupuli/vx-cadno/issues/738)), so
 this project's own names above, and the others that declaration covers, are
 changing in that series of pull requests. Each of them updates its own bullet
 here. The Puppet-compatibility names (`/puppet-ca/v1`, the `puppet-ca` storage

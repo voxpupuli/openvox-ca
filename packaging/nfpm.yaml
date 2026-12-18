@@ -45,7 +45,7 @@ release: "1"
 
 maintainer: Vox Pupuli <voxpupuli@groups.io>
 vendor: Vox Pupuli
-homepage: https://github.com/voxpupuli/openvox-ca
+homepage: https://github.com/voxpupuli/vx-cadno
 license: GPL-2.0-or-later
 
 # deb-only metadata, and top-level rather than under overrides.deb because nfpm

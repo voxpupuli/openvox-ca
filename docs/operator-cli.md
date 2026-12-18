@@ -423,7 +423,7 @@ The name is quoted because it is whatever the server returned, so a control
 character in it cannot forge a line. Unlike `puppetserver ca list`, it prints
 no fingerprints, subject alternative names or authorisation extensions, does
 not group the lines under headings, and has no `--format json`
-([#648](https://github.com/voxpupuli/openvox-ca/issues/648)). A script that
+([#648](https://github.com/voxpupuli/vx-cadno/issues/648)). A script that
 needs those reads them from `GET /puppet-ca/v1/certificate_statuses/all`
 instead (see [docs/api.md](api.md#certificate-statuses-list)), which lists a
 certificate's DNS and IP SANs but not its email or URI ones: those are only in

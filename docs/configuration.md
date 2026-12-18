@@ -1203,7 +1203,7 @@ Per-issuer freshness is reported as
 deliberately separate from `vx_cadno_crl_next_update_timestamp_seconds`, which
 continues to mean *openvox-ca's own* CRL. An expiring upstream CRL is fixed at the
 parent CA, not here, so it gets its own alert with its own runbook — see the
-[mixin](https://github.com/voxpupuli/openvox-ca/tree/main/mixin). That alert
+[mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin). That alert
 warns once less than a tenth of the CRL's own lifetime remains, so the notice
 scales with each CRL's lifetime: about seven hours for a 72-hour CRL, three days
 for a 30-day one. Keep the mixin's `upstreamCRLExpiryWarningFraction` below what

@@ -7,7 +7,7 @@
 // Override anything in _config (see config.libsonnet) to tune selectors and
 // thresholds, e.g.:
 //
-//   (import 'openvox-ca-mixin/mixin.libsonnet') + {
+//   (import 'github.com/voxpupuli/vx-cadno/mixin/mixin.libsonnet') + {
 //     _config+:: { vxCadnoSelector: 'job="pki/vx-cadno"' },
 //   }
 (import 'config.libsonnet') +

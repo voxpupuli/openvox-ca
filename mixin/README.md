@@ -256,7 +256,7 @@ case in `tests.yaml`, or nothing protects it.
 Vendor the mixin with [jsonnet-bundler](https://github.com/jsonnet-bundler/jsonnet-bundler):
 
 ```sh
-jb install https://github.com/voxpupuli/openvox-ca/mixin@v<version>
+jb install https://github.com/voxpupuli/vx-cadno/mixin@v<version>
 ```
 
 Pin the same release tag as the openvox-ca you run, and move it with each
@@ -269,7 +269,7 @@ Then combine it with your overrides:
 
 ```jsonnet
 // mixin.jsonnet
-local vxcadno = (import 'vendor/openvox-ca/mixin.libsonnet') + {
+local vxcadno = (import 'vendor/github.com/voxpupuli/vx-cadno/mixin/mixin.libsonnet') + {
   _config+:: {
     vxCadnoSelector: 'job="pki/vx-cadno"',
     caExpiryWarningSeconds: 45 * 24 * 3600,

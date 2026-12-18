@@ -154,7 +154,7 @@ reaches it.
 **OCSP signing does not serialise, and `/ocsp` is unauthenticated.** Issuance
 holds a process-wide lock across its signing call, so it proceeds at
 roughly one round trip at a time. The OCSP responder does not
-([#197](https://github.com/voxpupuli/openvox-ca/issues/197)) — that was the
+([#197](https://github.com/voxpupuli/vx-cadno/issues/197)) — that was the
 point of the change — so concurrent OCSP requests become concurrent signer
 round trips. The endpoint is public by design (verifiers query it before they
 hold a client certificate), its rate limit (`ocsp_rate_limit`) is per client
@@ -164,7 +164,7 @@ request misses on every request. All of this applies only while
 by default, and a deployment that does not use OCSP should leave it off.
 
 **`ca_signing_concurrency` is the aggregate cap**
-([#274](https://github.com/voxpupuli/openvox-ca/issues/274)). It bounds all
+([#274](https://github.com/voxpupuli/vx-cadno/issues/274)). It bounds all
 three paths together, because they share one key, and it defaults to
 `max(4, GOMAXPROCS)` — sized for exactly this topology, since signing is
 CPU-bound inside the signer child and beyond the CPU count extra concurrency

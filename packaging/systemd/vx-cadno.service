@@ -15,7 +15,7 @@
 
 [Unit]
 Description=openvox-ca, the OpenVox certificate service
-Documentation=https://github.com/voxpupuli/openvox-ca/blob/main/docs/systemd.md
+Documentation=https://github.com/voxpupuli/vx-cadno/blob/main/docs/systemd.md
 After=network-online.target
 Wants=network-online.target
 

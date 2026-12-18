@@ -20,7 +20,7 @@
 
 [Unit]
 Description=openvox-ca first-boot provisioning
-Documentation=https://github.com/voxpupuli/openvox-ca/blob/main/docs/systemd.md
+Documentation=https://github.com/voxpupuli/vx-cadno/blob/main/docs/systemd.md
 After=network-online.target
 Wants=network-online.target
 

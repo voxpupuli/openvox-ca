@@ -415,7 +415,7 @@ Rules that keep the decomposed structure coherent:
   script refuses to overwrite makes duplicate-serial rejection atomic
   cluster-wide, and writing the entry and the head in the same script closes
   the Redis half of
-  [#204](https://github.com/voxpupuli/openvox-ca/issues/204): the blob path
+  [#204](https://github.com/voxpupuli/vx-cadno/issues/204): the blob path
   computed its whole-blob HMAC from the bytes it read *before* its own append,
   so two replicas interleaving left the stored HMAC covering a blob that never
   existed and the next verifying read failed with
@@ -829,7 +829,7 @@ rather than resolved, and this document does not change the mechanism.
 
 1. **The reasoning behind `[012]` and `PUPPET-CA-20260318-055744`.** Not
    recorded in this repository; asked in
-   [#136](https://github.com/voxpupuli/openvox-ca/issues/136). The remediation
+   [#136](https://github.com/voxpupuli/vx-cadno/issues/136). The remediation
    arrived with commit `18ff78be08ec`, which is where the author is recorded.
 2. **Compliance mapping.** The codebase cites NIST 800-53 controls at many
    sites, but `internal/storage` cites none, so the inventory HMAC has no

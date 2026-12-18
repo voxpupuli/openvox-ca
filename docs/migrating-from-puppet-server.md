@@ -653,13 +653,13 @@ there is none.
 | `puppetserver ca import` | `vx-cadno-ctl import --cadir <path> ...` | |
 | `puppetserver ca generate` | `vx-cadno-ctl generate --certname <name>` | Needs a running server. Use `vx-cadno generate --certname <name> --ttl <duration>` to mint offline, which is also the only way to mint a *new* `pp_cli_auth` certificate |
 | `puppetserver ca migrate` | Not provided | Upstream moves the CA directory to Puppet Server's own location. openvox-ca starts on the directory where it is. `vx-cadno-ctl migrate` is a different command, which copies a store between [storage backends](storage-backends.md#migrating-between-backends) |
-| `puppetserver ca prune` | Not provided | [#647](https://github.com/voxpupuli/openvox-ca/issues/647). The opt-in expired-certificate cleanup ([`enable_expired_cert_cleanup`](configuration.md#config-file)) removes expired certificates from the CRL on a timer |
-| `puppetserver ca delete` | Not provided | [#649](https://github.com/voxpupuli/openvox-ca/issues/649). The same cleanup deletes expired certificates from storage. `clean` deletes one subject's certificate, but revokes it as well |
+| `puppetserver ca prune` | Not provided | [#647](https://github.com/voxpupuli/vx-cadno/issues/647). The opt-in expired-certificate cleanup ([`enable_expired_cert_cleanup`](configuration.md#config-file)) removes expired certificates from the CRL on a timer |
+| `puppetserver ca delete` | Not provided | [#649](https://github.com/voxpupuli/vx-cadno/issues/649). The same cleanup deletes expired certificates from storage. `clean` deletes one subject's certificate, but revokes it as well |
 | `puppetserver ca enable --infracrl` | Not provided | openvox-ca has no infrastructure-only CRL |
 
 `--certname` takes one name per run. A comma-separated list, as `puppetserver
 ca` accepts, is refused as an invalid name, and `list` takes no `--certname`
-([#646](https://github.com/voxpupuli/openvox-ca/issues/646)). The removed
+([#646](https://github.com/voxpupuli/vx-cadno/issues/646)). The removed
 `puppet cert list`, `sign`, `revoke` and `clean` commands map to the same
 `vx-cadno-ctl` subcommands as their `puppetserver ca` counterparts.
 

@@ -6,7 +6,7 @@ HTTP request metrics expected of a Go web service, plus series of its own
 describing the **CA certificate**, its **CRL**, and every known (non-deleted)
 **leaf certificate** — including issue/expiry timestamps and issuance status.
 
-A ready-to-import [Jsonnet alerting mixin](https://github.com/voxpupuli/openvox-ca/tree/main/mixin) is included; see
+A ready-to-import [Jsonnet alerting mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin) is included; see
 [Alerting](#alerting) for what it covers.
 
 ## Enabling the exporter
@@ -1058,7 +1058,7 @@ CRL signed by the CA certificate is stored. See
 
 ## Alerting
 
-See the [`mixin/`](https://github.com/voxpupuli/openvox-ca/tree/main/mixin) directory for the Jsonnet monitoring mixin and
+See the [`mixin/`](https://github.com/voxpupuli/vx-cadno/tree/main/mixin) directory for the Jsonnet monitoring mixin and
 instructions for rendering or importing it. It alerts on exporter availability,
 subjects revoked or cleaned in bulk (`vx_cadno_destructive_operations_total`),
 a clean that left something behind (`vx_cadno_clean_failures_total`), an
@@ -1125,7 +1125,7 @@ go unreported until something is revoked. Each window holds at least one
 interval more than its threshold. **Lengthening one of those intervals without
 widening the matching window leaves its alert unable to fire at all** — see the
 knob table in the
-[mixin README](https://github.com/voxpupuli/openvox-ca/tree/main/mixin#configurable-thresholds).
+[mixin README](https://github.com/voxpupuli/vx-cadno/tree/main/mixin#configurable-thresholds).
 
 Two failures is enough margin for the CRL-update alert because a restart only
 counts there when it breaks an amendment or a refresh pass in flight, which is

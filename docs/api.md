@@ -740,8 +740,8 @@ Where openvox-ca still differs, the spec carries an exception for each differenc
 
 Tracked as defects, each with an issue:
 
-- `PUT /certificate_revocation_list` (CRL upload) is not implemented ([#413](https://github.com/voxpupuli/openvox-ca/issues/413)).
-- `GET /certificate/{subject}` ignores `If-Modified-Since` ([#414](https://github.com/voxpupuli/openvox-ca/issues/414)).
+- `PUT /certificate_revocation_list` (CRL upload) is not implemented ([#413](https://github.com/voxpupuli/vx-cadno/issues/413)).
+- `GET /certificate/{subject}` ignores `If-Modified-Since` ([#414](https://github.com/voxpupuli/vx-cadno/issues/414)).
 
 Deliberate, and kept. Each has a fixture that records it, except where marked *not recorded*: those are known only from OpenVox Server's source, mostly because they need a server state or setting the recording does not set up.
 
