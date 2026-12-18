@@ -18,7 +18,7 @@ services:
   openbao:
     # Kept in step with the openbao/openbao/api SDK version in go.mod (v2.6.0)
     # so the integration suite exercises a matching server, not an older one.
-    image: docker.io/openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
+    image: docker.io/openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908
     command: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200"]
     environment:
       # Dev-mode only: this is an ephemeral, in-memory OpenBao brought up solely
