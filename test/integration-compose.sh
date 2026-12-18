@@ -2000,7 +2000,7 @@ for _i in $(seq 1 60); do
 done
 
 if [ "$_mig_ready" = "true" ]; then
-    pass "Migration: openvox-ca starts successfully with imported CA"
+    pass "Migration: vx-cadno starts successfully with imported CA"
 
     # --- 19e: Fetch the CA cert from the migrated server ---
     _mig_ca_pem=$(curl -sf "${_mig_url}/puppet-ca/v1/certificate/ca" 2>/dev/null) || true
@@ -2075,7 +2075,7 @@ if [ "$_mig_ready" = "true" ]; then
         || fail "Migration: vx-cadno-ctl list shows newly signed cert" "output: $_mig_list"
 
 else
-    fail "Migration: openvox-ca starts successfully with imported CA" \
+    fail "Migration: vx-cadno starts successfully with imported CA" \
         "timed out waiting for health"
     for _skip in \
         "Migration: CA cert fetchable from migrated server" \
