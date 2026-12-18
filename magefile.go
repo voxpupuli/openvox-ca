@@ -9071,9 +9071,23 @@ var retiredMixinConfigKeys = map[string]string{
 // with that key overridden, and requires the render to fail naming the key that
 // replaced it. Called from Test.Mixin; it needs jsonnet.
 func verifyMixinRefusesRetiredKeys() error {
-	for old, replacement := range retiredMixinConfigKeys {
-		expr := fmt.Sprintf("((import 'mixin/mixin.libsonnet') + { _config+:: { %s: 'job=\"x\"' } }).prometheusAlerts", old)
-		out, err := exec.Command("jsonnet", "-J", "mixin", "-e", expr).CombinedOutput()
+	return mixinRefusesRetiredKeys(retiredMixinConfigKeys, renderMixinWithKey)
+}
+
+// renderMixinWithKey renders the mixin's alerts with the _config key key
+// overridden, returning jsonnet's combined output and its error.
+func renderMixinWithKey(key string) ([]byte, error) {
+	expr := fmt.Sprintf("((import 'mixin/mixin.libsonnet') + { _config+:: { %s: 'job=\"x\"' } }).prometheusAlerts", key)
+	return exec.Command("jsonnet", "-J", "mixin", "-e", expr).CombinedOutput()
+}
+
+// mixinRefusesRetiredKeys is verifyMixinRefusesRetiredKeys with the render
+// passed in, so its judgement can be specced without jsonnet: each key in
+// retired, mapped to its replacement, must make render fail, naming the
+// replacement.
+func mixinRefusesRetiredKeys(retired map[string]string, render func(key string) ([]byte, error)) error {
+	for old, replacement := range retired {
+		out, err := render(old)
 		if err == nil {
 			return fmt.Errorf("the mixin renders with the retired _config key %s set, so an operator's "+
 				"override of it is silently ignored; mixin/config.libsonnet must refuse it", old)
