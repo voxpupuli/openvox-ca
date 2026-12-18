@@ -1,6 +1,6 @@
 # Kubernetes export
 
-openvox-ca can optionally publish the **CA certificate** and/or the **CRL** into
+vx-cadno can optionally publish the **CA certificate** and/or the **CRL** into
 one or more Kubernetes **Secrets** and **ConfigMaps**, so that other workloads in
 the cluster can mount them directly (e.g. as a trust bundle or for CRL
 distribution) instead of fetching them over the HTTP API or sharing a storage
@@ -22,22 +22,22 @@ target is configured.
 
 ## How it works
 
-The exporter runs inside the openvox-ca pod and talks to the Kubernetes API
+The exporter runs inside the vx-cadno pod and talks to the Kubernetes API
 using the pod's **in-cluster ServiceAccount** credentials. It is therefore only
-available when openvox-ca itself runs inside a Kubernetes cluster.
+available when vx-cadno itself runs inside a Kubernetes cluster.
 
 Objects are reconciled with **server-side apply** (field manager `vx-cadno` by
 default), which makes every export an idempotent create-or-update and lets
-openvox-ca co-exist with other managers of the same object. Apply uses `force`,
+vx-cadno co-exist with other managers of the same object. Apply uses `force`,
 so fields owned by the exporter are reclaimed if something else overwrites them.
 
 Every managed object carries the label `app.kubernetes.io/managed-by: vx-cadno`
-so you can find the objects openvox-ca owns. **It does not
+so you can find the objects vx-cadno owns. **It does not
 distinguish them from a [managed certificate](configuration.md#managed-certificates)
-Secret, nor from the Secret holding [openvox-ca's own serving
-certificate](configuration.md#openvox-cas-own-serving-certificate)**. Both carry the
+Secret, nor from the Secret holding [vx-cadno's own serving
+certificate](configuration.md#vx-cadnos-own-serving-certificate)**. Both carry the
 same label, and both hold a private key nothing else has a copy of — a
-component's, or the one openvox-ca's listener presents. So this is a safe
+component's, or the one vx-cadno's listener presents. So this is a safe
 selector to list with and not to delete
 with:
 
@@ -63,7 +63,7 @@ kubernetes_export:
     # A Secret holding both the CA cert and the CRL.
     - kind: Secret              # "Secret" or "ConfigMap" (required; case-insensitive)
       metadata:
-        name: openvox-ca-trust  # required
+        name: vx-cadno-trust    # required
         namespace: puppet       # optional; defaults to the pod's own namespace
         labels:
           app.kubernetes.io/part-of: puppet
@@ -80,7 +80,7 @@ kubernetes_export:
     # A ConfigMap holding only the CRL, in a namespace of its own.
     - kind: ConfigMap
       metadata:
-        name: openvox-ca-crl
+        name: vx-cadno-crl
         namespace: monitoring
       crl: true
       crl_key: ca_crl.pem
@@ -160,7 +160,7 @@ it.
 When `type` is set, the exporter owns the Secret's `type` field. When it is
 **omitted**, the exporter does not manage `type` at all: the API server defaults
 a newly-created Secret to `Opaque`, and the type of an existing Secret is left
-untouched. This lets openvox-ca **co-maintain** a Secret owned by another tool —
+untouched. This lets vx-cadno **co-maintain** a Secret owned by another tool —
 for example a `kubernetes.io/tls` Secret whose `tls.crt`/`tls.key` are pushed by
 Flux — by applying only the CRL (or cert) into a data key of its own and leaving
 the type, and the other manager's keys, alone. Do not set `type:
@@ -184,7 +184,7 @@ verbs required (server-side apply is a `patch`):
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: openvox-ca-export
+  name: vx-cadno-export
   namespace: puppet
 rules:
   - apiGroups: [""]
@@ -194,15 +194,15 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: openvox-ca-export
+  name: vx-cadno-export
   namespace: puppet
 subjects:
   - kind: ServiceAccount
-    name: openvox-ca           # the SA your openvox-ca pod runs as
+    name: vx-cadno             # the SA your vx-cadno pod runs as
     namespace: puppet
 roleRef:
   kind: Role
-  name: openvox-ca-export
+  name: vx-cadno-export
   apiGroup: rbac.authorization.k8s.io
 ```
 
@@ -222,16 +222,16 @@ refuses to create its `rbac.scope: ClusterRole` grant for this reason unless
 ## Behaviour and failure handling
 
 - The export is **auxiliary**: if the Kubernetes client cannot be constructed
-  (e.g. openvox-ca is not running in a cluster, or the namespace cannot be
-  resolved), the error is logged and openvox-ca continues serving normally.
+  (e.g. vx-cadno is not running in a cluster, or the namespace cannot be
+  resolved), the error is logged and vx-cadno continues serving normally.
   **This is true of the export alone.** A
   [managed certificate](configuration.md#managed-certificates) with a
   `store.secret` makes the same failure fatal at startup, because a component
   is waiting on a certificate that would never be issued — and so does
-  [openvox-ca's own serving
-  certificate](configuration.md#openvox-cas-own-serving-certificate), for a stronger
-  reason still: openvox-ca has no certificate to present. So with exports
-  configured alongside either of those, openvox-ca refuses to start where it
+  [vx-cadno's own serving
+  certificate](configuration.md#vx-cadnos-own-serving-certificate), for a stronger
+  reason still: vx-cadno has no certificate to present. So with exports
+  configured alongside either of those, vx-cadno refuses to start where it
   cannot build a client, rather than logging and carrying on.
 - A failure applying one target is logged and does not prevent the other targets
   from being applied.
@@ -267,14 +267,14 @@ series is the recommended way to catch a target that persistently fails; the
 that fires while a target's most recent apply attempt failed.
 
 That alert matches on the `last_error` gauge, so it can only report on a target
-openvox-ca has recorded a result for. The mixin pairs it with
+vx-cadno has recorded a result for. The mixin pairs it with
 `VxCadnoKubernetesExportNotRunning`, which fires when a configured target's
 `applies_total` has stayed at zero for thirty minutes — the export job wedged
 before attempting anything, or never started at all.
 
-"Never started" is covered because openvox-ca publishes those counters at zero
+"Never started" is covered because vx-cadno publishes those counters at zero
 even when it gives up on the export: if the in-cluster client cannot be built,
-or the pod namespace cannot be resolved, openvox-ca logs the error, carries on
+or the pod namespace cannot be resolved, vx-cadno logs the error, carries on
 serving, and still exports the zeroed counters. That case is otherwise entirely
 silent — readiness stays green and the exported objects simply stop being
 updated — so without the zeroed series neither alert could report it. Deploy
@@ -291,7 +291,7 @@ say which startup failure occurred: the placeholder is used for both, including
 the case where the client could not be built and the namespace file was never
 read. RBAC and the API server are ruled out, since nothing was attempted; to
 tell the remaining causes apart, read the `Kubernetes export disabled: failed
-to initialise client` line in openvox-ca's log, which names the actual error.
+to initialise client` line in vx-cadno's log, which names the actual error.
 
 ## Limitations
 
@@ -303,8 +303,8 @@ to initialise client` line in openvox-ca's log, which names the actual error.
   [upgrading](upgrading.md#kubernetes-the-managed-by-label-and-field-managers)) — but
   **that label alone is not a safe delete selector**: a
   [managed certificate](configuration.md#managed-certificates) Secret, and the
-  one holding [openvox-ca's own serving
-  certificate](configuration.md#openvox-cas-own-serving-certificate), each carry the
+  one holding [vx-cadno's own serving
+  certificate](configuration.md#vx-cadnos-own-serving-certificate), each carry the
   identical label and hold a private key nothing else has a copy of. Name the
   exported objects, or give them a label of your own under
   `metadata.labels` and select on that. See

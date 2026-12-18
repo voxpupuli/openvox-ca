@@ -190,7 +190,7 @@ The certificates themselves live under `config.managed_certs` and
 `config.serving_cert`; this block only creates the RBAC for the ones kept in a
 Secret. See
 [managed certificates](https://github.com/voxpupuli/vx-cadno/blob/main/docs/configuration.md#managed-certificates)
-and [vx-cadno's own serving certificate](https://github.com/voxpupuli/vx-cadno/blob/main/docs/configuration.md#openvox-cas-own-serving-certificate).
+and [vx-cadno's own serving certificate](https://github.com/voxpupuli/vx-cadno/blob/main/docs/configuration.md#vx-cadnos-own-serving-certificate).
 
 | Key | Default | Description |
 | --- | --- | --- |

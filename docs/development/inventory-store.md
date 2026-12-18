@@ -504,8 +504,8 @@ differ this section says so rather than reconstructing a rationale that would
 read as authoritative — see [Open questions](#open-questions).
 
 For context, upstream Puppet Server's CA does none of this: its `inventory.txt`
-is a plain append-only text file with no integrity checking. This is an
-openvox-ca addition, which is why its purpose has to be argued rather than
+is a plain append-only text file with no integrity checking. This is a
+vx-cadno addition, which is why its purpose has to be argued rather than
 inherited.
 
 ### What the control is

@@ -348,7 +348,7 @@ than refusing an install it cannot judge. In those modes
 the probes assume HTTPS, and it is on you to set `httpGet.scheme` if the server
 is actually serving cleartext.
 
-**A renewed `tls.existingSecret` certificate needs a signal or a restart — nothing sends one.** (A `config.serving_cert` certificate needs neither: the reconcile loop installs it on the listener itself. See [vx-cadno's own serving certificate](configuration.md#openvox-cas-own-serving-certificate).)
+**A renewed `tls.existingSecret` certificate needs a signal or a restart — nothing sends one.** (A `config.serving_cert` certificate needs neither: the reconcile loop installs it on the listener itself. See [vx-cadno's own serving certificate](configuration.md#vx-cadnos-own-serving-certificate).)
 vx-cadno re-reads the keypair on `SIGHUP` and serves it to new handshakes
 without dropping connections in flight (see
 [reloading configuration](configuration.md#reloading-configuration)), and the
@@ -935,7 +935,7 @@ Four things about that are easy to get wrong:
   OpenBao's peer here, not vx-cadno's. Egress to the API is needed for
   [Kubernetes export](#kubernetes-export), for
   [managed certificates](#managed-certificates) kept in a Secret, and for
-  [vx-cadno's own serving certificate](configuration.md#openvox-cas-own-serving-certificate)
+  [vx-cadno's own serving certificate](configuration.md#vx-cadnos-own-serving-certificate)
   kept in one, all of which really do call it. Listing it unconditionally opens
   a hole the deployment does not use.
 - **A certificate in a Secret needs that egress; one in local files does not.**
@@ -1051,7 +1051,7 @@ because the export needs neither `get` nor those namespaces.
 
 **`config.serving_cert` feeds the same Role.** vx-cadno's own serving
 certificate is a second source of Secret targets — see [vx-cadno's own serving
-certificate](configuration.md#openvox-cas-own-serving-certificate) — and it needs
+certificate](configuration.md#vx-cadnos-own-serving-certificate) — and it needs
 the same grant for the same reason, so its Secret joins the list rather than
 getting a Role of its own. Two entries whose Secrets share a namespace share one
 Role. The difference is what a refusal costs: a component certificate vx-cadno
@@ -1101,7 +1101,7 @@ authenticates again. Either stop vx-cadno and move the tree into the new
 put the pair in another directory under `persistence.mountPath` that something
 creates — rule 3 still applies to it. The same caveat, with the non-Kubernetes
 wording, is under [vx-cadno's own serving
-certificate](configuration.md#openvox-cas-own-serving-certificate).
+certificate](configuration.md#vx-cadnos-own-serving-certificate).
 
 ```yaml
 managedCerts:

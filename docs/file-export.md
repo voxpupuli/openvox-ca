@@ -1,6 +1,6 @@
 # File export
 
-openvox-ca can keep local copies of its **CA certificate** and **CRL** current
+vx-cadno can keep local copies of its **CA certificate** and **CRL** current
 on disk, for a consumer on the same host that reads them from a file: an
 OpenVox Server compiler's `localcacert` and `hostcrl`, a reverse proxy's
 client-certificate trust bundle, or anything else that wants a PEM file rather
@@ -8,8 +8,9 @@ than an HTTP request.
 
 - Any number of targets, each a file holding **one** material: the CA
   certificate or the CRL.
-- Each target can hold the stored chain verbatim (the default), openvox-ca's own
-  block alone, or (for the certificate) the root alone.
+- Each target can hold the stored chain verbatim (the default), the CA
+  certificate alone or the CA certificate's own CRL alone, or (for the
+  certificate) the root alone.
 - Every target is compared with storage **every minute** and rewritten only
   when it differs.
 
@@ -49,7 +50,7 @@ file_export:
       material: cert
 
     # The CA certificate alone, without its ancestors.
-    - path: /srv/trust/openvox-ca.pem
+    - path: /srv/trust/vx-cadno.pem
       material: cert
       scope: self
 ```
@@ -59,20 +60,20 @@ file_export:
 | `interval_sec` | no | Seconds between syncs. `0` or unset means 60, which matches `crl_sync_interval_sec`'s default. Refused when negative or above 300 (see [alerting](#metrics-and-alerting)). |
 | `targets[].path` | yes | Absolute path of the file. Its directory must already exist. |
 | `targets[].material` | yes | `cert` or `crl`, in lower case. |
-| `targets[].scope` | no | `chain` (default): the stored bundle or CRL chain verbatim, which is what the HTTP endpoints serve. `self`: openvox-ca's own block alone. `root`: the last certificate in the bundle, the trust anchor; certificates only. The same words mean the same blocks as `cert_scope` and `crl_scope` in the [Kubernetes export](kubernetes-export.md). |
+| `targets[].scope` | no | `chain` (default): the stored bundle or CRL chain verbatim, which is what the HTTP endpoints serve. `self`: the CA certificate alone, or the CA certificate's own CRL. `root`: the last certificate in the bundle, the trust anchor; certificates only. The same words mean the same blocks as `cert_scope` and `crl_scope` in the [Kubernetes export](kubernetes-export.md). |
 
 The block is validated before the server starts serving, and before it forks
 under `--daemon`, so a mistake is refused where you can see it. Besides the
 checks the table implies, a configuration is refused when:
 
 - two targets name the same file (after cleaning the path);
-- a target is inside `cadir`, or is one of openvox-ca's own files (`ca_cert_file`,
+- a target is inside `cadir`, or is one of vx-cadno's own files (`ca_cert_file`,
   `ca_key_file`, `crl_chain.file`, `tls_cert`, `tls_key`, a `client_ca` anchor or
   CRL, the config file itself, and the rest of the set the
   [managed-certificate path check](configuration.md#managed-certificates)
   reserves);
-- a target is a file a managed certificate or openvox-ca's
-  [serving certificate](configuration.md#openvox-cas-own-serving-certificate)
+- a target is a file a managed certificate or vx-cadno's
+  [serving certificate](configuration.md#vx-cadnos-own-serving-certificate)
   writes. Two writers on one file would undo each other on every pass.
 
 That check compares paths as written, not the files they resolve to, so a
@@ -132,7 +133,7 @@ passes its NextUpdate. But removing the file would fail closed at once, and on
 the default `crl_validity_days` (30, re-signed when 10 remain) a copy that
 stops updating still has days of validity left. The export logs the failure at
 `WARN` (`File export failed for target`, naming the path), counts it, and tries
-again on the next interval. openvox-ca keeps serving.
+again on the next interval. vx-cadno keeps serving.
 
 The same applies when the material cannot be read from storage: a CRL that
 cannot be read fails only the CRL targets, and an empty material is never
@@ -147,7 +148,7 @@ second.
 ### Under systemd
 
 The shipped unit runs with `ProtectSystem=strict`, which makes everything
-outside the CA directory read-only to openvox-ca. Grant each target's directory
+outside the CA directory read-only to vx-cadno. Grant each target's directory
 with a drop-in, as [running under systemd](systemd.md#installing-the-unit)
 describes for `cadir`:
 
@@ -178,15 +179,15 @@ same way. On a host where openvox-agent created `/etc/puppetlabs/puppet/ssl` and
 `certs/` as root, making them writable by `puppet` hands that account the
 agent's own trust anchor, which is a decision to take knowingly (see [why
 `puppet` and not a private account](systemd.md#why-puppet-and-not-a-private-account)).
-A directory of openvox-ca's own avoids the question.
+A directory of vx-cadno's own avoids the question.
 
 `ReadWritePaths=` lifts the read-only mount for the whole tree below each path,
 so granting `/etc/puppetlabs/puppet/ssl` alone would leave only file
-permissions between openvox-ca's user and everything else in it, the host's own
+permissions between vx-cadno's user and everything else in it, the host's own
 agent key included. The `ReadOnlyPaths=` line puts `private_keys/` back under
 the read-only mount: systemd applies the deeper path, whichever order the two
 lines are in (checked on systemd 257). Leave that line out if a
-[`serving_cert`](configuration.md#openvox-cas-own-serving-certificate) or managed
+[`serving_cert`](configuration.md#vx-cadnos-own-serving-certificate) or managed
 certificate `files` store writes its key under `private_keys/`, or that store
 cannot be written. Where your consumer allows it, a directory that holds
 nothing else is simpler still.
@@ -214,9 +215,9 @@ the file may be.
 The [monitoring mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin)
 ships one alert, `VxCadnoFileExportStale` (warning). It fires when a target
 has not been confirmed current for more than ten minutes and stays so for five
-more, or when a target has not succeeded once in the five minutes since openvox-ca
+more, or when a target has not succeeded once in the five minutes since vx-cadno
 started. It covers failed writes, failed storage reads and a write that never
-returns alike, because all three stop `last_success` from moving. openvox-ca
+returns alike, because all three stop `last_success` from moving. vx-cadno
 publishes `syncs_total` at zero for every target before the first sync, which
 is what lets the alert see a target that has never succeeded.
 

@@ -1,7 +1,7 @@
 # Cutting a release
 
 > This is a maintainer reference. It describes how to publish a tagged release
-> of openvox-ca, what the automation does, and how to rehearse the whole thing
+> of vx-cadno, what the automation does, and how to rehearse the whole thing
 > on a personal fork before touching the upstream repository. It also declares
 > [what the version number promises](#what-the-version-number-promises): the
 > public API that semantic versioning covers from v1.0.0-beta2.
@@ -20,7 +20,7 @@ fails the gate instead of shipping mislabelled artefacts.
 
 ## What the version number promises
 
-From v1.0.0-beta2, openvox-ca follows [semantic versioning](https://semver.org/).
+From v1.0.0-beta2, vx-cadno follows [semantic versioning](https://semver.org/).
 Semver measures every release against a declared public API: a change that
 breaks it needs a new major version, a backwards-compatible addition a new
 minor, and a fix that does neither a new patch. The betas and release
@@ -438,7 +438,7 @@ commit `main` never built, and the gate refuses it.
 
 ```console
 $ git fetch origin
-$ git tag -a v0.9.0 <commit-sha> -m "openvox-ca 0.9.0"
+$ git tag -a v0.9.0 <commit-sha> -m "vx-cadno 0.9.0"
 $ git show v0.9.0                      # sanity-check the target and signature
 $ git push origin v0.9.0
 ```
@@ -728,7 +728,7 @@ Worth checking specifically:
 - The FIPS binaries are genuinely boringcrypto builds:
 
   ```console
-  $ go version -m openvox-ca | grep -E 'boringcrypto|GOEXPERIMENT'
+  $ go version -m vx-cadno | grep -E 'boringcrypto|GOEXPERIMENT'
   ```
 
 - The published manifest really is multi-arch:

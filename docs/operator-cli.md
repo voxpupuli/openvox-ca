@@ -6,7 +6,7 @@
 
 ```text
 --config       ""                       Path to YAML config file (auto-detected at /etc/vx-cadno/ctl.yaml)
---server-url   https://localhost:8140   openvox-ca server URL
+--server-url   https://localhost:8140   vx-cadno server URL
 --ca-cert      ""                       CA cert PEM for TLS verification (omit to use system trust store)
 --client-cert  ""                       Client certificate PEM for mTLS
 --client-key   ""                       Client private key PEM for mTLS
@@ -115,19 +115,19 @@ while a file is left there, as the server does with [its own
 file](configuration.md#a-file-at-the-old-path). Move it to `/etc/vx-cadno`.
 
 The `.deb` and `.rpm` write `/etc/vx-cadno/ctl.yaml` when they provision
-openvox-ca, so on a packaged host `vx-cadno-ctl` reaches the local openvox-ca
+vx-cadno, so on a packaged host `vx-cadno-ctl` reaches the local vx-cadno
 with no flags. See [the CLI's
 configuration](systemd.md#the-clis-configuration-ctlyaml) for what goes in it
 and when it is written.
 
-**Example `/etc/vx-cadno/ctl.yaml`**, for openvox-ca installed by hand or from
+**Example `/etc/vx-cadno/ctl.yaml`**, for vx-cadno installed by hand or from
 a tarball, listening on 8140 with its CA directory at
 `/etc/puppetlabs/puppet/ssl/ca`. A packaged host listens on 8141 instead and
 keeps the CA certificate at `/etc/puppetlabs/puppet/ssl/certs/ca.pem`; the file
 its provisioning writes already has the right values.
 
 ```yaml
-server_url:  https://openvox-ca.example.com:8140
+server_url:  https://vx-cadno.example.com:8140
 ca_cert:     /etc/puppetlabs/puppet/ssl/ca/ca_crt.pem
 client_cert: /etc/puppetlabs/puppet/ssl/certs/puppet-master.pem
 client_key:  /etc/puppetlabs/puppet/ssl/private_keys/puppet-master.pem
@@ -257,10 +257,10 @@ vx-cadno-ctl generate --certname agent.example.com --dns a.example.com,b.example
 vx-cadno-ctl generate --certname agent.example.com --dns a.example.com --dns b.example.com
 
 # Renew a certificate whose holder runs no agent to renew it -- a host that runs
-# only openvox-ca, or a component certificate made with generate. It goes
+# only vx-cadno, or a component certificate made with generate. It goes
 # through the running vx-cadno (POST /renew/{subject}, admin only), and the
 # new certificate carries the same subject and extensions as the one it
-# replaces. That one stays valid for openvox-ca's
+# replaces. That one stays valid for vx-cadno's
 # superseded_cert_revoke_after_sec (24 hours by default), so whatever holds it
 # can pick up the replacement first.
 #
@@ -293,7 +293,7 @@ vx-cadno-ctl renew --certname component.example.com --keep-key > component.pem
 # and refuses a name it has no certificate for (404). See docs/api.md,
 # "Renewal by an operator".
 
-# Import a certificate issued outside openvox-ca's normal flow (e.g. migrated
+# Import a certificate issued outside vx-cadno's normal flow (e.g. migrated
 # from a legacy CA sharing the same CA key)
 vx-cadno-ctl import-cert --certname legacy-node.example.com --cert-file legacy-node_cert.pem
 
@@ -348,13 +348,13 @@ vx-cadno-ctl import \
 # signer will not make the signatures it needs; see ca-key-security.md.
 #
 # An ECDSA P-256 CA key is accepted with a warning on standard error, which
-# openvox-ca repeats at every start: P-384 or P-521 is the stronger choice, and
+# vx-cadno repeats at every start: P-384 or P-521 is the stronger choice, and
 # a CA key cannot be changed in place.
 #
 # --encrypt-ca-key writes the key encrypted at rest, exactly as bootstrapping
 # with encrypt_ca_key would store it. The passphrase comes from
-# --ca-key-passphrase-file or VX_CADNO_KEY_PASSPHRASE, the sources openvox-ca
-# reads, and is required. --private-key may itself be encrypted in openvox-ca's
+# --ca-key-passphrase-file or VX_CADNO_KEY_PASSPHRASE, the sources vx-cadno
+# reads, and is required. --private-key may itself be encrypted in vx-cadno's
 # own form (the form encrypt_ca_key stores, whether written by a bootstrap,
 # import or migrate): import decrypts it with the same passphrase to check it
 # against the certificate, and stores it encrypted whether or not
@@ -373,8 +373,8 @@ vx-cadno-ctl import \
 #
 # When neither --crl-chain nor the store holds the imported CA's own CRL,
 # import signs an empty one, valid for --crl-validity-days (default 30). import
-# cannot read openvox-ca's configuration, so pass its crl_validity_days if you
-# set one; otherwise the CRL keeps the default until openvox-ca next re-signs
+# cannot read vx-cadno's configuration, so pass its crl_validity_days if you
+# set one; otherwise the CRL keeps the default until vx-cadno next re-signs
 # it.
 #
 # import writes no inventory integrity value, so the server's next start logs
@@ -383,7 +383,7 @@ vx-cadno-ctl import \
 
 # Migrate an entire store between storage backends offline (any pair of
 # backends: filesystem, sqlite, postgres, mysql, etcd, redis/valkey). Each
-# backend is described by a normal openvox-ca config file. Refuses a non-empty
+# backend is described by a normal vx-cadno config file. Refuses a non-empty
 # destination unless --force, and a source whose inventory does not verify
 # against its integrity value unless --allow-unverified-source. The CA key is
 # written as the destination's encrypt_ca_key and ca_key_passphrase_file say. An
@@ -446,13 +446,13 @@ None of them needs a running server, and on a backend that supports one running
 instance none of them will *write* beside one: each is refused before it acts,
 naming the process holding the store. Stop the server first.
 `rebuild-inventory-hmac` is the one exception worth knowing, and only in one
-direction: it reports without taking the instance lock, so openvox-ca can be
+direction: it reports without taking the instance lock, so vx-cadno can be
 inspected while it is running, and takes it only with `--yes-re-bless`. Its
 capability pre-flight does briefly acquire and release `capability-probe` on
 backends that coordinate locks across hosts, which is a different lock and
 contends with nothing.
 
-Within an instance they take openvox-ca's locks while they work —
+Within an instance they take vx-cadno's locks while they work —
 `csr --create-key` and `import-ca-cert` take `bootstrap`, `import-ca-cert` the
 CRL lock too, and `generate` takes
 `subject:<name>` for the name it is minting, plus the CRL lock when `--force`
@@ -507,7 +507,7 @@ party.
 
 `--create-key` creates the CA key when it does not exist, and never replaces one
 that does. Between `csr --create-key` and `import-ca-cert` there is a CA key but
-no CA certificate, and **openvox-ca will refuse to start** in that window rather
+no CA certificate, and **vx-cadno will refuse to start** in that window rather
 than bootstrap over the key your parent CA is in the middle of signing. This
 holds for every `ca_key_provider`, including the default. Run the two steps
 together, or stop the service while you do.
@@ -596,7 +596,7 @@ knowing before you ask the parent to sign rather than after:
   restricted `key_usage`, say — is the usual cause. An absent KeyUsage extension
   is unconstrained by RFC 5280 and is accepted. `pathlen:0` is correct for this
   CA, not a fault: it permits end-entity certificates and forbids further CAs,
-  which is exactly what openvox-ca issues.
+  which is exactly what vx-cadno issues.
 - **Every certificate in the chain must be within its validity window.** Not
   just the leading one: an expired root or issuer further up is refused here
   rather than discovered as chain-verification failures across the fleet, after
@@ -611,7 +611,7 @@ knowing before you ask the parent to sign rather than after:
 
 An ECDSA P-256 key is accepted, with a warning: P-384 or P-521 is the stronger
 choice for a CA in long service, and a CA key cannot be changed in place.
-openvox-ca repeats the warning at every start. `--out` warns too.
+vx-cadno repeats the warning at every start. `--out` warns too.
 
 The command never needs the private key *material*: it proves the certificate
 binds the key the configured `ca_key_provider` holds, which is what makes
@@ -644,7 +644,7 @@ four: it reaches no storage, only a running server's health endpoint. See
 and CA key provider. No running server, no API, and no admin client certificate.
 
 **Use the API for ordinary node certificates.** `POST /generate/{subject}`, or
-an agent submitting a CSR, needs no outage and no shell on the openvox-ca host.
+an agent submitting a CSR, needs no outage and no shell on the vx-cadno host.
 This command exists for the two cases the API cannot serve:
 
 - a `pp_cli_auth` administrator credential, which the API refuses to issue by
@@ -666,7 +666,7 @@ configuration rather than by flag. Check the value the pre-flight prints. As
 soon as you supply any `--dns`, the list is taken verbatim, whatever
 [`allow_subject_alt_names`](configuration.md#subject-alternative-names-requested-by-a-csr)
 is set to: that setting governs names a *submitted CSR* asks for, and these come
-from an operator on the openvox-ca host rather than from a request. So a serving
+from an operator on the vx-cadno host rather than from a request. So a serving
 certificate that must answer to both its own name and an alias has to list
 both:
 
@@ -681,8 +681,8 @@ Omitting the certname there yields a certificate no client will accept for it.
 way is usually long-lived and privileged, and inheriting a multi-year built-in
 silently is the wrong failure. One year is `8760h`.
 
-What you get is a certificate openvox-ca can see. It takes a serial from
-openvox-ca's own generator, is written to the inventory, appears in
+What you get is a certificate vx-cadno can see. It takes a serial from
+vx-cadno's own generator, is written to the inventory, appears in
 `vx-cadno-ctl list --all`, is swept by the expiry job, and can be revoked by
 name — none of which is true of a certificate signed out of band with `openssl`.
 
@@ -817,7 +817,7 @@ will not resolve without registry search configured. The images run as uid
 65532, so under rootless podman a bind mount owned by your host user is not
 writable inside the container — the mint then fails at the key write, cleanly
 but confusingly. Hence the `podman unshare chown`: it sets the directory's owner
-to whatever container uid 65532 maps to on the host, which is what openvox-ca
+to whatever container uid 65532 maps to on the host, which is what vx-cadno
 runs as.
 
 That mapping has to be undone afterwards, which is the last line of the recipe.
@@ -869,10 +869,10 @@ thing it may no longer be:
 
 ```bash
 podman inspect --format '{{index .RepoDigests 0}}' \
-  "$(podman inspect --format '{{.Image}}' openvox-ca)"
+  "$(podman inspect --format '{{.Image}}' vx-cadno)"
 ```
 
-`openvox-ca` is the container name — `compose.yml` sets none, so under compose
+`vx-cadno` is the container name — `compose.yml` sets none, so under compose
 it is named for the project and service; `podman ps` will tell you. The command
 prints `ghcr.io/voxpupuli/vx-cadno@sha256:…`, which goes into the `podman run`
 above in place of the tag. Prefer that digest to the
@@ -880,7 +880,7 @@ above in place of the tag. Prefer that digest to the
 and the variant's tag suffix, so on a release it reads `v1.2.3` (or
 `v1.2.3-alpine`) while the published tag is `1.2.3`, and
 pasting it back gives `manifest unknown` at the point you have already stopped
-openvox-ca.
+vx-cadno.
 
 An image built locally rather than pulled has no repo digest, and the command
 errors rather than printing one. Pin such a build by the image id the inner
@@ -891,13 +891,16 @@ On Kubernetes take the resolved digest from the running pod, again before
 scaling the Deployment down:
 
 ```bash
-kubectl get pod -l app=openvox-ca \
+kubectl get pod -l app=vx-cadno \
   -o jsonpath='{.items[0].status.containerStatuses[0].imageID}'
 ```
 
-`app=openvox-ca` is only an example — this project ships no manifests, so use
-whatever selector your own Deployment carries; the Deployment you are about to
-scale down will tell you
+`app=vx-cadno` is only an example, so use whatever selector your Deployment
+carries — the [Helm chart](helm-chart.md)'s is
+`app.kubernetes.io/name=vx-cadno,app.kubernetes.io/instance=<release>`, or
+`app.kubernetes.io/name=openvox-ca` for a release that kept
+`nameOverride: openvox-ca` when it moved from the old chart. The Deployment you
+are about to scale down will tell you
 (`kubectl get deploy <name> -o jsonpath='{.spec.selector.matchLabels}'`). An
 empty result means the selector matched nothing, not that there is no digest.
 Expect `ghcr.io/voxpupuli/vx-cadno@sha256:…`, usable as the Job's `image:`
@@ -931,10 +934,10 @@ re-issues freely — the block is on a live certificate, not on a name that
 appears in the inventory.
 
 `--force` revokes the existing certificate and issues a replacement. The old
-serial goes on the CRL, but **a running server honours it until that server
-reloads the CRL**, which it does within `crl_sync_interval_sec` (60 seconds by
-default). If the name is openvox-ca's own hostname, the command
-says so: you may be revoking the certificate the server is currently serving.
+serial goes on the CRL, but **a running vx-cadno honours it until it reloads
+the CRL**, which it does within `crl_sync_interval_sec` (60 seconds by
+default). If the name is vx-cadno's own hostname, the command
+says so: you may be revoking the certificate vx-cadno is currently serving.
 
 `--force` revokes the serial of the certificate in storage, which is not
 necessarily every live serial for the name — see the withdrawal note below.
@@ -1037,7 +1040,7 @@ This command needs the ability to run the binary with the server's
 configuration — which under `ca_key_provider: openbao` means Transit sign
 permission plus write access to the cadir, rather than the key itself. That is a
 deliberate widening, and the reason the feature is possible at all, but it is
-worth knowing when deciding who gets a shell on the openvox-ca host.
+worth knowing when deciding who gets a shell on the vx-cadno host.
 
 Where the caller has a stable CN, `--puppet-server` remains the lower-privilege
 alternative: an allow-list entry is withdrawn by editing `--puppet-server-file`
@@ -1061,7 +1064,7 @@ name whose certificate does not verify never reaches the tier check. The first
 agent to check in leaves a pending CSR that nothing in existence can sign.
 
 Nothing is broken at that point. There is simply no credential yet that
-openvox-ca will accept, and no way to create one through an API that requires
+vx-cadno will accept, and no way to create one through an API that requires
 one.
 
 `generate` is the way out, because it never touches the API:
@@ -1093,11 +1096,11 @@ flag(s) "ttl" not set` part-way through a ceremony reads as the command being
 broken rather than as an argument you have not supplied yet.
 
 **Step 3 needs `--insecure`, and that is less alarming than it sounds.** The
-serving certificate names openvox-ca's public hostname; you are connecting to
+serving certificate names vx-cadno's public hostname; you are connecting to
 `localhost`, the default `--server-url`, so the name check fails. `--insecure`
 turns off verification of the *server* only. The credential you just minted is
 still verified in full at the other end — chain, extended key usage and
-revocation — so this weakens what you will talk to, not what openvox-ca will
+revocation — so this weakens what you will talk to, not what vx-cadno will
 accept from you.
 
 If you would rather not pass it at all, the alternative is to reach the server
@@ -1108,7 +1111,7 @@ avoid here.
 
 ### `rebuild-inventory-hmac`: re-asserting inventory integrity
 
-If the inventory integrity value no longer verifies, openvox-ca will not start,
+If the inventory integrity value no longer verifies, vx-cadno will not start,
 and while it does not verify every read path is fail-closed: revocation fails
 for **every** subject, so credentials cannot be retired while the cause is
 investigated. This is the supported way out.
@@ -1121,13 +1124,13 @@ valid. Establish why verification failed first.
 One cause is expected rather than suspicious: OpenVox Server's CA having run on
 the same cadir, on the filesystem backend. OpenVox Server appends a line to
 `inventory.txt` for every certificate it signs and knows nothing of
-`.inventory.hmac`, so once it has signed anything on the directory openvox-ca
+`.inventory.hmac`, so once it has signed anything on the directory vx-cadno
 will not start until the value is rebuilt. Revoking and cleaning on OpenVox
 Server do not touch the inventory, so they alone do not cause this. Rebuilding
-is the one preparation step for returning to openvox-ca:
+is the one preparation step for returning to vx-cadno:
 
 1. Stop OpenVox Server's CA, so nothing appends while you read.
-2. Run the report and check what changed. openvox-ca never rewrites a line and
+2. Run the report and check what changed. vx-cadno never rewrites a line and
    OpenVox Server only appends, so if you kept a copy of `inventory.txt` when
    you stopped vx-cadno, it must be a byte prefix of the current file
    (`cmp -n "$(stat -c %s saved.txt)" saved.txt inventory.txt`), and the lines
@@ -1136,22 +1139,22 @@ is the one preparation step for returning to openvox-ca:
    the lines after the copy: without a copy, the earlier lines cannot be
    checked this way, so compare them with the step-1 backup of the migration
    guide or accept them as a stated risk.
-3. Run it again with `--yes-re-bless`, then start openvox-ca.
+3. Run it again with `--yes-re-bless`, then start vx-cadno.
 
-Run both as the user OpenVox Server and openvox-ca share
+Run both as the user OpenVox Server and vx-cadno share
 (`sudo -u puppet vx-cadno rebuild-inventory-hmac …`), not as root. The
 rebuild does no `chown`, as described below, so a file it writes as anyone else
-is one the server cannot read. `puppet` can read the server's configuration
+is one vx-cadno cannot read. `puppet` can read vx-cadno's configuration
 without any further setup: the shipped unit runs as `puppet`, and the
 configuration is `0640 root:puppet`.
 
-Nothing else in the directory needs changing: openvox-ca reads OpenVox Server's
+Nothing else in the directory needs changing: vx-cadno reads OpenVox Server's
 inventory lines as they are.
 
 With no flags it reports and changes nothing, which is the safe way to inspect
-a store openvox-ca will not start on.
+a store vx-cadno will not start on.
 
-One caveat when openvox-ca is still running, on the `filesystem` backend (scheme
+One caveat when vx-cadno is still running, on the `filesystem` backend (scheme
 `whole-blob-hmac`). Reporting takes no store-wide instance lock, and there it
 reads the inventory and the stored integrity value as two separate operations —
 so an append committing between them leaves `computed` covering one set of
@@ -1167,7 +1170,7 @@ it does not.
 ```console
 $ vx-cadno rebuild-inventory-hmac
 Using config file: /etc/vx-cadno/config.yaml
-Storage backend: filesystem; CA key provider: file; cadir: /srv/openvox-ca
+Storage backend: filesystem; CA key provider: file; cadir: /srv/vx-cadno
 No logfile configured: the log record of this rebuild is terminal-only.
 Backend does not coordinate locks across hosts (atomic inventory append: false), so exactly one
   instance is supported. Rebuilding refuses while a server holds the store, where the
@@ -1233,23 +1236,24 @@ The same applies when the backend's locking capability cannot be determined at
 all: a failed probe is a third answer, not a "no", and the command treats not
 knowing as not enforced.
 
-**Run it as the user the server runs as**, not under `sudo`. On the filesystem
+**Run it as the user vx-cadno runs as**, not under `sudo`. On the filesystem
 backend the rebuild replaces `.inventory.hmac` by writing a new file and
 renaming it over the old one, and it does no `chown`: the replacement is owned
-by whoever ran the command. Repair it as root and the unprivileged server may be
-unable to rewrite or even read it on the next append, so openvox-ca still does
-not work and now fails for a second, unrelated reason. In the wrong-length-key
-state it writes a second file the same way — `private/.inventory_hmac_key`, mode
-`0600` — which the server cannot even read if it is root-owned. And
+by whoever ran the command. Repair it as root and vx-cadno, running
+unprivileged, may be unable to rewrite or even read it on the next append, so
+vx-cadno still does not work and now fails for a second, unrelated reason. In
+the wrong-length-key state it writes a second file the same way —
+`private/.inventory_hmac_key`, mode `0600` — which vx-cadno cannot even read if
+it is root-owned. And
 `--yes-re-bless` takes the store's instance lock, which creates a lock file
 under `<cadir>/locks/` (and `locks/` itself if absent) owned by whoever ran the
 command and deliberately never removes it. The file is named for a digest of the
 lock name, so `ls` shows only `<hex>.lock` and there is nothing to match by eye.
-A root-owned lock file makes the server's next start fail on the lock rather
+A root-owned lock file makes vx-cadno's next start fail on the lock rather
 than on integrity. Prefer the
 positive form — `sudo -u puppet vx-cadno rebuild-inventory-hmac …` under
 the shipped systemd unit. If you have already run it as root, `chown` both files
-and `chown -R` the `locks/` directory back to the server's user.
+and `chown -R` the `locks/` directory back to the user vx-cadno runs as.
 
 In containers the command's own premise gets in the way: a pod that will not
 start is a crash-loop under the shipped Deployment, so there is no healthy pod
@@ -1298,9 +1302,9 @@ new (an empty inventory and no CRL).
 If **no HMAC key is stored but an integrity value still is**, the command
 refuses differently, and the difference matters: no key can reproduce that
 value, so starting vx-cadno would mint a fresh key, disagree with the retained
-value, and refuse with an integrity error for something openvox-ca itself just
+value, and refuse with an integrity error for something vx-cadno itself just
 did. Acknowledge the lost baseline by removing the stored integrity value first,
-then start openvox-ca. Where that value lives depends on the backend —
+then start vx-cadno. Where that value lives depends on the backend —
 `.inventory.hmac` in a filesystem cadir, the `inventory/hmac` key under etcd, the
 `inventory:hmac` key under Redis, and the `inventory_hmac` blob row on the SQL
 backends.

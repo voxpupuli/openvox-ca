@@ -1,7 +1,7 @@
 # Locking and concurrency
 
 Reference for contributors (human or AI) touching any code path that reads or
-mutates shared CA state. Deploying `openvox-ca` needs none of this. Companion
+mutates shared CA state. Deploying `vx-cadno` needs none of this. Companion
 documents: [storage internals](storage-internals.md) for the backend contract
 and [the inventory store](inventory-store.md) for inventory integrity.
 
@@ -42,12 +42,12 @@ filesystem backend implements `SameHostLocker` and still implements no
 that probes for cross-node coordination changed its answer when same-host
 locking landed.
 
-What sub-tier 2 buys is the case an operator actually meets: an
-`vx-cadno-ctl` command, or a second server, run against the same store on the
+What sub-tier 2 buys is the case an operator actually meets: a
+`vx-cadno-ctl` command, or a second vx-cadno server, run against the same store on the
 same host as a live one. Before it, both wrote with no coordination at all —
 two issuers could each pass `evictRevokedLocked` and produce two certificates
 for one subject. Now the second process waits, and then fails with "another
-process on this host holds the openvox-ca lock" if it waits past its deadline.
+process on this host holds the vx-cadno lock" if it waits past its deadline.
 
 Read that as scoped to the lock names, because it is. Two processes contending
 for the *same* name — the same subject, the CRL, bootstrap, a migration — now
@@ -156,7 +156,7 @@ service operators restart and kill. Consequences worth knowing:
   directories will not, and neither will one store reached through two
   different symlinks. Configure absolute paths.
 - **A wait announces itself once.** The first refused attempt logs `Waiting for
-  the openvox-ca lock`, naming the lock and the file. Without it a `vx-cadno-ctl
+  the vx-cadno lock`, naming the lock and the file. Without it a `vx-cadno-ctl
   migrate` — which inherits a context with no deadline — would print nothing and
   never return, and a lock wait would be indistinguishable from a hang.
 - **A store nobody can write disables the tier; a lock path this process
@@ -1033,7 +1033,7 @@ state when the document was last updated and is not guaranteed exhaustive.
   its only job is to make the number finite. The reasoning below for why #197
   declined to pick one still holds: the right size is a property of the
   deployment's signer, so an operator with a remote signer is told to lower it
-  to that signer's capacity, which openvox-ca cannot discover.
+  to that signer's capacity, which vx-cadno cannot discover.
 
   The metric gap named below is closed with it: `vx_cadno_ca_signing_in_flight`,
   `vx_cadno_ca_signing_limit` and `vx_cadno_ca_signing_shed_total`.
@@ -1073,7 +1073,7 @@ state when the document was last updated and is not guaranteed exhaustive.
   as many concurrent CA-key signatures as it can open connections.
 
   **This relocates a denial of service rather than creating one.** The same
-  flood previously stalled openvox-ca itself by queueing on the mutex, which is
+  flood previously stalled vx-cadno itself by queueing on the mutex, which is
   the bug #197 exists to fix. What is new is where it lands: against
   `ca_key_provider: openbao` or an isolated signer, N in-flight requests are N
   concurrent operations on the CA key with no aggregate cap, and that signer is
@@ -1172,7 +1172,7 @@ state when the document was last updated and is not guaranteed exhaustive.
   etcd, Redis and the server SQL dialects; cross-process on filesystem and
   SQLite; process-local for an in-memory SQLite database or a platform without
   `flock(2)`. Read that last tier as single-*process*, not single-node: an
-  in-memory database is private to its process, but two `openvox-ca` processes
+  in-memory database is private to its process, but two `vx-cadno` processes
   over one `cadir` on a platform with no `flock(2)` (Windows, AIX, Solaris,
   js/wasm) can still fork the key. That is the residue. Across hosts the
   question does not arise, since shared storage is unsupported for those

@@ -1,7 +1,7 @@
-# openvox-ca
+# vx-cadno
 
 > [!NOTE]
-> openvox-ca is in beta. From v1.0.0-beta2, releases follow
+> vx-cadno is in beta. From v1.0.0-beta2, releases follow
 > [semantic versioning](https://semver.org/) over the public API
 > [declared here](docs/development/releasing.md#what-the-version-number-promises):
 > no release before 2.0.0 will break it, except under the one reservation for
@@ -20,10 +20,10 @@
 <!-- Keeps the two alerts separate: markdownlint MD028 rejects adjacent blockquotes, and some renderers merge them. -->
 
 > [!NOTE]
-> openvox-ca is developed with substantial help from LLMs. Every change is
+> vx-cadno is developed with substantial help from LLMs. Every change is
 > reviewed by a human and tested before it is merged.
 
-**openvox-ca** is a drop-in replacement for the certificate authority built into
+**vx-cadno** is a drop-in replacement for the certificate authority built into
 [OpenVox Server](https://voxpupuli.org/openvox/) (and its upstream, Puppet
 Server), written in Go. It issues and revokes the X.509 certificates that
 OpenVox and Puppet agents and servers use to authenticate to each other. It
@@ -32,7 +32,7 @@ speaks the same HTTP API that OpenVox and Puppet agents — and the
 certificate store compatible with the existing Puppet CA directory layout, so
 it can start on OpenVox Server's own CA directory as it stands. Agents keep
 their certificates; whether they need `ca_server` changed depends on where
-openvox-ca runs (see [agent
+vx-cadno runs (see [agent
 configuration](docs/migrating-from-puppet-server.md#agent-configuration)).
 
 Run it instead of OpenVox Server's built-in (Clojure) CA when you want a small,
@@ -58,32 +58,32 @@ wire-compatible with your existing Puppet/OpenVox fleet.
 - **Server-side key generation:** issue cert+key pairs without a node-submitted CSR; configurable RSA (2048/3072/4096) or ECDSA (P-256/P-384/P-521)
 - **Offline certificate minting:** `vx-cadno generate` issues a certificate directly against storage with no running server and no API — the only way to mint a *new* `pp_cli_auth` administrator credential, and the way to mint before a server exists
 - **Online renewal by an operator:** `vx-cadno-ctl renew` renews a certificate whose holder runs no agent to renew it, through the running server. It re-keys by default with a key that never leaves the operator's machine, and the certificate it replaces stays valid for the server's overlap window. See the [operator CLI reference](docs/operator-cli.md#subcommands)
-- **Inventory verification:** every replica re-checks the inventory against its integrity value on a timer (`inventory_verify_interval_sec`, 5m by default), on every backend, so an inventory edited outside openvox-ca is reported while openvox-ca runs rather than at its next start. A mismatch raises the critical `VxCadnoInventoryTampered` alert from the shipped mixin. See [inventory verification](docs/configuration.md#inventory-verification)
-- **Inventory integrity repair:** `vx-cadno rebuild-inventory-hmac` is the supported way back when openvox-ca will not start because its inventory integrity value no longer verifies — a state in which revocation fails for every subject. It reports without changing anything by default, and re-asserts integrity only on an explicit confirmation. See the [operator CLI reference](docs/operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity)
+- **Inventory verification:** every replica re-checks the inventory against its integrity value on a timer (`inventory_verify_interval_sec`, 5m by default), on every backend, so an inventory edited outside vx-cadno is reported while vx-cadno runs rather than at its next start. A mismatch raises the critical `VxCadnoInventoryTampered` alert from the shipped mixin. See [inventory verification](docs/configuration.md#inventory-verification)
+- **Inventory integrity repair:** `vx-cadno rebuild-inventory-hmac` is the supported way back when vx-cadno will not start because its inventory integrity value no longer verifies — a state in which revocation fails for every subject. It reports without changing anything by default, and re-asserts integrity only on an explicit confirmation. See the [operator CLI reference](docs/operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity)
 - **Configurable key algorithms:** CA and leaf certificates can use RSA or ECDSA; ECDSA support for both bootstrapped CAs and generated leaf certs
 - **Random serial numbers:** every issued leaf certificate gets a cryptographically random 128-bit serial (CA/Browser Forum guidance)
 - **CRL Distribution Points:** optionally embed a CRL URL in every issued certificate (`--crl-url`) so verifiers can automatically fetch the CRL
 - **Configurable CRL validity:** control how long each published CRL is valid (`crl_validity_days`)
 - **Automatic CRL refresh:** a background job re-signs the CA certificate's own CRL before its validity lapses, so a low-churn deployment never serves an expired CRL; safe across replicas (serialised on the shared CRL lock) and tunable or disablable. Operators can also force a refresh on demand via `vx-cadno-ctl reissue-crl`. Imported ancestor CRLs are preserved but cannot be re-signed here, so keeping them current is the job of `crl_chain` (below) or, failing that, a re-import before they expire
 - **Revocation that propagates:** on the HA backends every replica reloads the stored CRL on a short timer (`crl_sync_interval_sec`, 60s by default), so a certificate revoked on one replica stops being accepted by the others within that window rather than whenever they next happen to re-sign. Renewal re-reads the CRL from storage, so a revoked certificate cannot renew itself into a fresh one on a replica that has yet to catch up. See [Revocation across replicas](docs/configuration.md#revocation-across-replicas)
-- **Upstream CRL chain (opt-in):** list the *ancestors'* CRL URLs in `crl_chain.urls` and openvox-ca fetches them on a timer and republishes them alongside its own, or point `crl_chain.file` at a PEM bundle that something else keeps current, so a sub-CA's ancestors stay current without anyone remembering to re-import before each `nextUpdate`. An upstream that cannot be reached never blocks a revocation or shrinks the chain. An ancestor's CRL can never move backwards. It is the only mechanism that does not require stopping vx-cadno, on every storage backend: `vx-cadno-ctl import` refuses to run beside a server, and under `ca_key_provider: openbao` cannot re-import at all. See [configuration](docs/configuration.md#publishing-an-upstream-crl-chain)
-- **Client trust domains (opt-in):** by default openvox-ca trusts exactly one issuer for client authentication — the CA certificate. `client_ca` adds others, each entry with its own admin allow list, its own `allow_pp_cli_auth` setting, and its own CRLs — per *entry*, so give each issuer its own entry where the grants should differ; a foreign client is checked against *its own issuer's* CRLs, chain-wide. Grants default to off, and `client_revocation_policy` defaults to `require`, which refuses a client whose issuer has no currently valid CRL. See [trusting client certificates from another CA](docs/configuration.md#trusting-client-certificates-from-another-ca)
-- **Subject alternative name policy:** `allow_subject_alt_names` (default `false`, matching OpenVox Server) decides whether a submitted CSR may request Subject Alternative Names of its own. With it off, a CSR asking for any SAN beyond a DNS entry equal to its own certname is refused at signing time rather than trimmed — TLS peers match on the SAN set, so an unconstrained request is a request to be somebody else, including openvox-ca's own server name. A renewal keeps whatever SANs its certificate already holds, and the admin-only generate paths (`vx-cadno generate --dns` and `POST /generate/{subject}?dns=`) are unaffected, since their names come from an administrator rather than from an agent's CSR. See [subject alternative names requested by a CSR](docs/configuration.md#subject-alternative-names-requested-by-a-csr)
+- **Upstream CRL chain (opt-in):** list the *ancestors'* CRL URLs in `crl_chain.urls` and vx-cadno fetches them on a timer and republishes them alongside the CA certificate's own CRL, or point `crl_chain.file` at a PEM bundle that something else keeps current, so a sub-CA's ancestors stay current without anyone remembering to re-import before each `nextUpdate`. An upstream that cannot be reached never blocks a revocation or shrinks the chain. An ancestor's CRL can never move backwards. It is the only mechanism that does not require stopping vx-cadno, on every storage backend: `vx-cadno-ctl import` refuses to run beside a running vx-cadno, and under `ca_key_provider: openbao` cannot re-import at all. See [configuration](docs/configuration.md#publishing-an-upstream-crl-chain)
+- **Client trust domains (opt-in):** by default vx-cadno trusts exactly one issuer for client authentication — the CA certificate. `client_ca` adds others, each entry with its own admin allow list, its own `allow_pp_cli_auth` setting, and its own CRLs — per *entry*, so give each issuer its own entry where the grants should differ; a foreign client is checked against *its own issuer's* CRLs, chain-wide. Grants default to off, and `client_revocation_policy` defaults to `require`, which refuses a client whose issuer has no currently valid CRL. See [trusting client certificates from another CA](docs/configuration.md#trusting-client-certificates-from-another-ca)
+- **Subject alternative name policy:** `allow_subject_alt_names` (default `false`, matching OpenVox Server) decides whether a submitted CSR may request Subject Alternative Names of its own. With it off, a CSR asking for any SAN beyond a DNS entry equal to its own certname is refused at signing time rather than trimmed — TLS peers match on the SAN set, so an unconstrained request is a request to be somebody else, including vx-cadno's own server name. A renewal keeps whatever SANs its certificate already holds, and the admin-only generate paths (`vx-cadno generate --dns` and `POST /generate/{subject}?dns=`) are unaffected, since their names come from an administrator rather than from an agent's CSR. See [subject alternative names requested by a CSR](docs/configuration.md#subject-alternative-names-requested-by-a-csr)
 - **Duplicate certificate requests:** as in OpenVox Server, a CSR for a subject that already has a pending CSR, a signed certificate or a revoked one is refused with `400` until the subject is cleaned; `allow_duplicate_certs` (default `false`) instead lets the new CSR replace a pending one, or queue beside an existing certificate until it is signed over. See [duplicate certificate requests](docs/configuration.md#duplicate-certificate-requests)
 - **Expired-certificate cleanup (opt-in):** a background job removes certificates that expired more than a configurable grace period ago from the inventory and the CRL (and deletes their stored signed certificate), keeping both from growing without bound as nodes are decommissioned; safe across replicas (serialised on the shared CRL lock)
 - **Delayed supersession:** a renewal records the certificate it replaced rather than revoking it inside the call, and a background job revokes it once an overlap window elapses (`superseded_cert_revoke_after_sec`, 24h by default) — the overlap a certificate other parties are actively verifying needs in order to be replaced without a gap. The window is a deliberate weakening, so it is bounded at both ends: a superseded certificate cannot renew itself into a fresh one, and revoking a subject retires anything of its own still inside a window. Set `0` to revoke inside the renewal instead. Safe across replicas (serialised on the shared CRL lock). See [delayed supersession](docs/configuration.md#delayed-supersession)
 - **OCSP responder (opt-in):** built-in RFC 6960 OCSP responder, served when `enable_ocsp` is set and rate-limited per client address (`ocsp_rate_limit`); AIA extension embedded in issued certs when `--ocsp-url` is set, which does not serve it; in-memory cache with nonce bypass. On the HA backends each replica reloads the set of serials it recognises on a timer (`ocsp_index_sync_interval_sec`, 5m by default), so a certificate signed on one replica is not reported `unknown` by the others. See [serving OCSP](docs/configuration.md#serving-ocsp)
 - **Health probes:** `/healthz/live`, `/healthz/ready`, and `/healthz/startup` endpoints for Kubernetes-style liveness/readiness checks, and a `vx-cadno healthcheck` subcommand that the container images declare as their `HEALTHCHECK`. See [health check](docs/container-images.md#health-check)
 - **Prometheus exporter:** optional `/metrics` listener (`--metrics-listen`) exposing Go runtime/process and HTTP metrics plus CA certificate, CRL, and per–leaf-certificate expiry and issuance-status series; ships with a [Jsonnet alerting mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin). See [metrics & monitoring](docs/metrics.md)
-- **Managed certificates (opt-in):** `managed_certs` names certificates openvox-ca issues and renews on behalf of OpenVox components, writing each into a Kubernetes Secret or a local file pair and superseding its predecessor with an overlap window. Nothing submits a CSR: the configuration is the request, and openvox-ca keeps each name alive for as long as it is configured. A certname listed in `puppet_server` makes that certificate an openvox-ca admin credential, which openvox-ca says at startup. See [managed certificates](docs/configuration.md#managed-certificates)
-- **openvox-ca's own serving certificate (opt-in):** `serving_cert` makes openvox-ca issue and renew the certificate its own listener presents, into a Kubernetes Secret or a local file pair, instead of being handed one through `tls_cert` / `tls_key` — the two are mutually exclusive. It is the only way to have that certificate renewed unattended once the CA key is held at a provider, where cert-manager cannot act as a CA issuer without the key and `vx-cadno-ctl generate` needs an admin certificate that does not exist until openvox-ca is already serving. See [openvox-ca's own serving certificate](docs/configuration.md#openvox-cas-own-serving-certificate)
+- **Managed certificates (opt-in):** `managed_certs` names certificates vx-cadno issues and renews on behalf of OpenVox components, writing each into a Kubernetes Secret or a local file pair and superseding its predecessor with an overlap window. Nothing submits a CSR: the configuration is the request, and vx-cadno keeps each name alive for as long as it is configured. A certname listed in `puppet_server` makes that certificate a vx-cadno admin credential, which vx-cadno says at startup. See [managed certificates](docs/configuration.md#managed-certificates)
+- **vx-cadno's own serving certificate (opt-in):** `serving_cert` makes vx-cadno issue and renew the certificate its own listener presents, into a Kubernetes Secret or a local file pair, instead of being handed one through `tls_cert` / `tls_key` — the two are mutually exclusive. It is the only way to have that certificate renewed unattended once the CA key is held at a provider, where cert-manager cannot act as a CA issuer without the key and `vx-cadno-ctl generate` needs an admin certificate that does not exist until vx-cadno is already serving. See [vx-cadno's own serving certificate](docs/configuration.md#vx-cadnos-own-serving-certificate)
 - **Kubernetes export (opt-in):** publish the CA certificate and/or CRL into any number of Kubernetes Secrets and ConfigMaps via in-cluster server-side apply, with configurable names, namespaces, data keys, labels, annotations, Secret `type`, and how much of the chain to publish (`cert_scope`/`crl_scope`, which publish the whole stored chain by default — set them to `self` on a target whose consumer wants the CA certificate alone); CRL-bearing objects are refreshed whenever the CRL changes. See [Kubernetes export](docs/kubernetes-export.md)
-- **File export (opt-in):** keep local copies of the CA certificate and/or CRL current on disk — the stored chain, the CA certificate alone, or the root — for a consumer on the same host, such as OpenVox Server's `localcacert` and `hostcrl` on a host whose openvox-ca state lives in PostgreSQL, MySQL, etcd or Redis. Every instance compares its files with storage each minute and rewrites only what differs, atomically; a file it cannot write is kept rather than removed, and the mixin alerts once one goes stale. See [file export](docs/file-export.md)
+- **File export (opt-in):** keep local copies of the CA certificate and/or CRL current on disk — the stored chain, the CA certificate alone, or the root — for a consumer on the same host, such as OpenVox Server's `localcacert` and `hostcrl` on a host whose vx-cadno state lives in PostgreSQL, MySQL, etcd or Redis. Every instance compares its files with storage each minute and rewrites only what differs, atomically; a file it cannot write is kept rather than removed, and the mixin alerts once one goes stale. See [file export](docs/file-export.md)
 - **Helm chart:** an OCI-published chart, versioned in lockstep with the server, covering dual-stack Services, TLS-passthrough Ingress and Gateway API routes, an opt-in ServiceMonitor and network policies; it derives the RBAC for managed certificates kept in Secrets from the server's own configuration; and the server's settings pass straight through to its config file, so the whole configuration reference is reachable. See [deploying with Helm](docs/helm-chart.md)
 - **Graceful shutdown:** `SIGTERM`/`SIGINT` drains in-flight requests with a configurable window (25s default) before exiting; background jobs are stopped and waited for, then deferred storage and signer cleanup always runs
-- **Configuration reload:** `SIGHUP` (or `systemctl reload`) re-reads the TLS keypair and the admin allow list without dropping connections, so renewing openvox-ca's server certificate or decommissioning a compile server needs no restart. See [reloading configuration](docs/configuration.md#reloading-configuration)
+- **Configuration reload:** `SIGHUP` (or `systemctl reload`) re-reads the TLS keypair and the admin allow list without dropping connections, so renewing vx-cadno's server certificate or decommissioning a compile server needs no restart. See [reloading configuration](docs/configuration.md#reloading-configuration)
 - **systemd integration:** `Type=notify` readiness (`systemctl start` returns once the listener is actually accepting), a live status line covering the listener, CA certificate expiry and CRL freshness, watchdog keep-alives, and `systemctl reload` for TLS certificate renewal and admin allow-list changes; ships a hardened unit, rendered per channel from [one template](https://github.com/voxpupuli/vx-cadno/blob/main/packaging/systemd/vx-cadno.service) — installed by the packages, and in every release tarball ready to use. See [running under systemd](docs/systemd.md)
-- **FIPS-compatible:** openvox-ca's core uses the standard library only (`crypto/x509`, `net/http`); no CGO by default; FIPS build available via `GOEXPERIMENT=boringcrypto` (the optional Kubernetes export and a managed certificate stored in a Secret add the `client-go` dependency)
+- **FIPS-compatible:** vx-cadno's core uses the standard library only (`crypto/x509`, `net/http`); no CGO by default; FIPS build available via `GOEXPERIMENT=boringcrypto` (the optional Kubernetes export and a managed certificate stored in a Secret add the `client-go` dependency)
 - **`vx-cadno-ctl`:** operator CLI modelled on `puppetserver ca`; the [CLI command mapping](docs/migrating-from-puppet-server.md#cli-command-mapping) lists where it differs. See the [operator CLI reference](docs/operator-cli.md)
 
 ## Installation
@@ -175,9 +175,9 @@ See [running under systemd](docs/systemd.md) for the rest of a VM install.
 
 A `.deb` and an `.rpm` per architecture install the binaries, a unit rendered
 for `/usr/bin`, a working `/etc/vx-cadno/config.yaml`, and a `Type=oneshot`
-that provisions openvox-ca the first time the service starts, with no
+that provisions vx-cadno the first time the service starts, with no
 configuration to write first. Each follows its distribution's convention. On
-Debian and Ubuntu, `apt install` enables and starts it, so openvox-ca is serving
+Debian and Ubuntu, `apt install` enables and starts it, so vx-cadno is serving
 when the install returns; the package may first ask which name to issue this
 host's certificate under (debconf), and it does not start where `policy-rc.d` forbids
 it, or on a host that already holds a CA or has OpenVox Server installed. On EL, `dnf
@@ -335,7 +335,7 @@ distribution package that sets `GOTOOLCHAIN=local`, fails to build instead.
 
 ```bash
 git clone https://github.com/voxpupuli/vx-cadno.git
-cd openvox-ca
+cd vx-cadno
 mage build:all      # → bin/vx-cadno and bin/vx-cadno-ctl
 # or, without mage installed:
 go run mage.go build:all
@@ -348,8 +348,8 @@ Full build instructions (including the FIPS build) are in
 
 These commands keep everything they write, private keys included, under `tmp/`
 in the current directory, which the repository's `.gitignore` already excludes,
-so they run as an ordinary user. On a host with openvox-ca's package installed they
-do not: the server reads `/etc/vx-cadno/config.yaml` by default, which only
+so they run as an ordinary user. On a host with vx-cadno's package installed they
+do not: vx-cadno reads `/etc/vx-cadno/config.yaml` by default, which only
 root and the `puppet` group can read. A real deployment's CA directory is
 usually OpenVox Server's, `/etc/puppetlabs/puppet/ssl/ca`, which an ordinary
 user cannot write: see [running under systemd](docs/systemd.md) and the
@@ -362,7 +362,7 @@ user cannot write: see [running under systemd](docs/systemd.md) and the
 ```
 
 On first run vx-cadno bootstraps a new CA under `--cadir` and begins serving
-plain HTTP on port 8140. openvox-ca refuses plain HTTP on a non-loopback
+plain HTTP on port 8140. vx-cadno refuses plain HTTP on a non-loopback
 address unless `--no-tls-required` is set — only do that behind a trusted
 TLS-terminating proxy or in test environments. For anything reachable from the
 network, serve HTTPS as below.
@@ -384,7 +384,7 @@ saying so at every start.
 `--tls-cert` needs a serving certificate signed by the CA certificate and issued
 to this host. The CA certificate, `ca_crt.pem`, is not one — its `keyUsage` is
 `certSign, cRLSign` and it carries no `subjectAltName`, so a server presenting
-it completes the handshake and is then rejected by every agent, and openvox-ca
+it completes the handshake and is then rejected by every agent, and vx-cadno
 says so at startup. Issue one by starting vx-cadno on loopback with TLS off
 and asking it for a certificate:
 
@@ -399,10 +399,10 @@ PCA_PID=$!
 wait_for_ca() {
   for _ in $(seq 1 300); do
     curl -sf http://127.0.0.1:8140/puppet-ca/v1/certificate/ca >/dev/null && return 0
-    kill -0 "$PCA_PID" 2>/dev/null || { echo "openvox-ca has exited; see its output above" >&2; return 1; }
+    kill -0 "$PCA_PID" 2>/dev/null || { echo "vx-cadno has exited; see its output above" >&2; return 1; }
     sleep 1
   done
-  echo "openvox-ca is still not serving after 300 seconds" >&2
+  echo "vx-cadno is still not serving after 300 seconds" >&2
   return 1
 }
 
@@ -427,10 +427,10 @@ without TLS; keep it to this one start.
 `--server-url` is needed because it defaults to HTTPS while that server speaks
 plain HTTP, and the empty `--tls-cert=`/`--tls-key=` keep this start in plain
 HTTP even if a `tls_cert` is configured elsewhere, such as in
-`/etc/vx-cadno/config.yaml`. `--out-dir` points at the directory openvox-ca
+`/etc/vx-cadno/config.yaml`. `--out-dir` points at the directory vx-cadno
 writes the key to anyway, so no second copy of it is left lying around; omit it
 and one lands in the current directory. The certificate is printed on stdout,
-and with the default filesystem backend openvox-ca also writes both halves under
+and with the default filesystem backend vx-cadno also writes both halves under
 `cadir`, at the two paths `--tls-cert`/`--tls-key` point at above, so once the
 temporary server is stopped you can start again with the TLS flags. [Serving
 certificate](docs/configuration.md#serving-certificate) has the full procedure,
@@ -495,8 +495,8 @@ The [operator CLI reference](docs/operator-cli.md) covers the other subcommands.
 
 | Guide | What it covers |
 | --- | --- |
-| [Configuring the server](docs/configuration.md) | Every flag, environment variable, config-file key; the serving certificate, supplied or issued by openvox-ca itself; autosigning; directory layout; the memory budget; log output; graceful shutdown; reloading configuration; trusting client certificates from another CA |
-| [HTTP API reference](docs/api.md) | All endpoints, authorization tiers, admin credential resolution, and where openvox-ca differs from OpenVox Server |
+| [Configuring the server](docs/configuration.md) | Every flag, environment variable, config-file key; the serving certificate, supplied or issued by vx-cadno itself; autosigning; directory layout; the memory budget; log output; graceful shutdown; reloading configuration; trusting client certificates from another CA |
+| [HTTP API reference](docs/api.md) | All endpoints, authorization tiers, admin credential resolution, and where vx-cadno differs from OpenVox Server |
 | [Operator CLI (`vx-cadno-ctl`)](docs/operator-cli.md) | The `vx-cadno-ctl` command reference, and the offline `vx-cadno` subcommands (`csr`, `import-ca-cert`, `generate`, `rebuild-inventory-hmac`) that run against the server's own configuration |
 | [Storage backends](docs/storage-backends.md) | filesystem, SQLite, PostgreSQL, MySQL, etcd, Redis/Valkey; migrating between them |
 | [CA key security](docs/ca-key-security.md) | Process isolation and the signer handshake, key encryption at rest, key-custody options, PKCS#11 plans, destructive-op monitoring, and where the inventory-integrity key lives |
@@ -537,11 +537,11 @@ eligibility](docs/migrating-from-puppet-server.md#renewal-eligibility).
 
 ## Getting help
 
-openvox-ca is a [Vox Pupuli](https://voxpupuli.org/) project, and the
+vx-cadno is a [Vox Pupuli](https://voxpupuli.org/) project, and the
 community's channels are listed on the
 [Vox Pupuli connect page](https://voxpupuli.org/connect/):
 
-- **Slack:** questions about openvox-ca go in `#openvox-ca` on the
+- **Slack:** questions about vx-cadno go in `#openvox-ca` on the
   [Vox Pupuli Slack](https://voxpupuli.org/connect/#-slack). Early adopters are
   especially welcome there. Broader OpenVox questions go in `#openvox`.
 - **IRC:** [`#voxpupuli` on Libera.Chat](https://web.libera.chat/?#voxpupuli).

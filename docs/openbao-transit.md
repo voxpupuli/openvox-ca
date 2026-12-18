@@ -53,7 +53,7 @@ that the key never leaves OpenBao — don't turn either of these on.
 
 To bring existing CA key material into OpenBao instead of generating a fresh
 key, see `bao write transit/keys/<name>/import` (BYOK) in OpenBao's own
-documentation — that's an OpenBao-side operation, not an openvox-ca one.
+documentation — that's an OpenBao-side operation, not a vx-cadno one.
 
 > **Disaster recovery — read before you rely on this in production.** With
 > `exportable=false` and `allow_plaintext_backup=false` (recommended above), a
@@ -152,10 +152,10 @@ policy scoped to `sign` and `read` on that one key — it never needs
 
 The key you create must be RSA or ECDSA: `rsa-2048`, `rsa-3072`, `rsa-4096`,
 `ecdsa-p256`, `ecdsa-p384` or `ecdsa-p521`. Transit hands out an `ed25519`
-key's public half as bare base64 rather than PEM, so openvox-ca refuses such a
+key's public half as bare base64 rather than PEM, so vx-cadno refuses such a
 key as soon as it reads it, with `transit key "<name>": public_key is not valid
 PEM`. It could not use one anyway: an Ed25519 key signs with no hash, and
-openvox-ca only ever asks for SHA-256, SHA-384 or SHA-512; see
+vx-cadno only ever asks for SHA-256, SHA-384 or SHA-512; see
 [CA key security](ca-key-security.md#process-isolation).
 
 **Convenience:** if the named key does not exist yet, `vx-cadno` creates
@@ -313,7 +313,7 @@ names that variable and withholds the address, since it may carry a password.
 
 ## Running under an external root CA
 
-By default openvox-ca generates a self-signed root CA certificate and issues
+By default vx-cadno generates a self-signed root CA certificate and issues
 everything from it. Its CA certificate can instead be an *intermediate*, signed
 by an external root — an OpenBao PKI mount, an offline root, or any other CA —
 while its private key stays in Transit and is never exportable.
@@ -328,7 +328,7 @@ exactly as the running server does.
 $ vx-cadno csr --hostname puppet.example.com --create-key --out ca-request.pem
 Using config file: /etc/vx-cadno/config.yaml
 Storage backend: postgres; CA key provider: openbao; cadir: /etc/puppetlabs/puppet/ssl/ca
-The CA key has no certificate, so openvox-ca will refuse to start until
+The CA key has no certificate, so vx-cadno will refuse to start until
 'vx-cadno import-ca-cert' installs the chain the parent signs.
 Certificate signing request written to ca-request.pem
 ```
@@ -338,7 +338,7 @@ Omit it if you provisioned the key out of band, which is the recommended path �
 see [Provisioning the Transit key](#provisioning-the-transit-key). It never
 replaces a key that already exists.
 
-The request carries the same subject openvox-ca would otherwise self-sign, built
+The request carries the same subject vx-cadno would otherwise self-sign, built
 from `hostname` and any `ca_subject_*` settings. If a CA certificate already
 exists its encoded subject is reused byte for byte instead, so re-issuance
 reproduces the established name exactly.
@@ -370,7 +370,7 @@ Imported CA certificate "Puppet CA: puppet.example.com" (2 certificates in chain
 
 The key material never leaves Transit. Instead the command proves the
 certificate binds the key Transit holds, refusing the import otherwise — a
-certificate openvox-ca could not sign under would leave every issuance failing.
+certificate vx-cadno could not sign under would leave every issuance failing.
 
 The bundle must contain only certificates. One carrying a private key is
 rejected outright: the CA certificate is stored world-readable and served
@@ -397,7 +397,7 @@ parameter that relaxes it.
 
 The consequence is worth stating plainly, because nothing surfaces it: **a
 Transit-backed CA has no record inside OpenBao of which certificate its key
-belongs to.** Transit holds the key, openvox-ca's storage backend holds the
+belongs to.** Transit holds the key, vx-cadno's storage backend holds the
 certificate, and the only thing tying them together is whatever you wrote down.
 Keep `signed-chain.pem` somewhere durable and off the cluster. `import-ca-cert`
 will reinstall it, and proves the binding when it does — but only if you still
@@ -511,7 +511,7 @@ the result as a new CA, with every issued certificate reissued under it.
 Re-issuance needs an ordered procedure, because `--force` re-signs the stored
 CRL and every replica caches the CA certificate for its process lifetime.
 
-> **Stop openvox-ca first, on any backend.** `--force` is a read-modify-write
+> **Stop vx-cadno first, on any backend.** `--force` is a read-modify-write
 > spanning the certificate and the CRL, and it takes the bootstrap and CRL locks
 > to keep a concurrent revocation from being lost. On `filesystem` and `sqlite`
 > this is not advice you can weigh up: those backends support one running
@@ -519,13 +519,13 @@ CRL and every replica caches the CA certificate for its process lifetime.
 > naming the process that holds it. On the backends that do coordinate across
 > nodes the command can run, but the import is a read-modify-write over the
 > certificate and CRL that no lock covers end to end, so one racing issuance can
-> still interleave with it. Stopping openvox-ca is a one-line step; the import
+> still interleave with it. Stopping vx-cadno is a one-line step; the import
 > is not the place to economise. See [running a second process against a live
 > store](storage-backends.md#running-a-second-process-against-a-live-store).
 
 1. Keep a copy of the bundle you are about to replace:
    `curl -sk https://<ca>/puppet-ca/v1/certificate/ca > ca-bundle.backup.pem`.
-   `--force` overwrites it in storage and openvox-ca retains no copy, so this is
+   `--force` overwrites it in storage and vx-cadno retains no copy, so this is
    the only rollback you will have. A bundle that passes every check can still
    be the wrong one — wrong parent, wrong validity — and rolling back is then
    `import-ca-cert --cert-bundle ca-bundle.backup.pem --force` plus a restart.
@@ -540,7 +540,7 @@ and write it to a file, load that into the Secret, restart, then run
 `vx-cadno-ctl reissue-crl` to bring the CRL under the new certificate.
 `--out` and `--force` are mutually exclusive for that reason: `--out` writes no
 CRL, and moving the CRL to a certificate that is not yet installed would leave
-openvox-ca serving a CRL that does not match its CA certificate.
+vx-cadno serving a CRL that does not match its CA certificate.
 
 ## Token lifecycle
 
@@ -587,7 +587,7 @@ up the current token.
 
 Choosing `ca_key_provider: openbao` moves every CA-key signing operation from a
 local in-memory key to a network round trip to OpenBao, and puts OpenBao's
-availability directly on openvox-ca's critical path. This changes openvox-ca's
+availability directly on vx-cadno's critical path. This changes vx-cadno's
 failure and throughput profile; plan for it:
 
 - **OpenBao must be reachable at startup.** If OpenBao is down when
@@ -597,7 +597,7 @@ failure and throughput profile; plan for it:
 - **Signing fails while OpenBao is unreachable.** An in-flight issuance whose
   Transit `sign` call cannot reach OpenBao returns an error to the requesting
   agent; the background loop keeps trying to re-authenticate on roughly a
-  5-second cadence, so openvox-ca recovers on its own once OpenBao comes back,
+  5-second cadence, so vx-cadno recovers on its own once OpenBao comes back,
   without a restart. Nothing is queued or retried on the agent's behalf.
 - **Throughput serialises at roughly one OpenBao round trip per certificate.**
   Issuance holds a process-wide lock across the signing call, so under
@@ -615,7 +615,7 @@ failure and throughput profile; plan for it:
   is off by default. Two consequences worth planning for:
 
   - `/ocsp` is **unauthenticated**, and its rate limit (`ocsp_rate_limit`, 300
-    a minute by default) is per client address and per replica, so openvox-ca
+    a minute by default) is per client address and per replica, so vx-cadno
     bounds what one address can make each replica sign but not the total
     across many addresses or replicas. A response that
     misses the cache signs, and an RFC 8954 nonced request misses on every
@@ -629,7 +629,7 @@ failure and throughput profile; plan for it:
   ([#274](https://github.com/voxpupuli/vx-cadno/issues/274)); the bullet
   below says why you should set it explicitly here rather than take its
   default.
-- **A stalled backend cannot pin openvox-ca indefinitely.** Each signing round
+- **A stalled backend cannot pin vx-cadno indefinitely.** Each signing round
   trip is bounded by the OpenBao client's fixed 10-second login timeout,
   roughly twice that (about 20 seconds) in the worst case where a
   re-authentication waits on a login already in progress, so a hung Transit
@@ -652,14 +652,14 @@ failure and throughput profile; plan for it:
   `tryLater` and counted in `vx_cadno_ca_signing_shed_total`.
 
 In short, `ca_key_provider: openbao` makes OpenBao's availability and HA a
-hard dependency of openvox-ca's availability. This is the intended trade-off —
-the key never touching the openvox-ca host — but it is a real operational change
-from local-key custody, where openvox-ca can sign with no external dependency at
+hard dependency of vx-cadno's availability. This is the intended trade-off —
+the key never touching the vx-cadno host — but it is a real operational change
+from local-key custody, where vx-cadno can sign with no external dependency at
 all.
 
 ## Troubleshooting and monitoring
 
-- **openvox-ca won't start, logs "initial OpenBao login failed".** OpenBao is
+- **vx-cadno won't start, logs "initial OpenBao login failed".** OpenBao is
   unreachable, the credential is wrong/expired, or the auth role/policy
   doesn't grant `read` on `transit/keys/<key_name>`. Check connectivity to
   `openbao.addr`, that the `secret_id`/token/JWT file is present and current,
@@ -680,18 +680,18 @@ all.
   the source. While one persists, most issuance errors say re-authentication
   was throttled: `vx-cadno` logs in again at most once every 30 seconds for
   a `403`. See [token lifecycle](#token-lifecycle).
-- **What to monitor.** Because OpenBao availability is now on openvox-ca's
-  critical path, alert on OpenBao reachability/health from the openvox-ca hosts
+- **What to monitor.** Because OpenBao availability is now on vx-cadno's
+  critical path, alert on OpenBao reachability/health from the vx-cadno hosts
   and on certificate-issuance error rates. Watch OCSP request rates too, if
   `/ocsp` is reachable by untrusted clients: those signatures hit the same
   backend and are not serialised, so they can crowd out issuance without
-  issuance itself looking abnormal until it starts failing. Three openvox-ca
+  issuance itself looking abnormal until it starts failing. Three vx-cadno
   metrics cover exactly this: `vx_cadno_ca_signing_in_flight` against
   `vx_cadno_ca_signing_limit` shows how close the shared bound is to
   saturation, and `vx_cadno_ca_signing_shed_total` rising means OCSP requests
   are being refused at it. Sustained shedding while Transit has capacity to
   spare means `ca_signing_concurrency` is set below what this deployment needs.
-  Watch the OpenBao side too — openvox-ca's metrics show contention for the
+  Watch the OpenBao side too — vx-cadno's metrics show contention for the
   bound, not the health of the backend behind it. Alert on
   [`vx_cadno_openbao_authenticated`](metrics.md#openbao-transit-session) at
   `0`, as the shipped mixin's `VxCadnoOpenBaoUnauthenticated` does after five
@@ -724,13 +724,13 @@ this in two places:
   — it reuses the signature from the signing request itself.
 
 This works the same way whether or not key isolation (the isolated
-`openvox-ca [signer]` process) is in use — the check happens wherever the
+`vx-cadno [signer]` process) is in use — the check happens wherever the
 certificate is assembled from the Transit signature.
 
 If you do intend to rotate the Transit key, reissue the CA certificate to match
 afterwards — see [Re-issuing the CA certificate
 later](#re-issuing-the-ca-certificate-later) — rather than rotating it in place
-underneath a running openvox-ca. Note that `vx-cadno-ctl import` cannot do
+underneath a running vx-cadno. Note that `vx-cadno-ctl import` cannot do
 this job under Transit: it requires a `--private-key` a Transit-held key can
 never yield, and refuses with a message naming `vx-cadno import-ca-cert`
 instead.
@@ -741,7 +741,7 @@ The isolated-signer deployment (the default; see the
 [OpenBao Transit-engine key custody](ca-key-security.md#openbao-transit-engine-key-custody)
 discussion) keeps working unchanged in OpenBao
 mode: the OpenBao client and its token live inside the isolated
-`openvox-ca [signer]` child process, exactly where a local private key lives
+`vx-cadno [signer]` child process, exactly where a local private key lives
 today. An OpenBao token scoped to `sign`+`read` on one Transit key is still a
 credential capable of signing arbitrary certificates with the CA key, so
 it gets the same process isolation a local key would. The frontend process

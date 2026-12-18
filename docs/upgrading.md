@@ -33,11 +33,11 @@ names do not carry the project's name.
 
 ### Kubernetes: the managed-by label and field managers
 
-- Objects openvox-ca maintains in a cluster are labelled
+- Objects vx-cadno maintains in a cluster are labelled
   `app.kubernetes.io/managed-by=vx-cadno` rather than `=openvox-ca`. That covers
   the [Kubernetes export](kubernetes-export.md) targets, the Secrets of
   [managed certificates](configuration.md#managed-certificates) and the
-  Secret of the [serving certificate](configuration.md#openvox-cas-own-serving-certificate).
+  Secret of the [serving certificate](configuration.md#vx-cadnos-own-serving-certificate).
   Export targets are relabelled at the first export after the upgrade, and the
   Secrets at the first reconcile pass, whether or not the certificate is due
   for renewal. Objects that nothing applies to any more, such as a target you
@@ -87,6 +87,15 @@ not fail, it just never updates, so change it wherever you name the image: a
 Compose `image:`, a `docker run` or `podman run`, a Quadlet or systemd unit, a
 manifest of your own, and an image policy in Flux, Argo CD Image Updater or
 Renovate. For the Helm chart, see the next section.
+
+The examples in [container images](container-images.md) now name the container
+and its volume `vx-cadno` and `vx-cadno-ssl`. A deployment that followed them
+before keeps its CA in `openvox-ca-ssl`, so keep naming that volume: a new name
+starts a new, empty CA. The [`compose.yml`](../compose.yml) keeps its old
+names too: the project name, because it prefixes the volume's name
+(`openvox-ca_ca-ssl`), and the service name, because renaming it would make
+`docker compose up` start a second container beside the running one,
+contending for port 8140.
 
 ### Helm chart: renamed to vx-cadno
 
@@ -336,7 +345,7 @@ Renovate. For the Helm chart, see the next section.
   the mixin with the old key still set fails, with an error naming the new one,
   rather than ignoring your override.
 - The mixin's default selector is now `job="vx-cadno"`. The `job` label is
-  yours, not openvox-ca's: it is the scrape job's name or, with the Helm
+  yours, not vx-cadno's: it is the scrape job's name or, with the Helm
   chart's ServiceMonitor, the Service's, which follows the release name. An
   upgrade does not change it. If you relied on the default and your job is
   still `openvox-ca`, set `vxCadnoSelector: 'job="openvox-ca"'`, or rename the
@@ -345,7 +354,7 @@ Renovate. For the Helm chart, see the next section.
 
 ### Outbound requests
 
-Requests openvox-ca makes, such as fetching upstream CRLs from
+Requests vx-cadno makes, such as fetching upstream CRLs from
 [`crl_chain.urls`](configuration.md#fetching-upstream-crls), send
 `User-Agent: vx-cadno/<version>` rather than `openvox-ca/<version>`. Update any
 server-side rule that matches on it.

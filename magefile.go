@@ -4553,7 +4553,7 @@ func (Release) Prepare(ver string) error {
 	body := fmt.Sprintf(`Sets the release version to %s. Once this merges, cut the release by pushing the tag (see docs/development/releasing.md):
 
     git fetch %s
-    git tag -a v%s %s/main -m "openvox-ca %s"
+    git tag -a v%s %s/main -m "vx-cadno %s"
     git push %s v%s
 `, ver, remote, ver, remote, ver, remote, ver)
 	if isDev {
