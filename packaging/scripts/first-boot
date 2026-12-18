@@ -27,6 +27,49 @@ warn() { echo "openvox-ca first-boot: WARNING: $*" >&2; }
 info() { echo "openvox-ca first-boot: $*" >&2; }
 fail() { echo "openvox-ca first-boot: ERROR: $*" >&2; exit 1; }
 
+# refuse_retired_env stops provisioning while the environment sets a non-empty
+# variable under the prefix v1.0.0-beta2 retired. openvox-ca refuses one, and
+# provisioning has to as well, and first: a step that ignored
+# OPENVOX_CA_CADIR or OPENVOX_CA_CERTNAME would bootstrap a CA in a directory,
+# or under a name, the operator did not choose, before `openvox-ca generate`
+# got the chance to refuse.
+#
+# The server's rule, less what cannot reach this unit: OPENVOX_CA_CTL_* is
+# openvox-ca-ctl's, and an empty variable counts as unset; Kubernetes service
+# links never reach a systemd unit. Each name is read back through the shell
+# rather than trusted from env's output, where a value holding a newline could
+# have put it, and the names are checked as identifiers before eval sees them.
+#
+# The prefix is spelt once, here. This file also holds the shell variables
+# OPENVOX_CA and OPENVOX_CA_CTL, which name binaries rather than a prefix, and
+# a sweep that renamed those by substring would otherwise reach the patterns
+# below as well.
+OLD_ENV_PREFIX=OPENVOX_CA_ # the old prefix; VX_CADNO_ replaced it
+refuse_retired_env() {
+	retired=
+	renames=
+	for name in $(env | sed -n "s/^\(${OLD_ENV_PREFIX}[A-Z0-9_]*\)=.*/\1/p" | LC_ALL=C sort -u); do
+		case "$name" in
+		"${OLD_ENV_PREFIX}CTL_"*) continue ;;
+		esac
+		eval "value=\${$name:-}"
+		[ -n "$value" ] || continue
+		retired="$retired $name"
+		renames="$renames
+    $name to VX_CADNO_${name#"$OLD_ENV_PREFIX"}"
+	done
+	[ -n "$retired" ] || return 0
+	fail "the environment sets$retired, which is no longer read: v1.0.0-beta2 renamed the
+${OLD_ENV_PREFIX}* variables to VX_CADNO_* (see /usr/share/doc/openvox-ca/docs/upgrading.md).
+Nothing has been provisioned. Rename them wherever they are set -- a drop-in for
+openvox-ca-first-boot.service, or the package's environment file:
+$renames
+
+then start both units again:
+
+    systemctl restart openvox-ca-first-boot openvox-ca"
+}
+
 # The two roots. Both are overridable from the environment so this script can
 # be exercised against a scratch directory -- and it is: magefile_test.go's
 # "first-boot's certname allow-list" specs run the functions below directly,
@@ -966,6 +1009,9 @@ write_unresolved_marker() {
 }
 
 # -- Run ---------------------------------------------------------------------
+
+# Before anything else, since every step below reads the environment.
+refuse_retired_env
 
 # Both binaries, before anything reads their output. Without this, a missing
 # openvox-ca reaches has_generate_subcommand as a pipeline whose exit status is

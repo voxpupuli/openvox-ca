@@ -70,7 +70,7 @@ names do not carry the project's name.
   `VX_CADNO_*`, and openvox-ca-ctl's from `OPENVOX_CA_CTL_*` to
   `VX_CADNO_CTL_*`. The rest of each name is unchanged: `OPENVOX_CA_SQL_DSN`
   is now `VX_CADNO_SQL_DSN`.
-- Each binary [refuses to
+- Each binary, and the packages' first-boot provisioning, [refuses to
   start](configuration.md#variables-under-the-old-prefix) while a non-empty
   variable under its old prefix is set, and names every one with its new name.
   Rename them wherever you set them: a systemd drop-in, a container's

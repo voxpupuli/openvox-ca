@@ -165,6 +165,11 @@ fi
 # operator who uses it has chosen their admins and should not acquire one.
 # VX_CADNO_CONFIG points the service at a configuration file this script
 # would otherwise not look at, and whose admin list it cannot see from here.
+# Each counts under the prefix v1.0.0-beta2 retired as well: the service
+# refuses to start on one, and once the operator renames it, a list recorded
+# here in the meantime would outrank theirs. first-boot has already refused
+# the same names in this unit's own environment, which is why the certname
+# check above needs no such case.
 #
 # What this does NOT see, by decision rather than oversight: a drop-in's
 # EnvironmentFile= (whose contents would have to be read as root, from a path
@@ -179,7 +184,8 @@ if command -v systemctl >/dev/null 2>&1; then
 		# Quotes become spaces: systemd quotes an assignment whose value has
 		# a space in it, so "VX_CADNO_PUPPET_SERVER=a, b" arrives quoted.
 		case " $(printf '%s' "${env#Environment=}" | tr '"' ' ')" in
-		*" VX_CADNO_PUPPET_SERVER="* | *" VX_CADNO_PUPPET_SERVER_FILE="* | *" VX_CADNO_CONFIG="*)
+		*" VX_CADNO_PUPPET_SERVER="* | *" VX_CADNO_PUPPET_SERVER_FILE="* | *" VX_CADNO_CONFIG="* | \
+			*" OPENVOX_CA_PUPPET_SERVER="* | *" OPENVOX_CA_PUPPET_SERVER_FILE="* | *" OPENVOX_CA_CONFIG="*)
 			record_admin=no
 			info "openvox-ca.service sets its admin allow-list or its configuration file in a" \
 				"drop-in already; not recording VX_CADNO_PUPPET_SERVER."

@@ -5902,6 +5902,12 @@ var _ = Describe("record-environment", func() {
 			// systemd quotes an assignment whose value holds a space.
 			Entry("a quoted list", `"VX_CADNO_PUPPET_SERVER=a, b"`),
 			Entry("a list file", "VX_CADNO_PUPPET_SERVER_FILE=/etc/openvox-ca/admins"),
+			// The service refuses each of these until it is renamed, and a
+			// list recorded meanwhile would outrank the renamed one.
+			Entry("the list under the old prefix", oldEnvPrefix+"PUPPET_SERVER=puppet1.example.com"),
+			Entry("a quoted list under the old prefix", `"`+oldEnvPrefix+`PUPPET_SERVER=a, b"`),
+			Entry("a list file under the old prefix", oldEnvPrefix+"PUPPET_SERVER_FILE=/etc/openvox-ca/admins"),
+			Entry("a configuration file under the old prefix", oldEnvPrefix+"CONFIG=/etc/openvox-ca/site.yaml"),
 		)
 
 		// Another variable whose name merely starts the same way is not one.
@@ -6272,6 +6278,15 @@ var _ = Describe("write-ctl-config", func() {
 		// systemd quotes a value holding a space, and a port never holds one.
 		Entry("a drop-in's port is quoted", `"VX_CADNO_PORT=94 40"`, true, "not a number"),
 		Entry("systemd cannot be asked", "", false, "could not ask systemd"),
+		// The service refuses to start on these until they are renamed, and
+		// the port it has afterwards is not one this can know.
+		Entry("a drop-in's port is under the old prefix", oldEnvPrefix+"PORT=9440", true, "under the OPENVOX_CA_ prefix"),
+		Entry("a drop-in's configuration file is under the old prefix",
+			`"`+oldEnvPrefix+`CONFIG=/etc/openvox ca/site.yaml"`, true, "under the OPENVOX_CA_ prefix"),
+		Entry("even beside a port under the new one", "VX_CADNO_PORT=9440 "+oldEnvPrefix+"PORT=9441", true, "under the OPENVOX_CA_ prefix"),
+		Entry("a quoted port under the old prefix", `"`+oldEnvPrefix+`PORT=94 40"`, true, "under the OPENVOX_CA_ prefix"),
+		Entry("an unquoted configuration file under the old prefix",
+			oldEnvPrefix+"CONFIG=/etc/openvox-ca/site.yaml", true, "under the OPENVOX_CA_ prefix"),
 	)
 
 	// The environment file decides the port before systemd would be asked,
@@ -8896,7 +8911,9 @@ var _ = Describe("Build.Packages", func() {
 // they run it once per scenario, against the real CA under systemd.
 func runFirstBootScript(sslDir, binDir, certname string, extraEnv ...string) firstBootResult {
 	cmd := exec.Command("sh", firstBootScriptPath)
-	cmd.Env = append(os.Environ(),
+	// Without the developer's own old-prefix variables, which the script
+	// refuses before it provisions anything.
+	cmd.Env = append(withoutOldEnvPrefix(os.Environ()),
 		"VX_CADNO_SSLDIR="+sslDir,
 		"VX_CADNO_BINDIR="+binDir,
 		"VX_CADNO_CERTNAME="+certname,
@@ -9020,6 +9037,48 @@ var _ = Describe("first-boot's provisioning steps", func() {
 		// The package ships these two; the script refuses without them.
 		Expect(os.MkdirAll(filepath.Join(sslDir, "ca"), 0o755)).To(Succeed())
 		stubCA(binDir)
+	})
+
+	Describe("a variable under the prefix v1.0.0-beta2 retired", func() {
+		// The server refuses one, but only once `openvox-ca generate` runs,
+		// and by then openvox-ca-ctl setup has bootstrapped a CA wherever the
+		// variables provisioning does read pointed. So the script refuses
+		// first.
+		It("refuses before provisioning anything, naming the variable and its new name", func() {
+			res := runFirstBootScript(sslDir, binDir, "ca.example.com",
+				oldEnvPrefix+"CADIR="+filepath.Join(sslDir, "elsewhere"))
+			Expect(res.ok).To(BeFalse(), "it provisioned: %s", res.output)
+			Expect(res.output).To(ContainSubstring(oldEnvPrefix + "CADIR to VX_CADNO_CADIR"))
+			Expect(stubCALog(binDir)).NotTo(BeAnExistingFile(), "a binary ran before the refusal")
+			Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())
+		})
+
+		// The refusal goes to journald. A DSN or a password is exactly what
+		// these variables hold, so it names them and never echoes a value.
+		// Given out of order, so the list is also pinned to its sort.
+		It("names every variable it refuses, in order, and none of their values", func() {
+			const secret = "s3cr3t-never-logged"
+			res := runFirstBootScript(sslDir, binDir, "ca.example.com",
+				oldEnvPrefix+"SQL_DSN=postgres://ca:"+secret+"@db/ca",
+				oldEnvPrefix+"ETCD_PASSWORD="+secret)
+			Expect(res.ok).To(BeFalse(), "it provisioned: %s", res.output)
+			Expect(res.output).To(ContainSubstring(
+				"the environment sets " + oldEnvPrefix + "ETCD_PASSWORD " + oldEnvPrefix + "SQL_DSN, which is no longer read"))
+			Expect(res.output).To(ContainSubstring(oldEnvPrefix + "ETCD_PASSWORD to VX_CADNO_ETCD_PASSWORD"))
+			Expect(res.output).To(ContainSubstring(oldEnvPrefix + "SQL_DSN to VX_CADNO_SQL_DSN"))
+			Expect(res.output).NotTo(ContainSubstring(secret))
+		})
+
+		DescribeTable("provisions as usual when the variable is not one it refuses",
+			func(extra string) {
+				res := runFirstBootScript(sslDir, binDir, "ca.example.com", extra)
+				Expect(res.ok).To(BeTrue(), res.output)
+				Expect(res.output).NotTo(ContainSubstring("no longer read"))
+			},
+			Entry("an empty one, which counts as unset", oldEnvPrefix+"CADIR="),
+			Entry("openvox-ca-ctl's old prefix, which the server leaves to it", oldEnvPrefix+"CTL_SERVER_URL=https://x"),
+			Entry("one only a value's second line names", "OTHER=x\n"+oldEnvPrefix+"CADIR=/elsewhere"),
+		)
 	})
 
 	// The whole script, run twice against one tree. Every spec on the
@@ -12010,6 +12069,15 @@ var _ = Describe("verifyAttestations", func() {
 // oldEnvPrefix is the environment prefix v1.0.0-beta1 read, spelt once so the
 // fixtures in this file that hold it are not renamed with the rest of the tree.
 const oldEnvPrefix = "OPENVOX_CA_" // the old prefix
+
+// withoutOldEnvPrefix returns environ without the variables under oldEnvPrefix,
+// so a spec that runs a packaging script is not refused by whatever the
+// developer's shell still sets.
+func withoutOldEnvPrefix(environ []string) []string {
+	return slices.DeleteFunc(slices.Clone(environ), func(kv string) bool {
+		return strings.HasPrefix(kv, oldEnvPrefix)
+	})
+}
 
 var _ = Describe("postinstall's rename of the environment file", func() {
 	// v1.0.0-beta2 renamed the environment prefix, and the server refuses to

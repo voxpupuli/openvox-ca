@@ -439,6 +439,8 @@ the storage backend. The values are never printed.
   `*_PORT` when it holds a `tcp://`, `udp://` or `sctp://` URL).
 - openvox-ca-ctl refuses its own `OPENVOX_CA_CTL_*` variables, and
   `OPENVOX_CA_KEY_PASSPHRASE`, the one server variable it reads.
+- The packages' first-boot provisioning refuses what openvox-ca does, before it
+  creates anything.
 
 ## Serving certificate
 

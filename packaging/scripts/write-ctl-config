@@ -159,15 +159,25 @@ else
 	# quoted one is a value this cannot read, and the number check below
 	# refuses it.
 	service_config=no
+	retired=no
 	set -f
 	for word in ${env#Environment=}; do
 		case "$word" in
 		VX_CADNO_PORT=*) port=${word#VX_CADNO_PORT=} ;;
 		\"VX_CADNO_PORT=*) port=quoted ;;
 		VX_CADNO_CONFIG=* | \"VX_CADNO_CONFIG=*) service_config=yes ;;
+		# Under the prefix v1.0.0-beta2 retired: the service refuses to
+		# start on either, and the port it will have once the operator
+		# renames them is not one this can know.
+		OPENVOX_CA_PORT=* | \"OPENVOX_CA_PORT=* | OPENVOX_CA_CONFIG=* | \"OPENVOX_CA_CONFIG=*) retired=yes ;;
 		esac
 	done
 	set +f
+	if [ "$retired" = yes ]; then
+		warn "openvox-ca.service sets its port or its configuration file in a drop-in under the" \
+			"OPENVOX_CA_ prefix, which v1.0.0-beta2 renamed to VX_CADNO_; not writing $TARGET."
+		exit 0
+	fi
 	if [ -z "$port" ] && [ "$service_config" = yes ]; then
 		warn "openvox-ca.service reads its configuration from VX_CADNO_CONFIG, set in a drop-in," \
 			"so its port is not the one in $CONFIG; not writing $TARGET."
