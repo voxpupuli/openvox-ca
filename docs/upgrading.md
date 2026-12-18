@@ -64,6 +64,31 @@ names do not carry the project's name.
   with the default manager, its fields are released at every export, so give
   one of them a `field_manager` of its own.
 
+### Environment variables
+
+- The server's environment variables are renamed from `OPENVOX_CA_*` to
+  `VX_CADNO_*`, and openvox-ca-ctl's from `OPENVOX_CA_CTL_*` to
+  `VX_CADNO_CTL_*`. The rest of each name is unchanged: `OPENVOX_CA_SQL_DSN`
+  is now `VX_CADNO_SQL_DSN`.
+- Each binary [refuses to
+  start](configuration.md#variables-under-the-old-prefix) while a non-empty
+  variable under its old prefix is set, and names every one with its new name.
+  Rename them wherever you set them: a systemd drop-in, a container's
+  environment, the Helm chart's `env`, `extraEnv` or `envFrom`, a CI job or a
+  shell profile.
+- The packages rename the variables in the environment file they write,
+  before they restart the service. On the rpm, that is
+  `/etc/sysconfig/openvox-ca`. On the deb, `/etc/default/openvox-ca` is
+  rendered again with the new names. If you have edited it, ucf asks you
+  first, or unattended keeps your version and leaves the package's beside it
+  as `.ucf-dist`. Either way, the upgrade then renames every assignment left
+  under the old prefix in the file, yours and the package's own, in place.
+  Neither package touches a drop-in or any other file you wrote.
+- Kubernetes service-link variables from a Service named `openvox-ca` are not
+  refused. The chart's refusal of `enableServiceLinks: true` now applies to a
+  release whose Service is named `vx-cadno`, which would set
+  `VX_CADNO_PORT=tcp://…`.
+
 ### Metrics and alerts
 
 - Every metric is renamed from `openvoxca_*` to `vx_cadno_*`: for example,

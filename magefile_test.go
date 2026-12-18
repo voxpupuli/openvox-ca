@@ -7740,6 +7740,7 @@ func debHostPins() []string {
 		"VX_CADNO_SYSTEMD_RUNTIME=" + filepath.Join(pin, "no-systemd"),
 		"VX_CADNO_PUPPET_CONF=" + filepath.Join(pin, "puppet.conf"),
 		"VX_CADNO_ETCDIR=" + filepath.Join(pin, "etc-openvox-ca"),
+		"VX_CADNO_SYSCONFIG_FILE=" + filepath.Join(pin, "sysconfig-openvox-ca"),
 	}
 }
 
@@ -8180,6 +8181,18 @@ var _ = Describe("the deb's postinstall", func() {
 			Entry("the list in a vendor drop-in", func() {
 				dropInAt(vendorRoot, "openvox-ca.service.d", "Environment=VX_CADNO_PUPPET_SERVER=a")
 			}),
+			// An upgrade from beta1 finds the operator's drop-ins under the old
+			// prefix. The server refuses them until they are renamed, and a
+			// list recorded here then would outrank the one they rename.
+			Entry("the list in a drop-in under the old prefix", func() {
+				dropIn("openvox-ca.service", "Environment="+oldEnvPrefix+"PUPPET_SERVER=a,b")
+			}),
+			Entry("the list's file in a drop-in under the old prefix", func() {
+				dropIn("openvox-ca.service", "Environment="+oldEnvPrefix+"PUPPET_SERVER_FILE=/x")
+			}),
+			Entry("the configuration file moved by a drop-in under the old prefix", func() {
+				dropIn("openvox-ca.service", "Environment="+oldEnvPrefix+"CONFIG=/etc/openvox-ca/site.yaml")
+			}),
 		)
 
 		// A comment is not a setting -- and the deb's own vendor drop-in
@@ -8221,12 +8234,17 @@ var _ = Describe("the deb's postinstall", func() {
 			Expect(assignments()).To(ContainElement("VX_CADNO_PUPPET_SERVER=ca.example.com"))
 		})
 
-		It("leaves out the certname a drop-in gives the oneshot", func() {
-			dropIn("openvox-ca-first-boot.service", "Environment=VX_CADNO_CERTNAME=chosen.example.com")
-			r, _ := run("configure")
-			Expect(r.ok).To(BeTrue(), r.output)
-			Expect(assignments()).To(Equal([]string{"VX_CADNO_PUPPET_SERVER=ca.example.com"}))
-		})
+		DescribeTable("leaves out the certname a drop-in gives the oneshot",
+			func(setting string) {
+				dropIn("openvox-ca-first-boot.service", "Environment="+setting)
+				r, _ := run("configure")
+				Expect(r.ok).To(BeTrue(), r.output)
+				Expect(assignments()).To(Equal([]string{"VX_CADNO_PUPPET_SERVER=ca.example.com"}))
+			},
+			Entry("under the current prefix", "VX_CADNO_CERTNAME=chosen.example.com"),
+			// An upgrade from beta1, as for the admin list above.
+			Entry("under the old prefix", oldEnvPrefix+"CERTNAME=chosen.example.com"),
+		)
 
 		// /run drop-ins are local too, and systemd reads them.
 		It("reads drop-ins under /run as well as /etc", func() {
@@ -11986,5 +12004,160 @@ var _ = Describe("verifyAttestations", func() {
 			Expect(rows).To(ContainElement(w), "README.md verifies attestations from "+w+
 				", which attestationIdentities has no row for")
 		}
+	})
+})
+
+// oldEnvPrefix is the environment prefix v1.0.0-beta1 read, spelt once so the
+// fixtures in this file that hold it are not renamed with the rest of the tree.
+const oldEnvPrefix = "OPENVOX_CA_" // the old prefix
+
+var _ = Describe("postinstall's rename of the environment file", func() {
+	// v1.0.0-beta2 renamed the environment prefix, and the server refuses to
+	// start on the old one. The rpm's environment file is written once, at
+	// first boot, and the deb's is kept whole by ucf once edited, so an upgrade
+	// must rename what each holds or the restart right after leaves the
+	// service down.
+	var stubBin, envFile string
+
+	// The seam that points postinstall at each package's file.
+	const rpmFile, debFile = "VX_CADNO_SYSCONFIG_FILE", "VX_CADNO_DEFAULT_FILE"
+
+	run := func(arg, seam string) string {
+		cmd := exec.Command("/bin/sh", "packaging/scripts/postinstall", arg)
+		// The stubs first, then the host's own tools: the rename needs sed,
+		// grep, mktemp and cat for real, and everything that would act on the
+		// host is a stub.
+		cmd.Env = append(append(os.Environ(), debHostPins()...),
+			"PATH="+stubBin+":/usr/bin:/bin",
+			seam+"="+envFile,
+		)
+		out, err := cmd.CombinedOutput()
+		Expect(err).NotTo(HaveOccurred(), string(out))
+		return string(out)
+	}
+
+	stub := func(name, body string) {
+		GinkgoHelper()
+		Expect(os.WriteFile(filepath.Join(stubBin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755)).To(Succeed())
+	}
+
+	BeforeEach(func() {
+		stubBin = GinkgoT().TempDir()
+		for _, name := range []string{
+			"systemctl", "systemd-sysusers", "getent", "groupadd", "useradd", "chown", "chmod",
+			"ucf", "ucfr", "deb-systemd-helper", "deb-systemd-invoke",
+		} {
+			stub(name, "exit 0")
+		}
+		envFile = filepath.Join(GinkgoT().TempDir(), "openvox-ca")
+	})
+
+	const beta1 = "# Install-time values for openvox-ca.\n" +
+		"# " + oldEnvPrefix + "CERTNAME is the name provisioning mints this host's certificate under.\n" +
+		oldEnvPrefix + "CERTNAME=ca.example.com\n" +
+		oldEnvPrefix + "PUPPET_SERVER=ca.example.com\n" +
+		"  " + oldEnvPrefix + "SQL_DSN=postgres://ca@db/ca\n" +
+		"OTHER=keeps " + oldEnvPrefix + "IN_A_VALUE\n"
+
+	const renamed = "# Install-time values for openvox-ca.\n" +
+		"# VX_CADNO_CERTNAME is the name provisioning mints this host's certificate under.\n" +
+		"VX_CADNO_CERTNAME=ca.example.com\n" +
+		"VX_CADNO_PUPPET_SERVER=ca.example.com\n" +
+		"  VX_CADNO_SQL_DSN=postgres://ca@db/ca\n" +
+		"OTHER=keeps " + oldEnvPrefix + "IN_A_VALUE\n"
+
+	DescribeTable("renames each assignment and the comments",
+		func(arg, seam string) {
+			Expect(os.WriteFile(envFile, []byte(beta1), 0o640)).To(Succeed())
+			Expect(run(arg, seam)).To(ContainSubstring("renamed the variables in " + envFile))
+			Expect(os.ReadFile(envFile)).To(BeEquivalentTo(renamed))
+		},
+		Entry("the rpm's, on an upgrade", "2", rpmFile),
+		// An edited /etc/default/openvox-ca is the one ucf keeps whole, and
+		// the stub ucf here leaves it exactly as an unattended upgrade would.
+		Entry("the deb's, on a configure", "configure", debFile),
+	)
+
+	DescribeTable("keeps the file's inode and mode, rather than replacing it",
+		func(arg, seam string) {
+			Expect(os.WriteFile(envFile, []byte(beta1), 0o640)).To(Succeed())
+			before, err := os.Stat(envFile)
+			Expect(err).NotTo(HaveOccurred())
+			run(arg, seam)
+			after, err := os.Stat(envFile)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(os.SameFile(before, after)).To(BeTrue(), "the file was replaced, not rewritten in place")
+			Expect(after.Mode().Perm()).To(Equal(os.FileMode(0o640)))
+		},
+		Entry("the rpm's", "2", rpmFile),
+		Entry("the deb's", "configure", debFile),
+	)
+
+	DescribeTable("leaves a file alone that is not the one this package renames",
+		func(arg, seam string) {
+			Expect(os.WriteFile(envFile, []byte(beta1), 0o640)).To(Succeed())
+			run(arg, seam)
+			Expect(os.ReadFile(envFile)).To(BeEquivalentTo(beta1))
+		},
+		Entry("the rpm's file, on an rpm install", "1", rpmFile),
+		Entry("the rpm's file, on a deb configure", "configure", rpmFile),
+		Entry("the deb's file, on an rpm install", "1", debFile),
+		Entry("the deb's file, on an rpm upgrade", "2", debFile),
+	)
+
+	// On the deb this is what keeps ucf's record of a file it replaced true.
+	DescribeTable("says nothing, and changes nothing, when no assignment or comment has the old prefix",
+		func(arg, seam, content string) {
+			Expect(os.WriteFile(envFile, []byte(content), 0o640)).To(Succeed())
+			before, err := os.Stat(envFile)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(run(arg, seam)).NotTo(ContainSubstring("renamed the variables"))
+			Expect(os.ReadFile(envFile)).To(BeEquivalentTo(content))
+			after, err := os.Stat(envFile)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(after.ModTime()).To(Equal(before.ModTime()), "the file was rewritten")
+		},
+		Entry("the rpm's, with nothing under it at all", "2", rpmFile, "VX_CADNO_CERTNAME=ca.example.com\n"),
+		Entry("the rpm's, with the old prefix only inside a value", "2", rpmFile, "OTHER=keeps "+oldEnvPrefix+"IN_A_VALUE\n"),
+		Entry("the deb's, with nothing under it at all", "configure", debFile, "VX_CADNO_CERTNAME=ca.example.com\n"),
+		Entry("the deb's, with the old prefix only inside a value", "configure", debFile, "OTHER=keeps "+oldEnvPrefix+"IN_A_VALUE\n"),
+	)
+
+	// Beside it, so the copy shares its filesystem and survives a reboot, and
+	// gone once the rename has succeeded.
+	It("makes the renamed copy beside the file, and removes it", func() {
+		mktemp, err := exec.LookPath("mktemp")
+		Expect(err).NotTo(HaveOccurred())
+		argsLog := filepath.Join(GinkgoT().TempDir(), "mktemp-args")
+		stub("mktemp", "printf '%s\\n' \"$*\" >>"+argsLog+"\nexec "+mktemp+" \"$@\"")
+		Expect(os.WriteFile(envFile, []byte(beta1), 0o640)).To(Succeed())
+		run("2", rpmFile)
+		Expect(os.ReadFile(argsLog)).To(BeEquivalentTo(envFile + ".XXXXXX\n"))
+		entries, err := os.ReadDir(filepath.Dir(envFile))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(entries).To(HaveLen(1), "a renamed copy was left beside the file")
+	})
+
+	It("leaves the file whole, warns, and succeeds when the renamed copy cannot be made", func() {
+		stub("mktemp", "exit 1")
+		Expect(os.WriteFile(envFile, []byte(beta1), 0o640)).To(Succeed())
+		out := run("2", rpmFile)
+		Expect(out).To(ContainSubstring("could not rename the variables in " + envFile))
+		Expect(out).NotTo(ContainSubstring("renamed the variables in"))
+		Expect(os.ReadFile(envFile)).To(BeEquivalentTo(beta1))
+	})
+
+	It("keeps the renamed copy, and names it, when the file cannot be rewritten", func() {
+		// The shell truncates the file before cat runs, so this is the state
+		// a failed write leaves: the file empty, and the copy the only whole
+		// one.
+		stub("cat", "exit 1")
+		tmpDir := GinkgoT().TempDir()
+		stub("mktemp", "f="+tmpDir+"/renamed; : >\"$f\" && echo \"$f\"")
+		Expect(os.WriteFile(envFile, []byte(beta1), 0o640)).To(Succeed())
+		out := run("2", rpmFile)
+		Expect(out).To(ContainSubstring("The renamed contents are in " + tmpDir + "/renamed"))
+		Expect(out).NotTo(ContainSubstring("renamed the variables in"))
+		Expect(os.ReadFile(filepath.Join(tmpDir, "renamed"))).To(BeEquivalentTo(renamed))
 	})
 })
