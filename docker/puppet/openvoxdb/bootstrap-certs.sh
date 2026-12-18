@@ -94,9 +94,12 @@ fi
 (cd "${CERTDIR}" && ln -sf "${CERTNAME}.pem" server.crt)
 (cd "${PRIVKEYDIR}" && ln -sf "${CERTNAME}.pem" server.key)
 
-# Fix permissions (match what ssl.sh does).
-find "${SSLDIR}/." -type d -exec chmod u=rwx,g=,o= -- {} +
-find "${SSLDIR}/." -type f -exec chmod u=rw,g=,o= -- {} +
+# Fix permissions (match what ssl.sh does) on what this script created.
+# -mindepth 1 leaves ${SSLDIR} itself alone: openvoxdb 8.18.0 and later
+# ship it owned by root (group-writable for the arbitrary uid they run as),
+# so chmod on it fails with EPERM and, under set -e, kills the entrypoint.
+find "${SSLDIR}" -mindepth 1 -type d -exec chmod u=rwx,g=,o= -- {} +
+find "${SSLDIR}" -mindepth 1 -type f -exec chmod u=rw,g=,o= -- {} +
 
 # Convert private key to PKCS8 DER for Java (required by OpenVoxDB/Jetty).
 openssl pkcs8 -topk8 -nocrypt -inform PEM -outform DER \
