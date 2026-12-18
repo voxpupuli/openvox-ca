@@ -225,7 +225,7 @@ keeps the ancestors current without an operator remembering to act before each
 `nextUpdate`: `crl_chain.urls` has openvox-ca fetch each ancestor's CRL itself,
 and `crl_chain.file` has it re-read a PEM bundle that something else keeps
 current.
-Either way, watch `openvoxca_crl_chain_next_update_timestamp_seconds{issuer}` —
+Either way, watch `vx_cadno_crl_chain_next_update_timestamp_seconds{issuer}` —
 the shipped mixin alerts on it.
 
 Re-import is also not signalled to consumers: the Kubernetes exporter republishes
@@ -379,7 +379,7 @@ Some limits worth knowing before you rely on re-import as a refresh mechanism.
 > **Ancestor CRLs age in place.** openvox-ca cannot re-sign another CA's list,
 > so whatever was imported stays until something replaces it, and it must be
 > replaced before its own `nextUpdate` lapses.
-> `openvoxca_crl_chain_next_update_timestamp_seconds{issuer}` reports each
+> `vx_cadno_crl_chain_next_update_timestamp_seconds{issuer}` reports each
 > ancestor's deadline and the shipped mixin alerts on it, once a tenth of each
 > CRL's life is left (raise its `upstreamCRLExpiryWarningSeconds` floor if a
 > re-import needs more notice than that) — see

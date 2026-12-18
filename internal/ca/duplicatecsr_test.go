@@ -206,7 +206,7 @@ var _ = Describe("SaveRequest duplicate-certificate policy", func() {
 			expectRefused(err, ca.DuplicateRequested)
 			Expect(stored(store.GetCSR)).To(Equal(first))
 			Expect(myCA.DuplicateRefusals()).To(Equal(refusals(1, 0, 0)),
-				"openvoxca_csr_duplicate_refusals_total{state=\"requested\"} must count the refusal")
+				"vx_cadno_csr_duplicate_refusals_total{state=\"requested\"} must count the refusal")
 		})
 
 		It("refuses a resubmission of the very same CSR, as OpenVox Server does", func() {
@@ -229,7 +229,7 @@ var _ = Describe("SaveRequest duplicate-certificate policy", func() {
 			Expect(store.HasCSR(ctx, subject)).To(BeFalse())
 			Expect(stored(store.GetCert)).To(Equal(certPEM))
 			Expect(myCA.DuplicateRefusals()).To(Equal(refusals(0, 1, 0)),
-				"openvoxca_csr_duplicate_refusals_total{state=\"signed\"} must count the refusal")
+				"vx_cadno_csr_duplicate_refusals_total{state=\"signed\"} must count the refusal")
 		})
 
 		It("refuses a subject with a revoked certificate and keeps the certificate", func() {
@@ -245,7 +245,7 @@ var _ = Describe("SaveRequest duplicate-certificate policy", func() {
 			Expect(stored(store.GetCert)).To(Equal(certPEM),
 				"a refused CSR must not evict the revoked certificate")
 			Expect(myCA.DuplicateRefusals()).To(Equal(refusals(0, 0, 1)),
-				"openvoxca_csr_duplicate_refusals_total{state=\"revoked\"} must count the refusal")
+				"vx_cadno_csr_duplicate_refusals_total{state=\"revoked\"} must count the refusal")
 		})
 
 		DescribeTable("accepts a CSR again once a pending one is removed",

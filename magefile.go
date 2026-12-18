@@ -8963,46 +8963,46 @@ func (Test) Unit() error {
 // an addition, which is allowed; add it here when it ships, so that it is
 // protected from then on.
 var publishedMixinAlerts = []string{
-	"OpenVoxCAExporterDown",
-	"OpenVoxCAScrapeFailing",
-	"OpenVoxCANotReady",
-	"OpenVoxCADestructiveOperationsHigh",
-	"OpenVoxCACleanIncomplete",
-	"OpenVoxCAOpenBaoUnauthenticated",
-	"OpenVoxCASignerUnresponsive",
-	"OpenVoxCACertificateExpiringSoon",
-	"OpenVoxCACertificateExpiringCritical",
-	"OpenVoxCACRLExpiringSoon",
-	"OpenVoxCACRLExpired",
-	"OpenVoxCAUpstreamCRLExpiringSoon",
-	"OpenVoxCAUpstreamCRLExpired",
-	"OpenVoxCAUpstreamCRLDiscarded",
-	"OpenVoxCAUpstreamCRLRegressed",
-	"OpenVoxCAUpstreamCRLRemoved",
-	"OpenVoxCAUpstreamCRLNeverRead",
-	"OpenVoxCAUpstreamCRLRefreshFailing",
-	"OpenVoxCAUpstreamCRLFetchFailing",
-	"OpenVoxCAUpstreamCRLNeverFetched",
-	"OpenVoxCAUpstreamCRLFetchStale",
-	"OpenVoxCAClientCRLUnusable",
-	"OpenVoxCAClientCRLStale",
-	"OpenVoxCAClientCRLRefusals",
-	"OpenVoxCALeafCertificateExpiringSoon",
-	"OpenVoxCALeafCertificateExpiringCritical",
-	"OpenVoxCALeafCertificateExpired",
-	"OpenVoxCACertificateRequestPending",
-	"OpenVoxCACRLUpdateFailing",
-	"OpenVoxCASupersedeFailing",
-	"OpenVoxCACRLSyncFailing",
-	"OpenVoxCAOCSPIndexSyncFailing",
-	"OpenVoxCAInventoryTampered",
-	"OpenVoxCAInventoryUnreadable",
-	"OpenVoxCACRLStale",
-	"OpenVoxCAKubernetesExportFailing",
-	"OpenVoxCAKubernetesExportNotRunning",
-	"OpenVoxCAFileExportStale",
-	"OpenVoxCAManagedCertificateNeverIssued",
-	"OpenVoxCAManagedCertificateReissueFailing",
+	"VxCadnoExporterDown",
+	"VxCadnoScrapeFailing",
+	"VxCadnoNotReady",
+	"VxCadnoDestructiveOperationsHigh",
+	"VxCadnoCleanIncomplete",
+	"VxCadnoOpenBaoUnauthenticated",
+	"VxCadnoSignerUnresponsive",
+	"VxCadnoCertificateExpiringSoon",
+	"VxCadnoCertificateExpiringCritical",
+	"VxCadnoCRLExpiringSoon",
+	"VxCadnoCRLExpired",
+	"VxCadnoUpstreamCRLExpiringSoon",
+	"VxCadnoUpstreamCRLExpired",
+	"VxCadnoUpstreamCRLDiscarded",
+	"VxCadnoUpstreamCRLRegressed",
+	"VxCadnoUpstreamCRLRemoved",
+	"VxCadnoUpstreamCRLNeverRead",
+	"VxCadnoUpstreamCRLRefreshFailing",
+	"VxCadnoUpstreamCRLFetchFailing",
+	"VxCadnoUpstreamCRLNeverFetched",
+	"VxCadnoUpstreamCRLFetchStale",
+	"VxCadnoClientCRLUnusable",
+	"VxCadnoClientCRLStale",
+	"VxCadnoClientCRLRefusals",
+	"VxCadnoLeafCertificateExpiringSoon",
+	"VxCadnoLeafCertificateExpiringCritical",
+	"VxCadnoLeafCertificateExpired",
+	"VxCadnoCertificateRequestPending",
+	"VxCadnoCRLUpdateFailing",
+	"VxCadnoSupersedeFailing",
+	"VxCadnoCRLSyncFailing",
+	"VxCadnoOCSPIndexSyncFailing",
+	"VxCadnoInventoryTampered",
+	"VxCadnoInventoryUnreadable",
+	"VxCadnoCRLStale",
+	"VxCadnoKubernetesExportFailing",
+	"VxCadnoKubernetesExportNotRunning",
+	"VxCadnoFileExportStale",
+	"VxCadnoManagedCertificateNeverIssued",
+	"VxCadnoManagedCertificateReissueFailing",
 }
 
 var publishedMixinConfigKeys = []string{
@@ -9046,7 +9046,7 @@ var publishedMixinConfigKeys = []string{
 	"ocspIndexSyncThreshold",
 	"ocspIndexSyncWindow",
 	"openBaoUnauthenticatedFor",
-	"openvoxCASelector",
+	"vxCadnoSelector",
 	"pendingFor",
 	"readyFor",
 	"scrapeFor",
@@ -9055,6 +9055,49 @@ var publishedMixinConfigKeys = []string{
 	"supersedeWindow",
 	"upstreamCRLExpiryWarningFraction",
 	"upstreamCRLExpiryWarningSeconds",
+}
+
+// retiredMixinConfigKeys are _config keys a release published and the rename
+// to vx-cadno (#738) replaced, each mapped to its replacement. They are
+// deliberately absent from publishedMixinConfigKeys. jsonnet ignores an
+// override of a key nothing reads, so an operator's override of one would
+// silently stop applying; mixin/config.libsonnet asserts on each instead, and
+// verifyMixinRefusesRetiredKeys holds it to that.
+var retiredMixinConfigKeys = map[string]string{
+	"openvoxCASelector": "vxCadnoSelector",
+}
+
+// verifyMixinRefusesRetiredKeys renders the mixin once per retired _config key,
+// with that key overridden, and requires the render to fail naming the key that
+// replaced it. Called from Test.Mixin; it needs jsonnet.
+func verifyMixinRefusesRetiredKeys() error {
+	return mixinRefusesRetiredKeys(retiredMixinConfigKeys, renderMixinWithKey)
+}
+
+// renderMixinWithKey renders the mixin's alerts with the _config key key
+// overridden, returning jsonnet's combined output and its error.
+func renderMixinWithKey(key string) ([]byte, error) {
+	expr := fmt.Sprintf("((import 'mixin/mixin.libsonnet') + { _config+:: { %s: 'job=\"x\"' } }).prometheusAlerts", key)
+	return exec.Command("jsonnet", "-J", "mixin", "-e", expr).CombinedOutput()
+}
+
+// mixinRefusesRetiredKeys is verifyMixinRefusesRetiredKeys with the render
+// passed in, so its judgement can be specced without jsonnet: each key in
+// retired, mapped to its replacement, must make render fail, naming the
+// replacement.
+func mixinRefusesRetiredKeys(retired map[string]string, render func(key string) ([]byte, error)) error {
+	for old, replacement := range retired {
+		out, err := render(old)
+		if err == nil {
+			return fmt.Errorf("the mixin renders with the retired _config key %s set, so an operator's "+
+				"override of it is silently ignored; mixin/config.libsonnet must refuse it", old)
+		}
+		if !strings.Contains(string(out), replacement) {
+			return fmt.Errorf("the mixin refuses the retired _config key %s without naming %s, its "+
+				"replacement: %s", old, replacement, strings.TrimSpace(string(out)))
+		}
+	}
+	return nil
 }
 
 // verifyMixinPublishedNames refuses a published alert name or _config key the
@@ -9119,7 +9162,7 @@ type mixinRendering struct{ rendered, override, tests string }
 // relative to that file, hence the ../ there. The second rendering exists
 // because some rule terms change nothing at the default configuration:
 // upstreamCRLExpiryWarningSeconds is a floor that defaults to 0, so only a
-// non-zero one can show the floor arm of OpenVoxCAUpstreamCRLExpiringSoon
+// non-zero one can show the floor arm of VxCadnoUpstreamCRLExpiringSoon
 // doing anything. It also moves upstreamCRLExpiryWarningFraction off its
 // default, so the cases there show the rule reads that key too.
 var mixinRenderings = []mixinRendering{
@@ -9151,7 +9194,7 @@ func unwiredMixinSuites(suites []string, renderings []mixinRendering) []string {
 // mixin/tests.yaml). It renders twice, the second time with a one-day
 // upstreamCRLExpiryWarningSeconds and a fraction of a fifth, and runs
 // mixin/tests-floor.yaml against that: the floor defaults to 0, where its arm
-// of OpenVoxCAUpstreamCRLExpiringSoon changes nothing a test could see.
+// of VxCadnoUpstreamCRLExpiringSoon changes nothing a test could see.
 //
 // The mixin ships rules but no Go code, so nothing else in the suite would
 // notice a malformed selector substitution, or an expression that parses fine
@@ -9208,7 +9251,7 @@ func (Test) Mixin() error {
 	if err := verifyMixinPublishedNames(alerts, configKeys); err != nil {
 		return err
 	}
-	return nil
+	return verifyMixinRefusesRetiredKeys()
 }
 
 // IntegCompose builds the binaries locally then runs the multi-host compose

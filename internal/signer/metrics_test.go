@@ -125,7 +125,7 @@ var _ = Describe("the signer's runtime metrics", func() {
 	})
 
 	// The isolated signer is the only process that can see an OpenBao
-	// Transit session's state, so openvoxca_openbao_authenticated has to cross
+	// Transit session's state, so vx_cadno_openbao_authenticated has to cross
 	// the same RPC the go_* families do. This pins that a collector given to
 	// newRuntimeGatherer crosses it. Serve's handing its extra collectors on,
 	// and runSignerMode's passing the key provider's, are not driven by any

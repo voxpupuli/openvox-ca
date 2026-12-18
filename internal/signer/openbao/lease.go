@@ -518,7 +518,7 @@ func (tm *TokenManager) Reauth(ctx context.Context, rejected string) error {
 // Authenticated reports whether the most recent login attempt succeeded: the
 // initial one, the background loop's re-authentication, or a request-path
 // Reauth. A Reauth declined by its throttle attempts no login and changes
-// nothing. It is what openvoxca_openbao_authenticated reports.
+// nothing. It is what vx_cadno_openbao_authenticated reports.
 //
 // It describes the source credential, not the token in hand: a token revoked
 // out of band reads true here until the next login is attempted, which the

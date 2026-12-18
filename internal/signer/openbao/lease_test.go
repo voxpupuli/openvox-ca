@@ -679,8 +679,8 @@ var _ = Describe("OpenBao token lifecycle", func() {
 		})
 	})
 
-	// openvoxca_openbao_authenticated is the metric docs/openbao-transit.md
-	// and the mixin's OpenVoxCAOpenBaoUnauthenticated alert read in place of
+	// vx_cadno_openbao_authenticated is the metric docs/openbao-transit.md
+	// and the mixin's VxCadnoOpenBaoUnauthenticated alert read in place of
 	// the "re-authentication failed" log line, so each way it moves is pinned
 	// here, through the collector the signer registers rather than the bare
 	// accessor, so the series name is pinned with it.

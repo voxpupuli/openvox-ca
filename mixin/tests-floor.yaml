@@ -1,6 +1,6 @@
 # promtool rule tests for the mixin rendered with a non-zero
 # upstreamCRLExpiryWarningSeconds, the absolute floor on
-# OpenVoxCAUpstreamCRLExpiringSoon, and a non-default
+# VxCadnoUpstreamCRLExpiringSoon, and a non-default
 # upstreamCRLExpiryWarningFraction.
 #
 # Run with `mage test:mixin` from the repository root, which renders the mixin
@@ -34,20 +34,20 @@ tests:
   - interval: 5m
     name: the fraction decides where it is larger than the floor
     input_series:
-      - series: 'openvoxca_crl_chain_this_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="Long Root"}'
+      - series: 'vx_cadno_crl_chain_this_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="Long Root"}'
         values: "0x8700"
-      - series: 'openvoxca_crl_chain_next_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="Long Root"}'
+      - series: 'vx_cadno_crl_chain_next_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="Long Root"}'
         values: "2592000x8700"
     alert_rule_test:
       - eval_time: 23d22h
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts: []
       - eval_time: 24d2h
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               issuer: Long Root
             exp_annotations:
@@ -60,20 +60,20 @@ tests:
   - interval: 5m
     name: the floor decides where it is larger than the fraction
     input_series:
-      - series: 'openvoxca_crl_chain_this_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="Short Root"}'
+      - series: 'vx_cadno_crl_chain_this_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="Short Root"}'
         values: "0x900"
-      - series: 'openvoxca_crl_chain_next_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="Short Root"}'
+      - series: 'vx_cadno_crl_chain_next_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="Short Root"}'
         values: "259200x900"
     alert_rule_test:
       - eval_time: 47h
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts: []
       - eval_time: 50h
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               issuer: Short Root
             exp_annotations:
@@ -87,22 +87,22 @@ tests:
   - interval: 5m
     name: the floor alone applies where the lifetime is unknown or not positive
     input_series:
-      - series: 'openvoxca_crl_chain_next_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="Old CA"}'
+      - series: 'vx_cadno_crl_chain_next_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="Old CA"}'
         values: "259200x900"
-      - series: 'openvoxca_crl_chain_this_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="Backwards Root"}'
+      - series: 'vx_cadno_crl_chain_this_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="Backwards Root"}'
         values: "518400x900"
-      - series: 'openvoxca_crl_chain_next_update_timestamp_seconds{job="openvox-ca",instance="ca-1:9140",issuer="Backwards Root"}'
+      - series: 'vx_cadno_crl_chain_next_update_timestamp_seconds{job="vx-cadno",instance="ca-1:9140",issuer="Backwards Root"}'
         values: "259200x900"
     alert_rule_test:
       - eval_time: 47h
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts: []
       - eval_time: 50h
-        alertname: OpenVoxCAUpstreamCRLExpiringSoon
+        alertname: VxCadnoUpstreamCRLExpiringSoon
         exp_alerts:
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               issuer: Old CA
             exp_annotations:
@@ -110,7 +110,7 @@ tests:
               summary: "An upstream CRL published by openvox-ca is approaching its NextUpdate."
           - exp_labels:
               severity: warning
-              job: openvox-ca
+              job: vx-cadno
               instance: ca-1:9140
               issuer: Backwards Root
             exp_annotations:

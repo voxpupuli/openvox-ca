@@ -396,14 +396,14 @@ type CA struct {
 	// elsewhere since the last successful pass — not a revocation bypass, but a
 	// verifier that hard-fails on `unknown` sees one replica reject what the
 	// others accept. Exposed via the metrics exporter
-	// (openvoxca_ocsp_index_sync_failures_total) for alerting.
+	// (vx_cadno_ocsp_index_sync_failures_total) for alerting.
 	serialIndexSyncFailures atomic.Uint64
 
 	// inventoryVerifyTampered and inventoryVerifyReadErrors count failed
 	// passes of the periodic inventory verification (see VerifyInventory): an
 	// integrity value that no longer matches, and an inventory that could not
 	// be read at all. Kept apart because only the first is a tamper signal.
-	// Exposed as openvoxca_inventory_verify_failures_total{reason}.
+	// Exposed as vx_cadno_inventory_verify_failures_total{reason}.
 	inventoryVerifyTampered   atomic.Uint64
 	inventoryVerifyReadErrors atomic.Uint64
 
@@ -427,7 +427,7 @@ type CA struct {
 	// it so the primary operation still succeeds. Either way a rising count
 	// means the CRL is not being maintained and, for revocations, that a
 	// superseded certificate may still be a valid credential. Exposed via the
-	// metrics exporter (openvoxca_crl_update_failures_total) for alerting.
+	// metrics exporter (vx_cadno_crl_update_failures_total) for alerting.
 	crlUpdateFailures atomic.Uint64
 
 	// ready is set once CACert and CAKey are both loaded, so IsReady can answer
@@ -442,7 +442,7 @@ type CA struct {
 	// some other replica made. While it rises, this process is deciding
 	// revocation from a CRL that may predate a revocation elsewhere in the
 	// fleet, so a certificate revoked there may still be admitted here. Exposed
-	// via the metrics exporter (openvoxca_crl_sync_failures_total) for alerting.
+	// via the metrics exporter (vx_cadno_crl_sync_failures_total) for alerting.
 	crlSyncFailures atomic.Uint64
 
 	// supersedeFailures counts failures to retire a certificate a renewal or a
@@ -458,7 +458,7 @@ type CA struct {
 	// immediate revocation counts in both when it reached the CRL work. While
 	// it rises, a certificate that was replaced may still be a valid
 	// credential, and nothing else records that it should not be. Exposed via
-	// the metrics exporter (openvoxca_supersede_failures_total) for alerting.
+	// the metrics exporter (vx_cadno_supersede_failures_total) for alerting.
 	supersedeFailures atomic.Uint64
 
 	// cleanFailures counts the steps of a Clean that failed, one counter per
@@ -467,12 +467,12 @@ type CA struct {
 	// something is left behind — an unrevoked credential, or a blob that keeps
 	// the subject from enrolling again. The revocation is counted here whatever
 	// stopped it, including the lock acquisition crlUpdateFailures leaves out.
-	// Exposed as openvoxca_clean_failures_total{step}.
+	// Exposed as vx_cadno_clean_failures_total{step}.
 	cleanFailures struct{ revoke, deleteCert, deleteCSR atomic.Uint64 }
 
 	// duplicateRefusals counts CSRs SaveRequest refused because the subject
 	// already held a pending CSR, a signed certificate or a revoked one, by
-	// which. Exposed as openvoxca_csr_duplicate_refusals_total{state}.
+	// which. Exposed as vx_cadno_csr_duplicate_refusals_total{state}.
 	duplicateRefusals struct{ requested, signed, revoked atomic.Uint64 }
 
 	// Four counters, because their remedies differ: crlChainFailures points at
@@ -564,9 +564,9 @@ type CA struct {
 	// incomplete bundle moves both, discarded for the copy the file carries and
 	// removed for the copy already published.
 	//
-	// Surfaced as openvoxca_crl_chain_refresh_failures_total,
-	// openvoxca_crl_chain_discarded_total, openvoxca_crl_chain_regressed_total and
-	// openvoxca_crl_chain_removed_total.
+	// Surfaced as vx_cadno_crl_chain_refresh_failures_total,
+	// vx_cadno_crl_chain_discarded_total, vx_cadno_crl_chain_regressed_total and
+	// vx_cadno_crl_chain_removed_total.
 	crlChainFailures  atomic.Uint64
 	crlChainDiscarded atomic.Uint64
 	crlChainRegressed atomic.Uint64
@@ -586,7 +586,7 @@ type CA struct {
 	// forever, so the stamp advances every cycle exactly as it does on a healthy
 	// file; the two are indistinguishable here. What catches a frozen mount is
 	// the upstream CRL's own nextUpdate marching towards expiry --
-	// OpenVoxCAUpstreamCRLExpiringSoon firing on a CA that has crl_chain.file
+	// VxCadnoUpstreamCRLExpiringSoon firing on a CA that has crl_chain.file
 	// configured *is* the subPath signature.
 	crlChainLastRead atomic.Int64
 
@@ -618,7 +618,7 @@ type CA struct {
 	// signal that distinguishes "this deployment never approaches its limit"
 	// from "this deployment is refusing revocation-status answers continuously",
 	// and those want very different responses from an operator. Exposed via the
-	// metrics exporter (openvoxca_ca_signing_shed_total) for alerting.
+	// metrics exporter (vx_cadno_ca_signing_shed_total) for alerting.
 	signingShed atomic.Uint64
 
 	// crlNotify carries a coalesced signal each time the CRL is re-signed (see
@@ -657,7 +657,7 @@ func New(s *storage.StorageService, autosignCfg AutosignConfig, hostname string)
 // write (across the revoke-by-subject, revoke-by-serial, cleanup, reissue and
 // refresh paths). A rising
 // value means the CRL is not being maintained; the metrics exporter surfaces
-// it as openvoxca_crl_update_failures_total.
+// it as vx_cadno_crl_update_failures_total.
 func (c *CA) CRLUpdateFailures() uint64 {
 	return c.crlUpdateFailures.Load()
 }
@@ -667,13 +667,13 @@ func (c *CA) CRLUpdateFailures() uint64 {
 // replica's revocation checks are answering from a CRL that may be behind the
 // stored one, so a certificate revoked on another replica may still be
 // accepted here; the metrics exporter surfaces it as
-// openvoxca_crl_sync_failures_total.
+// vx_cadno_crl_sync_failures_total.
 func (c *CA) CRLSyncFailures() uint64 {
 	return c.crlSyncFailures.Load()
 }
 
 // The steps of a Clean, as CleanFailures reports them and
-// openvoxca_clean_failures_total's step label spells them.
+// vx_cadno_clean_failures_total's step label spells them.
 const (
 	CleanStepRevoke     = "revoke"
 	CleanStepDeleteCert = "delete_cert"
@@ -684,7 +684,7 @@ const (
 // by CleanStepRevoke, CleanStepDeleteCert and CleanStepDeleteCSR, every key
 // present. A failed step does not fail the Clean, so this is the only count of
 // a clean that left something behind; the metrics exporter surfaces it as
-// openvoxca_clean_failures_total.
+// vx_cadno_clean_failures_total.
 func (c *CA) CleanFailures() map[string]uint64 {
 	return map[string]uint64{
 		CleanStepRevoke:     c.cleanFailures.revoke.Load(),
@@ -696,7 +696,7 @@ func (c *CA) CleanFailures() map[string]uint64 {
 // DuplicateRefusals returns how many CSRs SaveRequest has refused as
 // duplicates, keyed by the state the subject held (DuplicateRequested,
 // DuplicateSigned, DuplicateRevoked), every key present. The metrics exporter
-// surfaces it as openvoxca_csr_duplicate_refusals_total.
+// surfaces it as vx_cadno_csr_duplicate_refusals_total.
 func (c *CA) DuplicateRefusals() map[string]uint64 {
 	return map[string]uint64{
 		DuplicateRequested: c.duplicateRefusals.requested.Load(),
@@ -709,7 +709,7 @@ func (c *CA) DuplicateRefusals() map[string]uint64 {
 // its OCSP serial index from the inventory (see SyncSerialIndex). A rising
 // value means this replica's OCSP responder is answering `unknown` for
 // certificates issued elsewhere since the last successful pass; the metrics
-// exporter surfaces it as openvoxca_ocsp_index_sync_failures_total.
+// exporter surfaces it as vx_cadno_ocsp_index_sync_failures_total.
 func (c *CA) SerialIndexSyncFailures() uint64 {
 	return c.serialIndexSyncFailures.Load()
 }
@@ -717,7 +717,7 @@ func (c *CA) SerialIndexSyncFailures() uint64 {
 // SerialIndexSize returns how many serials this replica's OCSP responder
 // recognises. A serial it does not hold is answered `unknown` before the CRL is
 // consulted, so this is the size of what the responder will speak about at all;
-// the metrics exporter surfaces it as openvoxca_ocsp_index_serials, and specs
+// the metrics exporter surfaces it as vx_cadno_ocsp_index_serials, and specs
 // use it to assert a sync pass landed without reaching into unexported state.
 func (c *CA) SerialIndexSize() int {
 	c.mu.RLock()
@@ -735,14 +735,14 @@ func (c *CA) SerialIndexSize() int {
 // this comment used to say "refresh passes" alone, which undersold it by the
 // larger half.
 //
-// Surfaced as openvoxca_crl_chain_refresh_failures_total.
+// Surfaced as vx_cadno_crl_chain_refresh_failures_total.
 func (c *CA) CRLChainFailures() uint64 { return c.crlChainFailures.Load() }
 
 // CRLChainDiscarded returns how many upstream CRLs, from crl_chain.file or a
 // crl_chain.urls entry, have been dropped because no certificate in the CA
 // bundle signed them, or because they are a delta CRL or carry an issuing
 // distribution point and so are not their issuer's full list. Surfaced as
-// openvoxca_crl_chain_discarded_total; with the file a rising value means the
+// vx_cadno_crl_chain_discarded_total; with the file a rising value means the
 // published chain is smaller than the file says it should be, and with URLs
 // that an entry is pointed at a CA the bundle does not hold, or at a partial
 // CRL where the issuer's full one belongs. The log line says which.
@@ -751,7 +751,7 @@ func (c *CA) CRLChainDiscarded() uint64 { return c.crlChainDiscarded.Load() }
 // CRLChainRegressed returns how many upstream CRLs, from crl_chain.file or a
 // crl_chain.urls entry, have been passed over because the published chain
 // already carried a newer one from the same ancestor. Surfaced as
-// openvoxca_crl_chain_regressed_total; a rising value means the source is
+// vx_cadno_crl_chain_regressed_total; a rising value means the source is
 // stale, rolled back or replayed, and points at whatever writes the file or the
 // upstream behind the URL, rather than at the CA bundle.
 func (c *CA) CRLChainRegressed() uint64 { return c.crlChainRegressed.Load() }
@@ -759,7 +759,7 @@ func (c *CA) CRLChainRegressed() uint64 { return c.crlChainRegressed.Load() }
 // CRLChainRemoved returns how many ancestors have had their published CRL
 // dropped from the chain: because crl_chain.file stopped listing them, because
 // an authoritative crl_chain.urls round no longer served them, or because their
-// certificate left the CA bundle. Surfaced as openvoxca_crl_chain_removed_total;
+// certificate left the CA bundle. Surfaced as vx_cadno_crl_chain_removed_total;
 // the removal is honoured, but it cannot be undone here, so a rising value wants
 // checking against whether the operator meant it -- and the log line says which
 // cause fired, because the remedies differ.

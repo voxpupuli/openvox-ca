@@ -564,7 +564,7 @@ WARNING: --pp-cli-auth mints a full openvox-ca administrator credential.
     1. openvox-ca-ctl revoke --certname %s
     2. wait for every replica to reload the CRL, which each does within
        crl_sync_interval_sec (60 seconds by default). A replica whose
-       openvoxca_crl_sync_failures_total keeps rising keeps the CRL it already
+       vx_cadno_crl_sync_failures_total keeps rising keeps the CRL it already
        holds: restart it. Even then a pre-signed OCSP response can vouch for
        the revoked serial for up to another 4 hours.
     3. check the inventory for other live serials for this name. If renewal

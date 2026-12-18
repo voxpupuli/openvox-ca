@@ -111,7 +111,7 @@ var _ = Describe("CSR rate-limit resolution", func() {
 })
 
 // The serve command wires the CSR limiter's refusals to
-// openvoxca_csr_rate_limited_total on the metrics exporter. Driven through the
+// vx_cadno_csr_rate_limited_total on the metrics exporter. Driven through the
 // command, since the wiring sits inline in the server start-up.
 var _ = Describe("the serve command's CSR rate-limited counter", func() {
 	var configPath, metricsAddr string
@@ -163,7 +163,7 @@ var _ = Describe("the serve command's CSR rate-limited counter", func() {
 			"precondition: the first submission is within the limit")
 		Expect(put(addr)).To(Equal(http.StatusTooManyRequests))
 
-		Eventually(scrape).Should(ContainSubstring("\nopenvoxca_csr_rate_limited_total 1\n"))
+		Eventually(scrape).Should(ContainSubstring("\nvx_cadno_csr_rate_limited_total 1\n"))
 	})
 
 	// Exported at 0 rather than absent, so the series is there for a query
@@ -176,6 +176,6 @@ var _ = Describe("the serve command's CSR rate-limited counter", func() {
 			Expect(put(addr)).NotTo(Equal(http.StatusTooManyRequests))
 		}
 
-		Eventually(scrape).Should(ContainSubstring("\nopenvoxca_csr_rate_limited_total 0\n"))
+		Eventually(scrape).Should(ContainSubstring("\nvx_cadno_csr_rate_limited_total 0\n"))
 	})
 })

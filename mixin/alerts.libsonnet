@@ -2,10 +2,10 @@
   prometheusAlerts+:: {
     groups+: [
       {
-        name: 'openvox-ca-availability',
+        name: 'vx-cadno-availability',
         rules: [
           {
-            alert: 'OpenVoxCAExporterDown',
+            alert: 'VxCadnoExporterDown',
             // 'up == 0' only matches an existing series; if the target is absent
             // from service discovery entirely there is no 'up' series to compare,
             // so OR in absent() to catch a wholly-missing exporter too.
@@ -13,7 +13,7 @@
               up{%(selector)s} == 0
               or
               absent(up{%(selector)s})
-            ||| % { selector: $._config.openvoxCASelector },
+            ||| % { selector: $._config.vxCadnoSelector },
             'for': $._config.downFor,
             labels: { severity: 'critical' } + $._config.alertLabels,
             annotations: {
@@ -22,33 +22,33 @@
             },
           },
           {
-            alert: 'OpenVoxCAScrapeFailing',
+            alert: 'VxCadnoScrapeFailing',
             // The exporter answered but could not read CA state from storage.
-            expr: 'openvoxca_collector_scrape_success{%(selector)s} == 0' % { selector: $._config.openvoxCASelector },
+            expr: 'vx_cadno_collector_scrape_success{%(selector)s} == 0' % { selector: $._config.vxCadnoSelector },
             'for': $._config.scrapeFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'openvox-ca exporter cannot read from storage.',
-              description: 'The openvox-ca exporter on {{ $labels.instance }} is failing to gather certificate metrics from storage (openvoxca_collector_scrape_success=0).',
+              description: 'The openvox-ca exporter on {{ $labels.instance }} is failing to gather certificate metrics from storage (vx_cadno_collector_scrape_success=0).',
             },
           },
           {
-            alert: 'OpenVoxCANotReady',
-            expr: 'openvoxca_ca_ready{%(selector)s} == 0' % { selector: $._config.openvoxCASelector },
+            alert: 'VxCadnoNotReady',
+            expr: 'vx_cadno_ca_ready{%(selector)s} == 0' % { selector: $._config.vxCadnoSelector },
             'for': $._config.readyFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'openvox-ca is not ready.',
-              description: 'openvox-ca on {{ $labels.instance }} has been reporting not-ready (openvoxca_ca_ready=0) and cannot serve signing requests.',
+              description: 'openvox-ca on {{ $labels.instance }} has been reporting not-ready (vx_cadno_ca_ready=0) and cannot serve signing requests.',
             },
           },
         ],
       },
       {
-        name: 'openvox-ca-administrative-activity',
+        name: 'vx-cadno-administrative-activity',
         rules: [
           {
-            alert: 'OpenVoxCADestructiveOperationsHigh',
+            alert: 'VxCadnoDestructiveOperationsHigh',
             // Subjects revoked or cleaned through the API, summed across the
             // CA's replicas: a compromised administrator credential spreads
             // across them as easily as across one. By job and namespace so
@@ -62,45 +62,45 @@
             // keeps it up for as long as the burst is in range.
             expr: |||
               sum by (job, namespace) (
-                increase(openvoxca_destructive_operations_total{%(selector)s}[%(window)s])
+                increase(vx_cadno_destructive_operations_total{%(selector)s}[%(window)s])
               ) > %(threshold)d
             ||| % {
-              selector: $._config.openvoxCASelector,
+              selector: $._config.vxCadnoSelector,
               window: $._config.destructiveOpsWindow,
               threshold: $._config.destructiveOpsThreshold,
             },
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'Many certificates are being revoked or cleaned.',
-              description: 'openvox-ca ({{ $labels.job }}) revoked or cleaned {{ $value | humanize }} subjects in the last %(window)s (openvoxca_destructive_operations_total). That is a compromised administrator credential or an operational mistake. The "High rate of destructive operations detected" warnings in the openvox-ca log name the client; see docs/ca-key-security.md.' % {
+              description: 'openvox-ca ({{ $labels.job }}) revoked or cleaned {{ $value | humanize }} subjects in the last %(window)s (vx_cadno_destructive_operations_total). That is a compromised administrator credential or an operational mistake. The "High rate of destructive operations detected" warnings in the openvox-ca log name the client; see docs/ca-key-security.md.' % {
                 window: $._config.destructiveOpsWindow,
               },
             },
           },
           {
-            alert: 'OpenVoxCACleanIncomplete',
+            alert: 'VxCadnoCleanIncomplete',
             // A clean answers success whichever of its steps failed, so this
             // is the only signal that one left something behind. Fires on one
             // failure, by step, since the remedies differ: on revoke the
             // deleted certificate is still a valid credential, on a delete
             // the subject cannot enrol again.
-            expr: 'increase(openvoxca_clean_failures_total{%(selector)s}[%(window)s]) > 0' % {
-              selector: $._config.openvoxCASelector,
+            expr: 'increase(vx_cadno_clean_failures_total{%(selector)s}[%(window)s]) > 0' % {
+              selector: $._config.vxCadnoSelector,
               window: $._config.cleanFailureWindow,
             },
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'A clean left something behind.',
-              description: 'openvox-ca on {{ $labels.instance }} reported a clean as successful while its {{ $labels.step }} step failed (openvoxca_clean_failures_total). After a failed revoke the deleted certificate stays a valid credential until it expires: revoke it by serial. After a failed delete the subject cannot enrol again: clean it once more. The "Clean:" warnings in the openvox-ca log name the subject; see docs/api.md.',
+              description: 'openvox-ca on {{ $labels.instance }} reported a clean as successful while its {{ $labels.step }} step failed (vx_cadno_clean_failures_total). After a failed revoke the deleted certificate stays a valid credential until it expires: revoke it by serial. After a failed delete the subject cannot enrol again: clean it once more. The "Clean:" warnings in the openvox-ca log name the subject; see docs/api.md.',
             },
           },
         ],
       },
       {
-        name: 'openvox-ca-key-backend',
+        name: 'vx-cadno-key-backend',
         rules: [
           {
-            alert: 'OpenVoxCAOpenBaoUnauthenticated',
+            alert: 'VxCadnoOpenBaoUnauthenticated',
             // The signer's most recent login to OpenBao failed, so no new
             // token can be had, and issuance, CRL re-signing and OCSP fail once
             // the one in hand expires. It retries every five seconds, so the
@@ -109,21 +109,21 @@
             // so this is silent everywhere else. In the default topology it
             // comes from the signer over its Metrics RPC, so a signer that
             // has stopped answering leaves it absent rather than 0, and
-            // OpenVoxCASignerUnresponsive below is what fires then.
-            expr: 'openvoxca_openbao_authenticated{%(selector)s} == 0' % {
-              selector: $._config.openvoxCASelector,
+            // VxCadnoSignerUnresponsive below is what fires then.
+            expr: 'vx_cadno_openbao_authenticated{%(selector)s} == 0' % {
+              selector: $._config.vxCadnoSelector,
             },
             'for': $._config.openBaoUnauthenticatedFor,
             labels: { severity: 'critical' } + $._config.alertLabels,
             annotations: {
               summary: 'openvox-ca cannot log in to OpenBao.',
-              description: 'The openvox-ca signer on {{ $labels.instance }} has been unable to log in to OpenBao for %(for)s (openvoxca_openbao_authenticated=0). Once its current token expires it cannot sign certificates, CRLs or OCSP responses. Check that OpenBao is reachable and that the source credential (AppRole secret_id, Kubernetes service account or token file) is still valid; see docs/openbao-transit.md.' % {
+              description: 'The openvox-ca signer on {{ $labels.instance }} has been unable to log in to OpenBao for %(for)s (vx_cadno_openbao_authenticated=0). Once its current token expires it cannot sign certificates, CRLs or OCSP responses. Check that OpenBao is reachable and that the source credential (AppRole secret_id, Kubernetes service account or token file) is still valid; see docs/openbao-transit.md.' % {
                 'for': $._config.openBaoUnauthenticatedFor,
               },
             },
           },
           {
-            alert: 'OpenVoxCASignerUnresponsive',
+            alert: 'VxCadnoSignerUnresponsive',
             // The isolated signer is running but has stopped answering the
             // frontend. Its process_* series are read from /proc by the
             // frontend and so outlive it; its go_* series come over the same
@@ -150,7 +150,7 @@
                 unless on(job, instance)
               go_goroutines{%(selector)s,role="signer"}
             ||| % {
-              selector: $._config.openvoxCASelector,
+              selector: $._config.vxCadnoSelector,
             },
             'for': $._config.signerUnresponsiveFor,
             labels: { severity: 'critical' } + $._config.alertLabels,
@@ -164,10 +164,10 @@
         ],
       },
       {
-        name: 'openvox-ca-certificate-expiry',
+        name: 'vx-cadno-certificate-expiry',
         rules: [
           {
-            alert: 'OpenVoxCACertificateExpiringSoon',
+            alert: 'VxCadnoCertificateExpiringSoon',
             // The expiry series carries no common_name; the info series beside
             // it does, and is published from the same in-memory certificate,
             // so the join cannot drop an alert the expiry alone would raise.
@@ -179,14 +179,14 @@
             // join as many-to-many.
             expr: |||
               (
-                openvoxca_ca_certificate_not_after_timestamp_seconds{%(selector)s} - time() < %(warn)d
+                vx_cadno_ca_certificate_not_after_timestamp_seconds{%(selector)s} - time() < %(warn)d
                 and
-                openvoxca_ca_certificate_not_after_timestamp_seconds{%(selector)s} - time() >= %(crit)d
+                vx_cadno_ca_certificate_not_after_timestamp_seconds{%(selector)s} - time() >= %(crit)d
               )
               * ignoring(common_name, serial, issuer) group_left(common_name)
-              openvoxca_ca_certificate_info{%(selector)s}
+              vx_cadno_ca_certificate_info{%(selector)s}
             ||| % {
-              selector: $._config.openvoxCASelector,
+              selector: $._config.vxCadnoSelector,
               warn: $._config.caExpiryWarningSeconds,
               crit: $._config.caExpiryCriticalSeconds,
             },
@@ -198,16 +198,16 @@
             },
           },
           {
-            alert: 'OpenVoxCACertificateExpiringCritical',
+            alert: 'VxCadnoCertificateExpiringCritical',
             // Joined to the info series for common_name, as above.
             expr: |||
               (
-                openvoxca_ca_certificate_not_after_timestamp_seconds{%(selector)s} - time() < %(crit)d
+                vx_cadno_ca_certificate_not_after_timestamp_seconds{%(selector)s} - time() < %(crit)d
               )
               * ignoring(common_name, serial, issuer) group_left(common_name)
-              openvoxca_ca_certificate_info{%(selector)s}
+              vx_cadno_ca_certificate_info{%(selector)s}
             ||| % {
-              selector: $._config.openvoxCASelector,
+              selector: $._config.vxCadnoSelector,
               crit: $._config.caExpiryCriticalSeconds,
             },
             'for': $._config.expiryFor,
@@ -220,16 +220,16 @@
         ],
       },
       {
-        name: 'openvox-ca-crl-expiry',
+        name: 'vx-cadno-crl-expiry',
         rules: [
           {
-            alert: 'OpenVoxCACRLExpiringSoon',
+            alert: 'VxCadnoCRLExpiringSoon',
             expr: |||
-              openvoxca_crl_next_update_timestamp_seconds{%(selector)s} - time() < %(warn)d
+              vx_cadno_crl_next_update_timestamp_seconds{%(selector)s} - time() < %(warn)d
               and
-              openvoxca_crl_next_update_timestamp_seconds{%(selector)s} - time() > 0
+              vx_cadno_crl_next_update_timestamp_seconds{%(selector)s} - time() > 0
             ||| % {
-              selector: $._config.openvoxCASelector,
+              selector: $._config.vxCadnoSelector,
               warn: $._config.crlExpiryWarningSeconds,
             },
             'for': $._config.expiryFor,
@@ -240,8 +240,8 @@
             },
           },
           {
-            alert: 'OpenVoxCACRLExpired',
-            expr: 'openvoxca_crl_next_update_timestamp_seconds{%(selector)s} - time() <= 0' % { selector: $._config.openvoxCASelector },
+            alert: 'VxCadnoCRLExpired',
+            expr: 'vx_cadno_crl_next_update_timestamp_seconds{%(selector)s} - time() <= 0' % { selector: $._config.vxCadnoSelector },
             'for': $._config.expiryFor,
             labels: { severity: 'critical' } + $._config.alertLabels,
             annotations: {
@@ -256,32 +256,32 @@
         // they are a separate alert group with a separate runbook: openvox-ca
         // cannot reissue them, and the remedy is always at the parent CA. That
         // is also why they are a separate series rather than an issuer label on
-        // openvoxca_crl_next_update_timestamp_seconds — relabelling would have
+        // vx_cadno_crl_next_update_timestamp_seconds — relabelling would have
         // made the two alerts above fire for CRLs their descriptions do not
         // describe and their remedies do not fix.
-        name: 'openvox-ca-crl-chain',
+        name: 'vx-cadno-crl-chain',
         rules: [
           {
-            alert: 'OpenVoxCAUpstreamCRLExpiringSoon',
+            alert: 'VxCadnoUpstreamCRLExpiringSoon',
             // Fires once less than max(fraction x lifetime, floor) remains.
             // The "> floor or floor" pair is that max: the first arm keeps the
             // fraction where it is larger, and the second supplies the floor
             // for every series the first dropped, including one with no
             // thisUpdate series beside it.
             expr: |||
-              openvoxca_crl_chain_next_update_timestamp_seconds{%(selector)s} - time()
+              vx_cadno_crl_chain_next_update_timestamp_seconds{%(selector)s} - time()
                 < (
                     %(fraction)g * (
-                      openvoxca_crl_chain_next_update_timestamp_seconds{%(selector)s}
-                      - openvoxca_crl_chain_this_update_timestamp_seconds{%(selector)s}
+                      vx_cadno_crl_chain_next_update_timestamp_seconds{%(selector)s}
+                      - vx_cadno_crl_chain_this_update_timestamp_seconds{%(selector)s}
                     ) > %(floor)d
                   or
-                    0 * openvoxca_crl_chain_next_update_timestamp_seconds{%(selector)s} + %(floor)d
+                    0 * vx_cadno_crl_chain_next_update_timestamp_seconds{%(selector)s} + %(floor)d
                 )
               and
-              openvoxca_crl_chain_next_update_timestamp_seconds{%(selector)s} - time() > 0
+              vx_cadno_crl_chain_next_update_timestamp_seconds{%(selector)s} - time() > 0
             ||| % {
-              selector: $._config.openvoxCASelector,
+              selector: $._config.vxCadnoSelector,
               fraction: $._config.upstreamCRLExpiryWarningFraction,
               floor: $._config.upstreamCRLExpiryWarningSeconds,
             },
@@ -293,8 +293,8 @@
             },
           },
           {
-            alert: 'OpenVoxCAUpstreamCRLExpired',
-            expr: 'openvoxca_crl_chain_next_update_timestamp_seconds{%(selector)s} - time() <= 0' % { selector: $._config.openvoxCASelector },
+            alert: 'VxCadnoUpstreamCRLExpired',
+            expr: 'vx_cadno_crl_chain_next_update_timestamp_seconds{%(selector)s} - time() <= 0' % { selector: $._config.vxCadnoSelector },
             'for': $._config.expiryFor,
             labels: { severity: 'critical' } + $._config.alertLabels,
             annotations: {
@@ -303,27 +303,27 @@
             },
           },
           {
-            alert: 'OpenVoxCAUpstreamCRLDiscarded',
+            alert: 'VxCadnoUpstreamCRLDiscarded',
             // The chain shrinking is not visible in the expiry series above:
             // a discarded CRL simply has no series at all. For crl_chain.file
             // this is the only signal that the published chain is smaller than
             // the file says it should be. A crl_chain.urls entry's discard keeps
             // the ancestor's published CRL, and counts as that entry's fetch
-            // failure too, so OpenVoxCAUpstreamCRLFetchFailing names its URL.
-            expr: 'increase(openvoxca_crl_chain_discarded_total{%(selector)s}[%(window)s]) > 0' % {
-              selector: $._config.openvoxCASelector,
+            // failure too, so VxCadnoUpstreamCRLFetchFailing names its URL.
+            expr: 'increase(vx_cadno_crl_chain_discarded_total{%(selector)s}[%(window)s]) > 0' % {
+              selector: $._config.vxCadnoSelector,
               window: $._config.crlChainWindow,
             },
             'for': $._config.crlChainFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'openvox-ca is discarding upstream CRLs it was given.',
-              description: '{{ $labels.instance }} dropped an upstream CRL from crl_chain.file or crl_chain.urls because no certificate in its CA bundle signed it, or because it is a delta or IDP-scoped CRL rather than its issuer\'s full list; the openvox-ca log says which. From crl_chain.file, the published chain is then smaller than the file says; from a crl_chain.urls entry, that ancestor\'s published CRL is kept, and OpenVoxCAUpstreamCRLFetchFailing names the entry. Check that they hold CRLs from the CA certificate\'s own ancestors and that the bundle is complete. If the source is stale rather than the bundle incomplete, OpenVoxCAUpstreamCRLRegressed is the alert for that.',
+              description: '{{ $labels.instance }} dropped an upstream CRL from crl_chain.file or crl_chain.urls because no certificate in its CA bundle signed it, or because it is a delta or IDP-scoped CRL rather than its issuer\'s full list; the openvox-ca log says which. From crl_chain.file, the published chain is then smaller than the file says; from a crl_chain.urls entry, that ancestor\'s published CRL is kept, and VxCadnoUpstreamCRLFetchFailing names the entry. Check that they hold CRLs from the CA certificate\'s own ancestors and that the bundle is complete. If the source is stale rather than the bundle incomplete, VxCadnoUpstreamCRLRegressed is the alert for that.',
             },
           },
           {
-            alert: 'OpenVoxCAUpstreamCRLRegressed',
-            // Deliberately not folded into OpenVoxCAUpstreamCRLDiscarded. Both
+            alert: 'VxCadnoUpstreamCRLRegressed',
+            // Deliberately not folded into VxCadnoUpstreamCRLDiscarded. Both
             // mean "a CRL from crl_chain.file or a crl_chain.urls entry was not
             // published", and there the similarity ends: a discard is fixed by
             // completing the CA bundle, a regression by fixing whatever
@@ -331,26 +331,26 @@
             // sent a paged responder to verify a bundle that was already
             // complete -- it has to be, or the CRL would have failed the
             // signature check long before this comparison.
-            expr: 'increase(openvoxca_crl_chain_regressed_total{%(selector)s}[%(window)s]) > 0' % {
-              selector: $._config.openvoxCASelector,
+            expr: 'increase(vx_cadno_crl_chain_regressed_total{%(selector)s}[%(window)s]) > 0' % {
+              selector: $._config.vxCadnoSelector,
               window: $._config.crlChainWindow,
             },
             'for': $._config.crlChainFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'openvox-ca is being offered stale upstream CRLs.',
-              description: 'An upstream CRL offered to {{ $labels.instance }} -- by crl_chain.file, or by a crl_chain.urls entry -- is older than the one already published, so it was passed over and the newer one kept. Revocation is unaffected. The source is stale, rolled back or being replayed: check whatever refreshes the file, or the upstream behind the URL, which OpenVoxCAUpstreamCRLFetchFailing names. If the ancestor legitimately restarted its CRL numbering (a CA rebuilt from backup, still using the same key), drop it from the publish for one cycle and then add it back -- with nothing published to compare against, it is accepted. For crl_chain.file, drop it from the file. For crl_chain.urls, remove its entry, and any mirror of it; the removal then needs an authoritative round -- every entry yielding its issuer\'s full CRL, every entry over https:// or file:///, none serving the CA certificate\'s own CRL, no two naming the same ancestor -- and a list with an http:// entry never has one, so see configuration.md#fetching-upstream-crls for retiring an ancestor from such a list. Publishing the older list would have un-revoked, fleet-wide, everything that ancestor revoked in between. With several openvox-ca replicas and mirror entries for one ancestor, a short burst of regressions just after the upstream republishes -- re-counted by the fetch job\'s retries until the mirror catches up -- is a mirror a few minutes behind, and needs nothing unless it persists.',
+              description: 'An upstream CRL offered to {{ $labels.instance }} -- by crl_chain.file, or by a crl_chain.urls entry -- is older than the one already published, so it was passed over and the newer one kept. Revocation is unaffected. The source is stale, rolled back or being replayed: check whatever refreshes the file, or the upstream behind the URL, which VxCadnoUpstreamCRLFetchFailing names. If the ancestor legitimately restarted its CRL numbering (a CA rebuilt from backup, still using the same key), drop it from the publish for one cycle and then add it back -- with nothing published to compare against, it is accepted. For crl_chain.file, drop it from the file. For crl_chain.urls, remove its entry, and any mirror of it; the removal then needs an authoritative round -- every entry yielding its issuer\'s full CRL, every entry over https:// or file:///, none serving the CA certificate\'s own CRL, no two naming the same ancestor -- and a list with an http:// entry never has one, so see configuration.md#fetching-upstream-crls for retiring an ancestor from such a list. Publishing the older list would have un-revoked, fleet-wide, everything that ancestor revoked in between. With several openvox-ca replicas and mirror entries for one ancestor, a short burst of regressions just after the upstream republishes -- re-counted by the fetch job\'s retries until the mirror catches up -- is a mirror a few minutes behind, and needs nothing unless it persists.',
             },
           },
           {
-            alert: 'OpenVoxCAUpstreamCRLRemoved',
+            alert: 'VxCadnoUpstreamCRLRemoved',
             // The most destructive outcome of the feature had the least
             // signal: every lesser one moved a counter, while dropping an
             // ancestor outright produced only a log line. It is not detectable
             // from the expiry gauges either -- those simply stop being
             // produced, and a vanished series fires nothing.
-            expr: 'increase(openvoxca_crl_chain_removed_total{%(selector)s}[%(window)s]) > 0' % {
-              selector: $._config.openvoxCASelector,
+            expr: 'increase(vx_cadno_crl_chain_removed_total{%(selector)s}[%(window)s]) > 0' % {
+              selector: $._config.vxCadnoSelector,
               window: $._config.crlChainWindow,
             },
             'for': $._config.crlChainFor,
@@ -361,7 +361,7 @@
             },
           },
           {
-            alert: 'OpenVoxCAUpstreamCRLNeverRead',
+            alert: 'VxCadnoUpstreamCRLNeverRead',
             // The darkest corner of the feature: a wrong path or a Secret that
             // never mounted is not a failure -- an absent file makes no
             // statement -- so no counter moves and every dashboard reads
@@ -372,20 +372,20 @@
             // gating on first read made absent() mean "never opened" and "not
             // using the feature" indistinguishably, so any alert on it fired
             // across the whole fleet.
-            expr: 'openvoxca_crl_chain_last_read_timestamp_seconds{%(selector)s} == 0' % {
-              selector: $._config.openvoxCASelector,
+            expr: 'vx_cadno_crl_chain_last_read_timestamp_seconds{%(selector)s} == 0' % {
+              selector: $._config.vxCadnoSelector,
             },
             'for': $._config.crlChainFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'openvox-ca has never read its configured crl_chain.file.',
-              description: 'crl_chain.file is set on {{ $labels.instance }} but has never been opened -- a wrong path, or a Secret that never mounted. The feature is doing nothing, and because an absent file is treated as "no statement" rather than an error, nothing else reports it. Note this does not catch a subPath mount: that reads successfully forever, so it looks healthy here and shows up as OpenVoxCAUpstreamCRLExpiringSoon instead.',
+              description: 'crl_chain.file is set on {{ $labels.instance }} but has never been opened -- a wrong path, or a Secret that never mounted. The feature is doing nothing, and because an absent file is treated as "no statement" rather than an error, nothing else reports it. Note this does not catch a subPath mount: that reads successfully forever, so it looks healthy here and shows up as VxCadnoUpstreamCRLExpiringSoon instead.',
             },
           },
           {
-            alert: 'OpenVoxCAUpstreamCRLRefreshFailing',
-            expr: 'increase(openvoxca_crl_chain_refresh_failures_total{%(selector)s}[%(window)s]) > 0' % {
-              selector: $._config.openvoxCASelector,
+            alert: 'VxCadnoUpstreamCRLRefreshFailing',
+            expr: 'increase(vx_cadno_crl_chain_refresh_failures_total{%(selector)s}[%(window)s]) > 0' % {
+              selector: $._config.vxCadnoSelector,
               window: $._config.crlChainWindow,
             },
             'for': $._config.crlChainFor,
@@ -396,15 +396,15 @@
             },
           },
           {
-            alert: 'OpenVoxCAUpstreamCRLFetchFailing',
+            alert: 'VxCadnoUpstreamCRLFetchFailing',
             // Counts every round in which an entry yielded nothing usable,
             // including a transfer that succeeded: a 200 carrying an error
             // page, the wrong issuer's CRL, a stale mirror's or an expired one.
             // Those are exactly the failures nothing else reports: the published
             // chain keeps what it had, and readiness, once released, never
             // turns red again.
-            expr: 'increase(openvoxca_crl_chain_fetch_failures_total{%(selector)s}[%(window)s]) >= %(threshold)d' % {
-              selector: $._config.openvoxCASelector,
+            expr: 'increase(vx_cadno_crl_chain_fetch_failures_total{%(selector)s}[%(window)s]) >= %(threshold)d' % {
+              selector: $._config.vxCadnoSelector,
               window: $._config.crlChainFetchWindow,
               threshold: $._config.crlChainFetchFailureThreshold,
             },
@@ -416,45 +416,45 @@
             },
           },
           {
-            alert: 'OpenVoxCAUpstreamCRLNeverFetched',
+            alert: 'VxCadnoUpstreamCRLNeverFetched',
             // The series is exported at 0 for every configured entry from
             // startup, so this distinguishes "never succeeded" from "not
-            // configured", as OpenVoxCAUpstreamCRLNeverRead does for the file.
+            // configured", as VxCadnoUpstreamCRLNeverRead does for the file.
             //
             // crlChainFor's 15 minutes, deliberately, not a window of hours
             // like its neighbours: on a store that already holds a chain --
             // the usual switchover from crl_chain.file -- the pod is ready
             // either way, so this is the only timely signal of a typo, a wrong
             // issuer path or a TLS failure in the new list.
-            expr: 'openvoxca_crl_chain_fetch_last_success_timestamp_seconds{%(selector)s} == 0' % {
-              selector: $._config.openvoxCASelector,
+            expr: 'vx_cadno_crl_chain_fetch_last_success_timestamp_seconds{%(selector)s} == 0' % {
+              selector: $._config.vxCadnoSelector,
             },
             'for': $._config.crlChainFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'openvox-ca has never fetched a usable CRL from one of its crl_chain.urls.',
-              description: '{{ $labels.instance }} has not had a usable CRL from {{ $labels.url }} since it started. Check the URL, the NetworkPolicy egress to it, and crl_chain.http_config; the openvox-ca log names the reason. On a store with no upstream CRL at all, openvox-ca is also being held unready until a fetch round stores one. If every crl_chain.urls entry on this instance is affected at once and OpenVoxCAUpstreamCRLFetchFailing is silent, the fetches are fine and the merge is failing: see OpenVoxCACRLUpdateFailing and the openvox-ca log line "Could not merge fetched upstream CRLs".',
+              description: '{{ $labels.instance }} has not had a usable CRL from {{ $labels.url }} since it started. Check the URL, the NetworkPolicy egress to it, and crl_chain.http_config; the openvox-ca log names the reason. On a store with no upstream CRL at all, openvox-ca is also being held unready until a fetch round stores one. If every crl_chain.urls entry on this instance is affected at once and VxCadnoUpstreamCRLFetchFailing is silent, the fetches are fine and the merge is failing: see VxCadnoCRLUpdateFailing and the openvox-ca log line "Could not merge fetched upstream CRLs".',
             },
           },
           {
-            alert: 'OpenVoxCAUpstreamCRLFetchStale',
+            alert: 'VxCadnoUpstreamCRLFetchStale',
             // Fires on age alone, so it catches a fetch that has stopped
             // counting anything, which the failure alert cannot. The expiry
             // alerts are measured from nextUpdate and, against a long-lived
             // upstream CRL, stay silent for days after fetching stops.
             expr: |||
-              time() - openvoxca_crl_chain_fetch_last_success_timestamp_seconds{%(selector)s} > %(stale)d
+              time() - vx_cadno_crl_chain_fetch_last_success_timestamp_seconds{%(selector)s} > %(stale)d
               and
-              openvoxca_crl_chain_fetch_last_success_timestamp_seconds{%(selector)s} > 0
+              vx_cadno_crl_chain_fetch_last_success_timestamp_seconds{%(selector)s} > 0
             ||| % {
-              selector: $._config.openvoxCASelector,
+              selector: $._config.vxCadnoSelector,
               stale: $._config.crlChainFetchStaleSeconds,
             },
             'for': $._config.crlChainFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'An upstream CRL from crl_chain.urls has not been refreshed recently.',
-              description: '{{ $labels.instance }} last had a usable CRL from {{ $labels.url }} {{ $value | humanizeDuration }} ago. The published copy is still being served, so nothing fails until that CRL reaches its nextUpdate; find out why the entry stopped delivering before it does. OpenVoxCAUpstreamCRLFetchFailing says why, if failures are being counted. If every crl_chain.urls entry on this instance is affected at once and OpenVoxCAUpstreamCRLFetchFailing is silent, the fetches are fine and the merge is failing: see OpenVoxCACRLUpdateFailing and the openvox-ca log line "Could not merge fetched upstream CRLs".',
+              description: '{{ $labels.instance }} last had a usable CRL from {{ $labels.url }} {{ $value | humanizeDuration }} ago. The published copy is still being served, so nothing fails until that CRL reaches its nextUpdate; find out why the entry stopped delivering before it does. VxCadnoUpstreamCRLFetchFailing says why, if failures are being counted. If every crl_chain.urls entry on this instance is affected at once and VxCadnoUpstreamCRLFetchFailing is silent, the fetches are fine and the merge is failing: see VxCadnoCRLUpdateFailing and the openvox-ca log line "Could not merge fetched upstream CRLs".',
             },
           },
         ],
@@ -467,34 +467,34 @@
         // authentication outage scoped to one issuer, not a degradation. The
         // staleness rule is a warning -- nothing is being refused yet, but the
         // CRLs in use have stopped being refreshed.
-        name: 'openvox-ca-client-crl',
+        name: 'vx-cadno-client-crl',
         rules: [
           {
-            alert: 'OpenVoxCAClientCRLUnusable',
+            alert: 'VxCadnoClientCRLUnusable',
             // A plain == 0 is sufficient because the gauge is published on
             // every reload branch, including a failed one — see
             // refreshClientCRLs. It used to be skipped when the load failed,
             // which meant the series was never created for a domain whose very
             // first load failed, and `== 0` cannot fire on a series that does
             // not exist.
-            expr: 'openvoxca_client_crl_usable{%(selector)s} == 0' % { selector: $._config.openvoxCASelector },
+            expr: 'vx_cadno_client_crl_usable{%(selector)s} == 0' % { selector: $._config.vxCadnoSelector },
             'for': $._config.clientCRLUnusableFor,
             labels: { severity: 'critical' } + $._config.alertLabels,
             annotations: {
               summary: 'An openvox-ca client trust domain has no usable CRL.',
-              description: 'client_ca {{ $labels.client_ca }} on {{ $labels.instance }} holds no currently valid CRL at all — every CRL expired, every one was discarded as unverifiable, or every one was discarded as partial-scope (a delta CRL, or one scoped to an issuing distribution point, which lists only a fraction of what its issuer has revoked). Under client_revocation_policy=require every client of that issuer is rejected. Refresh its crl_file from the issuing CA, and if the delivery was recently changed check the openvox-ca log for discard warnings — a full CRL is required here, since openvox-ca is handed a file and fetches no distribution points. Note this fires only on total loss: a domain holding one anchor\'s CRL and not another\'s reads healthy here, and shows up as OpenVoxCAClientCRLRefusals instead.',
+              description: 'client_ca {{ $labels.client_ca }} on {{ $labels.instance }} holds no currently valid CRL at all — every CRL expired, every one was discarded as unverifiable, or every one was discarded as partial-scope (a delta CRL, or one scoped to an issuing distribution point, which lists only a fraction of what its issuer has revoked). Under client_revocation_policy=require every client of that issuer is rejected. Refresh its crl_file from the issuing CA, and if the delivery was recently changed check the openvox-ca log for discard warnings — a full CRL is required here, since openvox-ca is handed a file and fetches no distribution points. Note this fires only on total loss: a domain holding one anchor\'s CRL and not another\'s reads healthy here, and shows up as VxCadnoClientCRLRefusals instead.',
             },
           },
           {
-            alert: 'OpenVoxCAClientCRLStale',
+            alert: 'VxCadnoClientCRLStale',
             // The retain-previous branches are right for availability and
             // invisible everywhere else: the kept CRLs are still current, so
             // the gauge reads 1, and clients are still served, so no refusal is
             // counted. What has stopped is the file being applied, so
             // revocations published since are not honoured -- for as long as
             // the retained CRLs remain within their nextUpdate, which is days.
-            expr: 'time() - openvoxca_client_crl_last_reload_timestamp_seconds{%(selector)s} > %(stale)d' % {
-              selector: $._config.openvoxCASelector,
+            expr: 'time() - vx_cadno_client_crl_last_reload_timestamp_seconds{%(selector)s} > %(stale)d' % {
+              selector: $._config.vxCadnoSelector,
               stale: $._config.clientCRLStaleSeconds,
             },
             'for': $._config.clientCRLUnusableFor,
@@ -505,14 +505,14 @@
             },
           },
           {
-            alert: 'OpenVoxCAClientCRLRefusals',
+            alert: 'VxCadnoClientCRLRefusals',
             // The unambiguous half. The gauge above can only estimate coverage
             // at load time -- which anchors matter depends on chains that have
             // not arrived -- so a partially covered entry reads healthy there.
             // This counts clients actually turned away, so it sees the partial
             // case, and it needs no approximation to do it.
-            expr: 'increase(openvoxca_client_crl_refusals_total{%(selector)s}[%(window)s]) > 0' % {
-              selector: $._config.openvoxCASelector,
+            expr: 'increase(vx_cadno_client_crl_refusals_total{%(selector)s}[%(window)s]) > 0' % {
+              selector: $._config.vxCadnoSelector,
               window: $._config.clientCRLRefusalWindow,
             },
             'for': $._config.clientCRLUnusableFor,
@@ -525,18 +525,18 @@
         ],
       },
       {
-        name: 'openvox-ca-leaf-certificates',
+        name: 'vx-cadno-leaf-certificates',
         rules: [
           {
-            alert: 'OpenVoxCALeafCertificateExpiringSoon',
+            alert: 'VxCadnoLeafCertificateExpiringSoon',
             // state!="revoked" excludes certificates that have been revoked: a
             // revoked cert nearing expiry is expected and not actionable.
             expr: |||
-              openvoxca_leaf_certificate_not_after_timestamp_seconds{%(selector)s,state!="revoked"} - time() < %(warn)d
+              vx_cadno_leaf_certificate_not_after_timestamp_seconds{%(selector)s,state!="revoked"} - time() < %(warn)d
               and
-              openvoxca_leaf_certificate_not_after_timestamp_seconds{%(selector)s,state!="revoked"} - time() >= %(crit)d
+              vx_cadno_leaf_certificate_not_after_timestamp_seconds{%(selector)s,state!="revoked"} - time() >= %(crit)d
             ||| % {
-              selector: $._config.openvoxCASelector,
+              selector: $._config.vxCadnoSelector,
               warn: $._config.leafExpiryWarningSeconds,
               crit: $._config.leafExpiryCriticalSeconds,
             },
@@ -548,13 +548,13 @@
             },
           },
           {
-            alert: 'OpenVoxCALeafCertificateExpiringCritical',
+            alert: 'VxCadnoLeafCertificateExpiringCritical',
             expr: |||
-              openvoxca_leaf_certificate_not_after_timestamp_seconds{%(selector)s,state!="revoked"} - time() < %(crit)d
+              vx_cadno_leaf_certificate_not_after_timestamp_seconds{%(selector)s,state!="revoked"} - time() < %(crit)d
               and
-              openvoxca_leaf_certificate_not_after_timestamp_seconds{%(selector)s,state!="revoked"} - time() > 0
+              vx_cadno_leaf_certificate_not_after_timestamp_seconds{%(selector)s,state!="revoked"} - time() > 0
             ||| % {
-              selector: $._config.openvoxCASelector,
+              selector: $._config.vxCadnoSelector,
               crit: $._config.leafExpiryCriticalSeconds,
             },
             'for': $._config.expiryFor,
@@ -565,8 +565,8 @@
             },
           },
           {
-            alert: 'OpenVoxCALeafCertificateExpired',
-            expr: 'openvoxca_leaf_certificate_not_after_timestamp_seconds{%(selector)s,state!="revoked"} - time() <= 0' % { selector: $._config.openvoxCASelector },
+            alert: 'VxCadnoLeafCertificateExpired',
+            expr: 'vx_cadno_leaf_certificate_not_after_timestamp_seconds{%(selector)s,state!="revoked"} - time() <= 0' % { selector: $._config.vxCadnoSelector },
             'for': $._config.expiryFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
@@ -575,8 +575,8 @@
             },
           },
           {
-            alert: 'OpenVoxCACertificateRequestPending',
-            expr: 'openvoxca_leaf_certificate_info{%(selector)s,state="requested"} == 1' % { selector: $._config.openvoxCASelector },
+            alert: 'VxCadnoCertificateRequestPending',
+            expr: 'vx_cadno_leaf_certificate_info{%(selector)s,state="requested"} == 1' % { selector: $._config.vxCadnoSelector },
             'for': $._config.pendingFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
@@ -587,10 +587,10 @@
         ],
       },
       {
-        name: 'openvox-ca-crl-maintenance',
+        name: 'vx-cadno-crl-maintenance',
         rules: [
           {
-            alert: 'OpenVoxCACRLUpdateFailing',
+            alert: 'VxCadnoCRLUpdateFailing',
             // The CA failed to amend the CRL — a CRL it could not re-sign,
             // write or read, on any of the eight paths that write one (see
             // crl_update_failures_total in docs/metrics.md: the crl_chain.urls
@@ -603,9 +603,9 @@
             // — every backend's cross-node acquisition, and on filesystem/SQLite
             // a wait for another process on the host. Where the CA swallows
             // such a failure it is counted elsewhere: the renewal and reissue
-            // retire steps on openvoxca_supersede_failures_total
-            // (OpenVoxCASupersedeFailing), a clean's revoke step on
-            // openvoxca_clean_failures_total (OpenVoxCACleanIncomplete). Meanwhile on
+            // retire steps on vx_cadno_supersede_failures_total
+            // (VxCadnoSupersedeFailing), a clean's revoke step on
+            // vx_cadno_clean_failures_total (VxCadnoCleanIncomplete). Meanwhile on
             // filesystem/SQLite a revocation that merely queued behind an
             // issuance in this same process past lockTimeout fails at its first
             // storage read and is counted: a benign cause worth ruling out
@@ -614,8 +614,8 @@
             // on crlUpdateThreshold failures rather than one: a backend
             // restart costs a single failed amendment, and config.libsonnet
             // explains why a fault that persists still crosses the threshold.
-            expr: 'increase(openvoxca_crl_update_failures_total{%(selector)s}[%(window)s]) >= %(threshold)d' % {
-              selector: $._config.openvoxCASelector,
+            expr: 'increase(vx_cadno_crl_update_failures_total{%(selector)s}[%(window)s]) >= %(threshold)d' % {
+              selector: $._config.vxCadnoSelector,
               window: $._config.crlUpdateWindow,
               threshold: $._config.crlUpdateThreshold,
             },
@@ -623,14 +623,14 @@
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'openvox-ca is failing to update its CRL.',
-              description: 'openvox-ca on {{ $labels.instance }} could not amend its CRL %(threshold)d or more times in %(window)s (openvoxca_crl_update_failures_total); a single failure during a backend restart does not fire this. Revocations may not have taken effect and superseded certificates may still be valid. Check the openvox-ca logs to tell the causes apart: "Renew:"/"AutoRenew:"/"ReconcileManaged: failed to retire replaced certificate"/"Clean:" warnings are a real failure to maintain the CRL, and on filesystem or SQLite a "Revoke failed" warning on a request that took over a minute is instead a revocation that merely queued too long for its subject lock. The superseded-certificate sweep re-signs once per step of up to 100 due entries rather than once per entry, and stops at the first step it cannot write, so a failing sweep moves this counter once however many certificates were due: read a rising value as a count of failed CRL amendments, not of certificates left unrevoked, and use openvoxca_supersede_pending for those. A log line containing "behind a priority caller" from the CRL refresh, the crl_chain.file refresh, the crl_chain.urls merge or the expired-certificate cleanup is a background job that stood aside for foreground CRL work for its whole 15s budget, and is not a storage fault unless that foreground work is itself failing (look for "Revoke failed" warnings at the same time). With several replicas sweeping a large backlog at once, a step can also run out of its wait behind other replicas\' steps; that warning names the lock it was acquiring rather than a priority caller, and is contention, not a fault, while other replicas log cleanup or sweep progress. With crl_chain.urls or crl_chain.file set, "Could not merge fetched upstream CRLs into the published chain" or "Could not refresh the upstream CRL chain" is that job\'s pass failing, once per crl_chain.refresh_interval_sec. Then check CRL storage.' % {
+              description: 'openvox-ca on {{ $labels.instance }} could not amend its CRL %(threshold)d or more times in %(window)s (vx_cadno_crl_update_failures_total); a single failure during a backend restart does not fire this. Revocations may not have taken effect and superseded certificates may still be valid. Check the openvox-ca logs to tell the causes apart: "Renew:"/"AutoRenew:"/"ReconcileManaged: failed to retire replaced certificate"/"Clean:" warnings are a real failure to maintain the CRL, and on filesystem or SQLite a "Revoke failed" warning on a request that took over a minute is instead a revocation that merely queued too long for its subject lock. The superseded-certificate sweep re-signs once per step of up to 100 due entries rather than once per entry, and stops at the first step it cannot write, so a failing sweep moves this counter once however many certificates were due: read a rising value as a count of failed CRL amendments, not of certificates left unrevoked, and use vx_cadno_supersede_pending for those. A log line containing "behind a priority caller" from the CRL refresh, the crl_chain.file refresh, the crl_chain.urls merge or the expired-certificate cleanup is a background job that stood aside for foreground CRL work for its whole 15s budget, and is not a storage fault unless that foreground work is itself failing (look for "Revoke failed" warnings at the same time). With several replicas sweeping a large backlog at once, a step can also run out of its wait behind other replicas\' steps; that warning names the lock it was acquiring rather than a priority caller, and is contention, not a fault, while other replicas log cleanup or sweep progress. With crl_chain.urls or crl_chain.file set, "Could not merge fetched upstream CRLs into the published chain" or "Could not refresh the upstream CRL chain" is that job\'s pass failing, once per crl_chain.refresh_interval_sec. Then check CRL storage.' % {
                 threshold: $._config.crlUpdateThreshold,
                 window: $._config.crlUpdateWindow,
               },
             },
           },
           {
-            alert: 'OpenVoxCASupersedeFailing',
+            alert: 'VxCadnoSupersedeFailing',
             // A certificate a renewal or a managed certificate's reissue
             // replaced is still a valid credential, because the CA could not
             // retire it: an immediate revocation that failed (where
@@ -649,19 +649,19 @@
             // pending list whatever the setting says, so a store that cannot
             // serve that key fires this with the window closed too.
             // Counter resets on restart, so alert on increase() over a window.
-            expr: 'increase(openvoxca_supersede_failures_total{%(selector)s}[%(window)s]) > 0' % {
-              selector: $._config.openvoxCASelector,
+            expr: 'increase(vx_cadno_supersede_failures_total{%(selector)s}[%(window)s]) > 0' % {
+              selector: $._config.vxCadnoSelector,
               window: $._config.supersedeWindow,
             },
             'for': $._config.supersedeFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'openvox-ca is failing to revoke superseded certificates.',
-              description: 'openvox-ca on {{ $labels.instance }} could not retire a certificate that a renewal or a managed certificate\'s reissue replaced (openvoxca_supersede_failures_total is rising), so that certificate is still a valid credential. Check the openvox-ca logs to tell the causes apart: "Superseded-certificate revocation sweep failed" means the sweep could not read the list, take the CRL lock or write the list back, which is the likeliest cause and blocks every pending revocation at once; if that warning also contains "behind a priority caller", the sweep stood aside for foreground CRL work (revocations, cleans and reissues) for its whole 15s budget, which is not a storage fault unless that foreground work is itself failing (look for "Revoke failed" warnings at the same time), and the next pass retries the entries; with several replicas sweeping a large backlog at once, a step can also run out of its wait behind other replicas\' steps; that warning names the lock it was acquiring rather than a priority caller, and is contention, not a fault, while other replicas log cleanup or sweep progress; "failed to retire replaced certificate" means the supersession was never recorded or, with the window closed, the immediate revocation failed, and the serial is in the warning; "could not be stored and could not then be revoked" means a managed reissue could not revoke the certificate it had just signed, and names its serial; "Could not revoke superseded certificates" means they were recorded but the sweep could not amend the CRL; it re-signs once per step of up to 100 due entries and stops at the first step it cannot write, so every entry still due stays listed and is retried on the next pass; "Discarding" means the entry is gone and will never be retried. A store that cannot serve the superseded key raises this even where the overlap window is closed (superseded_cert_revoke_after_sec: 0) — look for "cannot determine supersession status" or "Revoke: could not read pending supersessions", which also mean renewals are being refused. Retire anything the sweep will not with openvox-ca-ctl revoke --serial <hex>. openvoxca_supersede_pending shows how many are still waiting.',
+              description: 'openvox-ca on {{ $labels.instance }} could not retire a certificate that a renewal or a managed certificate\'s reissue replaced (vx_cadno_supersede_failures_total is rising), so that certificate is still a valid credential. Check the openvox-ca logs to tell the causes apart: "Superseded-certificate revocation sweep failed" means the sweep could not read the list, take the CRL lock or write the list back, which is the likeliest cause and blocks every pending revocation at once; if that warning also contains "behind a priority caller", the sweep stood aside for foreground CRL work (revocations, cleans and reissues) for its whole 15s budget, which is not a storage fault unless that foreground work is itself failing (look for "Revoke failed" warnings at the same time), and the next pass retries the entries; with several replicas sweeping a large backlog at once, a step can also run out of its wait behind other replicas\' steps; that warning names the lock it was acquiring rather than a priority caller, and is contention, not a fault, while other replicas log cleanup or sweep progress; "failed to retire replaced certificate" means the supersession was never recorded or, with the window closed, the immediate revocation failed, and the serial is in the warning; "could not be stored and could not then be revoked" means a managed reissue could not revoke the certificate it had just signed, and names its serial; "Could not revoke superseded certificates" means they were recorded but the sweep could not amend the CRL; it re-signs once per step of up to 100 due entries and stops at the first step it cannot write, so every entry still due stays listed and is retried on the next pass; "Discarding" means the entry is gone and will never be retried. A store that cannot serve the superseded key raises this even where the overlap window is closed (superseded_cert_revoke_after_sec: 0) — look for "cannot determine supersession status" or "Revoke: could not read pending supersessions", which also mean renewals are being refused. Retire anything the sweep will not with openvox-ca-ctl revoke --serial <hex>. vx_cadno_supersede_pending shows how many are still waiting.',
             },
           },
           {
-            alert: 'OpenVoxCACRLSyncFailing',
+            alert: 'VxCadnoCRLSyncFailing',
             // This replica could not reload the stored CRL into the copy its
             // revocation checks read: an unreadable CRL, or one signed by a
             // different CA certificate than the one this process loaded (the
@@ -672,8 +672,8 @@
             // while the rotated certificate fails every pass. It leads the lag
             // alert below by design — this says why a replica is falling
             // behind, that one says it has.
-            expr: 'increase(openvoxca_crl_sync_failures_total{%(selector)s}[%(window)s]) >= %(threshold)d' % {
-              selector: $._config.openvoxCASelector,
+            expr: 'increase(vx_cadno_crl_sync_failures_total{%(selector)s}[%(window)s]) >= %(threshold)d' % {
+              selector: $._config.vxCadnoSelector,
               window: $._config.crlSyncWindow,
               threshold: $._config.crlSyncThreshold,
             },
@@ -681,14 +681,14 @@
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'openvox-ca cannot reload its CRL from storage.',
-              description: 'openvox-ca on {{ $labels.instance }} could not reload the stored CRL %(threshold)d or more times in %(window)s (openvoxca_crl_sync_failures_total), so it is enforcing whichever CRL it already held; a single failure during a backend restart does not fire this. A certificate revoked on another replica may still be accepted here. Check CRL storage, and whether the CA certificate was replaced without restarting this replica.' % {
+              description: 'openvox-ca on {{ $labels.instance }} could not reload the stored CRL %(threshold)d or more times in %(window)s (vx_cadno_crl_sync_failures_total), so it is enforcing whichever CRL it already held; a single failure during a backend restart does not fire this. A certificate revoked on another replica may still be accepted here. Check CRL storage, and whether the CA certificate was replaced without restarting this replica.' % {
                 threshold: $._config.crlSyncThreshold,
                 window: $._config.crlSyncWindow,
               },
             },
           },
           {
-            alert: 'OpenVoxCAOCSPIndexSyncFailing',
+            alert: 'VxCadnoOCSPIndexSyncFailing',
             // This replica could not reload the inventory into the serial index
             // its OCSP responder answers from: an unreadable inventory, or one
             // whose integrity MAC no longer verifies. While it rises the
@@ -708,13 +708,13 @@
             // job does not run and the counter is not exported, so this rule
             // matches nothing, which is right: there is no index to fall behind.
             //
-            // The fleet-relative comparison of openvoxca_ocsp_index_serials is
+            // The fleet-relative comparison of vx_cadno_ocsp_index_serials is
             // deliberately not shipped: it needs a by (job) aggregation to
             // avoid fanning in across unrelated CAs, and a replica reading
             // above its peers is a deferred removal rather than a fault. See
             // docs/metrics.md for the query to add by hand.
-            expr: 'increase(openvoxca_ocsp_index_sync_failures_total{%(selector)s}[%(window)s]) >= %(threshold)d' % {
-              selector: $._config.openvoxCASelector,
+            expr: 'increase(vx_cadno_ocsp_index_sync_failures_total{%(selector)s}[%(window)s]) >= %(threshold)d' % {
+              selector: $._config.vxCadnoSelector,
               window: $._config.ocspIndexSyncWindow,
               threshold: $._config.ocspIndexSyncThreshold,
             },
@@ -722,14 +722,14 @@
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'openvox-ca cannot reload its OCSP serial index from storage.',
-              description: 'openvox-ca on {{ $labels.instance }} could not reload the inventory into its OCSP serial index %(threshold)d or more times in %(window)s (openvoxca_ocsp_index_sync_failures_total), so it is answering "unknown" for certificates its peers have signed since the last successful pass; a single failure during a backend restart does not fire this. Check inventory storage, and the inventory integrity MAC if the logs report a mismatch.' % {
+              description: 'openvox-ca on {{ $labels.instance }} could not reload the inventory into its OCSP serial index %(threshold)d or more times in %(window)s (vx_cadno_ocsp_index_sync_failures_total), so it is answering "unknown" for certificates its peers have signed since the last successful pass; a single failure during a backend restart does not fire this. Check inventory storage, and the inventory integrity MAC if the logs report a mismatch.' % {
                 threshold: $._config.ocspIndexSyncThreshold,
                 window: $._config.ocspIndexSyncWindow,
               },
             },
           },
           {
-            alert: 'OpenVoxCAInventoryTampered',
+            alert: 'VxCadnoInventoryTampered',
             // The periodic inventory verification found the stored integrity
             // value (whole-blob HMAC or hash-chain head) no longer matching the
             // inventory: rows were added, removed or edited behind the CA's
@@ -745,25 +745,25 @@
             // increase() over the window latches it until the window rolls past
             // the last failed pass, so a single detection is not missed by
             // somebody who looks a few minutes late.
-            expr: 'increase(openvoxca_inventory_verify_failures_total{%(selector)s,reason="tampered"}[%(window)s]) > 0' % {
-              selector: $._config.openvoxCASelector,
+            expr: 'increase(vx_cadno_inventory_verify_failures_total{%(selector)s,reason="tampered"}[%(window)s]) > 0' % {
+              selector: $._config.vxCadnoSelector,
               window: $._config.inventoryTamperWindow,
             },
             labels: { severity: 'critical' } + $._config.alertLabels,
             annotations: {
               summary: 'openvox-ca\'s inventory failed its integrity check.',
-              description: 'openvox-ca on {{ $labels.instance }} found that its certificate inventory no longer matches its stored integrity value (openvoxca_inventory_verify_failures_total{reason="tampered"} is rising): rows were added, removed or edited outside openvox-ca. Treat the inventory as untrusted. The openvox-ca logs carry the scheme and a repair hint on the "inventory HMAC mismatch" line; see docs/metrics.md#inventory-verification, and docs/operator-cli.md (rebuild-inventory-hmac) for the way back once the cause is known.',
+              description: 'openvox-ca on {{ $labels.instance }} found that its certificate inventory no longer matches its stored integrity value (vx_cadno_inventory_verify_failures_total{reason="tampered"} is rising): rows were added, removed or edited outside openvox-ca. Treat the inventory as untrusted. The openvox-ca logs carry the scheme and a repair hint on the "inventory HMAC mismatch" line; see docs/metrics.md#inventory-verification, and docs/operator-cli.md (rebuild-inventory-hmac) for the way back once the cause is known.',
             },
           },
           {
-            alert: 'OpenVoxCAInventoryUnreadable',
+            alert: 'VxCadnoInventoryUnreadable',
             // The periodic inventory verification could not read the
             // inventory at all, so nothing is checking it. Its own rule
             // because on the filesystem backend nothing else sees this:
             // readiness reflects only the CA's key and certificate in memory,
             // and the scrape does not read the inventory there. On the
             // structured backends the scrape reads it through the certificate
-            // index, so OpenVoxCAScrapeFailing fires too, but names the gather
+            // index, so VxCadnoScrapeFailing fires too, but names the gather
             // rather than the inventory.
             //
             // A warning, on inventoryUnreadableThreshold failures in the
@@ -771,8 +771,8 @@
             // failed pass, which the next repairs, while an inventory that
             // cannot be read fails every pass. config.libsonnet sizes the
             // window. The counter resets on restart, hence increase().
-            expr: 'increase(openvoxca_inventory_verify_failures_total{%(selector)s,reason="read_error"}[%(window)s]) >= %(threshold)d' % {
-              selector: $._config.openvoxCASelector,
+            expr: 'increase(vx_cadno_inventory_verify_failures_total{%(selector)s,reason="read_error"}[%(window)s]) >= %(threshold)d' % {
+              selector: $._config.vxCadnoSelector,
               window: $._config.inventoryUnreadableWindow,
               threshold: $._config.inventoryUnreadableThreshold,
             },
@@ -780,14 +780,14 @@
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'openvox-ca cannot read its inventory to verify it.',
-              description: 'openvox-ca on {{ $labels.instance }} could not read its certificate inventory for the periodic integrity check %(threshold)d or more times in %(window)s (openvoxca_inventory_verify_failures_total{reason="read_error"}), so the inventory is not being verified; a single failure during a backend restart does not fire this. Check inventory storage and the "Inventory verification failed" warnings in the openvox-ca log.' % {
+              description: 'openvox-ca on {{ $labels.instance }} could not read its certificate inventory for the periodic integrity check %(threshold)d or more times in %(window)s (vx_cadno_inventory_verify_failures_total{reason="read_error"}), so the inventory is not being verified; a single failure during a backend restart does not fire this. Check inventory storage and the "Inventory verification failed" warnings in the openvox-ca log.' % {
                 threshold: $._config.inventoryUnreadableThreshold,
                 window: $._config.inventoryUnreadableWindow,
               },
             },
           },
           {
-            alert: 'OpenVoxCACRLStale',
+            alert: 'VxCadnoCRLStale',
             // The revocation list this replica enforces is behind the stored
             // one. Every replica polls storage on crl_sync_interval_sec, so a
             // gap is normal for a moment after each revocation and abnormal
@@ -802,7 +802,7 @@
             // The second arm exists because the two series go missing for
             // different reasons, and a subtraction over a missing operand is
             // silence rather than an alert. The exporter drops
-            // openvoxca_crl_number whenever the stored CRL cannot be read or
+            // vx_cadno_crl_number whenever the stored CRL cannot be read or
             // parsed, while still publishing the cached number — and an
             // unreadable stored CRL is one of the two conditions this rule is
             // meant to page on, so without the arm the worst case would be the
@@ -811,34 +811,34 @@
             // It is qualified on a successful scrape so that arm covers only
             // the CRL being unreadable, not the whole gather failing: a storage
             // outage holds the stored number for an hour and then drops it
-            // too, in an outage OpenVoxCAScrapeFailing is already paging for,
+            // too, in an outage VxCadnoScrapeFailing is already paging for,
             // and one cause should not raise two alerts.
             // The reverse asymmetry (cached absent, stored present) means the
             // replica has no CRL in memory at all and is covered by
-            // OpenVoxCANotReady, so it is deliberately left out.
+            // VxCadnoNotReady, so it is deliberately left out.
             expr: |||
-              openvoxca_crl_number{%(selector)s} - openvoxca_crl_cached_number{%(selector)s} > 0
+              vx_cadno_crl_number{%(selector)s} - vx_cadno_crl_cached_number{%(selector)s} > 0
               or
-              (openvoxca_crl_cached_number{%(selector)s}
-                 unless openvoxca_crl_number{%(selector)s})
-                and on(instance) openvoxca_collector_scrape_success{%(selector)s} == 1
+              (vx_cadno_crl_cached_number{%(selector)s}
+                 unless vx_cadno_crl_number{%(selector)s})
+                and on(instance) vx_cadno_collector_scrape_success{%(selector)s} == 1
             ||| % {
-              selector: $._config.openvoxCASelector,
+              selector: $._config.vxCadnoSelector,
             },
             'for': $._config.crlLagFor,
             labels: { severity: 'critical' } + $._config.alertLabels,
             annotations: {
               summary: 'An openvox-ca replica is enforcing an out-of-date CRL.',
-              description: 'openvox-ca on {{ $labels.instance }} has not caught up with the CRL in storage for more than %(crlLagFor)s, so certificates revoked on another replica are still being accepted here. Either it is behind the stored CRL, or the stored CRL cannot be read at all (in which case openvoxca_crl_number is absent for this instance). Check openvoxca_crl_sync_failures_total and the openvox-ca logs. A restart reloads the CRL, selecting the newest block signed by the current CA certificate; if the stored chain carries none, startup warns and the re-sign paths refuse it, so check the stored chain rather than restarting repeatedly.' % { crlLagFor: $._config.crlLagFor },
+              description: 'openvox-ca on {{ $labels.instance }} has not caught up with the CRL in storage for more than %(crlLagFor)s, so certificates revoked on another replica are still being accepted here. Either it is behind the stored CRL, or the stored CRL cannot be read at all (in which case vx_cadno_crl_number is absent for this instance). Check vx_cadno_crl_sync_failures_total and the openvox-ca logs. A restart reloads the CRL, selecting the newest block signed by the current CA certificate; if the stored chain carries none, startup warns and the re-sign paths refuse it, so check the stored chain rather than restarting repeatedly.' % { crlLagFor: $._config.crlLagFor },
             },
           },
         ],
       },
       {
-        name: 'openvox-ca-kubernetes-export',
+        name: 'vx-cadno-kubernetes-export',
         rules: [
           {
-            alert: 'OpenVoxCAKubernetesExportFailing',
+            alert: 'VxCadnoKubernetesExportFailing',
             // The most recent apply attempt for a target failed. Exports are
             // event-driven (startup, CRL updates, and a retry after a failed
             // cycle) and can be days apart on a quiet CA, so this compares
@@ -860,7 +860,7 @@
             // rule, counting advances of last_error over a window rather than
             // comparing it to last_success; do not reach for a longer 'for'
             // here, which makes this rule fire less, not more. Meanwhile
-            // openvoxca_k8s_export_applies_total{result="error"} counts every
+            // vx_cadno_k8s_export_applies_total{result="error"} counts every
             // failed attempt whether or not a retry rescued it, and
             // docs/metrics.md carries the query.
             //
@@ -871,16 +871,16 @@
             // upstream. It once returned before the per-target loop when a
             // material read failed, which wrote no series at all and made this
             // alert unable to report the very outage it exists for.
-            // OpenVoxCAKubernetesExportNotRunning below is the backstop for that
+            // VxCadnoKubernetesExportNotRunning below is the backstop for that
             // whole class, and mixin/tests.yaml exercises both.
             expr: |||
-              openvoxca_k8s_export_last_error_timestamp_seconds{%(selector)s}
-                > openvoxca_k8s_export_last_success_timestamp_seconds{%(selector)s}
+              vx_cadno_k8s_export_last_error_timestamp_seconds{%(selector)s}
+                > vx_cadno_k8s_export_last_success_timestamp_seconds{%(selector)s}
               or
-              openvoxca_k8s_export_last_error_timestamp_seconds{%(selector)s}
-                unless openvoxca_k8s_export_last_success_timestamp_seconds{%(selector)s}
+              vx_cadno_k8s_export_last_error_timestamp_seconds{%(selector)s}
+                unless vx_cadno_k8s_export_last_success_timestamp_seconds{%(selector)s}
             ||| % {
-              selector: $._config.openvoxCASelector,
+              selector: $._config.vxCadnoSelector,
             },
             'for': $._config.k8sExportFailingFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
@@ -890,7 +890,7 @@
             },
           },
           {
-            alert: 'OpenVoxCAKubernetesExportNotRunning',
+            alert: 'VxCadnoKubernetesExportNotRunning',
             // A configured target that has never been attempted at all. This
             // is where the two export rules' division of labour is argued;
             // ExportAll and InitTargetMetrics in internal/k8sexport state the
@@ -899,7 +899,7 @@
             // where it is made, at initTargets in internal/k8sexport/metrics.go
             // and, for operators, in docs/metrics.md.
             //
-            // Every arm of OpenVoxCAKubernetesExportFailing has last_error on
+            // Every arm of VxCadnoKubernetesExportFailing has last_error on
             // its left, so that rule can only speak about a target the CA has
             // recorded a result for. It is structurally silent when the CA
             // records nothing — and no PromQL comparison matches an absence, so
@@ -908,7 +908,7 @@
             // that has done nothing, and "nothing has happened" becomes a value
             // that can be tested.
             //
-            // So the CA publishes openvoxca_k8s_export_applies_total at zero for
+            // So the CA publishes vx_cadno_k8s_export_applies_total at zero for
             // every configured target before the first cycle runs, and also on
             // the path where the export gives up before starting — an
             // in-cluster client it cannot build, a pod namespace it cannot
@@ -930,7 +930,7 @@
             // an attempted sibling would mask a never-attempted one. `without`
             // keeps whatever labels the deployment actually attached, and
             // leaves this rule carrying the same label set as
-            // OpenVoxCAKubernetesExportFailing so the pair routes and silences
+            // VxCadnoKubernetesExportFailing so the pair routes and silences
             // alike.
             //
             // Collapsing 'result' means a target that is attempted and always
@@ -946,31 +946,31 @@
             // doing so. A pod that keeps restarting fails scrapes; Prometheus
             // writes staleness markers, the instance stops being returned, and
             // this rule's 'for' clock resets rather than accumulating. That is
-            // OpenVoxCAExporterDown's job (downFor, 5m), and it is the better
+            // VxCadnoExporterDown's job (downFor, 5m), and it is the better
             // alert for it. What this rule covers is the opposite shape: a CA
             // that stays up, scrapes cleanly, and reports readiness while its
             // export job does nothing.
             expr: |||
               sum without (result) (
-                openvoxca_k8s_export_applies_total{%(selector)s}
+                vx_cadno_k8s_export_applies_total{%(selector)s}
               ) == 0
             ||| % {
-              selector: $._config.openvoxCASelector,
+              selector: $._config.vxCadnoSelector,
             },
             'for': $._config.k8sExportNotRunningFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'A Kubernetes export target has never been attempted.',
-              description: 'openvox-ca on {{ $labels.instance }} has {{ $labels.kind }}/{{ $labels.name }} in namespace {{ $labels.namespace }} configured for export but has not attempted a single apply in %(k8sExportNotRunningFor)s. The exported object holds whatever it held before, and OpenVoxCAKubernetesExportFailing cannot report on a target with no apply results. Check the openvox-ca logs for the Kubernetes export job starting, and for errors initialising the in-cluster client.' % { k8sExportNotRunningFor: $._config.k8sExportNotRunningFor },
+              description: 'openvox-ca on {{ $labels.instance }} has {{ $labels.kind }}/{{ $labels.name }} in namespace {{ $labels.namespace }} configured for export but has not attempted a single apply in %(k8sExportNotRunningFor)s. The exported object holds whatever it held before, and VxCadnoKubernetesExportFailing cannot report on a target with no apply results. Check the openvox-ca logs for the Kubernetes export job starting, and for errors initialising the in-cluster client.' % { k8sExportNotRunningFor: $._config.k8sExportNotRunningFor },
             },
           },
         ],
       },
       {
-        name: 'openvox-ca-file-export',
+        name: 'vx-cadno-file-export',
         rules: [
           {
-            alert: 'OpenVoxCAFileExportStale',
+            alert: 'VxCadnoFileExportStale',
             // A file export target that has not been confirmed current for
             // longer than the export interval can explain. One rule rather
             // than the Kubernetes export's Failing/NotRunning pair, and the
@@ -997,7 +997,7 @@
             // `sum without (result)` to collapse the success/error pair while
             // keeping every label the deployment attached, so the `unless`
             // matches per target and per scrape target, for the reason
-            // OpenVoxCAKubernetesExportNotRunning gives at length.
+            // VxCadnoKubernetesExportNotRunning gives at length.
             //
             // fileExportStaleAfterSeconds must stay at least twice the largest
             // interval the CA accepts (file_export.interval_sec, capped at
@@ -1005,15 +1005,15 @@
             // fileexportconfig.MaxIntervalSec carries the same argument from
             // the other side.
             expr: |||
-              time() - openvoxca_file_export_last_success_timestamp_seconds{%(selector)s}
+              time() - vx_cadno_file_export_last_success_timestamp_seconds{%(selector)s}
                 > %(staleAfter)d
               or
               (
-                sum without (result) (openvoxca_file_export_syncs_total{%(selector)s})
-                  unless openvoxca_file_export_last_success_timestamp_seconds{%(selector)s}
+                sum without (result) (vx_cadno_file_export_syncs_total{%(selector)s})
+                  unless vx_cadno_file_export_last_success_timestamp_seconds{%(selector)s}
               )
             ||| % {
-              selector: $._config.openvoxCASelector,
+              selector: $._config.vxCadnoSelector,
               staleAfter: $._config.fileExportStaleAfterSeconds,
             },
             'for': $._config.fileExportStaleFor,
@@ -1026,10 +1026,10 @@
         ],
       },
       {
-        name: 'openvox-ca-managed-certificates',
+        name: 'vx-cadno-managed-certificates',
         rules: [
           {
-            alert: 'OpenVoxCAManagedCertificateNeverIssued',
+            alert: 'VxCadnoManagedCertificateNeverIssued',
             // A configured managed certificate that has never produced a
             // certificate at all -- a store that has never accepted a write.
             //
@@ -1038,7 +1038,7 @@
             // leaf series cover its expiry, so the shipped expiry alerts cover
             // it with nothing new. This is the one outcome that reasoning
             // cannot reach, and for the same structural reason
-            // OpenVoxCAKubernetesExportNotRunning exists: there is no series for
+            // VxCadnoKubernetesExportNotRunning exists: there is no series for
             // a certificate that does not exist, and no PromQL comparison
             // matches an absence. The answer has to come from the CA, which
             // publishes its configuration so that "nothing has happened" is a
@@ -1089,15 +1089,15 @@
             // A failure with a live predecessor is still silent here, and that
             // is intended: the component has a working certificate, so this
             // rule, which is about having nothing, has nothing to say.
-            // OpenVoxCAManagedCertificateReissueFailing, below, is the one about
+            // VxCadnoManagedCertificateReissueFailing, below, is the one about
             // the reconcile loop being unhappy.
             //
             // It does not cover a crashlooping CA and must not be read as
-            // doing so -- that is OpenVoxCAExporterDown's job. What it covers is
+            // doing so -- that is VxCadnoExporterDown's job. What it covers is
             // a CA that stays up, scrapes cleanly and reports readiness while
             // a certificate something else is waiting for never appears.
             //
-            // Qualified on a successful scrape, the same way OpenVoxCACRLStale
+            // Qualified on a successful scrape, the same way VxCadnoCRLStale
             // is and for the same reason. The two sides of the `unless` come
             // from different places: the configured series is built from the
             // in-process configuration and is published even when the gather
@@ -1107,23 +1107,23 @@
             // hour and then drops them all together. So once the hold runs out
             // the left side stands and the right side is empty, and without
             // this qualifier every configured entry would match -- healthy ones
-            // included -- in an outage that OpenVoxCAScrapeFailing has already
+            // included -- in an outage that VxCadnoScrapeFailing has already
             // been paging for. One cause
             // should not raise two alerts, and the second one here would name
             // the wrong remedy: it would send an operator to check RBAC and
             // store permissions for certificates that exist and are fine.
             expr: |||
               (
-                openvoxca_managed_certificate_configured{%(selector)s}
+                vx_cadno_managed_certificate_configured{%(selector)s}
                   unless
                 max without (serial, state) (
-                  openvoxca_leaf_certificate_not_after_timestamp_seconds{%(selector)s,
+                  vx_cadno_leaf_certificate_not_after_timestamp_seconds{%(selector)s,
                     state!="revoked"}
                 )
               )
-              and on(instance) openvoxca_collector_scrape_success{%(selector)s} == 1
+              and on(instance) vx_cadno_collector_scrape_success{%(selector)s} == 1
             ||| % {
-              selector: $._config.openvoxCASelector,
+              selector: $._config.vxCadnoSelector,
             },
             'for': $._config.managedCertNeverIssuedFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
@@ -1133,7 +1133,7 @@
             },
           },
           {
-            alert: 'OpenVoxCAManagedCertificateReissueFailing',
+            alert: 'VxCadnoManagedCertificateReissueFailing',
             // The latest attempt to reconcile a managed certificate failed and
             // nothing has succeeded since (#679). The case this exists for is
             // an entry that has issued before: a failed store write revokes
@@ -1162,14 +1162,14 @@
             // Per replica, like the gauge: every replica reconciles every
             // entry, and a replica that loses the subject lock reads what the
             // winner wrote, which reads as success.
-            expr: 'openvoxca_managed_certificate_reconcile_failing{%(selector)s} == 1' % {
-              selector: $._config.openvoxCASelector,
+            expr: 'vx_cadno_managed_certificate_reconcile_failing{%(selector)s} == 1' % {
+              selector: $._config.vxCadnoSelector,
             },
             'for': $._config.managedCertReissueFailingFor,
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'A managed certificate is failing to reissue.',
-              description: 'openvox-ca on {{ $labels.instance }} has failed to reconcile the managed certificate {{ $labels.subject }} for at least %(managedCertReissueFailingFor)s (openvoxca_managed_certificate_reconcile_failing). If it has issued before, the previous certificate is still in service, but it will not be renewed and the expiry alerts take over as it ages. openvox-ca retries on a backoff of up to a day, and a failed store write revokes the certificate it had just signed each time. Check the openvox-ca logs for "Managed certificate not reconciled", and for "Not reissuing a managed certificate yet", whose retry_in says when it will next try, then for the store it writes to -- a Secret refused by RBAC, an unadoptable Secret, or a directory that does not exist or is read-only. If every managed certificate fires at once beside OpenVoxCAScrapeFailing, the cause is openvox-ca\'s own storage instead: each pass takes a lock there. Fixing the store clears this only at the next attempt; restarting openvox-ca retries at once.' % { managedCertReissueFailingFor: $._config.managedCertReissueFailingFor },
+              description: 'openvox-ca on {{ $labels.instance }} has failed to reconcile the managed certificate {{ $labels.subject }} for at least %(managedCertReissueFailingFor)s (vx_cadno_managed_certificate_reconcile_failing). If it has issued before, the previous certificate is still in service, but it will not be renewed and the expiry alerts take over as it ages. openvox-ca retries on a backoff of up to a day, and a failed store write revokes the certificate it had just signed each time. Check the openvox-ca logs for "Managed certificate not reconciled", and for "Not reissuing a managed certificate yet", whose retry_in says when it will next try, then for the store it writes to -- a Secret refused by RBAC, an unadoptable Secret, or a directory that does not exist or is read-only. If every managed certificate fires at once beside VxCadnoScrapeFailing, the cause is openvox-ca\'s own storage instead: each pass takes a lock there. Fixing the store clears this only at the next attempt; restarting openvox-ca retries at once.' % { managedCertReissueFailingFor: $._config.managedCertReissueFailingFor },
             },
           },
         ],

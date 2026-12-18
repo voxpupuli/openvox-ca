@@ -332,7 +332,7 @@ type KeyProvider struct {
 	key   string
 }
 
-// authenticatedDesc describes openvoxca_openbao_authenticated, which the
+// authenticatedDesc describes vx_cadno_openbao_authenticated, which the
 // KeyProvider reports as a prometheus.Collector.
 var authenticatedDesc = prometheus.NewDesc(
 	constants.OpenBaoAuthenticatedMetric,

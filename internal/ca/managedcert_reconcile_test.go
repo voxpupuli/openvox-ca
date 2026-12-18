@@ -1205,7 +1205,7 @@ var _ = Describe("Reconciling a managed certificate", func() {
 		Expect(store.HasCert(ctx, subject)).To(BeFalse(), "nothing may be signed on this path")
 	})
 
-	// The series OpenVoxCAManagedCertificateReissueFailing reads (#679). It
+	// The series VxCadnoManagedCertificateReissueFailing reads (#679). It
 	// has to say "still failing" for an entry whose predecessor is still in
 	// service and whose passes the backoff is withholding, which is the one
 	// state nothing else reports until the expiry alerts take over.
@@ -1410,7 +1410,7 @@ var _ = Describe("Reconciling a managed certificate", func() {
 			Expect(refusing.refused).To(BeNumerically(">", 0),
 				"the fixture must actually have refused the CRL lock")
 			Expect(myCA.SupersedeFailures()).To(Equal(before+1),
-				"openvoxca_supersede_failures_total must count a rollback revocation that failed")
+				"vx_cadno_supersede_failures_total must count a rollback revocation that failed")
 		})
 
 		It("still revokes it when the store write exhausted the pass's deadline", func() {
@@ -1565,7 +1565,7 @@ var _ = Describe("Reconciling a managed certificate", func() {
 			Expect(revoked).To(BeTrue())
 			Expect(myCA.SupersedeFailures()).To(BeZero(),
 				"a revocation that succeeded must not count as a supersede failure; "+
-					"OpenVoxCASupersedeFailing fires on one")
+					"VxCadnoSupersedeFailing fires on one")
 		})
 
 		It("counts an inline revocation that fails, and keeps the replacement", func() {
@@ -1581,7 +1581,7 @@ var _ = Describe("Reconciling a managed certificate", func() {
 			Expect(issued).To(BeTrue())
 			Expect(fake.stored().SerialNumber).NotTo(Equal(predecessor.SerialNumber))
 			Expect(myCA.SupersedeFailures()).To(Equal(before+1),
-				"openvoxca_supersede_failures_total must count an immediate revocation that failed")
+				"vx_cadno_supersede_failures_total must count an immediate revocation that failed")
 		})
 
 		It("does not put a foreign certificate's serial on our CRL", func() {

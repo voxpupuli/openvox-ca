@@ -915,7 +915,7 @@ func (c *CA) recordSaveOutcome(subject string, now time.Time, failed bool) {
 
 // managedReconcileState holds, per subject, whether this process's latest
 // attempt to reconcile a managed certificate failed. Exposed as
-// openvoxca_managed_certificate_reconcile_failing.
+// vx_cadno_managed_certificate_reconcile_failing.
 //
 // A gauge of the latest outcome rather than a count of failures, because the
 // backoff above spaces a failing entry's attempts up to a day apart: a counter
@@ -949,7 +949,7 @@ func (c *CA) recordReconcileOutcome(subject string, failed bool) {
 // one. A pass the store-write backoff withholds leaves the value as it was,
 // which after a refused write is true: the entry is still failing, it is only
 // not being retried yet. The metrics exporter surfaces it as
-// openvoxca_managed_certificate_reconcile_failing.
+// vx_cadno_managed_certificate_reconcile_failing.
 func (c *CA) ManagedReconcileFailing() map[string]bool {
 	c.reconcileState.mu.Lock()
 	defer c.reconcileState.mu.Unlock()
@@ -1335,7 +1335,7 @@ func (c *CA) issueManagedUnderSubjectLock(ctx context.Context, m ManagedCert, re
 				// Counted into supersedeFailures whatever stopped it, the lock
 				// included, as supersedeReplacedAfter counts its immediate arm:
 				// a certificate this CA signed is left valid and nothing will
-				// retry it, so OpenVoxCASupersedeFailing has to fire on one
+				// retry it, so VxCadnoSupersedeFailing has to fire on one
 				// (#679). Say plainly what is left behind: a live certificate
 				// whose key is gone, which nothing else will retire before it
 				// expires.
@@ -1429,7 +1429,7 @@ func (c *CA) issueManagedUnderSubjectLock(ctx context.Context, m ManagedCert, re
 			// Counted already, into supersedeFailures on either path.
 			//
 			// The wording is the documented one, deliberately: docs/metrics.md
-			// tells an operator responding to OpenVoxCASupersedeFailing to grep
+			// tells an operator responding to VxCadnoSupersedeFailing to grep
 			// for "failed to retire replaced certificate" and retire what it
 			// names by serial. Renew, AutoRenew and RenewStored emit that
 			// string; another caller phrasing it differently is a path the

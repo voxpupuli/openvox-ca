@@ -808,12 +808,12 @@ networkPolicy:
 ```
 
 A [Jsonnet alerting mixin](https://github.com/voxpupuli/openvox-ca/tree/main/mixin) ships with the project for the expiry and
-export-failure alerts. Its selector is a fixed `job="openvox-ca"`, and the
+export-failure alerts. Its selector is a fixed `job="vx-cadno"`, and the
 chart leaves `metrics.serviceMonitor.jobLabel` empty so the Prometheus Operator
 derives `job` from the Service name.
 
-Those two only line up when the Service is named `openvox-ca`. **Set the
-mixin's `openvoxCASelector` to match your deployment** rather than reaching for
+Those two only line up when the Service is named `vx-cadno`. **Set the
+mixin's `vxCadnoSelector` to match your deployment** rather than reaching for
 `jobLabel` to force the job name: `job` has to stay distinct per release,
 because two releases of this chart may run side by side while a fleet migrates
 from one release to the other, and an alert that cannot say which one is failing
@@ -1259,8 +1259,8 @@ fetched on its own schedule; it now sets how often openvox-ca fetches. See
 **With `networkPolicy.egress` enabled, list the upstream in `egress.rules`.**
 The chart cannot derive a NetworkPolicy peer from a URL, so it does not try.
 A blocked fetch is reported, not silent: the entry fails, readiness is held on
-a store with no upstream CRL, and `OpenVoxCAUpstreamCRLNeverFetched` or
-`OpenVoxCAUpstreamCRLFetchFailing` names the URL. A held pod retries on a
+a store with no upstream CRL, and `VxCadnoUpstreamCRLNeverFetched` or
+`VxCadnoUpstreamCRLFetchFailing` names the URL. A held pod retries on a
 backoff that grows to `refresh_interval_sec`, and a changed `NetworkPolicy`
 does not roll the pods, so after adding the rule either wait for the next
 round or `kubectl rollout restart` the deployment.
@@ -1319,11 +1319,11 @@ the `crl-chain-refresh` job picks the change up within
 > **Never mount it with `subPath`.** A `subPath`-mounted ConfigMap or Secret
 > never receives updates: the file reads successfully forever and never changes,
 > so the whole feature becomes a silent no-op while every metric reports health.
-> `openvoxca_crl_chain_last_read_timestamp_seconds` advances exactly as it does on
+> `vx_cadno_crl_chain_last_read_timestamp_seconds` advances exactly as it does on
 > a healthy file, because the read genuinely does succeed — it is the *content*
 > that is frozen, and no metric distinguishes that from a file that is simply not
 > changing yet. What eventually catches it is the consequence:
-> `OpenVoxCAUpstreamCRLExpiringSoon` firing where `crl_chain.file` *is*
+> `VxCadnoUpstreamCRLExpiringSoon` firing where `crl_chain.file` *is*
 > configured is the `subPath` signature. By then the ancestors' CRLs are already
 > close to expiry: the warning comes when a tenth of a CRL's life is left, unless
 > you raise the mixin's `upstreamCRLExpiryWarningSeconds` floor.
@@ -1461,9 +1461,9 @@ config:
 ```
 
 Choose `name` for the operator who will meet it in an alert: it is the
-`client_ca` label on `openvoxca_client_crl_usable`,
-`openvoxca_client_crl_refusals_total` and
-`openvoxca_client_crl_last_reload_timestamp_seconds`, and the `client_ca` field
+`client_ca` label on `vx_cadno_client_crl_usable`,
+`vx_cadno_client_crl_refusals_total` and
+`vx_cadno_client_crl_last_reload_timestamp_seconds`, and the `client_ca` field
 on every log line about the entry. Startup refuses a duplicate.
 
 `allow_pp_cli_auth: true` **delegates admin admission to that CA** — every
@@ -1478,9 +1478,9 @@ conditions make one untrustworthy enough to refuse, and [the revocation
 section](configuration.md#revocation) lists them. What matters here is the shape
 they share — the previous set is kept, which is right for availability and
 invisible on every other series, because the retained CRLs are still being
-served. The signal is `openvoxca_client_crl_last_reload_timestamp_seconds` going
-stale, which `OpenVoxCAClientCRLStale` alerts on. Alert on `OpenVoxCAClientCRLUnusable` and
-`OpenVoxCAClientCRLRefusals` too: under `require` an entry with no current CRL
+served. The signal is `vx_cadno_client_crl_last_reload_timestamp_seconds` going
+stale, which `VxCadnoClientCRLStale` alerts on. Alert on `VxCadnoClientCRLUnusable` and
+`VxCadnoClientCRLRefusals` too: under `require` an entry with no current CRL
 rejects every one of its clients, and the first symptom is otherwise an
 agent-side 403 three layers away.
 

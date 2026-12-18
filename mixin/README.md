@@ -8,15 +8,15 @@ alerting rules for the openvox-ca exporter. It alerts on:
 - **administrative activity**: more than 25 subjects revoked or cleaned across
   the replicas of one openvox-ca deployment in five minutes, which is a
   compromised administrator credential or an operational mistake
-  (`OpenVoxCADestructiveOperationsHigh`, a warning; a bulk clean counts every
+  (`VxCadnoDestructiveOperationsHigh`, a warning; a bulk clean counts every
   subject it removes), and a clean that reported success while one of its steps
-  failed (`OpenVoxCACleanIncomplete`, a warning, by step);
+  failed (`VxCadnoCleanIncomplete`, a warning, by step);
 - an **OpenBao Transit** signer that has been unable to log in for five minutes
-  (`OpenVoxCAOpenBaoUnauthenticated`, critical, and only where the CA key is in
+  (`VxCadnoOpenBaoUnauthenticated`, critical, and only where the CA key is in
   [OpenBao](../docs/openbao-transit.md)). Once the token in hand expires,
   openvox-ca can sign nothing;
 - an isolated **signer that has stopped answering** the frontend for five
-  minutes while its process is still running (`OpenVoxCASignerUnresponsive`,
+  minutes while its process is still running (`VxCadnoSignerUnresponsive`,
   critical, for every key backend; silent under `--single-process`).
   Readiness does not consult the signer, and the CRL refresh signs only when
   the CRL is due (about every 20 days at the defaults), so nothing else reports
@@ -50,7 +50,7 @@ alerting rules for the openvox-ca exporter. It alerts on:
   brought in by `import --crl-chain`, with no `crl_chain.file` in sight. The four
   unlabelled counters are always exported and read zero without one, while the
   per-URL fetch series exist only for configured `crl_chain.urls` entries and
-  `openvoxca_crl_chain_last_read_timestamp_seconds` only where `crl_chain.file`
+  `vx_cadno_crl_chain_last_read_timestamp_seconds` only where `crl_chain.file`
   is set, which is what makes the never-fetched and never-opened cases alertable
   without firing across the whole fleet. None of it is fixable here —
   openvox-ca cannot re-sign another CA's list — so every remedy points at the
@@ -58,9 +58,9 @@ alerting rules for the openvox-ca exporter. It alerts on:
 
   One case has no rule and cannot have one: a `subPath` mount reads successfully
   forever, so it is indistinguishable from a healthy file on every series. It
-  surfaces as `OpenVoxCAUpstreamCRLExpiringSoon` where `crl_chain.file` is set.
+  surfaces as `VxCadnoUpstreamCRLExpiringSoon` where `crl_chain.file` is set.
 
-  **`OpenVoxCAUpstreamCRLRemoved` is a one-shot notification, not a standing
+  **`VxCadnoUpstreamCRLRemoved` is a one-shot notification, not a standing
   one.** The counter it watches increments once, at the evaluation where the
   ancestor drops out of the published chain; on every pass after that the
   ancestor is simply absent, so nothing increments again. The alert therefore
@@ -71,14 +71,14 @@ alerting rules for the openvox-ca exporter. It alerts on:
   The other four upstream rules are standing conditions and do re-fire.
 
   With [`crl_chain.urls`](../docs/configuration.md#fetching-upstream-crls),
-  three more rules name the failing URL: `OpenVoxCAUpstreamCRLFetchFailing`
+  three more rules name the failing URL: `VxCadnoUpstreamCRLFetchFailing`
   when an entry yields nothing usable on `crlChainFetchFailureThreshold` rounds
   in `crlChainFetchWindow` — a 200 carrying an error page, the wrong issuer's
   CRL, a stale mirror's or an expired one counts, not only a transport
   failure, and so does every entry at once when the CRLs they serve together
   would make the published chain larger than 4 MiB —
-  `OpenVoxCAUpstreamCRLNeverFetched` when one has not succeeded since
-  startup, and `OpenVoxCAUpstreamCRLFetchStale` when one has gone
+  `VxCadnoUpstreamCRLNeverFetched` when one has not succeeded since
+  startup, and `VxCadnoUpstreamCRLFetchStale` when one has gone
   `crlChainFetchStaleSeconds` without a usable CRL. The last fires on age
   alone, so it catches a fetch that has stopped counting anything; it is the
   timely signal, because the expiry warning is measured from `nextUpdate` and,
@@ -105,9 +105,9 @@ alerting rules for the openvox-ca exporter. It alerts on:
   — so a restart that overlaps it and the CRL refresh can count two; see
   `crlUpdateThreshold` below.
   A best-effort revocation openvox-ca does not retry, failing once, is reported
-  by a rule that fires on one: `OpenVoxCASupersedeFailing`, below, for a
+  by a rule that fires on one: `VxCadnoSupersedeFailing`, below, for a
   certificate a renewal or managed-certificate reissue replaced with immediate
-  revocation, and `OpenVoxCACleanIncomplete`, above, for one in a clean. See
+  revocation, and `VxCadnoCleanIncomplete`, above, for one in a clean. See
   [storage-retry alerts](../docs/metrics.md#storage-retry-alerts).
 - **CRL propagation** — a replica that cannot reload the stored CRL, or that
   keeps enforcing one behind it. On a shared backend each replica decides
@@ -156,13 +156,13 @@ alerting rules for the openvox-ca exporter. It alerts on:
 - **Client trust domains** in three rules, and only where
   [`client_ca`](../docs/configuration.md#trusting-client-certificates-from-another-ca)
   is configured. Two are critical because they mean clients of a foreign issuer
-  are being turned away: `OpenVoxCAClientCRLUnusable`, where an entry has no currently
+  are being turned away: `VxCadnoClientCRLUnusable`, where an entry has no currently
   valid CRL at all — every one expired, every one discarded as unverifiable, or
   every one discarded as partial-scope — which under the default `require`
   policy rejects every client of that issuer;
-  and `OpenVoxCAClientCRLRefusals`, which counts the refusals themselves rather than
+  and `VxCadnoClientCRLRefusals`, which counts the refusals themselves rather than
   inferring them, so it fires on the thing an operator would otherwise learn from
-  an agent-side 403 three layers away. The warning, `OpenVoxCAClientCRLStale`, is the
+  an agent-side 403 three layers away. The warning, `VxCadnoClientCRLStale`, is the
   early one: the entry's `crl_file` has not been applied for three refresh
   intervals, so the CRLs in use are still valid but revocations published since
   are not being honoured. None of it is fixable here — the remedy is at the
@@ -184,7 +184,7 @@ alerting rules for the openvox-ca exporter. It alerts on:
   with nothing to present, which is why they page under one name. An entry that
   is failing to renew has its own alert, below.
 - **Managed certificates failing to reissue**
-  (`OpenVoxCAManagedCertificateReissueFailing`, a warning) — an entry whose
+  (`VxCadnoManagedCertificateReissueFailing`, a warning) — an entry whose
   latest reconcile failed and has not succeeded for 30 minutes. A failed store
   write puts the previous certificate back, so the component keeps working, but
   it will not be renewed and the leaf expiry alerts would otherwise be the
@@ -210,13 +210,13 @@ network and scrape it from there. A matching Prometheus scrape config:
 
 ```yaml
 scrape_configs:
-  - job_name: openvox-ca
+  - job_name: vx-cadno
     static_configs:
       - targets: ['openvox-ca.internal:9140']
 ```
 
-The `job_name` must match `openvoxCASelector` in the mixin config (default
-`job="openvox-ca"`).
+The `job_name` must match `vxCadnoSelector` in the mixin config (default
+`job="vx-cadno"`).
 
 ## Rendering the alerts standalone
 
@@ -224,8 +224,8 @@ With [`jsonnet`](https://github.com/google/go-jsonnet) installed:
 
 ```sh
 jsonnet -S -e "std.manifestYamlDoc((import 'mixin.libsonnet').prometheusAlerts)" \
-  > openvox_ca_alerts.yaml
-promtool check rules openvox_ca_alerts.yaml
+  > vx_cadno_alerts.yaml
+promtool check rules vx_cadno_alerts.yaml
 ```
 
 ## Checking the rules
@@ -234,7 +234,7 @@ promtool check rules openvox_ca_alerts.yaml
 `check rules` for syntax and `test rules` against [`tests.yaml`](tests.yaml),
 then again with a one-day `upstreamCRLExpiryWarningSeconds` and a fraction of a fifth against
 [`tests-floor.yaml`](tests-floor.yaml), since that floor's part of
-`OpenVoxCAUpstreamCRLExpiringSoon` does nothing at its default of 0.
+`VxCadnoUpstreamCRLExpiringSoon` does nothing at its default of 0.
 `tests.yaml` covers the rules whose firing is not obvious from the PromQL: the
 ones built from set operators or a timing argument, and the plain leaf and CRL
 expiry thresholds, pinned for how they meet the exporter's hold on a failed
@@ -269,15 +269,15 @@ Then combine it with your overrides:
 
 ```jsonnet
 // mixin.jsonnet
-local openvoxca = (import 'vendor/openvox-ca/mixin.libsonnet') + {
+local vxcadno = (import 'vendor/openvox-ca/mixin.libsonnet') + {
   _config+:: {
-    openvoxCASelector: 'job="pki/openvox-ca"',
+    vxCadnoSelector: 'job="pki/vx-cadno"',
     caExpiryWarningSeconds: 45 * 24 * 3600,
   },
 };
 
 {
-  'openvox_ca_alerts.yaml': std.manifestYamlDoc(openvoxca.prometheusAlerts),
+  'vx_cadno_alerts.yaml': std.manifestYamlDoc(vxcadno.prometheusAlerts),
 }
 ```
 
@@ -289,29 +289,29 @@ jsonnet -J vendor -m . mixin.jsonnet
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `openvoxCASelector` | `job="openvox-ca"` | Label selector matching the exporter targets. |
+| `vxCadnoSelector` | `job="vx-cadno"` | Label selector matching the exporter targets. |
 | `alertLabels` | `{}` | Extra labels merged onto every alert (e.g. routing labels). |
 | `caExpiryWarningSeconds` | 30 days | CA certificate expiry warning threshold. |
 | `caExpiryCriticalSeconds` | 7 days | CA certificate expiry critical threshold. |
 | `crlExpiryWarningSeconds` | 3 days | CRL `NextUpdate` warning threshold. |
-| `upstreamCRLExpiryWarningFraction` | `0.1` | `OpenVoxCAUpstreamCRLExpiringSoon` fires once less than this fraction of an upstream CRL's own lifetime (`nextUpdate` − `thisUpdate`) remains. **Keep it below what each upstream has left when it re-signs**, or the alert fires before every re-sign: OpenBao and Vault with `auto_rebuild` leave a sixth of a 72-hour CRL, and a parent that re-signs a 30-day CRL weekly leaves three quarters. One that re-signs only inside a short overlap before `nextUpdate` leaves less: Active Directory Certificate Services at its default overlap (a tenth of the publication period, at most 12 hours) leaves at most 1/11, so the alert fires for hours before each re-sign of a weekly CRL and for days before each re-sign of a monthly one. Lengthen that CA's CRL overlap period, or set this below overlap ÷ (publication period + overlap). |
-| `upstreamCRLExpiryWarningSeconds` | `0` (off) | An absolute floor on that warning: it fires once less than the larger of the fraction's window and this remains. Set it where a person has to act on the warning — with `crl_chain.file` or an imported chain, this alert is the only sign that the refresh has stopped, and a tenth of a 30-day CRL is three days — and where an upstream's CRL lives 10 hours or less, since a tenth of that does not outlast `expiryFor`. It applies to every issuer, so a floor above a short-lived upstream's re-sign margin fires permanently for it. It is also the whole threshold where the lifetime cannot be worked out: an issuer with no `openvoxca_crl_chain_this_update_timestamp_seconds` series beside it, or a CRL whose `thisUpdate` is not before its `nextUpdate`. |
+| `upstreamCRLExpiryWarningFraction` | `0.1` | `VxCadnoUpstreamCRLExpiringSoon` fires once less than this fraction of an upstream CRL's own lifetime (`nextUpdate` − `thisUpdate`) remains. **Keep it below what each upstream has left when it re-signs**, or the alert fires before every re-sign: OpenBao and Vault with `auto_rebuild` leave a sixth of a 72-hour CRL, and a parent that re-signs a 30-day CRL weekly leaves three quarters. One that re-signs only inside a short overlap before `nextUpdate` leaves less: Active Directory Certificate Services at its default overlap (a tenth of the publication period, at most 12 hours) leaves at most 1/11, so the alert fires for hours before each re-sign of a weekly CRL and for days before each re-sign of a monthly one. Lengthen that CA's CRL overlap period, or set this below overlap ÷ (publication period + overlap). |
+| `upstreamCRLExpiryWarningSeconds` | `0` (off) | An absolute floor on that warning: it fires once less than the larger of the fraction's window and this remains. Set it where a person has to act on the warning — with `crl_chain.file` or an imported chain, this alert is the only sign that the refresh has stopped, and a tenth of a 30-day CRL is three days — and where an upstream's CRL lives 10 hours or less, since a tenth of that does not outlast `expiryFor`. It applies to every issuer, so a floor above a short-lived upstream's re-sign margin fires permanently for it. It is also the whole threshold where the lifetime cannot be worked out: an issuer with no `vx_cadno_crl_chain_this_update_timestamp_seconds` series beside it, or a CRL whose `thisUpdate` is not before its `nextUpdate`. |
 | `crlChainWindow` | `2h` | Window over which chain-refresh failures, discards, regressions and removals are counted (fetch failures have their own, below). Twice the default `crl_chain.refresh_interval_sec`, so that two increments are always in range: at exactly one interval a single unchanging fault fires, resolves and re-fires forever, because the older sample ages out before the next increment lands. Keep it at twice the interval if you change that setting. |
 | `crlChainFor` | `15m` | `for:` debounce for the upstream-chain and upstream-fetch alerts. |
-| `crlChainFetchStaleSeconds` | 3 hours | How long a `crl_chain.urls` entry may go without a usable, current CRL before `OpenVoxCAUpstreamCRLFetchStale` fires. A healthy entry is never older than about one interval, so it fires only once `crl_chain.refresh_interval_sec` exceeds this plus `crlChainFor`; the margin above one interval is what lets a failed round stay quiet. **Keep it at least twice the interval**, and raise it with that setting, which the mixin cannot see: at the default, an interval above about 97 minutes lets one failed round fire it, and one above about 3h15m fires between healthy rounds. Three times the default `crl_chain.refresh_interval_sec`. |
-| `crlChainFetchFailureThreshold` | `2` | Failed rounds of one `crl_chain.urls` entry within `crlChainFetchWindow` before `OpenVoxCAUpstreamCRLFetchFailing` fires. Two, so one blip that the 30-second retry recovers from stays quiet. The retries count as rounds — after 30 seconds, then a minute, then two — so an outage of an upstream that lasts more than about 30 seconds and overlaps a round reaches two at once, and once fired the alert holds until the window has passed the older failure: about three hours at the defaults, after the upstream has recovered. |
-| `crlChainFetchWindow` | `3h` | Window for `OpenVoxCAUpstreamCRLFetchFailing`. A persistent fault's backoff is capped at `crl_chain.refresh_interval_sec`, so it steps once per interval, and `increase()` sees only the steps after its first sample: **keep it at least `(crlChainFetchFailureThreshold + 1) x refresh_interval_sec`**, and raise it with that setting, which the mixin cannot see. At `threshold x interval` or less a fault that never clears flaps; the extra interval is margin for retries that land a little more than an interval apart. A fault that starts after a clean round still fires at any interval, because the backoff restarts at 30 seconds, but the alert cannot hold: at this default, an interval of 90 minutes or more flaps, and one of three hours or more resolves while the fault persists. `(2 + 1) x 1h` at the defaults. |
+| `crlChainFetchStaleSeconds` | 3 hours | How long a `crl_chain.urls` entry may go without a usable, current CRL before `VxCadnoUpstreamCRLFetchStale` fires. A healthy entry is never older than about one interval, so it fires only once `crl_chain.refresh_interval_sec` exceeds this plus `crlChainFor`; the margin above one interval is what lets a failed round stay quiet. **Keep it at least twice the interval**, and raise it with that setting, which the mixin cannot see: at the default, an interval above about 97 minutes lets one failed round fire it, and one above about 3h15m fires between healthy rounds. Three times the default `crl_chain.refresh_interval_sec`. |
+| `crlChainFetchFailureThreshold` | `2` | Failed rounds of one `crl_chain.urls` entry within `crlChainFetchWindow` before `VxCadnoUpstreamCRLFetchFailing` fires. Two, so one blip that the 30-second retry recovers from stays quiet. The retries count as rounds — after 30 seconds, then a minute, then two — so an outage of an upstream that lasts more than about 30 seconds and overlaps a round reaches two at once, and once fired the alert holds until the window has passed the older failure: about three hours at the defaults, after the upstream has recovered. |
+| `crlChainFetchWindow` | `3h` | Window for `VxCadnoUpstreamCRLFetchFailing`. A persistent fault's backoff is capped at `crl_chain.refresh_interval_sec`, so it steps once per interval, and `increase()` sees only the steps after its first sample: **keep it at least `(crlChainFetchFailureThreshold + 1) x refresh_interval_sec`**, and raise it with that setting, which the mixin cannot see. At `threshold x interval` or less a fault that never clears flaps; the extra interval is margin for retries that land a little more than an interval apart. A fault that starts after a clean round still fires at any interval, because the backoff restarts at 30 seconds, but the alert cannot hold: at this default, an interval of 90 minutes or more flaps, and one of three hours or more resolves while the fault persists. `(2 + 1) x 1h` at the defaults. |
 | `clientCRLRefusalWindow` | `1h` | Window over which client-CRL refusals are counted. Event-driven, so unlike the gauge it is not coupled to `client_crl_refresh_interval_sec`. |
-| `clientCRLUnusableFor` | `10m` | Shared `for:` debounce for `OpenVoxCAClientCRLUnusable`, `OpenVoxCAClientCRLRefusals` and `OpenVoxCAClientCRLStale`. Raising it to stop the gauge flapping across a refresh pass also delays the event-driven refusals page, which is the immediate one. For the *gauge* rule the detection latency is `client_crl_refresh_interval_sec` **plus** this, since the gauge is only recomputed on the refresh pass; the refusals rule is event-driven and not subject to that. |
-| `clientCRLStaleSeconds` | `3h` | How long an entry may go without its `crl_file` being applied before `OpenVoxCAClientCRLStale` fires. Three refresh passes at the 1h default, so a single transient read error does not page — which means it assumes that default: **raise it alongside any increase to `client_crl_refresh_interval_sec`**, or the rule fires permanently on a healthy deployment. |
+| `clientCRLUnusableFor` | `10m` | Shared `for:` debounce for `VxCadnoClientCRLUnusable`, `VxCadnoClientCRLRefusals` and `VxCadnoClientCRLStale`. Raising it to stop the gauge flapping across a refresh pass also delays the event-driven refusals page, which is the immediate one. For the *gauge* rule the detection latency is `client_crl_refresh_interval_sec` **plus** this, since the gauge is only recomputed on the refresh pass; the refusals rule is event-driven and not subject to that. |
+| `clientCRLStaleSeconds` | `3h` | How long an entry may go without its `crl_file` being applied before `VxCadnoClientCRLStale` fires. Three refresh passes at the 1h default, so a single transient read error does not page — which means it assumes that default: **raise it alongside any increase to `client_crl_refresh_interval_sec`**, or the rule fires permanently on a healthy deployment. |
 | `leafExpiryWarningSeconds` | 7 days | Leaf certificate expiry warning threshold. A managed certificate with no `renew_before` and a lifetime under 21 days, whether from its `ttl` or inherited, renews inside it; see [configuration.md](../docs/configuration.md#the-certificate). |
 | `leafExpiryCriticalSeconds` | 1 day | Leaf certificate expiry critical threshold. |
 | `pendingFor` | `1h` | How long a request may stay pending before alerting. |
-| `destructiveOpsWindow` | `5m` | Window over which `OpenVoxCADestructiveOperationsHigh` sums revocations and cleans across the replicas of one openvox-ca deployment. |
-| `destructiveOpsThreshold` | `25` | Subjects revoked or cleaned within `destructiveOpsWindow` above which `OpenVoxCADestructiveOperationsHigh` fires: openvox-ca's per-client warning rate (more than 5 a minute) carried over to the whole deployment on average. A burst of up to 25 in one minute stays under it, where the per-client warning fires at the sixth; lower it, or shorten `destructiveOpsWindow`, if that matters. Raise it where routine work cleans nodes in bulk. |
-| `cleanFailureWindow` | `1h` | How long one failed clean step keeps `OpenVoxCACleanIncomplete` firing. |
-| `signerUnresponsiveFor` | `5m` | `for:` dwell for `OpenVoxCASignerUnresponsive`. The frontend asks the signer once per scrape and waits five seconds, so one slow answer costs one scrape; this keeps that from paging. |
-| `openBaoUnauthenticatedFor` | `5m` | `for:` dwell for `OpenVoxCAOpenBaoUnauthenticated`. The signer retries a failed login every five seconds, whether the login was its own or one a request prompted, so this is about sixty attempts. |
+| `destructiveOpsWindow` | `5m` | Window over which `VxCadnoDestructiveOperationsHigh` sums revocations and cleans across the replicas of one openvox-ca deployment. |
+| `destructiveOpsThreshold` | `25` | Subjects revoked or cleaned within `destructiveOpsWindow` above which `VxCadnoDestructiveOperationsHigh` fires: openvox-ca's per-client warning rate (more than 5 a minute) carried over to the whole deployment on average. A burst of up to 25 in one minute stays under it, where the per-client warning fires at the sixth; lower it, or shorten `destructiveOpsWindow`, if that matters. Raise it where routine work cleans nodes in bulk. |
+| `cleanFailureWindow` | `1h` | How long one failed clean step keeps `VxCadnoCleanIncomplete` firing. |
+| `signerUnresponsiveFor` | `5m` | `for:` dwell for `VxCadnoSignerUnresponsive`. The frontend asks the signer once per scrape and waits five seconds, so one slow answer costs one scrape; this keeps that from paging. |
+| `openBaoUnauthenticatedFor` | `5m` | `for:` dwell for `VxCadnoOpenBaoUnauthenticated`. The signer retries a failed login every five seconds, whether the login was its own or one a request prompted, so this is about sixty attempts. |
 | `crlUpdateWindow` | `3h` | Window over which CRL-update failures are counted (the metric is a restart-resetting counter). The CRL refresh job takes the CRL lock and reads the stored CRL on every pass, so a CRL that stays unreadable, or whose lock cannot be taken, fails at least once per `crl_refresh_interval_sec` (1h by default); one that reads but cannot be written counts only when openvox-ca tries to amend it. Keep the window at least `crlUpdateThreshold` + 1 intervals: at exactly the threshold a persistent fault flaps, and below it the alert never fires. Raise it alongside that setting. |
 | `crlUpdateThreshold` | `2` | Failures within `crlUpdateWindow` before the CRL-update-failure alert fires. Above one so that a backend restart costing a single amendment stays silent. With `crl_chain.file` or `crl_chain.urls` set, that job counts into the same counter once per `crl_chain.refresh_interval_sec` — the file's refresh pass, or a fetch round whose merge failed, which waits the full interval rather than retrying sooner — so a restart that overlaps both it and the CRL refresh counts two and fires; set this to `3`, and `crlUpdateWindow` to `4h`, if you want those silent. Those numbers assume the hourly default: at a shorter interval that job counts more often (at 900 seconds, a storage outage longer than about 15 minutes reaches two from it alone), so raise the threshold to match. The one exception is a fresh store held unready for `crl_chain.urls`, whose failed merges keep the backoff a failed entry gets (30 seconds, doubling up to the interval): a restart there can count several. |
 | `crlUpdateFor` | `15m` | `for:` debounce for the CRL-update-failure alert. Once the threshold is crossed `increase()` stays above it until the window passes the older failures, so this delays the alert rather than filtering a transient. |
@@ -321,14 +321,14 @@ jsonnet -J vendor -m . mixin.jsonnet
 | `ocspIndexSyncWindow` | `30m` | Window over which OCSP-index-reload failures are counted (the metric is a restart-resetting counter). Keep it at least `ocspIndexSyncThreshold` + 1 times `ocsp_index_sync_interval_sec` (5m by default), and raise it alongside that setting, or the alert can never fire. |
 | `ocspIndexSyncThreshold` | `3` | Failed passes within `ocspIndexSyncWindow` before the OCSP-index-reload-failure alert fires. A backend restart costs one. |
 | `ocspIndexSyncFor` | `5m` | `for:` debounce for the OCSP-index-reload-failure alert. As with `crlUpdateFor`, this delays the alert once the threshold is crossed rather than filtering a transient. |
-| `inventoryTamperWindow` | `1h` | Window over which inventory tamper detections are counted (the metric is a restart-resetting counter), and so how long one detection keeps `OpenVoxCAInventoryTampered` firing. Keep it at least twice `inventory_verify_interval_sec`: a persisting mismatch counts once per pass, and a window near the interval lets the alert resolve and re-fire between passes. |
+| `inventoryTamperWindow` | `1h` | Window over which inventory tamper detections are counted (the metric is a restart-resetting counter), and so how long one detection keeps `VxCadnoInventoryTampered` firing. Keep it at least twice `inventory_verify_interval_sec`: a persisting mismatch counts once per pass, and a window near the interval lets the alert resolve and re-fire between passes. |
 | `inventoryUnreadableWindow` | `30m` | Window over which failed inventory reads by the periodic verification are counted. Must hold `inventoryUnreadableThreshold` + 1 intervals of `inventory_verify_interval_sec` (5m by default); widen it alongside a longer interval, or the alert can never fire. |
-| `inventoryUnreadableThreshold` | `3` | Failed reads in the window that raise `OpenVoxCAInventoryUnreadable`. A backend restart costs one failed pass and a ten-minute outage two, so neither fires it; an inventory that cannot be read at all crosses it 10 to 15 minutes in. |
-| `inventoryUnreadableFor` | `5m` | `for:` dwell for `OpenVoxCAInventoryUnreadable` once the threshold is crossed. It delays the warning; `increase()` then stays above the threshold until the window rolls past the oldest counted failure. |
+| `inventoryUnreadableThreshold` | `3` | Failed reads in the window that raise `VxCadnoInventoryUnreadable`. A backend restart costs one failed pass and a ten-minute outage two, so neither fires it; an inventory that cannot be read at all crosses it 10 to 15 minutes in. |
+| `inventoryUnreadableFor` | `5m` | `for:` dwell for `VxCadnoInventoryUnreadable` once the threshold is crossed. It delays the warning; `increase()` then stays above the threshold until the window rolls past the oldest counted failure. |
 | `crlLagFor` | `10m` | How long a replica may keep enforcing a CRL behind the stored one before it is paged on. Raise it if you have raised `crl_sync_interval_sec`. |
 | `k8sExportNotRunningFor` | `30m` | How long a configured export target may go with no apply attempt at all before alerting. Only has to outlast a slow start: the counters reset on restart and the startup export runs immediately. |
 | `k8sExportFailingFor` | `15m` | How long a target's most recent apply may stay failed before alerting. Keep it above openvox-ca's export retry interval, a compile-time constant of two minutes: below that, every blip the retry would have cleared by itself pages. It cannot reach a target that fails once and succeeds on retry every cycle — see [metrics](../docs/metrics.md) for the query that can. |
-| `fileExportStaleAfterSeconds` | 600 (10 minutes) | How long a file export target may go without a sync that confirms it current before `OpenVoxCAFileExportStale` counts it stale. openvox-ca syncs every `file_export.interval_sec` (60s by default, at most 300s), so keep this at least twice that ceiling; a spec in `internal/fileexport` fails if it drops below. |
+| `fileExportStaleAfterSeconds` | 600 (10 minutes) | How long a file export target may go without a sync that confirms it current before `VxCadnoFileExportStale` counts it stale. openvox-ca syncs every `file_export.interval_sec` (60s by default, at most 300s), so keep this at least twice that ceiling; a spec in `internal/fileexport` fails if it drops below. |
 | `fileExportStaleFor` | `5m` | `for:` dwell on top of the threshold. Together they page 15 minutes after the last confirmed sync, and 5 minutes after openvox-ca starts when a target has never synced. |
 | `managedCertNeverIssuedFor` | `1h` | How long a configured managed certificate may go without ever being issued before alerting. Deliberately longer than one reconcile interval: every remedy is manual, and a certificate nothing has yet is not an emergency in the first hour of an install. Raise it if you have raised `managed_cert_interval_sec`. |
 | `managedCertReissueFailingFor` | `30m` | How long a managed certificate's latest reconcile may stay failed before alerting. Outlasts one reconcile interval (`managed_cert_interval_sec`, 15 minutes by default) so the free retry of a single failure does not fire it; raise it if you raise that interval. |
@@ -339,21 +339,21 @@ jsonnet -J vendor -m . mixin.jsonnet
 ### How the upstream CRL expiry warning combines its two keys
 
 `upstreamCRLExpiryWarningFraction` and `upstreamCRLExpiryWarningSeconds` meet
-in one expression. At the defaults, `OpenVoxCAUpstreamCRLExpiringSoon` renders
+in one expression. At the defaults, `VxCadnoUpstreamCRLExpiringSoon` renders
 as:
 
 ```promql
-openvoxca_crl_chain_next_update_timestamp_seconds{job="openvox-ca"} - time()
+vx_cadno_crl_chain_next_update_timestamp_seconds{job="vx-cadno"} - time()
   < (
       0.1 * (
-        openvoxca_crl_chain_next_update_timestamp_seconds{job="openvox-ca"}
-        - openvoxca_crl_chain_this_update_timestamp_seconds{job="openvox-ca"}
+        vx_cadno_crl_chain_next_update_timestamp_seconds{job="vx-cadno"}
+        - vx_cadno_crl_chain_this_update_timestamp_seconds{job="vx-cadno"}
       ) > 0
     or
-      0 * openvoxca_crl_chain_next_update_timestamp_seconds{job="openvox-ca"} + 0
+      0 * vx_cadno_crl_chain_next_update_timestamp_seconds{job="vx-cadno"} + 0
   )
 and
-openvoxca_crl_chain_next_update_timestamp_seconds{job="openvox-ca"} - time() > 0
+vx_cadno_crl_chain_next_update_timestamp_seconds{job="vx-cadno"} - time() > 0
 ```
 
 The bracket is max(fraction × lifetime, floor) in PromQL. A floor of N replaces
@@ -362,8 +362,8 @@ the `0` the first arm is compared against and the `0` added in the second; the
 fraction's window for every issuer where that window is larger than the floor.
 `or` supplies the floor for every other issuer: where the window is smaller, and
 where it cannot be worked out because the issuer has no
-`openvoxca_crl_chain_this_update_timestamp_seconds` series. So if the warning
+`vx_cadno_crl_chain_this_update_timestamp_seconds` series. So if the warning
 stays silent where you expect it, check that openvox-ca exports that series for
 the issuer: without it only the floor applies, and at its default of 0 the
 warning never fires. The last line keeps an expired CRL to
-`OpenVoxCAUpstreamCRLExpired`.
+`VxCadnoUpstreamCRLExpired`.

@@ -72,7 +72,7 @@ rule wins.
    work against), or that must reach every replica before a feature is turned
    on, says so in its release notes.
 5. **Metrics**, which are what to alert on. The name and label names of every
-   `openvoxca_*` series, the label values the shipped alerts or the
+   `vx_cadno_*` series, the label values the shipped alerts or the
    documentation filter on, such as `reason="tampered"` and the `state` values,
    and the condition each series and label value counts, as
    [the metrics reference](../metrics.md) describes it. Renaming or removing

@@ -104,7 +104,7 @@ type Service struct {
 // newRuntimeGatherer returns the registry the signer's Metrics answers from:
 // the standard Go collector, plus whatever the key provider reports about its
 // own session (extra; today only an OpenBao Transit provider's
-// openvoxca_openbao_authenticated, which only this process can see, since the
+// vx_cadno_openbao_authenticated, which only this process can see, since the
 // token manager runs here). Its process_* series are read from /proc by the
 // frontend instead, which keeps working when this RPC does not -- a wedged
 // signer is exactly when its resident memory matters.

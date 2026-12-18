@@ -64,6 +64,31 @@ names do not carry the project's name.
   with the default manager, its fields are released at every export, so give
   one of them a `field_manager` of its own.
 
+### Metrics and alerts
+
+- Every metric is renamed from `openvoxca_*` to `vx_cadno_*`: for example,
+  `openvoxca_ca_ready` is now `vx_cadno_ca_ready`. Prometheus stores the new
+  names as new series, so the history recorded before the upgrade stays under
+  the old names. Edit every dashboard, recording rule and alerting rule of
+  your own that names an `openvoxca_` metric; the mixin can only update its
+  own rules. A query that has to span the upgrade can match both names, as in
+  `{__name__=~"(openvoxca|vx_cadno)_ca_ready"}`.
+- The [alerting mixin](https://github.com/voxpupuli/openvox-ca/tree/main/mixin)'s
+  alerts are renamed from `OpenVoxCA*` to `VxCadno*`: for example,
+  `OpenVoxCACRLExpired` is now `VxCadnoCRLExpired`. Its rule groups are renamed
+  from `openvox-ca-*` to `vx-cadno-*`. Update any Alertmanager route,
+  inhibition or silence that matches on `alertname`.
+- The mixin's `_config.openvoxCASelector` is now `vxCadnoSelector`. Rendering
+  the mixin with the old key still set fails, with an error naming the new one,
+  rather than ignoring your override.
+- The mixin's default selector is now `job="vx-cadno"`. The `job` label is
+  yours, not openvox-ca's: it is the scrape job's name or, with the Helm
+  chart's ServiceMonitor, the Service's, which follows the release name. An
+  upgrade does not change it. If you relied on the default and your job is
+  still `openvox-ca`, set `vxCadnoSelector: 'job="openvox-ca"'`, or rename the
+  job. Miss this and no alert matches your targets except
+  `VxCadnoExporterDown`, which fires because it finds none.
+
 ### Outbound requests
 
 Requests openvox-ca makes, such as fetching upstream CRLs from

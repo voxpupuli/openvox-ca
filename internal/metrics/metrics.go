@@ -69,15 +69,15 @@ type runtimeSource struct {
 //     (process_*), both labelled RoleLabel=role, since in the default
 //     deployment they describe one process of three (see AddProcess and
 //     AddRuntime for the other two),
-//   - build-info (openvoxca_build_info via the version collector is omitted; the
+//   - build-info (vx_cadno_build_info via the version collector is omitted; the
 //     Go collector already exposes go_info),
-//   - the CA/CRL/leaf certificate collector (openvoxca_*), and
-//   - HTTP server request metrics (openvoxca_http_*), applied to whatever handler
+//   - the CA/CRL/leaf certificate collector (vx_cadno_*), and
+//   - HTTP server request metrics (vx_cadno_http_*), applied to whatever handler
 //     is wrapped with InstrumentHandler.
 //
 // Together these cover both the "usual" Go web-application metrics and the
 // CA-specific certificate/CRL series. opts are handed to the CA collector. The
-// openvoxca_* series carry no role: they describe the CA, not a process.
+// vx_cadno_* series carry no role: they describe the CA, not a process.
 func NewExporter(c *ca.CA, role string, opts ...Option) *Exporter {
 	reg := prometheus.NewRegistry()
 
@@ -142,8 +142,8 @@ func (e *Exporter) AddProcess(role string, pid int) {
 // role is the exporter's to assign, not the other process's to claim. The one
 // exception is constants.OpenBaoAuthenticatedMetric, which the signer reports
 // when it holds an OpenBao Transit session and which is kept as sent, without
-// a role: like every openvoxca_* series it describes the CA, not a process. No
-// other openvoxca_* family is taken, so a source cannot shadow the exporter's
+// a role: like every vx_cadno_* series it describes the CA, not a process. No
+// other vx_cadno_* family is taken, so a source cannot shadow the exporter's
 // own. A source
 // that fails is logged, as sibling=role, and left out of that scrape, so a
 // wedged signer costs its own series and nothing else.
@@ -237,7 +237,7 @@ func (e *Exporter) Handler() http.Handler {
 }
 
 // InstrumentHandler wraps next so that every request it serves is counted and
-// timed into the openvoxca_http_* metrics. Only the request method and response
+// timed into the vx_cadno_http_* metrics. Only the request method and response
 // status code are used as labels — never the URL path — because Puppet CA paths
 // embed per-node subjects (e.g. /certificate_status/<hostname>) and would
 // otherwise explode metric cardinality.

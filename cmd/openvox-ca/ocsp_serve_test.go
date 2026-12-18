@@ -158,22 +158,22 @@ var _ = Describe("the serve command's /ocsp", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(body).To(Equal(xocsp.TryLaterErrorResponse))
 
-			Eventually(scrape).Should(ContainSubstring("\nopenvoxca_ocsp_rate_limited_total 1\n"))
+			Eventually(scrape).Should(ContainSubstring("\nvx_cadno_ocsp_rate_limited_total 1\n"))
 			// The served responder keeps its index series, which pins the
 			// exporter's options from the other side.
-			Expect(scrape(Default)).To(ContainSubstring("openvoxca_ocsp_index_serials"))
+			Expect(scrape(Default)).To(ContainSubstring("vx_cadno_ocsp_index_serials"))
 		})
 
 		It("exports no rate-limit counter while the responder is off", func() {
 			startServe(config("metrics_listen: " + metricsAddr + "\n"))
 
-			Eventually(scrape).Should(ContainSubstring("openvoxca_ca_ready"),
+			Eventually(scrape).Should(ContainSubstring("vx_cadno_ca_ready"),
 				"precondition: the exporter is serving")
-			Expect(scrape(Default)).NotTo(ContainSubstring("openvoxca_ocsp_rate_limited_total"))
+			Expect(scrape(Default)).NotTo(ContainSubstring("vx_cadno_ocsp_rate_limited_total"))
 			// The exporter is built with metricsOptions(cfg), not bare: the
 			// metricsOptions table pins the mapping, this its call site.
-			Expect(scrape(Default)).NotTo(ContainSubstring("openvoxca_ocsp_index_serials"))
-			Expect(scrape(Default)).NotTo(ContainSubstring("openvoxca_ocsp_index_sync_failures_total"))
+			Expect(scrape(Default)).NotTo(ContainSubstring("vx_cadno_ocsp_index_serials"))
+			Expect(scrape(Default)).NotTo(ContainSubstring("vx_cadno_ocsp_index_sync_failures_total"))
 		})
 	})
 })
@@ -213,7 +213,7 @@ var _ = DescribeTable("metricsOptions: the OCSP index series",
 		myCA := ca.New(storage.New(GinkgoT().TempDir()), ca.AutosignConfig{Mode: "off"}, "ca.example.com")
 		exporter := metrics.NewExporter(myCA, roleSingleProcess, metricsOptions(&serverConfig{EnableOCSP: enabled})...)
 		names := gatheredNames(exporter.Registry())
-		for _, name := range []string{"openvoxca_ocsp_index_serials", "openvoxca_ocsp_index_sync_failures_total"} {
+		for _, name := range []string{"vx_cadno_ocsp_index_serials", "vx_cadno_ocsp_index_sync_failures_total"} {
 			if exported {
 				Expect(names).To(ContainElement(name))
 			} else {

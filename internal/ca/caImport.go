@@ -405,8 +405,8 @@ func importCAMaterial(ctx context.Context, store *storage.StorageService, certBu
 		// about to be published, and an import that changes nothing still leaves
 		// a lapsed ancestor being served to every agent. This warning is the
 		// detector at import time; once a server runs, the per-issuer
-		// openvoxca_crl_chain_next_update_timestamp_seconds series and its
-		// OpenVoxCAUpstreamCRL* expiry alerts are the standing one.
+		// vx_cadno_crl_chain_next_update_timestamp_seconds series and its
+		// VxCadnoUpstreamCRL* expiry alerts are the standing one.
 		if len(plan) > 1 {
 			warnAboutAncestors(plan[1:])
 		}

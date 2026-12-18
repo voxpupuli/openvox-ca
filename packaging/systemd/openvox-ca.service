@@ -156,7 +156,7 @@ Group=puppet
 # presents, so an unwritable store is fatal and openvox-ca refuses to start.
 # A file_export target (docs/file-export.md) needs its directory granted too;
 # one that cannot be written is logged and retried every interval, and
-# OpenVoxCAFileExportStale fires, but openvox-ca keeps serving.
+# VxCadnoFileExportStale fires, but openvox-ca keeps serving.
 #
 # A cadir OpenVox Server may take back needs this unit to run as OpenVox
 # Server's user, which User=puppet above already does; see "Sharing the cadir

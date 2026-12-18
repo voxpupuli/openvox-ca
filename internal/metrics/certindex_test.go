@@ -47,10 +47,10 @@ import (
 // The leaf families, which on a backend with a certificate index the collector
 // reads from the index rather than from each stored certificate (#435).
 var leafFamilies = []string{
-	"openvoxca_leaf_certificate_info",
-	"openvoxca_leaf_certificate_not_before_timestamp_seconds",
-	"openvoxca_leaf_certificate_not_after_timestamp_seconds",
-	"openvoxca_leaf_certificates",
+	"vx_cadno_leaf_certificate_info",
+	"vx_cadno_leaf_certificate_not_before_timestamp_seconds",
+	"vx_cadno_leaf_certificate_not_after_timestamp_seconds",
+	"vx_cadno_leaf_certificates",
 }
 
 var _ = Describe("Collector over a certificate index", func() {
@@ -157,13 +157,13 @@ var _ = Describe("Collector over a certificate index", func() {
 			Expect(seriesOf(viaIndex, name)).To(Equal(seriesOf(viaScan, name)),
 				"%s must not depend on which path produced it", name)
 		}
-		Expect(viaIndex.findByLabels("openvoxca_leaf_certificate_info",
+		Expect(viaIndex.findByLabels("vx_cadno_leaf_certificate_info",
 			map[string]string{"subject": "legacy-node", "serial": "A1B", "state": "signed"})).NotTo(BeNil())
-		Expect(viaIndex.findByLabels("openvoxca_leaf_certificate_info",
+		Expect(viaIndex.findByLabels("vx_cadno_leaf_certificate_info",
 			map[string]string{"subject": "revoked-node", "state": "revoked"})).NotTo(BeNil())
-		Expect(viaIndex.findByLabels("openvoxca_leaf_certificate_info",
+		Expect(viaIndex.findByLabels("vx_cadno_leaf_certificate_info",
 			map[string]string{"subject": "pending-node", "state": "requested"})).NotTo(BeNil())
-		Expect(viaIndex.findByLabels("openvoxca_leaf_certificate_info",
+		Expect(viaIndex.findByLabels("vx_cadno_leaf_certificate_info",
 			map[string]string{"subject": "cleaned-node"})).To(BeNil(), "a cleaned certificate is not live")
 	})
 
@@ -176,7 +176,7 @@ var _ = Describe("Collector over a certificate index", func() {
 		counter.reads.Store(0)
 		g := gather(metrics.NewCollector(myCA))
 		Expect(counter.reads.Load()).To(Equal(int64(1)))
-		notAfter := g.findByLabels("openvoxca_leaf_certificate_not_after_timestamp_seconds",
+		notAfter := g.findByLabels("vx_cadno_leaf_certificate_not_after_timestamp_seconds",
 			map[string]string{"subject": "rowless-node", "serial": "B00", "state": "signed"})
 		Expect(notAfter).NotTo(BeNil())
 		Expect(gaugeValue(notAfter)).To(Equal(float64(rowless.NotAfter.Unix())))
@@ -202,7 +202,7 @@ var _ = Describe("Collector over a certificate index", func() {
 			counter.reads.Store(0)
 			g := gather(metrics.NewCollector(myCA))
 			Expect(counter.reads.Load()).To(Equal(int64(1)))
-			notAfter := g.findByLabels("openvoxca_leaf_certificate_not_after_timestamp_seconds",
+			notAfter := g.findByLabels("vx_cadno_leaf_certificate_not_after_timestamp_seconds",
 				map[string]string{"subject": "unparsed-node", "serial": "C00"})
 			Expect(notAfter).NotTo(BeNil(), "a row that will not parse must not cost the certificate its series")
 			Expect(gaugeValue(notAfter)).To(Equal(float64(cert.NotAfter.Unix())))
@@ -255,7 +255,7 @@ var _ = Describe("Collector over a certificate index", func() {
 
 		counter.reads.Store(0)
 		g := gather(metrics.NewCollector(myCA))
-		Expect(gaugeValue(g.findUnlabelled("openvoxca_collector_scrape_success"))).To(Equal(0.0))
+		Expect(gaugeValue(g.findUnlabelled("vx_cadno_collector_scrape_success"))).To(Equal(0.0))
 		Expect(counter.reads.Load()).To(BeZero(), "an unreadable index must not fall back to the per-certificate scan")
 	})
 
@@ -278,7 +278,7 @@ var _ = Describe("Collector over a certificate index", func() {
 		counter.reads.Store(0)
 		g := gather(metrics.NewCollector(myCA))
 		Expect(counter.reads.Load()).To(BeZero(), "precondition: the index path must be the one under test")
-		Expect(g.findByLabels("openvoxca_leaf_certificate_info",
+		Expect(g.findByLabels("vx_cadno_leaf_certificate_info",
 			map[string]string{"subject": "migrated-node", "serial": "B0B", "state": "revoked"})).NotTo(BeNil())
 	})
 
@@ -310,7 +310,7 @@ var _ = Describe("Collector over a certificate index", func() {
 				"precondition: the row must disagree with the CRL")
 
 			g := gather(metrics.NewCollector(myCA))
-			Expect(g.findByLabels("openvoxca_leaf_certificate_info",
+			Expect(g.findByLabels("vx_cadno_leaf_certificate_info",
 				map[string]string{"subject": "state-node", "state": want})).NotTo(BeNil())
 		},
 		Entry("revoked in the CRL, signed in the row", true, "revoked"),
@@ -321,7 +321,7 @@ var _ = Describe("Collector over a certificate index", func() {
 // leafSerial reads a subject's serial label off a gather.
 func leafSerial(g gathered, subject string) string {
 	GinkgoHelper()
-	for _, m := range g["openvoxca_leaf_certificate_info"].GetMetric() {
+	for _, m := range g["vx_cadno_leaf_certificate_info"].GetMetric() {
 		if labels := labelsOf(m); labels["subject"] == subject {
 			return labels["serial"]
 		}

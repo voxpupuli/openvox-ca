@@ -370,10 +370,10 @@ metrics:
     # selecting the wrong pods.
     #
     # The consequence to know about: the alerting mixin ships a fixed
-    # `job="openvox-ca"` selector, which matches only a release whose Service is
-    # named openvox-ca. There is no default that satisfies both a fixed selector
+    # `job="vx-cadno"` selector, which matches only a release whose Service is
+    # named vx-cadno. There is no default that satisfies both a fixed selector
     # and per-release distinctness — they are contradictory — so the selector is
-    # the end that moves: set the mixin's openvoxCASelector to match your
+    # the end that moves: set the mixin's vxCadnoSelector to match your
     # deployment. See docs/helm-chart.md, "Monitoring".
     jobLabel: ""
     targetLabels: []

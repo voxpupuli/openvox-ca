@@ -518,7 +518,7 @@ published names, which existing deployments are bound to just as firmly:
 
 - HTTP route prefix `/puppet-ca/v1`
 - Environment-variable prefix `OPENVOX_CA_` (and `OPENVOX_CA_CTL_` for the CLI)
-- Prometheus metric namespace `openvoxca_`
+- Prometheus metric namespace `vx_cadno_`
 - Storage key prefixes `puppet-ca`, the default `etcd_key_prefix` and
   `redis_key_prefix`
 - Config-file location `/etc/openvox-ca`

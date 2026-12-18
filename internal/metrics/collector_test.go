@@ -104,7 +104,7 @@ func (g gathered) findByLabels(name string, want map[string]string) *dto.Metric 
 // match loop never runs, so it returns the first series whatever its labels.
 // That reads as coverage while asserting only the family name — and the one
 // property this file most needs to hold is that
-// openvoxca_crl_next_update_timestamp_seconds stays a single unlabelled series,
+// vx_cadno_crl_next_update_timestamp_seconds stays a single unlabelled series,
 // because adding an {issuer} label to it would multiply the two shipped expiry
 // alerts across CRLs this CA cannot reissue.
 func (g gathered) findUnlabelled(name string) *dto.Metric {
@@ -231,8 +231,8 @@ var _ = Describe("Collector", func() {
 			}
 		}
 		Expect(removed).To(ConsistOf(
-			"openvoxca_ocsp_index_serials",
-			"openvoxca_ocsp_index_sync_failures_total",
+			"vx_cadno_ocsp_index_serials",
+			"vx_cadno_ocsp_index_sync_failures_total",
 		))
 		for name := range without {
 			Expect(with).To(HaveKey(name), "the option must only remove series")
@@ -248,7 +248,7 @@ var _ = Describe("Collector", func() {
 		// to compare the first detection after a restart with.
 		series := func(g gathered, reason string) *dto.Metric {
 			GinkgoHelper()
-			m := g.findByLabels("openvoxca_inventory_verify_failures_total", map[string]string{"reason": reason})
+			m := g.findByLabels("vx_cadno_inventory_verify_failures_total", map[string]string{"reason": reason})
 			Expect(m).NotTo(BeNil(), "reason=%q must be exported even at zero", reason)
 			return m
 		}
@@ -283,10 +283,10 @@ var _ = Describe("Collector", func() {
 
 		g := gather(metrics.NewCollector(myCA))
 		for _, step := range steps {
-			Expect(series(g, "openvoxca_clean_failures_total", "step", step)).To(Equal(0.0))
+			Expect(series(g, "vx_cadno_clean_failures_total", "step", step)).To(Equal(0.0))
 		}
 		for _, state := range states {
-			Expect(series(g, "openvoxca_csr_duplicate_refusals_total", "state", state)).To(Equal(0.0))
+			Expect(series(g, "vx_cadno_csr_duplicate_refusals_total", "state", state)).To(Equal(0.0))
 		}
 
 		// Two refusals of a pending request, one of a signed certificate.
@@ -310,18 +310,18 @@ var _ = Describe("Collector", func() {
 		Expect(myCA.Clean(ctx, "enrolled")).To(Succeed())
 
 		g = gather(metrics.NewCollector(myCA))
-		Expect(series(g, "openvoxca_csr_duplicate_refusals_total", "state", "requested")).To(Equal(2.0))
-		Expect(series(g, "openvoxca_csr_duplicate_refusals_total", "state", "signed")).To(Equal(1.0))
-		Expect(series(g, "openvoxca_csr_duplicate_refusals_total", "state", "revoked")).To(Equal(0.0))
-		Expect(series(g, "openvoxca_clean_failures_total", "step", "revoke")).To(Equal(1.0))
-		Expect(series(g, "openvoxca_clean_failures_total", "step", "delete_cert")).To(Equal(0.0))
-		Expect(series(g, "openvoxca_clean_failures_total", "step", "delete_csr")).To(Equal(0.0))
+		Expect(series(g, "vx_cadno_csr_duplicate_refusals_total", "state", "requested")).To(Equal(2.0))
+		Expect(series(g, "vx_cadno_csr_duplicate_refusals_total", "state", "signed")).To(Equal(1.0))
+		Expect(series(g, "vx_cadno_csr_duplicate_refusals_total", "state", "revoked")).To(Equal(0.0))
+		Expect(series(g, "vx_cadno_clean_failures_total", "step", "revoke")).To(Equal(1.0))
+		Expect(series(g, "vx_cadno_clean_failures_total", "step", "delete_cert")).To(Equal(0.0))
+		Expect(series(g, "vx_cadno_clean_failures_total", "step", "delete_csr")).To(Equal(0.0))
 	})
 
 	// The label values the shipped mixin's alerts filter on are public API
 	// (releasing.md, item 5), and an alert that filters on a value the
 	// exporter has stopped emitting matches nothing and never fires, without
-	// a word. So every label="value" or label!="value" on an openvoxca_*
+	// a word. So every label="value" or label!="value" on an vx_cadno_*
 	// series in mixin/alerts.libsonnet must be a value this collector emits
 	// for that series, against a CA holding every state. A rename on either
 	// side fails here: one in the exporter needs a major release, one in the
@@ -336,7 +336,7 @@ var _ = Describe("Collector", func() {
 				code = append(code, line)
 			}
 		}
-		selectorRE := regexp.MustCompile(`(?s)(openvoxca_[a-z_]+)\{([^}]*)\}`)
+		selectorRE := regexp.MustCompile(`(?s)(vx_cadno_[a-z_]+)\{([^}]*)\}`)
 		filterRE := regexp.MustCompile(`([a-z_]+)!?="([^"]+)"`)
 
 		type filter struct{ metric, label, value string }
@@ -349,9 +349,9 @@ var _ = Describe("Collector", func() {
 		// The floor: the mixin filters on inventory reasons and leaf states
 		// today, so an extractor that finds nothing is broken, not satisfied.
 		Expect(filters).To(ContainElements(
-			filter{"openvoxca_inventory_verify_failures_total", "reason", "tampered"},
-			filter{"openvoxca_leaf_certificate_info", "state", "requested"},
-			filter{"openvoxca_leaf_certificate_not_after_timestamp_seconds", "state", "revoked"},
+			filter{"vx_cadno_inventory_verify_failures_total", "reason", "tampered"},
+			filter{"vx_cadno_leaf_certificate_info", "state", "requested"},
+			filter{"vx_cadno_leaf_certificate_not_after_timestamp_seconds", "state", "revoked"},
 		))
 
 		signCert("signed-node")
@@ -370,52 +370,52 @@ var _ = Describe("Collector", func() {
 	It("reports CA certificate and CRL metrics", func() {
 		g := gather(metrics.NewCollector(myCA))
 
-		Expect(gaugeValue(g.findByLabels("openvoxca_collector_scrape_success", nil))).To(Equal(1.0))
-		Expect(gaugeValue(g.findByLabels("openvoxca_ca_ready", nil))).To(Equal(1.0))
+		Expect(gaugeValue(g.findByLabels("vx_cadno_collector_scrape_success", nil))).To(Equal(1.0))
+		Expect(gaugeValue(g.findByLabels("vx_cadno_ca_ready", nil))).To(Equal(1.0))
 
-		caInfo := g.findByLabels("openvoxca_ca_certificate_info", nil)
+		caInfo := g.findByLabels("vx_cadno_ca_certificate_info", nil)
 		Expect(caInfo).NotTo(BeNil())
 		Expect(labelsOf(caInfo)).To(HaveKeyWithValue("common_name", ContainSubstring("Puppet CA")))
 		Expect(gaugeValue(caInfo)).To(Equal(1.0))
 
-		notAfter := g.findByLabels("openvoxca_ca_certificate_not_after_timestamp_seconds", nil)
+		notAfter := g.findByLabels("vx_cadno_ca_certificate_not_after_timestamp_seconds", nil)
 		Expect(notAfter).NotTo(BeNil())
 		Expect(gaugeValue(notAfter)).To(BeNumerically(">", gaugeValue(
-			g.findByLabels("openvoxca_ca_certificate_not_before_timestamp_seconds", nil))))
+			g.findByLabels("vx_cadno_ca_certificate_not_before_timestamp_seconds", nil))))
 
 		// A freshly bootstrapped CA has published an (empty) CRL.
 		//
 		// Asserted as unlabelled deliberately: this series means *this CA's
 		// own* CRL, and the upstream entries get their own labelled series so
 		// the shipped expiry alerts keep their meaning and cardinality.
-		Expect(g.findUnlabelled("openvoxca_crl_next_update_timestamp_seconds")).NotTo(BeNil())
-		Expect(gaugeValue(g.findByLabels("openvoxca_crl_revoked_certificates", nil))).To(Equal(0.0))
+		Expect(g.findUnlabelled("vx_cadno_crl_next_update_timestamp_seconds")).NotTo(BeNil())
+		Expect(gaugeValue(g.findByLabels("vx_cadno_crl_revoked_certificates", nil))).To(Equal(0.0))
 
 		// The CRL-update failure counter is always exported, starting at zero
 		// on a CA that has performed no failed CRL amendments.
-		crlUpdateFailures := g.findByLabels("openvoxca_crl_update_failures_total", nil)
+		crlUpdateFailures := g.findByLabels("vx_cadno_crl_update_failures_total", nil)
 		Expect(crlUpdateFailures).NotTo(BeNil())
 		Expect(counterValue(crlUpdateFailures)).To(Equal(0.0))
 
 		// Likewise the CRL-sync failure counter, which is what tells an operator
 		// this replica may be enforcing an out-of-date revocation list.
-		crlSyncFailures := g.findByLabels("openvoxca_crl_sync_failures_total", nil)
+		crlSyncFailures := g.findByLabels("vx_cadno_crl_sync_failures_total", nil)
 		Expect(crlSyncFailures).NotTo(BeNil())
 		Expect(counterValue(crlSyncFailures)).To(Equal(0.0))
 
 		// The OCSP index series are per-process in the same way, and are how an
 		// operator spots a replica calling valid certificates unknown.
-		ocspFailures := g.findByLabels("openvoxca_ocsp_index_sync_failures_total", nil)
+		ocspFailures := g.findByLabels("vx_cadno_ocsp_index_sync_failures_total", nil)
 		Expect(ocspFailures).NotTo(BeNil())
 		Expect(counterValue(ocspFailures)).To(Equal(0.0))
-		Expect(gaugeValue(g.findByLabels("openvoxca_ocsp_index_serials", nil))).To(Equal(0.0),
+		Expect(gaugeValue(g.findByLabels("vx_cadno_ocsp_index_serials", nil))).To(Equal(0.0),
 			"a freshly bootstrapped CA has issued nothing")
 
 		// The cached CRL number is the copy this replica decides revocation
 		// from; on a replica that is up to date it equals the stored one.
-		cached := g.findByLabels("openvoxca_crl_cached_number", nil)
+		cached := g.findByLabels("vx_cadno_crl_cached_number", nil)
 		Expect(cached).NotTo(BeNil())
-		Expect(gaugeValue(cached)).To(Equal(gaugeValue(g.findByLabels("openvoxca_crl_number", nil))))
+		Expect(gaugeValue(cached)).To(Equal(gaugeValue(g.findByLabels("vx_cadno_crl_number", nil))))
 	})
 
 	It("reports a cached CRL number behind the stored one on a replica that has not synced", func() {
@@ -428,8 +428,8 @@ var _ = Describe("Collector", func() {
 		Expect(myCA.Revoke(ctx, "divergent-node")).To(Succeed())
 
 		g := gather(metrics.NewCollector(peer))
-		stored := gaugeValue(g.findByLabels("openvoxca_crl_number", nil))
-		cached := gaugeValue(g.findByLabels("openvoxca_crl_cached_number", nil))
+		stored := gaugeValue(g.findByLabels("vx_cadno_crl_number", nil))
+		cached := gaugeValue(g.findByLabels("vx_cadno_crl_cached_number", nil))
 		Expect(cached).To(BeNumerically("<", stored),
 			"the gap the alert fires on must be visible in the metrics")
 
@@ -438,7 +438,7 @@ var _ = Describe("Collector", func() {
 		Expect(updated).To(BeTrue())
 
 		g = gather(metrics.NewCollector(peer))
-		Expect(gaugeValue(g.findByLabels("openvoxca_crl_cached_number", nil))).To(Equal(stored))
+		Expect(gaugeValue(g.findByLabels("vx_cadno_crl_cached_number", nil))).To(Equal(stored))
 	})
 
 	It("reports an OCSP index behind the fleet, and the failure count when it cannot catch up", func() {
@@ -452,18 +452,18 @@ var _ = Describe("Collector", func() {
 		signCert("signed-after-the-peer-started")
 
 		g := gather(metrics.NewCollector(peer))
-		behind := gaugeValue(g.findByLabels("openvoxca_ocsp_index_serials", nil))
+		behind := gaugeValue(g.findByLabels("vx_cadno_ocsp_index_serials", nil))
 		Expect(gaugeValue(gather(metrics.NewCollector(myCA)).
-			findByLabels("openvoxca_ocsp_index_serials", nil))).
+			findByLabels("vx_cadno_ocsp_index_serials", nil))).
 			To(BeNumerically(">", behind),
 				"the gap the fleet-relative query fires on must be visible in the metrics")
 
 		_, err := peer.SyncSerialIndex(ctx)
 		Expect(err).NotTo(HaveOccurred())
 		g = gather(metrics.NewCollector(peer))
-		Expect(gaugeValue(g.findByLabels("openvoxca_ocsp_index_serials", nil))).
+		Expect(gaugeValue(g.findByLabels("vx_cadno_ocsp_index_serials", nil))).
 			To(Equal(gaugeValue(gather(metrics.NewCollector(myCA)).
-				findByLabels("openvoxca_ocsp_index_serials", nil))),
+				findByLabels("vx_cadno_ocsp_index_serials", nil))),
 				"after a sync the two replicas must agree")
 
 		// Now make the read fail. Asserting the value rather than its presence
@@ -475,11 +475,11 @@ var _ = Describe("Collector", func() {
 		Expect(err).To(HaveOccurred())
 
 		g = gather(metrics.NewCollector(peer))
-		Expect(counterValue(g.findByLabels("openvoxca_ocsp_index_sync_failures_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_ocsp_index_sync_failures_total", nil))).
 			To(Equal(float64(peer.SerialIndexSyncFailures())))
-		Expect(counterValue(g.findByLabels("openvoxca_ocsp_index_sync_failures_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_ocsp_index_sync_failures_total", nil))).
 			To(BeNumerically(">", 0))
-		Expect(counterValue(g.findByLabels("openvoxca_crl_sync_failures_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_sync_failures_total", nil))).
 			To(Equal(0.0), "an unreadable inventory is not an unreadable CRL")
 	})
 
@@ -496,11 +496,11 @@ var _ = Describe("Collector", func() {
 		// failure counters start at zero and are otherwise only ever observed
 		// there, so transposing their descriptors would go unnoticed.
 		g := gather(metrics.NewCollector(peer))
-		Expect(counterValue(g.findByLabels("openvoxca_crl_sync_failures_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_sync_failures_total", nil))).
 			To(Equal(float64(peer.CRLSyncFailures())))
-		Expect(counterValue(g.findByLabels("openvoxca_crl_sync_failures_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_sync_failures_total", nil))).
 			To(BeNumerically(">", 0))
-		Expect(counterValue(g.findByLabels("openvoxca_crl_update_failures_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_update_failures_total", nil))).
 			To(Equal(0.0), "a failed reload is not a failed amendment")
 	})
 
@@ -515,12 +515,12 @@ var _ = Describe("Collector", func() {
 		// getters behind counterValue read zero from a missing family and from a
 		// gauge alike, so its presence and its type are what pin the series the
 		// mixin alerts on.
-		supersedeFailures := g.findByLabels("openvoxca_supersede_failures_total", nil)
+		supersedeFailures := g.findByLabels("vx_cadno_supersede_failures_total", nil)
 		Expect(supersedeFailures).NotTo(BeNil())
 		Expect(supersedeFailures.GetCounter()).NotTo(BeNil(), "supersede_failures_total must be a counter")
 		Expect(counterValue(supersedeFailures)).
 			To(Equal(0.0), "a CA that has recorded nothing has lost nothing")
-		Expect(gaugeValue(g.findByLabels("openvoxca_supersede_pending", nil))).
+		Expect(gaugeValue(g.findByLabels("vx_cadno_supersede_pending", nil))).
 			To(Equal(0.0), "an absent list is a genuine zero, and must be reported as one")
 
 		// One certificate inside its overlap window is one credential this CA
@@ -538,10 +538,10 @@ var _ = Describe("Collector", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		g = gather(metrics.NewCollector(myCA))
-		Expect(gaugeValue(g.findByLabels("openvoxca_supersede_pending", nil))).To(Equal(1.0))
-		Expect(counterValue(g.findByLabels("openvoxca_supersede_failures_total", nil))).
+		Expect(gaugeValue(g.findByLabels("vx_cadno_supersede_pending", nil))).To(Equal(1.0))
+		Expect(counterValue(g.findByLabels("vx_cadno_supersede_failures_total", nil))).
 			To(Equal(0.0), "a recorded supersession is not a failure")
-		Expect(counterValue(g.findByLabels("openvoxca_crl_update_failures_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_update_failures_total", nil))).
 			To(Equal(0.0), "a deferred revocation is not a failed CRL amendment")
 	})
 
@@ -559,10 +559,10 @@ var _ = Describe("Collector", func() {
 		Expect(failing.Init(ctx)).To(Succeed())
 
 		g := gather(metrics.NewCollector(failing))
-		Expect(g.findByLabels("openvoxca_supersede_pending", nil)).To(BeNil(),
+		Expect(g.findByLabels("vx_cadno_supersede_pending", nil)).To(BeNil(),
 			"an unreadable list must omit the gauge rather than report a healthy zero")
 		// The rest of the scrape is unaffected: this is one auxiliary series.
-		Expect(gaugeValue(g.findByLabels("openvoxca_collector_scrape_success", nil))).To(Equal(1.0))
+		Expect(gaugeValue(g.findByLabels("vx_cadno_collector_scrape_success", nil))).To(Equal(1.0))
 	})
 
 	// The whole reason these two are emitted ahead of the gather's error return
@@ -573,7 +573,7 @@ var _ = Describe("Collector", func() {
 		signCert("gather-failure-node")
 
 		before := gather(metrics.NewCollector(myCA))
-		cachedBefore := gaugeValue(before.findByLabels("openvoxca_crl_cached_number", nil))
+		cachedBefore := gaugeValue(before.findByLabels("vx_cadno_crl_cached_number", nil))
 
 		// Replace the directory ListCerts enumerates with a plain file, so the
 		// listing returns a real error rather than an empty set.
@@ -582,14 +582,14 @@ var _ = Describe("Collector", func() {
 		Expect(os.WriteFile(signedDir, []byte("not a directory"), 0o600)).To(Succeed())
 
 		g := gather(metrics.NewCollector(myCA))
-		Expect(gaugeValue(g.findByLabels("openvoxca_collector_scrape_success", nil))).To(Equal(0.0),
+		Expect(gaugeValue(g.findByLabels("vx_cadno_collector_scrape_success", nil))).To(Equal(0.0),
 			"precondition: the gather must actually have failed")
-		Expect(g.findByLabels("openvoxca_crl_number", nil)).To(BeNil(),
+		Expect(g.findByLabels("vx_cadno_crl_number", nil)).To(BeNil(),
 			"precondition: the storage-derived series drop out")
 
-		Expect(counterValue(g.findByLabels("openvoxca_crl_sync_failures_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_sync_failures_total", nil))).
 			To(Equal(float64(myCA.CRLSyncFailures())))
-		cached := g.findByLabels("openvoxca_crl_cached_number", nil)
+		cached := g.findByLabels("vx_cadno_crl_cached_number", nil)
 		Expect(cached).NotTo(BeNil(), "the cached CRL number must survive a failed gather")
 		Expect(gaugeValue(cached)).To(Equal(cachedBefore))
 	})
@@ -601,31 +601,31 @@ var _ = Describe("Collector", func() {
 		uninitialised := ca.New(storage.New(GinkgoT().TempDir()), ca.AutosignConfig{Mode: "off"}, "puppet.test")
 
 		g := gather(metrics.NewCollector(uninitialised))
-		Expect(g.findByLabels("openvoxca_crl_cached_number", nil)).To(BeNil())
-		Expect(gaugeValue(g.findByLabels("openvoxca_ca_ready", nil))).To(Equal(0.0))
+		Expect(g.findByLabels("vx_cadno_crl_cached_number", nil)).To(BeNil())
+		Expect(gaugeValue(g.findByLabels("vx_cadno_ca_ready", nil))).To(Equal(0.0))
 	})
 
 	It("drops the CRL gauges and still reports a successful scrape when the CRL is unreadable", func() {
 		// The degradation docs/metrics.md warns about: a CRL the exporter
 		// cannot parse takes the four CRL gauges out of the output without
 		// failing the scrape, so an expiry alert comparing
-		// openvoxca_crl_next_update_timestamp_seconds against time() matches
+		// vx_cadno_crl_next_update_timestamp_seconds against time() matches
 		// nothing rather than firing. That is why the note tells operators to
 		// pair it with a presence check.
 		Expect(store.UpdateCRL(ctx, []byte("not a valid CRL"))).To(Succeed())
 
 		g := gather(metrics.NewCollector(myCA))
 
-		Expect(gaugeValue(g.findByLabels("openvoxca_collector_scrape_success", nil))).To(Equal(1.0))
+		Expect(gaugeValue(g.findByLabels("vx_cadno_collector_scrape_success", nil))).To(Equal(1.0))
 		for _, name := range []string{
-			"openvoxca_crl_number",
-			"openvoxca_crl_this_update_timestamp_seconds",
-			"openvoxca_crl_next_update_timestamp_seconds",
-			"openvoxca_crl_revoked_certificates",
+			"vx_cadno_crl_number",
+			"vx_cadno_crl_this_update_timestamp_seconds",
+			"vx_cadno_crl_next_update_timestamp_seconds",
+			"vx_cadno_crl_revoked_certificates",
 		} {
 			Expect(g.findByLabels(name, nil)).To(BeNil(), "%s must be absent, not stale", name)
 		}
-		Expect(g.findByLabels("openvoxca_crl_update_failures_total", nil)).NotTo(BeNil(),
+		Expect(g.findByLabels("vx_cadno_crl_update_failures_total", nil)).NotTo(BeNil(),
 			"the failure counter is exported regardless")
 	})
 
@@ -634,15 +634,15 @@ var _ = Describe("Collector", func() {
 		// self-signed root has no upstream, so nothing labelled appears and
 		// the shipped expiry alerts see exactly the one series they always saw.
 		g := gather(metrics.NewCollector(myCA))
-		Expect(g["openvoxca_crl_chain_next_update_timestamp_seconds"]).To(BeNil())
-		Expect(g["openvoxca_crl_chain_this_update_timestamp_seconds"]).To(BeNil())
+		Expect(g["vx_cadno_crl_chain_next_update_timestamp_seconds"]).To(BeNil())
+		Expect(g["vx_cadno_crl_chain_this_update_timestamp_seconds"]).To(BeNil())
 	})
 
 	// The four unlabelled chain counters must be exported on a CA that has
 	// configured neither crl_chain.file nor crl_chain.urls, and must read 0
 	// there. (The per-URL fetch series are absent there by design: they are
 	// exported for every configured entry instead, which is what
-	// OpenVoxCAUpstreamCRLNeverFetched keys on, and a spec below pins it.)
+	// VxCadnoUpstreamCRLNeverFetched keys on, and a spec below pins it.)
 	//
 	// Two of them were only ever gathered after the feature was switched on, so
 	// a MustNewConstMetric line moved inside a `if c.CRLChainFile != ""` guard
@@ -659,10 +659,10 @@ var _ = Describe("Collector", func() {
 
 		g := gather(metrics.NewCollector(myCA))
 		for _, name := range []string{
-			"openvoxca_crl_chain_refresh_failures_total",
-			"openvoxca_crl_chain_discarded_total",
-			"openvoxca_crl_chain_regressed_total",
-			"openvoxca_crl_chain_removed_total",
+			"vx_cadno_crl_chain_refresh_failures_total",
+			"vx_cadno_crl_chain_discarded_total",
+			"vx_cadno_crl_chain_regressed_total",
+			"vx_cadno_crl_chain_removed_total",
 		} {
 			Expect(g[name]).NotTo(BeNil(), "%s must be exported even when unconfigured", name)
 			Expect(counterValue(g.findByLabels(name, nil))).To(Equal(0.0),
@@ -673,14 +673,14 @@ var _ = Describe("Collector", func() {
 	It("exports both chain counters by name, and at their value", func() {
 		// Neither name appeared in any spec. Deleting either MustNewConstMetric
 		// line, or renaming either series, left the suite green -- while
-		// OpenVoxCAUpstreamCRLDiscarded and OpenVoxCAUpstreamCRLRefreshFailing
+		// VxCadnoUpstreamCRLDiscarded and VxCadnoUpstreamCRLRefreshFailing
 		// route on exactly those names, and docs/metrics.md calls the discard
 		// counter "the only signal that the published chain is smaller than the
 		// file says".
 		g := gather(metrics.NewCollector(myCA))
-		Expect(counterValue(g.findByLabels("openvoxca_crl_chain_refresh_failures_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_chain_refresh_failures_total", nil))).
 			To(Equal(0.0))
-		Expect(counterValue(g.findByLabels("openvoxca_crl_chain_discarded_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_chain_discarded_total", nil))).
 			To(Equal(0.0))
 
 		// Driven through the real paths, and to distinct values so a
@@ -702,9 +702,9 @@ var _ = Describe("Collector", func() {
 		}
 
 		g = gather(metrics.NewCollector(myCA))
-		Expect(counterValue(g.findByLabels("openvoxca_crl_chain_discarded_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_chain_discarded_total", nil))).
 			To(Equal(1.0))
-		Expect(counterValue(g.findByLabels("openvoxca_crl_chain_refresh_failures_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_chain_refresh_failures_total", nil))).
 			To(Equal(2.0))
 	})
 
@@ -721,7 +721,7 @@ var _ = Describe("Collector", func() {
 		// -- absent() could not be put in an alert without firing on every
 		// instance in the fleet that never configured a chain file.
 		g := gather(metrics.NewCollector(myCA))
-		Expect(g["openvoxca_crl_chain_last_read_timestamp_seconds"]).To(BeNil(),
+		Expect(g["vx_cadno_crl_chain_last_read_timestamp_seconds"]).To(BeNil(),
 			"no crl_chain.file: the series must not exist")
 
 		// Configured, pointing at a path that never mounted. This is the state
@@ -731,7 +731,7 @@ var _ = Describe("Collector", func() {
 		myCA.CRLChainFile = filepath.Join(GinkgoT().TempDir(), "never-mounted.pem")
 		Expect(myCA.RefreshCRLChainFile(ctx)).Error().NotTo(HaveOccurred())
 		g = gather(metrics.NewCollector(myCA))
-		Expect(gaugeValue(g.findUnlabelled("openvoxca_crl_chain_last_read_timestamp_seconds"))).
+		Expect(gaugeValue(g.findUnlabelled("vx_cadno_crl_chain_last_read_timestamp_seconds"))).
 			To(Equal(0.0), "configured but never opened must be reported, and as zero")
 
 		path := filepath.Join(GinkgoT().TempDir(), "empty.pem")
@@ -743,23 +743,23 @@ var _ = Describe("Collector", func() {
 		// as seconds since the epoch, and a UnixMilli stamp would make every
 		// staleness expression written against it silently never fire.
 		g = gather(metrics.NewCollector(myCA))
-		Expect(gaugeValue(g.findUnlabelled("openvoxca_crl_chain_last_read_timestamp_seconds"))).
+		Expect(gaugeValue(g.findUnlabelled("vx_cadno_crl_chain_last_read_timestamp_seconds"))).
 			To(BeNumerically("~", float64(time.Now().Unix()), 5),
 				"an empty file is still a file we read")
 	})
 
 	It("reports each crl_chain.urls entry, at zero from startup, and only those configured", func() {
 		g := gather(metrics.NewCollector(myCA))
-		Expect(g["openvoxca_crl_chain_fetch_last_success_timestamp_seconds"]).To(BeNil(),
+		Expect(g["vx_cadno_crl_chain_fetch_last_success_timestamp_seconds"]).To(BeNil(),
 			"no crl_chain.urls: the series must not exist")
-		Expect(g["openvoxca_crl_chain_fetch_failures_total"]).To(BeNil())
+		Expect(g["vx_cadno_crl_chain_fetch_failures_total"]).To(BeNil())
 
 		const good, bad = "https://pki.test/root.crl", "https://pki.test/sub.crl"
 		myCA.SetCRLChainURLs([]string{good, bad})
 		g = gather(metrics.NewCollector(myCA))
 		// Present, not merely zero: the value getters read 0 from a missing
 		// series too, and an absent series is what would silence
-		// OpenVoxCAUpstreamCRLNeverFetched for good.
+		// VxCadnoUpstreamCRLNeverFetched for good.
 		series := func(name, u string) *dto.Metric {
 			GinkgoHelper()
 			m := g.findByLabels(name, map[string]string{"url": u})
@@ -767,9 +767,9 @@ var _ = Describe("Collector", func() {
 			return m
 		}
 		for _, u := range []string{good, bad} {
-			Expect(gaugeValue(series("openvoxca_crl_chain_fetch_last_success_timestamp_seconds", u))).
+			Expect(gaugeValue(series("vx_cadno_crl_chain_fetch_last_success_timestamp_seconds", u))).
 				To(Equal(0.0), "never fetched must be reported, and as zero")
-			Expect(counterValue(series("openvoxca_crl_chain_fetch_failures_total", u))).To(Equal(0.0))
+			Expect(counterValue(series("vx_cadno_crl_chain_fetch_failures_total", u))).To(Equal(0.0))
 		}
 
 		// One usable CRL and one failure.
@@ -789,12 +789,12 @@ var _ = Describe("Collector", func() {
 
 		// At its value: seconds since the epoch, as documented.
 		g = gather(metrics.NewCollector(myCA))
-		Expect(gaugeValue(series("openvoxca_crl_chain_fetch_last_success_timestamp_seconds", good))).
+		Expect(gaugeValue(series("vx_cadno_crl_chain_fetch_last_success_timestamp_seconds", good))).
 			To(BeNumerically("~", float64(time.Now().Unix()), 5))
-		Expect(gaugeValue(series("openvoxca_crl_chain_fetch_last_success_timestamp_seconds", bad))).
+		Expect(gaugeValue(series("vx_cadno_crl_chain_fetch_last_success_timestamp_seconds", bad))).
 			To(Equal(0.0))
-		Expect(counterValue(series("openvoxca_crl_chain_fetch_failures_total", bad))).To(Equal(1.0))
-		Expect(counterValue(series("openvoxca_crl_chain_fetch_failures_total", good))).To(Equal(0.0))
+		Expect(counterValue(series("vx_cadno_crl_chain_fetch_failures_total", bad))).To(Equal(1.0))
+		Expect(counterValue(series("vx_cadno_crl_chain_fetch_failures_total", good))).To(Equal(0.0))
 	})
 
 	It("still exports every other series when the chain cannot be decoded", func() {
@@ -808,8 +808,8 @@ var _ = Describe("Collector", func() {
 		// present to begin with. Asserting their absence without that proves
 		// nothing: they are absent on any CA with no chain at all.
 		perIssuer := []string{
-			"openvoxca_crl_chain_next_update_timestamp_seconds",
-			"openvoxca_crl_chain_this_update_timestamp_seconds",
+			"vx_cadno_crl_chain_next_update_timestamp_seconds",
+			"vx_cadno_crl_chain_this_update_timestamp_seconds",
 		}
 		upstream, upsKey := upstreamCAWithKeyFixture("Undecodable Chain CA")
 		ours, err := store.GetCACert(ctx)
@@ -838,9 +838,9 @@ var _ = Describe("Collector", func() {
 			To(Succeed())
 
 		g := gather(metrics.NewCollector(myCA))
-		Expect(g.findByLabels("openvoxca_crl_number", nil)).NotTo(BeNil(),
+		Expect(g.findByLabels("vx_cadno_crl_number", nil)).NotTo(BeNil(),
 			"a chain it cannot read must not cost the CA's own CRL series")
-		Expect(g.findByLabels("openvoxca_ca_certificate_not_after_timestamp_seconds", nil)).NotTo(BeNil())
+		Expect(g.findByLabels("vx_cadno_ca_certificate_not_after_timestamp_seconds", nil)).NotTo(BeNil())
 		for _, name := range perIssuer {
 			Expect(g).NotTo(HaveKey(name),
 				"the per-issuer gauges are the one thing the failure costs")
@@ -849,7 +849,7 @@ var _ = Describe("Collector", func() {
 
 	It("exports the removal counter by name, and at its value", func() {
 		// The only one of the four chain counters never gathered in a spec, and
-		// the worst to leave uncovered: OpenVoxCAUpstreamCRLRemoved routes on this
+		// the worst to leave uncovered: VxCadnoUpstreamCRLRemoved routes on this
 		// name, and the condition behind it is invisible from every other angle
 		// -- the ancestor's own expiry series simply stops being produced, and a
 		// vanished series fires nothing.
@@ -866,7 +866,7 @@ var _ = Describe("Collector", func() {
 		Expect(myCA.RefreshCRLChainFile(ctx)).Error().NotTo(HaveOccurred())
 
 		g := gather(metrics.NewCollector(myCA))
-		Expect(counterValue(g.findByLabels("openvoxca_crl_chain_removed_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_chain_removed_total", nil))).
 			To(Equal(0.0))
 
 		// The file stops listing it. Honoured, unrecoverable, and counted.
@@ -882,7 +882,7 @@ var _ = Describe("Collector", func() {
 		// made one lost ancestor read as 2, so only the publishing read counts;
 		// see upstreamPass in internal/ca/crlchainfile.go. A `>= 1` assertion
 		// here would have passed throughout and pinned nothing.
-		Expect(counterValue(g.findByLabels("openvoxca_crl_chain_removed_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_chain_removed_total", nil))).
 			To(Equal(1.0),
 				"once for one ancestor: only the publishing read counts")
 
@@ -892,9 +892,9 @@ var _ = Describe("Collector", func() {
 		// would still hold on the first gather.
 		Expect(myCA.RefreshCRLChainFile(ctx)).Error().NotTo(HaveOccurred())
 		g = gather(metrics.NewCollector(myCA))
-		Expect(counterValue(g.findByLabels("openvoxca_crl_chain_removed_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_chain_removed_total", nil))).
 			To(Equal(1.0), "a removal is counted while it happens, not on every pass after it")
-		Expect(counterValue(g.findByLabels("openvoxca_crl_chain_discarded_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_chain_discarded_total", nil))).
 			To(Equal(0.0), "an ancestor the file omits is not a CRL the bundle refused")
 	})
 
@@ -902,11 +902,11 @@ var _ = Describe("Collector", func() {
 		// The two share nothing but the word "dropped": a discard means the CA
 		// bundle is incomplete, a regression means the file is stale. They had
 		// one counter between them, so a rolled-back mirror fired
-		// OpenVoxCAUpstreamCRLDiscarded, whose runbook says to check that the
+		// VxCadnoUpstreamCRLDiscarded, whose runbook says to check that the
 		// bundle is complete -- which it is, since a signature-invalid CRL never
 		// reaches the comparison.
 		g := gather(metrics.NewCollector(myCA))
-		Expect(counterValue(g.findByLabels("openvoxca_crl_chain_regressed_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_chain_regressed_total", nil))).
 			To(Equal(0.0))
 
 		upstream, upsKey := upstreamCAWithKeyFixture("Rollback CA")
@@ -927,16 +927,16 @@ var _ = Describe("Collector", func() {
 		Expect(myCA.RefreshCRLChainFile(ctx)).Error().NotTo(HaveOccurred())
 
 		g = gather(metrics.NewCollector(myCA))
-		Expect(counterValue(g.findByLabels("openvoxca_crl_chain_regressed_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_chain_regressed_total", nil))).
 			To(Equal(1.0))
-		Expect(counterValue(g.findByLabels("openvoxca_crl_chain_discarded_total", nil))).
+		Expect(counterValue(g.findByLabels("vx_cadno_crl_chain_discarded_total", nil))).
 			To(Equal(0.0), "a rollback must not move the counter whose runbook blames the bundle")
 	})
 
 	It("reports the labelled upstream CRL series for each ancestor in the published chain", func() {
 		// The new series had no coverage at all: not its name, not its label,
 		// not its value. A rename would have stopped the mixin's
-		// OpenVoxCAUpstreamCRLExpired firing with the suite green.
+		// VxCadnoUpstreamCRLExpired firing with the suite green.
 		upstream, upsCRL := upstreamCRLFixture("Upstream Root CA")
 		Expect(upstream).NotTo(BeNil())
 		ours, err := store.GetCRL(ctx)
@@ -945,12 +945,12 @@ var _ = Describe("Collector", func() {
 
 		g := gather(metrics.NewCollector(myCA))
 
-		chain := g.findByLabels("openvoxca_crl_chain_next_update_timestamp_seconds",
+		chain := g.findByLabels("vx_cadno_crl_chain_next_update_timestamp_seconds",
 			map[string]string{"issuer": "CN=Upstream Root CA"})
 		Expect(chain).NotTo(BeNil(), "no series for the upstream issuer")
 		// The value, not merely its sign: both ThisUpdate and NextUpdate are
 		// large positive timestamps, so "> 0" passes with the fields
-		// transposed -- which would make OpenVoxCAUpstreamCRLExpired a
+		// transposed -- which would make VxCadnoUpstreamCRLExpired a
 		// permanent, unclearable critical page.
 		Expect(gaugeValue(chain)).To(BeNumerically("~", float64(upstreamCRLNextUpdate(upsCRL).Unix()), 1))
 
@@ -958,14 +958,14 @@ var _ = Describe("Collector", func() {
 		// gives the lifetime the relative expiry warning is measured against.
 		// The fixture's ThisUpdate and NextUpdate are 30 days apart, so a
 		// transposition fails here too.
-		issued := g.findByLabels("openvoxca_crl_chain_this_update_timestamp_seconds",
+		issued := g.findByLabels("vx_cadno_crl_chain_this_update_timestamp_seconds",
 			map[string]string{"issuer": "CN=Upstream Root CA"})
 		Expect(issued).NotTo(BeNil(), "no issue-time series for the upstream issuer")
 		Expect(gaugeValue(issued)).To(BeNumerically("~", float64(upstreamCRLThisUpdate(upsCRL).Unix()), 1))
 
 		// And our own series stays unlabelled and single, which is the whole
 		// point of not relabelling it.
-		Expect(g.findUnlabelled("openvoxca_crl_next_update_timestamp_seconds")).NotTo(BeNil())
+		Expect(g.findUnlabelled("vx_cadno_crl_next_update_timestamp_seconds")).NotTo(BeNil())
 	})
 
 	It("reports per-leaf metrics with issuance state", func() {
@@ -976,36 +976,36 @@ var _ = Describe("Collector", func() {
 
 		g := gather(metrics.NewCollector(myCA))
 
-		signed := g.findByLabels("openvoxca_leaf_certificate_info", map[string]string{"subject": "signed-node"})
+		signed := g.findByLabels("vx_cadno_leaf_certificate_info", map[string]string{"subject": "signed-node"})
 		Expect(signed).NotTo(BeNil())
 		Expect(labelsOf(signed)).To(HaveKeyWithValue("state", "signed"))
 		Expect(labelsOf(signed)["serial"]).NotTo(BeEmpty())
 
-		revoked := g.findByLabels("openvoxca_leaf_certificate_info", map[string]string{"subject": "revoked-node"})
+		revoked := g.findByLabels("vx_cadno_leaf_certificate_info", map[string]string{"subject": "revoked-node"})
 		Expect(revoked).NotTo(BeNil())
 		Expect(labelsOf(revoked)).To(HaveKeyWithValue("state", "revoked"))
 
-		pending := g.findByLabels("openvoxca_leaf_certificate_info", map[string]string{"subject": "pending-node"})
+		pending := g.findByLabels("vx_cadno_leaf_certificate_info", map[string]string{"subject": "pending-node"})
 		Expect(pending).NotTo(BeNil())
 		Expect(labelsOf(pending)).To(HaveKeyWithValue("state", "requested"))
 		Expect(labelsOf(pending)["serial"]).To(BeEmpty())
 
 		// Pending requests carry no issued certificate, so they have no expiry series.
-		Expect(g.findByLabels("openvoxca_leaf_certificate_not_after_timestamp_seconds",
+		Expect(g.findByLabels("vx_cadno_leaf_certificate_not_after_timestamp_seconds",
 			map[string]string{"subject": "pending-node"})).To(BeNil())
 		// Signed certs do.
-		Expect(g.findByLabels("openvoxca_leaf_certificate_not_after_timestamp_seconds",
+		Expect(g.findByLabels("vx_cadno_leaf_certificate_not_after_timestamp_seconds",
 			map[string]string{"subject": "signed-node"})).NotTo(BeNil())
 
 		// The CRL now lists exactly the one revoked serial.
-		Expect(gaugeValue(g.findByLabels("openvoxca_crl_revoked_certificates", nil))).To(Equal(1.0))
+		Expect(gaugeValue(g.findByLabels("vx_cadno_crl_revoked_certificates", nil))).To(Equal(1.0))
 
 		// Aggregate per-state counts.
-		Expect(gaugeValue(g.findByLabels("openvoxca_leaf_certificates",
+		Expect(gaugeValue(g.findByLabels("vx_cadno_leaf_certificates",
 			map[string]string{"state": "signed"}))).To(Equal(1.0))
-		Expect(gaugeValue(g.findByLabels("openvoxca_leaf_certificates",
+		Expect(gaugeValue(g.findByLabels("vx_cadno_leaf_certificates",
 			map[string]string{"state": "revoked"}))).To(Equal(1.0))
-		Expect(gaugeValue(g.findByLabels("openvoxca_leaf_certificates",
+		Expect(gaugeValue(g.findByLabels("vx_cadno_leaf_certificates",
 			map[string]string{"state": "requested"}))).To(Equal(1.0))
 	})
 
@@ -1016,7 +1016,7 @@ var _ = Describe("Collector", func() {
 		It("publishes nothing when none is configured", func() {
 			g := gather(metrics.NewCollector(myCA))
 
-			Expect(g.findByLabels("openvoxca_managed_certificate_configured", nil)).To(BeNil())
+			Expect(g.findByLabels("vx_cadno_managed_certificate_configured", nil)).To(BeNil())
 		})
 
 		It("publishes one series per configured entry, whether or not it has issued", func() {
@@ -1028,27 +1028,27 @@ var _ = Describe("Collector", func() {
 
 			g := gather(metrics.NewCollector(myCA))
 
-			Expect(g.findByLabels("openvoxca_managed_certificate_configured",
+			Expect(g.findByLabels("vx_cadno_managed_certificate_configured",
 				map[string]string{"subject": "issued.example.com"})).NotTo(BeNil())
 			// The one that matters: configured, no certificate, still a series.
-			never := g.findByLabels("openvoxca_managed_certificate_configured",
+			never := g.findByLabels("vx_cadno_managed_certificate_configured",
 				map[string]string{"subject": "never-issued.example.com"})
 			Expect(never).NotTo(BeNil())
 			Expect(gaugeValue(never)).To(Equal(1.0))
 
-			// And the other half of what OpenVoxCAManagedCertificateNeverIssued
+			// And the other half of what VxCadnoManagedCertificateNeverIssued
 			// subtracts, so the alert's two sides are both pinned here: the
 			// entry that issued has a leaf series and the one that did not has
 			// none. Without this the rule could be satisfied by a leaf series
 			// that never appears for anything.
-			Expect(g.findByLabels("openvoxca_leaf_certificate_not_after_timestamp_seconds",
+			Expect(g.findByLabels("vx_cadno_leaf_certificate_not_after_timestamp_seconds",
 				map[string]string{"subject": "issued.example.com"})).NotTo(BeNil())
-			Expect(g.findByLabels("openvoxca_leaf_certificate_not_after_timestamp_seconds",
+			Expect(g.findByLabels("vx_cadno_leaf_certificate_not_after_timestamp_seconds",
 				map[string]string{"subject": "never-issued.example.com"})).To(BeNil())
 		})
 
 		// Whether each entry's latest pass failed: the series
-		// OpenVoxCAManagedCertificateReissueFailing reads (#679). Its
+		// VxCadnoManagedCertificateReissueFailing reads (#679). Its
 		// transitions are pinned in internal/ca; what this pins is that every
 		// configured entry has a series, at 0 until a pass has failed.
 		It("publishes whether each configured entry's latest pass failed", func() {
@@ -1070,7 +1070,7 @@ var _ = Describe("Collector", func() {
 			}
 			failing := func(g gathered, subject string) float64 {
 				GinkgoHelper()
-				m := g.findByLabels("openvoxca_managed_certificate_reconcile_failing",
+				m := g.findByLabels("vx_cadno_managed_certificate_reconcile_failing",
 					map[string]string{"subject": subject})
 				Expect(m).NotTo(BeNil(), "every configured entry must have a series")
 				return gaugeValue(m)
@@ -1094,7 +1094,7 @@ var _ = Describe("Collector", func() {
 		// configuration and reads no storage, so a failed gather must not take
 		// it with it: absence has to keep meaning exactly one thing, that no
 		// managed certificate is configured. Emitted below the error return it
-		// would also reset OpenVoxCAManagedCertificateNeverIssued's `for` clock
+		// would also reset VxCadnoManagedCertificateNeverIssued's `for` clock
 		// on every storage blip, suppressing the alert during precisely the
 		// outages that stop issuance.
 		//
@@ -1112,19 +1112,19 @@ var _ = Describe("Collector", func() {
 			Expect(os.WriteFile(signedDir, []byte("not a directory"), 0o600)).To(Succeed())
 
 			g := gather(metrics.NewCollector(myCA))
-			Expect(gaugeValue(g.findByLabels("openvoxca_collector_scrape_success", nil))).To(Equal(0.0),
+			Expect(gaugeValue(g.findByLabels("vx_cadno_collector_scrape_success", nil))).To(Equal(0.0),
 				"precondition: the gather must actually have failed")
-			Expect(g.findByLabels("openvoxca_leaf_certificate_not_after_timestamp_seconds", nil)).To(BeNil(),
+			Expect(g.findByLabels("vx_cadno_leaf_certificate_not_after_timestamp_seconds", nil)).To(BeNil(),
 				"precondition: the storage-derived series drop out")
 
-			configured := g.findByLabels("openvoxca_managed_certificate_configured",
+			configured := g.findByLabels("vx_cadno_managed_certificate_configured",
 				map[string]string{"subject": "never-issued.example.com"})
 			Expect(configured).NotTo(BeNil(),
 				"the configured series must survive a failed gather, or its absence means two things")
 			Expect(gaugeValue(configured)).To(Equal(1.0))
 			// So must the failing series: a storage outage is a likely cause of
 			// the failures it reports.
-			Expect(g.findByLabels("openvoxca_managed_certificate_reconcile_failing",
+			Expect(g.findByLabels("vx_cadno_managed_certificate_reconcile_failing",
 				map[string]string{"subject": "never-issued.example.com"})).NotTo(BeNil(),
 				"the reconcile-failing series must survive a failed gather")
 		})
@@ -1133,7 +1133,7 @@ var _ = Describe("Collector", func() {
 	// Each crl_chain.urls entry's series are in-process state too, like the
 	// managed-certificate series above, and must survive a failed gather for
 	// the same kind of reason. A storage fault is what makes every merge fail
-	// and stops last_success advancing, and OpenVoxCAUpstreamCRLFetchStale
+	// and stops last_success advancing, and VxCadnoUpstreamCRLFetchStale
 	// is the alert for it: the series must not drop out during exactly that
 	// outage. A fresh collector, so there is no earlier snapshot to
 	// republish in their place.
@@ -1148,13 +1148,13 @@ var _ = Describe("Collector", func() {
 		Expect(os.WriteFile(signedDir, []byte("not a directory"), 0o600)).To(Succeed())
 
 		g := gather(metrics.NewCollector(myCA))
-		Expect(gaugeValue(g.findByLabels("openvoxca_collector_scrape_success", nil))).To(Equal(0.0),
+		Expect(gaugeValue(g.findByLabels("vx_cadno_collector_scrape_success", nil))).To(Equal(0.0),
 			"precondition: the gather must actually have failed")
 
-		last := g.findByLabels("openvoxca_crl_chain_fetch_last_success_timestamp_seconds", map[string]string{"url": u})
+		last := g.findByLabels("vx_cadno_crl_chain_fetch_last_success_timestamp_seconds", map[string]string{"url": u})
 		Expect(last).NotTo(BeNil(), "the entry's last-success series must survive a failed gather")
 		Expect(gaugeValue(last)).To(Equal(0.0))
-		failures := g.findByLabels("openvoxca_crl_chain_fetch_failures_total", map[string]string{"url": u})
+		failures := g.findByLabels("vx_cadno_crl_chain_fetch_failures_total", map[string]string{"url": u})
 		Expect(failures).NotTo(BeNil(), "the entry's failure count must survive a failed gather")
 		Expect(counterValue(failures)).To(Equal(1.0))
 	})
@@ -1165,17 +1165,17 @@ var _ = Describe("Collector", func() {
 	// gives under "When a gather fails"; the context below publishes an upstream
 	// chain so that the chain series is among them.
 	storageDerived := []string{
-		"openvoxca_crl_chain_next_update_timestamp_seconds",
-		"openvoxca_crl_chain_this_update_timestamp_seconds",
-		"openvoxca_crl_number",
-		"openvoxca_crl_this_update_timestamp_seconds",
-		"openvoxca_crl_next_update_timestamp_seconds",
-		"openvoxca_crl_revoked_certificates",
-		"openvoxca_supersede_pending",
-		"openvoxca_leaf_certificate_info",
-		"openvoxca_leaf_certificate_not_before_timestamp_seconds",
-		"openvoxca_leaf_certificate_not_after_timestamp_seconds",
-		"openvoxca_leaf_certificates",
+		"vx_cadno_crl_chain_next_update_timestamp_seconds",
+		"vx_cadno_crl_chain_this_update_timestamp_seconds",
+		"vx_cadno_crl_number",
+		"vx_cadno_crl_this_update_timestamp_seconds",
+		"vx_cadno_crl_next_update_timestamp_seconds",
+		"vx_cadno_crl_revoked_certificates",
+		"vx_cadno_supersede_pending",
+		"vx_cadno_leaf_certificate_info",
+		"vx_cadno_leaf_certificate_not_before_timestamp_seconds",
+		"vx_cadno_leaf_certificate_not_after_timestamp_seconds",
+		"vx_cadno_leaf_certificates",
 	}
 
 	// breakSignedListing replaces the directory ListCerts enumerates with a
@@ -1212,9 +1212,9 @@ var _ = Describe("Collector", func() {
 			col.SetClockForTest(func() time.Time { return now })
 
 			good = gather(col)
-			Expect(gaugeValue(good.findUnlabelled("openvoxca_collector_scrape_success"))).To(Equal(1.0),
+			Expect(gaugeValue(good.findUnlabelled("vx_cadno_collector_scrape_success"))).To(Equal(1.0),
 				"precondition: the first gather must succeed")
-			Expect(gaugeValue(good.findUnlabelled("openvoxca_collector_last_success_timestamp_seconds"))).
+			Expect(gaugeValue(good.findUnlabelled("vx_cadno_collector_last_success_timestamp_seconds"))).
 				To(Equal(float64(t0.Unix())))
 			for _, name := range storageDerived {
 				Expect(good).To(HaveKey(name), "precondition: %s must be in the successful gather", name)
@@ -1230,9 +1230,9 @@ var _ = Describe("Collector", func() {
 			now = t0.Add(30 * time.Minute)
 			failed := gather(col)
 
-			Expect(gaugeValue(failed.findUnlabelled("openvoxca_collector_scrape_success"))).To(Equal(0.0),
-				"a republished gather is still a failed one, so OpenVoxCAScrapeFailing still fires")
-			Expect(gaugeValue(failed.findUnlabelled("openvoxca_collector_last_success_timestamp_seconds"))).
+			Expect(gaugeValue(failed.findUnlabelled("vx_cadno_collector_scrape_success"))).To(Equal(0.0),
+				"a republished gather is still a failed one, so VxCadnoScrapeFailing still fires")
+			Expect(gaugeValue(failed.findUnlabelled("vx_cadno_collector_last_success_timestamp_seconds"))).
 				To(Equal(float64(t0.Unix())), "the age of what is republished must be readable")
 			for _, name := range storageDerived {
 				Expect(seriesOf(failed, name)).To(Equal(seriesOf(good, name)),
@@ -1260,7 +1260,7 @@ var _ = Describe("Collector", func() {
 
 		It("republishes up to the limit and drops the storage series past it", func() {
 			now = t0.Add(metrics.StaleSnapshotLimit)
-			Expect(gather(col)).To(HaveKey("openvoxca_leaf_certificate_not_after_timestamp_seconds"),
+			Expect(gather(col)).To(HaveKey("vx_cadno_leaf_certificate_not_after_timestamp_seconds"),
 				"a snapshot exactly at the limit is still republished")
 
 			now = t0.Add(metrics.StaleSnapshotLimit + time.Second)
@@ -1268,15 +1268,15 @@ var _ = Describe("Collector", func() {
 			for _, name := range storageDerived {
 				Expect(failed).NotTo(HaveKey(name), "%s must be dropped past the limit", name)
 			}
-			Expect(gaugeValue(failed.findUnlabelled("openvoxca_collector_last_success_timestamp_seconds"))).
+			Expect(gaugeValue(failed.findUnlabelled("vx_cadno_collector_last_success_timestamp_seconds"))).
 				To(Equal(float64(t0.Unix())),
 					"the time of the last success is a fact, not data that ages, so it outlives the snapshot")
-			Expect(gaugeValue(failed.findUnlabelled("openvoxca_collector_scrape_success"))).To(Equal(0.0))
+			Expect(gaugeValue(failed.findUnlabelled("vx_cadno_collector_scrape_success"))).To(Equal(0.0))
 		})
 
 		It("publishes the fresh gather again once storage recovers", func() {
 			now = t0.Add(10 * time.Minute)
-			Expect(gaugeValue(gather(col).findUnlabelled("openvoxca_collector_scrape_success"))).To(Equal(0.0))
+			Expect(gaugeValue(gather(col).findUnlabelled("vx_cadno_collector_scrape_success"))).To(Equal(0.0))
 
 			// An empty signed directory: the listing works again and finds nothing,
 			// so anything still reported for stale-node would be the old snapshot.
@@ -1286,10 +1286,10 @@ var _ = Describe("Collector", func() {
 
 			now = t0.Add(20 * time.Minute)
 			recovered := gather(col)
-			Expect(gaugeValue(recovered.findUnlabelled("openvoxca_collector_scrape_success"))).To(Equal(1.0))
-			Expect(gaugeValue(recovered.findUnlabelled("openvoxca_collector_last_success_timestamp_seconds"))).
+			Expect(gaugeValue(recovered.findUnlabelled("vx_cadno_collector_scrape_success"))).To(Equal(1.0))
+			Expect(gaugeValue(recovered.findUnlabelled("vx_cadno_collector_last_success_timestamp_seconds"))).
 				To(Equal(float64(now.Unix())))
-			Expect(recovered.findByLabels("openvoxca_leaf_certificate_not_after_timestamp_seconds",
+			Expect(recovered.findByLabels("vx_cadno_leaf_certificate_not_after_timestamp_seconds",
 				map[string]string{"subject": "stale-node"})).To(BeNil(),
 				"a successful gather replaces the republished one")
 		})
@@ -1301,7 +1301,7 @@ var _ = Describe("Collector", func() {
 		// on a CA whose storage keeps coming back.
 		It("holds the newest successful gather when a later one fails", func() {
 			now = t0.Add(10 * time.Minute)
-			Expect(gaugeValue(gather(col).findUnlabelled("openvoxca_collector_scrape_success"))).To(Equal(0.0))
+			Expect(gaugeValue(gather(col).findUnlabelled("vx_cadno_collector_scrape_success"))).To(Equal(0.0))
 
 			// Recover with different content: an empty signed directory, so the
 			// newer snapshot no longer carries stale-node.
@@ -1311,21 +1311,21 @@ var _ = Describe("Collector", func() {
 			recoveredAt := t0.Add(20 * time.Minute)
 			now = recoveredAt
 			recovered := gather(col)
-			Expect(gaugeValue(recovered.findUnlabelled("openvoxca_collector_scrape_success"))).To(Equal(1.0),
+			Expect(gaugeValue(recovered.findUnlabelled("vx_cadno_collector_scrape_success"))).To(Equal(1.0),
 				"precondition: the second gather must succeed")
 
 			breakSignedListing()
 			now = t0.Add(30 * time.Minute)
 			failed := gather(col)
-			Expect(gaugeValue(failed.findUnlabelled("openvoxca_collector_last_success_timestamp_seconds"))).
+			Expect(gaugeValue(failed.findUnlabelled("vx_cadno_collector_last_success_timestamp_seconds"))).
 				To(Equal(float64(recoveredAt.Unix())))
-			Expect(seriesOf(failed, "openvoxca_leaf_certificate_info")).
-				To(Equal(seriesOf(recovered, "openvoxca_leaf_certificate_info")),
+			Expect(seriesOf(failed, "vx_cadno_leaf_certificate_info")).
+				To(Equal(seriesOf(recovered, "vx_cadno_leaf_certificate_info")),
 					"the republished snapshot must be the newer one")
 
 			// Past an hour from the first success, inside an hour from the second.
 			now = recoveredAt.Add(metrics.StaleSnapshotLimit)
-			Expect(gather(col)).To(HaveKey("openvoxca_leaf_certificate_info"),
+			Expect(gather(col)).To(HaveKey("vx_cadno_leaf_certificate_info"),
 				"the hold runs from the latest success, not the first")
 		})
 	})
@@ -1344,7 +1344,7 @@ var _ = Describe("Collector", func() {
 		col := metrics.NewCollector(peer)
 		// One success before the burst, so every failure in it has a snapshot to
 		// republish -- and so reads one that the successes are replacing.
-		Expect(gaugeValue(gather(col).findUnlabelled("openvoxca_collector_scrape_success"))).To(Equal(1.0))
+		Expect(gaugeValue(gather(col).findUnlabelled("vx_cadno_collector_scrape_success"))).To(Equal(1.0))
 
 		const scrapes = 16
 		done := make(chan gathered, scrapes)
@@ -1358,9 +1358,9 @@ var _ = Describe("Collector", func() {
 		for range scrapes {
 			var g gathered
 			Eventually(done, 10*time.Second).Should(Receive(&g))
-			if gaugeValue(g.findUnlabelled("openvoxca_collector_scrape_success")) == 1 {
+			if gaugeValue(g.findUnlabelled("vx_cadno_collector_scrape_success")) == 1 {
 				succeeded++
-			} else if g.findByLabels("openvoxca_leaf_certificate_info",
+			} else if g.findByLabels("vx_cadno_leaf_certificate_info",
 				map[string]string{"subject": "concurrent-node"}) != nil {
 				republished++
 			}
@@ -1394,8 +1394,8 @@ var _ = Describe("Collector", func() {
 		breakSignedListing()
 
 		g := gather(metrics.NewCollector(myCA))
-		Expect(gaugeValue(g.findUnlabelled("openvoxca_collector_scrape_success"))).To(Equal(0.0))
-		Expect(g).NotTo(HaveKey("openvoxca_collector_last_success_timestamp_seconds"),
+		Expect(gaugeValue(g.findUnlabelled("vx_cadno_collector_scrape_success"))).To(Equal(0.0))
+		Expect(g).NotTo(HaveKey("vx_cadno_collector_last_success_timestamp_seconds"),
 			"a zero would claim the last success was in 1970")
 		for _, name := range storageDerived {
 			Expect(g).NotTo(HaveKey(name), "%s has nothing to republish", name)
@@ -1408,12 +1408,12 @@ var _ = Describe("Collector", func() {
 		breakSignedListing()
 
 		g := gather(metrics.NewCollector(myCA))
-		Expect(gaugeValue(g.findUnlabelled("openvoxca_collector_scrape_success"))).To(Equal(0.0),
+		Expect(gaugeValue(g.findUnlabelled("vx_cadno_collector_scrape_success"))).To(Equal(0.0),
 			"precondition: the gather must actually have failed")
-		Expect(gaugeValue(g.findUnlabelled("openvoxca_ca_ready"))).To(Equal(1.0))
-		Expect(gaugeValue(g.findUnlabelled("openvoxca_ca_certificate_not_after_timestamp_seconds"))).
+		Expect(gaugeValue(g.findUnlabelled("vx_cadno_ca_ready"))).To(Equal(1.0))
+		Expect(gaugeValue(g.findUnlabelled("vx_cadno_ca_certificate_not_after_timestamp_seconds"))).
 			To(Equal(float64(myCA.CACert.NotAfter.Unix())))
-		Expect(g.findByLabels("openvoxca_ca_certificate_info",
+		Expect(g.findByLabels("vx_cadno_ca_certificate_info",
 			map[string]string{"serial": fmt.Sprintf("%X", myCA.CACert.SerialNumber)})).NotTo(BeNil())
 	})
 
@@ -1424,9 +1424,9 @@ var _ = Describe("Collector", func() {
 
 		g := gather(metrics.NewCollector(myCA))
 
-		Expect(g.findByLabels("openvoxca_leaf_certificate_info",
+		Expect(g.findByLabels("vx_cadno_leaf_certificate_info",
 			map[string]string{"subject": "keep-node"})).NotTo(BeNil())
-		Expect(g.findByLabels("openvoxca_leaf_certificate_info",
+		Expect(g.findByLabels("vx_cadno_leaf_certificate_info",
 			map[string]string{"subject": "clean-node"})).To(BeNil())
 	})
 
@@ -1440,8 +1440,8 @@ var _ = Describe("Collector", func() {
 			names[mf.GetName()] = true
 		}
 		Expect(names).To(HaveKey("go_goroutines"))
-		Expect(names).To(HaveKey("openvoxca_ca_certificate_info"))
-		Expect(names).To(HaveKey("openvoxca_http_requests_in_flight"))
+		Expect(names).To(HaveKey("vx_cadno_ca_certificate_info"))
+		Expect(names).To(HaveKey("vx_cadno_http_requests_in_flight"))
 	})
 })
 

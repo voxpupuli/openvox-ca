@@ -169,7 +169,7 @@ var _ = Describe("CA RenewStored", func() {
 			Expect(pending()).To(BeEmpty())
 			Expect(myCA.SupersedeFailures()).To(BeZero(),
 				"a revocation that succeeded must not count as a supersede failure; "+
-					"OpenVoxCASupersedeFailing fires on one")
+					"VxCadnoSupersedeFailing fires on one")
 		})
 
 		It("keeps the renewal, and counts it, when the immediate retirement fails", func() {
@@ -182,7 +182,7 @@ var _ = Describe("CA RenewStored", func() {
 				"retiring the predecessor is best-effort; the renewal stands")
 			Expect(parseCert(renewedPEM).SerialNumber).NotTo(Equal(original.SerialNumber))
 			Expect(myCA.SupersedeFailures()).To(Equal(before+1),
-				"openvoxca_supersede_failures_total must count an immediate revocation that failed")
+				"vx_cadno_supersede_failures_total must count an immediate revocation that failed")
 		})
 
 		It("puts the predecessor on the pending list when a window is configured", func() {

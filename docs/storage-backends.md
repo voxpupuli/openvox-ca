@@ -191,7 +191,7 @@ can still interleave an append with its integrity update, leaving an integrity
 value covering an inventory that never existed — which the *next* start rejects,
 and which a running server's [inventory verification](configuration.md#inventory-verification)
 reports within `inventory_verify_interval_sec` as `reason="tampered"`, paging
-`OpenVoxCAInventoryTampered`. On these two backends that page may mean this
+`VxCadnoInventoryTampered`. On these two backends that page may mean this
 rather than an edit made from outside.
 
 That is not a tracked defect, because it describes a configuration that is not

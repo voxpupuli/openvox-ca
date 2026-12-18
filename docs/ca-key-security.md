@@ -201,8 +201,8 @@ where it is reachable by untrusted clients: the cap stops CA-key work growing
 without limit, but it does not stop the connections, handshakes and goroutines
 that carry the requests.
 
-Watch `openvoxca_ca_signing_shed_total` and `openvoxca_ca_signing_in_flight`
-against `openvoxca_ca_signing_limit` — sustained shedding while the signer has
+Watch `vx_cadno_ca_signing_shed_total` and `vx_cadno_ca_signing_in_flight`
+against `vx_cadno_ca_signing_limit` — sustained shedding while the signer has
 capacity to spare means the limit is too low. A rise in issuance latency with
 no rise in issuance *rate* is still the signal that OCSP is crowding issuance
 out. See [metrics.md](metrics.md).
@@ -470,8 +470,8 @@ Contributions welcome.
 ## Monitoring destructive operations
 
 openvox-ca counts every subject revoked or cleaned through the API in
-[`openvoxca_destructive_operations_total{operation}`](metrics.md#revocation-and-cleaning),
-and the shipped mixin's `OpenVoxCADestructiveOperationsHigh` warns when more
+[`vx_cadno_destructive_operations_total{operation}`](metrics.md#revocation-and-cleaning),
+and the shipped mixin's `VxCadnoDestructiveOperationsHigh` warns when more
 than 25 are taken out of service across the replicas of one openvox-ca
 deployment in five minutes. That is the signal to alert on. To say *who*, it
 also tracks the rate per authenticated client, and when a single client exceeds
@@ -510,8 +510,8 @@ operators to potentially anomalous administrative activity. Operators should:
 
 - Forward `openvox-ca` logs to a centralized log aggregator (e.g. Loki,
   Elasticsearch, Splunk)
-- Alert on `openvoxca_destructive_operations_total`, as the shipped mixin's
-  `OpenVoxCADestructiveOperationsHigh` does, and use the warnings above to find
+- Alert on `vx_cadno_destructive_operations_total`, as the shipped mixin's
+  `VxCadnoDestructiveOperationsHigh` does, and use the warnings above to find
   the client. Its default, more than 25 across the replicas of one openvox-ca
   deployment in five minutes, matches the warning's rate on average but not a
   short burst: one client revoking up to 25 subjects within a minute and

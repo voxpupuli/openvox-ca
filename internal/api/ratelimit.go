@@ -166,7 +166,7 @@ func rateLimitKey(r *http.Request, prefixLen int) string {
 	return netip.PrefixFrom(addr, prefixLen).Masked().String()
 }
 
-// The destructive operations, as openvoxca_destructive_operations_total's
+// The destructive operations, as vx_cadno_destructive_operations_total's
 // operation label and the high-rate warning's operation attribute both spell
 // them. They are one spelling so an alert on the series can be joined to the
 // record naming the client. Label values the documentation names are public
@@ -200,7 +200,7 @@ func (s *Server) recordDestructive(p clientPrincipal, operation string, n int) {
 // destructiveOpTracker is a fixed-window per-identity counter for destructive
 // operations (revoke, clean). When a single identity exceeds the threshold
 // within the window, a warning is logged for operational awareness. It is the
-// log record behind an alert, not the alert: openvoxca_destructive_operations_total
+// log record behind an alert, not the alert: vx_cadno_destructive_operations_total
 // is what to alert on, and the warning says who.
 // NIST 800-53: AU-6 (Audit Record Review, Analysis, and Reporting)
 type destructiveOpTracker struct {

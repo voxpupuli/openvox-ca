@@ -70,7 +70,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 //
 // Prometheus does not export a child that has never been touched, and no PromQL
 // expression matches an absence. Publishing these is what lets
-// OpenVoxCAFileExportStale see a configured target that has never succeeded --
+// VxCadnoFileExportStale see a configured target that has never succeeded --
 // including one whose very first write is still blocked -- as a counter with no
 // last_success beside it, rather than as nothing at all.
 //

@@ -11809,6 +11809,48 @@ var _ = Describe("the packaged configuration path", func() {
 	)
 })
 
+var _ = Describe("mixinRefusesRetiredKeys", func() {
+	// What verifyMixinRefusesRetiredKeys judges, with the jsonnet render
+	// replaced by a stub that records the key it was asked to override.
+	retired := map[string]string{"openvoxCASelector": "vxCadnoSelector"}
+	var rendered []string
+	render := func(out string, err error) func(string) ([]byte, error) {
+		return func(key string) ([]byte, error) {
+			rendered = append(rendered, key)
+			return []byte(out), err
+		}
+	}
+
+	BeforeEach(func() {
+		rendered = nil
+	})
+
+	It("refuses a mixin that renders with the retired key set", func() {
+		Expect(mixinRefusesRetiredKeys(retired, render("[]", nil))).To(MatchError(SatisfyAll(
+			ContainSubstring("renders with the retired _config key openvoxCASelector"),
+			ContainSubstring("silently ignored"),
+		)))
+		Expect(rendered).To(Equal([]string{"openvoxCASelector"}))
+	})
+
+	It("refuses a refusal that does not name the replacement", func() {
+		Expect(mixinRefusesRetiredKeys(retired,
+			render("RUNTIME ERROR: openvoxCASelector is no longer read", errors.New("exit status 1")))).To(
+			MatchError(ContainSubstring("without naming vxCadnoSelector")))
+	})
+
+	It("accepts a refusal that names the replacement", func() {
+		Expect(mixinRefusesRetiredKeys(retired,
+			render("RUNTIME ERROR: openvoxCASelector was renamed to vxCadnoSelector", errors.New("exit status 1")))).To(
+			Succeed())
+		Expect(rendered).To(Equal([]string{"openvoxCASelector"}))
+	})
+
+	It("keeps the selector the rename retired among the keys it checks", func() {
+		Expect(retiredMixinConfigKeys).To(HaveKeyWithValue("openvoxCASelector", "vxCadnoSelector"))
+	})
+})
+
 var _ = Describe("verifyMixinPublishedNames", func() {
 	// Fresh copies, so a spec that drops or adds a name cannot reach the
 	// published lists themselves.
@@ -11829,14 +11871,14 @@ var _ = Describe("verifyMixinPublishedNames", func() {
 	})
 
 	It("accepts an alert or a _config key the lists do not have yet", func() {
-		Expect(verifyMixinPublishedNames(append(alerts(), "OpenVoxCASomethingNew"),
+		Expect(verifyMixinPublishedNames(append(alerts(), "VxCadnoSomethingNew"),
 			append(keys(), "somethingNewFor"))).To(Succeed())
 	})
 
 	It("refuses a published alert renamed", func() {
-		renamed := append(without(alerts(), "OpenVoxCANotReady"), "OpenVoxCANotYetReady")
+		renamed := append(without(alerts(), "VxCadnoNotReady"), "VxCadnoNotYetReady")
 		Expect(verifyMixinPublishedNames(renamed, keys())).To(MatchError(SatisfyAll(
-			ContainSubstring("published alert OpenVoxCANotReady is gone"),
+			ContainSubstring("published alert VxCadnoNotReady is gone"),
 			ContainSubstring("needs a major release"))))
 	})
 

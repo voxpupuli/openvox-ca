@@ -113,13 +113,13 @@ var _ = Describe("the mixin's windows against the server's defaults", func() {
 				"%s (%v) must hold %s + 1 passes of %v, or the alert can never fire"+remedy,
 				window, key(window), threshold, interval())
 		},
-		Entry("OpenVoxCACRLUpdateFailing, against crl_refresh_interval_sec",
+		Entry("VxCadnoCRLUpdateFailing, against crl_refresh_interval_sec",
 			"crlUpdateWindow", "crlUpdateThreshold", func() time.Duration { return cfg.crlRefreshInterval() }),
-		Entry("OpenVoxCACRLSyncFailing, against crl_sync_interval_sec",
+		Entry("VxCadnoCRLSyncFailing, against crl_sync_interval_sec",
 			"crlSyncWindow", "crlSyncThreshold", func() time.Duration { return cfg.crlSyncInterval() }),
-		Entry("OpenVoxCAOCSPIndexSyncFailing, against ocsp_index_sync_interval_sec",
+		Entry("VxCadnoOCSPIndexSyncFailing, against ocsp_index_sync_interval_sec",
 			"ocspIndexSyncWindow", "ocspIndexSyncThreshold", func() time.Duration { return cfg.ocspIndexSyncInterval() }),
-		Entry("OpenVoxCAInventoryUnreadable, against inventory_verify_interval_sec",
+		Entry("VxCadnoInventoryUnreadable, against inventory_verify_interval_sec",
 			"inventoryUnreadableWindow", "inventoryUnreadableThreshold", func() time.Duration { return cfg.inventoryVerifyInterval() }),
 	)
 
@@ -133,7 +133,7 @@ var _ = Describe("the mixin's windows against the server's defaults", func() {
 		},
 		Entry("the upstream CRL chain rules, against the CRL chain refresh interval",
 			"crlChainWindow", func() time.Duration { return cfg.crlChainRefreshInterval() }),
-		Entry("OpenVoxCAInventoryTampered, against inventory_verify_interval_sec",
+		Entry("VxCadnoInventoryTampered, against inventory_verify_interval_sec",
 			"inventoryTamperWindow", func() time.Duration { return cfg.inventoryVerifyInterval() }),
 	)
 
@@ -144,11 +144,11 @@ var _ = Describe("the mixin's windows against the server's defaults", func() {
 			Expect(key(dwell)).To(BeNumerically(">", interval()),
 				"%s (%v) must outlast %v"+remedy, dwell, key(dwell), interval())
 		},
-		Entry("OpenVoxCASupersedeFailing, against superseded_cert_sweep_interval_sec",
+		Entry("VxCadnoSupersedeFailing, against superseded_cert_sweep_interval_sec",
 			"supersedeFor", func() time.Duration { return cfg.supersededCertSweepInterval() }),
-		Entry("OpenVoxCAManagedCertificateNeverIssued, against managed_cert_interval_sec",
+		Entry("VxCadnoManagedCertificateNeverIssued, against managed_cert_interval_sec",
 			"managedCertNeverIssuedFor", func() time.Duration { return cfg.managedCertInterval() }),
-		Entry("OpenVoxCAManagedCertificateReissueFailing, against managed_cert_interval_sec",
+		Entry("VxCadnoManagedCertificateReissueFailing, against managed_cert_interval_sec",
 			"managedCertReissueFailingFor", func() time.Duration { return cfg.managedCertInterval() }),
 	)
 
@@ -157,7 +157,7 @@ var _ = Describe("the mixin's windows against the server's defaults", func() {
 		// crlLagFor, or the page arrives before the warning saying why.
 		warn := time.Duration(count("crlSyncThreshold"))*cfg.crlSyncInterval() + key("crlSyncFor")
 		Expect(warn).To(BeNumerically("<", key("crlLagFor")),
-			"OpenVoxCACRLSyncFailing (after %v) must fire before OpenVoxCACRLStale (crlLagFor %v)"+remedy,
+			"VxCadnoCRLSyncFailing (after %v) must fire before VxCadnoCRLStale (crlLagFor %v)"+remedy,
 			warn, key("crlLagFor"))
 	})
 
@@ -166,6 +166,6 @@ var _ = Describe("the mixin's windows against the server's defaults", func() {
 		stale := time.Duration(count("clientCRLStaleSeconds")) * time.Second
 		Expect(stale).To(BeNumerically(">=", 3*interval),
 			"clientCRLStaleSeconds (%v) must cover three passes of client_crl_refresh_interval_sec (%v), "+
-				"or OpenVoxCAClientCRLStale fires on a healthy CA"+remedy, stale, interval)
+				"or VxCadnoClientCRLStale fires on a healthy CA"+remedy, stale, interval)
 	})
 })

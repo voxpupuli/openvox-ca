@@ -649,7 +649,7 @@ failure and throughput profile; plan for it:
   This matters most on `/ocsp`, which is unauthenticated and signs on a cache
   miss: it is the one path where a caller you did not authorise decides how many
   Transit requests you make. Requests over the limit are refused with RFC 6960
-  `tryLater` and counted in `openvoxca_ca_signing_shed_total`.
+  `tryLater` and counted in `vx_cadno_ca_signing_shed_total`.
 
 In short, `ca_key_provider: openbao` makes OpenBao's availability and HA a
 hard dependency of openvox-ca's availability. This is the intended trade-off —
@@ -686,21 +686,21 @@ all.
   `/ocsp` is reachable by untrusted clients: those signatures hit the same
   backend and are not serialised, so they can crowd out issuance without
   issuance itself looking abnormal until it starts failing. Three openvox-ca
-  metrics cover exactly this: `openvoxca_ca_signing_in_flight` against
-  `openvoxca_ca_signing_limit` shows how close the shared bound is to
-  saturation, and `openvoxca_ca_signing_shed_total` rising means OCSP requests
+  metrics cover exactly this: `vx_cadno_ca_signing_in_flight` against
+  `vx_cadno_ca_signing_limit` shows how close the shared bound is to
+  saturation, and `vx_cadno_ca_signing_shed_total` rising means OCSP requests
   are being refused at it. Sustained shedding while Transit has capacity to
   spare means `ca_signing_concurrency` is set below what this deployment needs.
   Watch the OpenBao side too — openvox-ca's metrics show contention for the
   bound, not the health of the backend behind it. Alert on
-  [`openvoxca_openbao_authenticated`](metrics.md#openbao-transit-session) at
-  `0`, as the shipped mixin's `OpenVoxCAOpenBaoUnauthenticated` does after five
+  [`vx_cadno_openbao_authenticated`](metrics.md#openbao-transit-session) at
+  `0`, as the shipped mixin's `VxCadnoOpenBaoUnauthenticated` does after five
   minutes: the signer's most recent login failed, so the source credential can
   no longer authenticate, and it needs operator attention before the current
   token lease runs out. The signer's `OpenBao re-authentication failed` error
   in the `openvox-ca` logs carries the cause. A signer that has stopped
   answering leaves the gauge absent rather than `0`;
-  `OpenVoxCASignerUnresponsive` is the alert for that.
+  `VxCadnoSignerUnresponsive` is the alert for that.
 
 ## Key rotation detection
 
