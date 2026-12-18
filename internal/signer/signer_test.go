@@ -518,6 +518,30 @@ var _ = DescribeTable("every handshake proof input is bound into the MAC",
 	}),
 )
 
+// Golden vectors for the handshake proof. The labels are wire protocol: the
+// frontend and the signer are separate processes, and during an upgrade they
+// can be different builds, so a label that changed would fail every handshake
+// between them. Every other spec hands both sides the same variables, so a
+// change made to both, or a revert of the rename, passes them all; this does
+// not. The digests were computed outside Go, with Python's hmac and with
+// `openssl dgst -sha256 -mac HMAC`, which agree; never regenerate them from
+// handshakeProof, or the spec checks the code against itself.
+var _ = DescribeTable("handshakeProof golden vectors",
+	func(label []byte, want string) {
+		psk := make([]byte, pskLen)
+		for i := range psk {
+			psk[i] = byte(i)
+		}
+		serverNonce := bytes.Repeat([]byte{0xA1}, nonceLen)
+		clientNonce := bytes.Repeat([]byte{0xB2}, nonceLen)
+		Expect(hex.EncodeToString(handshakeProof(psk, label, serverNonce, clientNonce))).To(Equal(want))
+	},
+	Entry("the frontend's label", frontendProofLabel,
+		"fb68394faf940fd3b51a19bda0e0f24d6cc07daf449bd87841ff3706e79bafd7"),
+	Entry("the signer's label", signerProofLabel,
+		"52dafde9edb312a2df468cb4d6bb82051e977a5afdfb92a3096f389c3756776c"),
+)
+
 var _ = Describe("PSK read timeout", func() {
 	// blockingPipe returns a pipe whose read end is blocking, as an inherited fd 4
 	// is: os.Pipe hands back a non-blocking read end, and Fd() -- which
