@@ -526,9 +526,11 @@ container booted with systemd as PID 1: `debian:trixie` for the deb and UBI 10
 the packages from the installed state. The CA must answer TLS verified through
 the `certs/ca.pem` the package linked, a CA placed before install must come
 through byte-identical, and each format's lifecycle (takeover, upgrade,
-remove, purge, the environment file, and replacing an openvox-ca v1.0.0-beta1
-install) must behave as
-[docs/systemd.md](../systemd.md#installing-from-a-package) describes.
+remove, purge and the environment file) must behave as
+[docs/systemd.md](../systemd.md#installing-from-a-package) describes, and
+replacing an openvox-ca v1.0.0-beta1 install as
+[docs/upgrading.md](../upgrading.md#packages-vx-cadno-replaces-openvox-ca)
+does.
 `test/packages/install-verify.sh` holds every assertion and says why each one
 is there.
 

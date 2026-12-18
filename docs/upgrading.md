@@ -64,6 +64,80 @@ names do not carry the project's name.
   with the default manager, its fields are released at every export, so give
   one of them a `field_manager` of its own.
 
+### Packages: vx-cadno replaces openvox-ca
+
+- The deb and rpm are now named `vx-cadno`, and so are their units:
+  `vx-cadno.service` and `vx-cadno-first-boot.service`. Install vx-cadno over
+  openvox-ca, from the repository or a downloaded file, and it replaces
+  openvox-ca in one step: apt removes openvox-ca and keeps its configuration
+  files, and dnf removes it. Do not remove openvox-ca first. On the rpm, the
+  replacement recognises openvox-ca only while it is still installed, and
+  carries nothing over otherwise.
+- What you had decided for openvox-ca carries over. If `openvox-ca.service`
+  was enabled, `vx-cadno.service` is enabled and started. On the rpm it is
+  started only if openvox-ca was running, and openvox-ca is stopped first.
+  The configuration directory moves as [below](#configuration-directory),
+  and the environment file as [below](#environment-variables). On the deb, the
+  certificate name you gave debconf carries over to `vx-cadno/ca-name`.
+- `vx-cadno-first-boot.service` follows `openvox-ca-first-boot.service`. If
+  you disabled that because your storage backend is not the filesystem,
+  which is the only one it provisions, the new one stays disabled too, and
+  vx-cadno starts without it. On the rpm, vx-cadno reads whether
+  `openvox-ca-first-boot.service` is enabled. On the deb it cannot, since
+  removing openvox-ca has already disabled it, so it reads the backend
+  instead: from `storage_backend` in `config.yaml`, from
+  `VX_CADNO_STORAGE_BACKEND` in `/etc/default/vx-cadno`, or from a drop-in
+  that sets that variable or `OPENVOX_CA_STORAGE_BACKEND`. Anything but the
+  filesystem, or a value it cannot read, leaves the oneshot disabled. So does
+  `VX_CADNO_CONFIG` or `OPENVOX_CA_CONFIG` set in any of those places, since
+  the file it names is not the one the upgrade reads. Either way the upgrade
+  says so, and a later upgrade does not change it.
+- Drop-ins you wrote for `openvox-ca.service` or
+  `openvox-ca-first-boot.service` are not read by vx-cadno's units. Move each
+  to `vx-cadno.service.d` or `vx-cadno-first-boot.service.d` before you
+  upgrade, renaming its variables as [below](#environment-variables). One
+  still in place stops the carry-over: vx-cadno is neither enabled nor
+  started, so nothing serves until you move them and start it, and the
+  upgrade names the drop-ins. A drop-in that moves the
+  configuration file is the reason: without it vx-cadno would read the
+  default configuration, and could create a new CA beside the one you serve.
+  This covers the prefix directories systemd also reads for those units,
+  under `/etc/systemd/system` and `/run/systemd/system`:
+  `openvox-ca-.service.d` and `openvox-ca-first-.service.d`, and
+  `openvox-.service.d` when a drop-in there sets an `OPENVOX_CA_` or
+  `VX_CADNO_` variable. `openvox-.service.d` applies to OpenVox Server's
+  units too, so a drop-in there that sets neither does not stop the
+  carry-over. From there, move only the settings meant for openvox-ca, and
+  leave what OpenVox Server reads where it is.
+- A host openvox-ca provisioned keeps serving through
+  `certs/openvox-ca-server.pem` and `private_keys/openvox-ca-server.pem`,
+  because its `config.yaml` still names them. A new install links
+  `vx-cadno-server.pem` instead. Both names are
+  [reserved](systemd.md#installing-from-a-package), so neither can be a
+  certificate name.
+- On the deb, `apt purge openvox-ca` afterwards is safe. vx-cadno answers its
+  question about deleting the CA data with no, so it does not offer to, and
+  the serving links stay.
+- In a container, the serving certificate the image configures is issued
+  under the certname `vx-cadno` rather than `openvox-ca`. The first reconcile
+  after the upgrade issues a new one in place of the old. The certificate
+  issued under `openvox-ca` is not revoked: once nothing uses it,
+  `vx-cadno-ctl revoke --certname openvox-ca` does that.
+
+### Commands
+
+- The binaries are renamed: `openvox-ca` is now `vx-cadno`, and
+  `openvox-ca-ctl` is now `vx-cadno-ctl`. Nothing is left under the old
+  names, so a script, cron job, systemd unit of your own or configuration
+  management that runs them fails with "command not found" until you change
+  it.
+- In the images they are `/usr/local/bin/vx-cadno` and
+  `/usr/local/bin/vx-cadno-ctl`. Change anything that names the old path or
+  the old name: a Kubernetes `command:` or exec probe, a Compose
+  `healthcheck:` or `entrypoint:`, a `kubectl exec` in a runbook, or the
+  chart's `command` value. The images' own entrypoint and `HEALTHCHECK` are
+  already renamed.
+
 ### Environment variables
 
 - The server's environment variables are renamed from `OPENVOX_CA_*` to
@@ -113,8 +187,9 @@ names do not carry the project's name.
   the old path is not changed: point it at the new one.
 - In a container, mount your configuration at `/etc/vx-cadno/config.yaml`.
   The images ship a file there, which would otherwise be read in place of one
-  still mounted at the old path. The Helm chart passes `--config`, so the
-  check does not apply to it.
+  still mounted at the old path. The Helm chart passes `--config`, and sets
+  `VX_CADNO_CONFIG` for anything else run in the pod, so the check does not
+  apply to it.
 
 ### Metrics and alerts
 
