@@ -492,6 +492,24 @@ dropins_mention() {
 	return 1
 }
 
+# old_dropins_mention is dropins_mention for the drop-ins openvox-ca's units
+# leave behind (old_dropins, above). vx-cadno's units do not read them, but
+# the operator is told to move them to vx-cadno's, and once moved, what they
+# set would be outranked by anything recorded below in the environment file.
+old_dropins_mention() {
+	for dir in $old_dropins; do
+		for f in "$dir"/*.conf; do
+			[ -f "$f" ] || continue
+			for var in "$@"; do
+				if sed -e '/^[[:space:]]*[#;]/d' "$f" | grep -q -- "$var"; then
+					return 0
+				fi
+			done
+		done
+	done
+	return 1
+}
+
 render_default_file() {
 	db_get vx-cadno/ca-name || RET=
 	name=$RET
@@ -517,7 +535,8 @@ render_default_file() {
 		# The old prefix's names count too: a drop-in an upgrade finds still
 		# setting one is the operator's choice, about to be renamed when the
 		# server refuses it, and recording over it here would outrank it then.
-		if dropins_mention vx-cadno-first-boot.service VX_CADNO_CERTNAME OPENVOX_CA_CERTNAME; then
+		if dropins_mention vx-cadno-first-boot.service VX_CADNO_CERTNAME OPENVOX_CA_CERTNAME ||
+			old_dropins_mention VX_CADNO_CERTNAME OPENVOX_CA_CERTNAME; then
 			record_certname=no
 		fi
 		record_admin=yes
@@ -530,6 +549,10 @@ render_default_file() {
 		elif dropins_mention vx-cadno.service \
 			VX_CADNO_PUPPET_SERVER VX_CADNO_PUPPET_SERVER_FILE VX_CADNO_CONFIG \
 			OPENVOX_CA_PUPPET_SERVER OPENVOX_CA_PUPPET_SERVER_FILE OPENVOX_CA_CONFIG; then # the old prefix too
+			record_admin=no
+		elif old_dropins_mention \
+			VX_CADNO_PUPPET_SERVER VX_CADNO_PUPPET_SERVER_FILE VX_CADNO_CONFIG \
+			OPENVOX_CA_PUPPET_SERVER OPENVOX_CA_PUPPET_SERVER_FILE OPENVOX_CA_CONFIG; then
 			record_admin=no
 		fi
 	fi

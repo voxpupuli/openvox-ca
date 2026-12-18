@@ -9009,6 +9009,49 @@ exit 0`)
 			}),
 		)
 
+		// The operator is told to move those drop-ins to vx-cadno's units,
+		// where /etc/default/vx-cadno outranks them. So what one of them sets
+		// is the operator's choice, and the rendering must not record this
+		// host's name over it: an admin allow-list replaced by the CA host's
+		// own certname would grant that certificate admin and take it from
+		// the admins the operator named.
+		DescribeTable("records no value over what openvox-ca's drop-ins set",
+			func(place func(), wantCertname, wantAdmin bool) {
+				place()
+				replacedDeb("config-files", true)
+				r, _ := run("configure")
+				Expect(r.ok).To(BeTrue(), r.output)
+				got := assignments()
+				if wantCertname {
+					Expect(got).To(ContainElement("VX_CADNO_CERTNAME=ca.example.com"))
+				} else {
+					Expect(got).NotTo(ContainElement(HavePrefix("VX_CADNO_CERTNAME=")))
+				}
+				if wantAdmin {
+					Expect(got).To(ContainElement("VX_CADNO_PUPPET_SERVER=ca.example.com"))
+				} else {
+					Expect(got).NotTo(ContainElement(HavePrefix("VX_CADNO_PUPPET_SERVER=")))
+				}
+			},
+			Entry("the admin allow-list, in the service's drop-in", func() {
+				dropInAt(dropinRoot, "openvox-ca.service.d", "Environment="+oldEnvPrefix+"PUPPET_SERVER=admin.example.com")
+			}, true, false),
+			Entry("the allow-list's file, under /run", func() {
+				dropInAt(systemdRuntime, "openvox-ca.service.d", "Environment="+oldEnvPrefix+"PUPPET_SERVER_FILE=/etc/admins")
+			}, true, false),
+			Entry("the configuration file, in openvox-.service.d", func() {
+				dropInAt(dropinRoot, "openvox-.service.d", "Environment="+oldEnvPrefix+"CONFIG=/etc/site.yaml")
+			}, true, false),
+			Entry("the certname, in the oneshot's drop-in", func() {
+				dropInAt(dropinRoot, "openvox-ca-first-boot.service.d", "Environment="+oldEnvPrefix+"CERTNAME=ca.internal")
+			}, false, true),
+			// The must-fail twin: a drop-in of openvox-ca's that sets neither
+			// still holds the carry-over back, but leaves the rendering alone.
+			Entry("neither, in a drop-in that sets something else", func() {
+				dropInAt(dropinRoot, "openvox-ca.service.d", "Environment="+oldEnvPrefix+"STORAGE_BACKEND=filesystem")
+			}, true, true),
+		)
+
 		// The must-fail twins: what openvox-ca's removal itself leaves in
 		// /etc/systemd/system is not a drop-in, and nor is an empty directory.
 		DescribeTable("still takes over when there are no drop-ins of openvox-ca's",
