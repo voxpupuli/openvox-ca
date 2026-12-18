@@ -418,6 +418,7 @@ printf '%s\n' "$*" >> '`+ghLog+`'
 `), 0o755)).To(Succeed())
 		GinkgoT().Setenv("PATH", bin)
 		GinkgoT().Setenv("VX_CADNO_RELEASE_REMOTE", "")
+		GinkgoT().Setenv(oldEnvPrefix+"RELEASE_REMOTE", "")
 
 		err := Release{}.Prepare("0.9.0")
 		Expect(err).To(MatchError(ContainSubstring(
@@ -430,6 +431,53 @@ printf '%s\n' "$*" >> '`+ghLog+`'
 		ghCalls, err := os.ReadFile(ghLog)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(ghCalls)).To(HavePrefix("label list --repo example/openvox-ca "))
+	})
+
+	// The same fakes, with the remote a fork rehearsal names. Every other spec
+	// leaves the variable empty, so a misspelt read would pass them all and
+	// send the rehearsal to origin.
+	It("prepares against the remote VX_CADNO_RELEASE_REMOTE names", func() {
+		bin := GinkgoT().TempDir()
+		gitLog := filepath.Join(bin, "git.log")
+		ghLog := filepath.Join(bin, "gh.log")
+		Expect(os.WriteFile(filepath.Join(bin, "git"), []byte(`#!/bin/sh
+printf '%s\n' "$*" >> '`+gitLog+`'
+case "$1 $2 $3" in
+"remote get-url fork") echo git@github.com:someone/openvox-ca.git ;;
+"remote get-url origin") echo git@github.com:example/openvox-ca.git ;;
+esac
+`), 0o755)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(bin, "gh"), []byte(`#!/bin/sh
+printf '%s\n' "$*" >> '`+ghLog+`'
+`), 0o755)).To(Succeed())
+		GinkgoT().Setenv("PATH", bin)
+		GinkgoT().Setenv("VX_CADNO_RELEASE_REMOTE", "fork")
+		GinkgoT().Setenv(oldEnvPrefix+"RELEASE_REMOTE", "")
+
+		err := Release{}.Prepare("0.9.0")
+		Expect(err).To(MatchError(ContainSubstring(
+			"gh label create skip-changelog --repo someone/openvox-ca")))
+
+		gitCalls, err := os.ReadFile(gitLog)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(strings.Split(strings.TrimSpace(string(gitCalls)), "\n")).To(Equal(
+			[]string{"remote get-url fork", "status --porcelain"}))
+		ghCalls, err := os.ReadFile(ghLog)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(ghCalls)).To(HavePrefix("label list --repo someone/openvox-ca "))
+	})
+
+	// Ignored, the old name would send a fork rehearsal to origin.
+	It("refuses the remote under its old name before it runs git", func() {
+		bin := GinkgoT().TempDir()
+		gitLog := filepath.Join(bin, "git.log")
+		Expect(os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '"+gitLog+"'\n"),
+			0o755)).To(Succeed())
+		GinkgoT().Setenv("PATH", bin)
+		GinkgoT().Setenv(oldEnvPrefix+"RELEASE_REMOTE", "fork")
+
+		Expect(Release{}.Prepare("0.9.0")).To(MatchError(ContainSubstring("renamed it to VX_CADNO_RELEASE_REMOTE")))
+		Expect(gitLog).NotTo(BeAnExistingFile())
 	})
 })
 

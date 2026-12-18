@@ -4411,6 +4411,12 @@ func (Release) Prepare(ver string) error {
 	if !bareSemverRe.MatchString(ver) {
 		return fmt.Errorf("version %q is not bare semver (expected e.g. 0.9.0, 0.9.0-rc1, or 0.10.0-dev, without a v prefix)", ver)
 	}
+	// Before any side effect: ignored, the old name would prepare a fork
+	// rehearsal against origin.
+	if os.Getenv("OPENVOX_CA_RELEASE_REMOTE") != "" {
+		return errors.New("OPENVOX_CA_RELEASE_REMOTE is no longer read: v1.0.0-beta2 renamed it to " +
+			"VX_CADNO_RELEASE_REMOTE")
+	}
 	remote := os.Getenv("VX_CADNO_RELEASE_REMOTE")
 	if remote == "" {
 		remote = "origin"
