@@ -1,4 +1,4 @@
-# First-boot provisioning for a packaged openvox-ca.
+# First-boot provisioning for a packaged vx-cadno.
 #
 # A unit rather than a maintainer script, for three reasons. It runs under the
 # service's hardening directives rather than as unconfined root -- the
@@ -19,7 +19,7 @@
 # missing around it.
 
 [Unit]
-Description=openvox-ca first-boot provisioning
+Description=vx-cadno first-boot provisioning
 Documentation=https://github.com/voxpupuli/vx-cadno/blob/main/docs/systemd.md
 After=network-online.target
 Wants=network-online.target
@@ -44,7 +44,7 @@ EnvironmentFile=-/etc/sysconfig/vx-cadno
 
 # Records this run's name in that file, once per host, after provisioning has
 # succeeded. `+` runs it as root and outside every directive below:
-# /etc/sysconfig is root's, and a file that grants openvox-ca administration
+# /etc/sysconfig is root's, and a file that grants vx-cadno administration
 # must not be writable by the account it grants it to -- so the alternative,
 # widening ReadWritePaths= and handing it to `puppet`, is the one thing this
 # must not do. The script reads only a marker's presence and a symlink's text
@@ -53,7 +53,7 @@ EnvironmentFile=-/etc/sysconfig/vx-cadno
 ExecStartPost=+/usr/libexec/vx-cadno/record-environment
 
 # Writes /etc/vx-cadno/ctl.yaml on the same run and under the same rule, so
-# the packaged vx-cadno-ctl reaches this host's openvox-ca without flags.
+# the packaged vx-cadno-ctl reaches this host's vx-cadno without flags.
 # Root for the same reason: /etc/vx-cadno is root's, and the file tells
 # root's CLI which key to load, so `puppet` must not be able to write it. It
 # reads only the marker's presence and the serving link's text, and never
@@ -116,14 +116,14 @@ UMask=0077
 # the service ran as a private `puppet-ca` account. It is not once the account
 # is `puppet`, which is shared with openvox-agent and openvox-server by design
 # -- vx-cadno.service argues that case where it sets User=, and
-# docs/systemd.md states it for operators -- because openvox-ca co-located with
+# docs/systemd.md states it for operators -- because vx-cadno co-located with
 # OpenVox Server is exactly the deployment that sharing exists for. The
 # `User=puppet` above in THIS file only says the oneshot matches the service;
 # it does not make the argument, so do not read the reference as pointing at
 # it.
 #
 # It is dropped rather than justified, because it protects nothing here.
-# openvox-ca creates no System V or POSIX IPC object at all: its only IPC is
+# vx-cadno creates no System V or POSIX IPC object at all: its only IPC is
 # the AF_UNIX socketpair the launcher passes to the isolated signer on fd 3
 # (internal/signer/signer.go), which RemoveIPC= does not cover and which the
 # kernel reclaims when the last descriptor closes. So the directive had no
@@ -156,11 +156,11 @@ AmbientCapabilities=
 # It is pulled in by vx-cadno.service and never on its own. There is no
 # WantedBy=multi-user.target, so enabling it at install time does not provision
 # anything by itself -- the CA certificate and key are minted the first time
-# openvox-ca starts. On EL that is the operator's `enable --now`: installing a
+# vx-cadno starts. On EL that is the operator's `enable --now`: installing a
 # package is not consent to mint a CA certificate and key there, except where a
 # site preset enables vx-cadno.service, when the next boot starts it. On
 # Debian it is the install's own start, by Debian's convention
-# (openvox-ca#251), or the next boot where policy-rc.d declined that start.
+# (vx-cadno#251), or the next boot where policy-rc.d declined that start.
 #
 # And provisioning that fails stops the service, rather than letting it start
 # against a CA directory that provisioning did not finish. That edge carries

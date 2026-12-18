@@ -1012,12 +1012,16 @@ var _ = Describe("loadServerConfig unknown keys", func() {
 		src, err := os.ReadFile(filepath.Join("..", "..", "compose.yml"))
 		Expect(err).NotTo(HaveOccurred())
 		var doc struct {
+			Name     string `yaml:"name"`
 			Services map[string]struct {
 				Volumes []string `yaml:"volumes"`
 			} `yaml:"services"`
 			Volumes map[string]any `yaml:"volumes"`
 		}
 		Expect(yaml.Unmarshal(src, &doc)).To(Succeed())
+		// The project name prefixes the volume's name, so renaming it would
+		// start a new, empty CA beside the old one's state.
+		Expect(doc.Name).To(Equal("openvox-ca"), "renaming the compose project moves the CA to a new, empty volume")
 		Expect(doc.Services).To(HaveKey("openvox-ca"))
 		var target string
 		for _, v := range doc.Services["openvox-ca"].Volumes {

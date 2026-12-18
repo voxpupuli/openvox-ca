@@ -1,5 +1,5 @@
-# Configuration for a packaged openvox-ca, installed as
-# /etc/vx-cadno/config.yaml -- the path the server auto-detects, which is why
+# Configuration for a packaged vx-cadno, installed as
+# /etc/vx-cadno/config.yaml -- the path vx-cadno auto-detects, which is why
 # the unit passes no --config and VX_CADNO_CONFIG still works in a drop-in.
 #
 # Yours to edit. Both packages mark it as a configuration file, so neither
@@ -8,14 +8,14 @@
 # (.dpkg-dist / .rpmnew) for you to merge.
 #
 # It sets four keys, and only four: cadir and the tls_cert/tls_key pair,
-# without which a packaged openvox-ca cannot start at all, and port, which it
+# without which a packaged vx-cadno cannot start at all, and port, which it
 # would otherwise get wrong on the host a package is most likely to land on.
 # Everything else stays at the built-in defaults, so that what a packaged
-# openvox-ca does is otherwise the documented behaviour of the binary rather
+# vx-cadno does is otherwise the documented behaviour of the binary rather
 # than a second set of values to look up. See
 # /usr/share/doc/vx-cadno/docs/configuration.md for the full list.
 
-# Where openvox-ca keeps its material. REQUIRED: openvox-ca has no built-in
+# Where vx-cadno keeps its material. REQUIRED: vx-cadno has no built-in
 # default for it and refuses to start without one ("cadir is required"), so a
 # package that omitted this would install a service that cannot start at all.
 #
@@ -23,13 +23,13 @@
 # directory migrated from OpenVox/Puppet Server is already here. It is also the
 # writable path the units grant under ProtectSystem=strict -- change this and
 # the new directory has to be made writable for BOTH vx-cadno.service and
-# vx-cadno-first-boot.service, or openvox-ca will not be able to write. Both,
+# vx-cadno-first-boot.service, or vx-cadno will not be able to write. Both,
 # because both write here: the service serves from this directory and the
 # provisioning oneshot creates it.
 #
 # Do that with a drop-in, never by editing the unit files: they are replaced on
 # every package upgrade, and an edit there is silently undone, after which the
-# upgraded openvox-ca restarts unable to write its own store.
+# upgraded vx-cadno restarts unable to write its own store.
 #
 #   systemctl edit vx-cadno             # [Service]
 #   systemctl edit vx-cadno-first-boot  # ReadWritePaths=<the new cadir>
@@ -38,9 +38,9 @@
 # else needs restating. docs/systemd.md has the full recipe.
 cadir: /etc/puppetlabs/puppet/ssl/ca
 
-# The certificate and key the server presents.
+# The certificate and key vx-cadno presents.
 #
-# REQUIRED in practice, for the same reason as cadir: the server binds
+# REQUIRED in practice, for the same reason as cadir: vx-cadno binds
 # 0.0.0.0, and it refuses to serve plain HTTP on a non-loopback address
 # ("refusing to start: plain HTTP on a non-loopback address is vulnerable to
 # certificate injection"). Without these a packaged install starts, loads its
@@ -78,18 +78,18 @@ tls_key: /etc/puppetlabs/puppet/ssl/private_keys/vx-cadno-server.pem
 # 8141, not the binary's built-in 8140.
 #
 # 8140 is right for a release tarball, a container and a host that runs
-# nothing but openvox-ca. It is wrong for a package, because a package is what
+# nothing but vx-cadno. It is wrong for a package, because a package is what
 # gets installed alongside OpenVox Server -- which binds 8140 itself. Two
-# services claiming the same port is a first-boot failure that reads as an
-# openvox-ca fault rather than a collision.
+# services claiming the same port is a first-boot failure that reads as a
+# vx-cadno fault rather than a collision.
 #
-# So agents are configured with `ca_port = 8141` against a packaged openvox-ca.
+# So agents are configured with `ca_port = 8141` against a packaged vx-cadno.
 # This is the only place that value is set: the Debian and EL packaging build
 # on this file rather than each declaring it, so there is one number to change.
 #
 # It is set HERE, in a configuration file, rather than as `--port` in the unit
 # or VX_CADNO_PORT in the environment, and that is not a stylistic choice.
-# The server resolves the port as config file, then environment, then flag
+# vx-cadno resolves the port as config file, then environment, then flag
 # (cmd/vx-cadno/config.go applyServerEnv, then the Changed("port") override
 # in main.go), so a value in the unit or the environment would beat this file
 # and silently ignore an operator who edited it. A default has to sit at the
@@ -101,7 +101,7 @@ port: 8141
 #
 # On EL, first-boot provisioning writes /etc/sysconfig/vx-cadno once, setting
 # VX_CADNO_PUPPET_SERVER to the name it provisioned this host under, so this
-# host's own certificate is an openvox-ca admin -- unless this file already sets
+# host's own certificate is a vx-cadno admin -- unless this file already sets
 # puppet_server or puppet_server_file by then, in which case it leaves that
 # line out. So a list set here before the first start is the one that applies.
 # On Debian the package renders the same line into /etc/default/vx-cadno from

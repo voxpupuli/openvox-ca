@@ -1,4 +1,4 @@
-name: "openvox-ca CodeQL config"
+name: "vx-cadno CodeQL config"
 
 # Query filters applied on top of the query suite selected in
 # .github/workflows/codeql.yml. That workflow's `queries: security-and-quality`
