@@ -1081,6 +1081,65 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- end -}}
 
 {{/*
+  The old chart mounted its configuration at /etc/openvox-ca, its volume at
+  /var/lib/openvox-ca and its Secrets under /run/secrets/openvox-ca-*, and
+  v1.0.0-beta2 moved every one of those defaults to the new name. The chart
+  derives what it writes from the mounts, so only a path an operator spelled
+  out stays behind: a sqlite DSN, a cadir, a file a setting names. In the new
+  pod that path is on the read-only root filesystem, or nowhere: a file there
+  is missing, and a store there is a new, empty one. So each path a value
+  names under one of those directories is refused unless a mount covers that
+  path: the chart's own mount kept at the old directory, or an
+  extraVolumeMounts entry at the path or above it. A mount below the old
+  directory covers what is under it and nothing else. A Secret's mountPath
+  counts only while its existingSecret is set, which is when the Deployment
+  mounts it.
+
+  A path is a run of path characters, so it ends at a quote, a space, a comma,
+  an `=` or a `:`, which finds it after --flag= and in file: URIs alike. It is
+  cleaned before it is compared, so doubled slashes and `.` and `..` segments
+  do not hide it, and a file://host/ authority is dropped first, as the sqlite
+  backend ignores it. A percent-encoded path is not decoded. The sources are
+  every value the chart writes into the vx-cadno container: config, env,
+  extraEnv, command, args, extraArgs, extraConfigFiles, lifecycle and the
+  three probes, whose exec commands run there too. With existingConfigMap,
+  config and extraConfigFiles reach no object at all, so they are not
+  scanned. A value that reaches the container some other way, from envFrom or
+  an existingConfigMap, say, the chart cannot see. initContainers and extraContainers are not scanned: they
+  have mounts of their own, which these defaults never set.
+*/}}
+{{- $mounts := list .Values.configMount .Values.persistence.mountPath -}}
+{{- range $secret := list .Values.tls .Values.ca .Values.caKeyPassphrase -}}
+{{- if $secret.existingSecret -}}{{- $mounts = append $mounts $secret.mountPath -}}{{- end -}}
+{{- end -}}
+{{- range .Values.extraVolumeMounts -}}{{- $mounts = append $mounts (toString .mountPath) -}}{{- end -}}
+{{- $sources := dict "config" (include "vx-cadno.config" .) "env" (toYaml (.Values.env | default dict)) "extraEnv" (toYaml (.Values.extraEnv | default list)) "command" (toYaml (.Values.command | default list)) "args" (toYaml (.Values.args | default list)) "extraArgs" (toYaml (.Values.extraArgs | default list)) "extraConfigFiles" (toYaml (.Values.extraConfigFiles | default dict)) "lifecycle" (toYaml (.Values.lifecycle | default dict)) "livenessProbe" (toYaml (.Values.livenessProbe | default dict)) "readinessProbe" (toYaml (.Values.readinessProbe | default dict)) "startupProbe" (toYaml (.Values.startupProbe | default dict)) -}}
+{{- if .Values.existingConfigMap -}}
+{{- $_ := unset $sources "config" -}}
+{{- $_ := unset $sources "extraConfigFiles" -}}
+{{- end -}}
+{{- $retired := dict "/etc/openvox-ca" "configMount" "/var/lib/openvox-ca" "persistence.mountPath" "/run/secrets/openvox-ca-tls" "tls.mountPath" "/run/secrets/openvox-ca-ca" "ca.mountPath" "/run/secrets/openvox-ca-passphrase" "caKeyPassphrase.mountPath" -}}
+{{- range $old := keys $retired | sortAlpha -}}
+{{- $keep := printf "%s: %s" (get $retired $old) $old -}}
+{{- range $source := keys $sources | sortAlpha -}}
+{{- $text := regexReplaceAll "file://[A-Za-z0-9.-]+/" (get $sources $source) "file:///" -}}
+{{- range $run := regexFindAll "[A-Za-z0-9._/-]+" $text -1 -}}
+{{- $path := clean $run -}}
+{{- if or (eq $path $old) (hasPrefix (printf "%s/" $old) $path) -}}
+{{- $covered := false -}}
+{{- range $mounts -}}
+{{- $m := clean (toString .) -}}
+{{- if or (eq $path $m) (hasPrefix (printf "%s/" $m) $path) -}}{{- $covered = true -}}{{- end -}}
+{{- end -}}
+{{- if not $covered -}}
+{{- fail (printf "%s names %s, under %s, which this chart no longer mounts: v1.0.0-beta2 moved the chart's mounts from /etc/openvox-ca, /var/lib/openvox-ca and /run/secrets/openvox-ca-* to the same paths under the vx-cadno name. Left as it is, the path points at the read-only root filesystem or at nothing: a file there is missing, and a store there is a new, empty one. Change it to the new directory, keep the old one with %s, or mount a volume at the path or above it with an extraVolumeMounts entry. See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno" $source $path $old $keep) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
   Three settings decide one thing each in two places: the convenience value
   shapes the Kubernetes object, and the merged config tells the server. `config`
   wins by contract, so overriding one of these there moves the server and leaves

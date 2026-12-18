@@ -5730,6 +5730,91 @@ func (Chart) Test() error {
 			wants:   []string{"app.kubernetes.io/name: \"certs\"\n"},
 		},
 		{
+			// The twins of the retired-path reject cases: each keeps the old
+			// directory mounted, which is the other remedy the refusal names.
+			name:  "a path under /var/lib/openvox-ca is allowed while persistence.mountPath keeps it",
+			sets:  []string{tls, "persistence.mountPath=/var/lib/openvox-ca", "config.sql_dsn=file:/var/lib/openvox-ca/ca.db"},
+			wants: []string{"sql_dsn: file:/var/lib/openvox-ca/ca.db", "cadir: /var/lib/openvox-ca\n"},
+		},
+		{
+			name:  "a path under /etc/openvox-ca is allowed while configMount keeps it",
+			sets:  []string{tls, "configMount=/etc/openvox-ca", "config.autosign_config=/etc/openvox-ca/autosign.conf"},
+			wants: []string{"autosign_config: /etc/openvox-ca/autosign.conf"},
+		},
+		{
+			name: "a path under /var/lib/openvox-ca is allowed while extraVolumeMounts mounts it",
+			sets: []string{tls, "config.sql_dsn=file:/var/lib/openvox-ca/ca.db",
+				"extraVolumes[0].name=old", "extraVolumes[0].emptyDir.medium=Memory",
+				"extraVolumeMounts[0].name=old", "extraVolumeMounts[0].mountPath=/var/lib/openvox-ca"},
+			wants: []string{"sql_dsn: file:/var/lib/openvox-ca/ca.db"},
+		},
+		{
+			// A mount above the old directory covers it as well as one at it.
+			name: "a path under /var/lib/openvox-ca is allowed while a mount above it covers it",
+			sets: []string{tls, "config.sql_dsn=file:///var/lib/openvox-ca/ca.db",
+				"extraVolumes[0].name=old", "extraVolumes[0].emptyDir.medium=Memory",
+				"extraVolumeMounts[0].name=old", "extraVolumeMounts[0].mountPath=/var/lib"},
+			wants: []string{"sql_dsn: file:///var/lib/openvox-ca/ca.db"},
+		},
+		{
+			// A mount below the old directory covers the paths under it, and
+			// the reject case of the same mount shows it covers nothing else.
+			name: "a path under /etc/openvox-ca is allowed while a mount below the old directory covers it",
+			sets: []string{tls, "config.crl_chain.file=/etc/openvox-ca/upstream/crls.pem",
+				"extraVolumes[0].name=upstream", "extraVolumes[0].emptyDir.medium=Memory",
+				"extraVolumeMounts[0].name=upstream", "extraVolumeMounts[0].mountPath=/etc/openvox-ca/upstream"},
+			wants: []string{"file: /etc/openvox-ca/upstream/crls.pem"},
+		},
+		{
+			// The chart's own Secret mounts count: kept under the old
+			// directory, the paths the chart writes for them are covered.
+			name:  "tls.mountPath kept under /etc/openvox-ca covers the paths the chart writes for it",
+			sets:  []string{tls, "tls.mountPath=/etc/openvox-ca/tls"},
+			wants: []string{"/etc/openvox-ca/tls/tls.crt"},
+		},
+		{
+			name:  "ca.mountPath kept under /etc/openvox-ca covers the paths the chart writes for it",
+			sets:  []string{tls, "ca.existingSecret=ca-material", "ca.mountPath=/etc/openvox-ca/ca"},
+			wants: []string{"ca_cert_file: /etc/openvox-ca/ca/tls.crt", "ca_key_file: /etc/openvox-ca/ca/tls.key"},
+		},
+		{
+			name:  "caKeyPassphrase.mountPath kept under /etc/openvox-ca covers the path the chart writes for it",
+			sets:  []string{tls, "caKeyPassphrase.existingSecret=ca-passphrase", "caKeyPassphrase.mountPath=/etc/openvox-ca/passphrase"},
+			wants: []string{"ca_key_passphrase_file: /etc/openvox-ca/passphrase/passphrase"},
+		},
+		{
+			// The old Secret mount kept where it was covers the paths under it.
+			name:  "tls.mountPath kept at the old Secret mount covers a path an operator names under it",
+			sets:  []string{tls, "tls.mountPath=/run/secrets/openvox-ca-tls", "config.tls_cert_file=/run/secrets/openvox-ca-tls/tls.crt"},
+			wants: []string{"tls_cert_file: /run/secrets/openvox-ca-tls/tls.crt"},
+		},
+		{
+			// A neighbouring directory is not the old one, and a path that only
+			// contains the old one is somewhere else entirely.
+			name:  "a path that only resembles a retired one is not refused",
+			sets:  []string{tls, "config.sql_dsn=file:/var/lib/openvox-ca2/ca.db", "extraEnv[0].name=X", "extraEnv[0].value=/srv/var/lib/openvox-ca/x"},
+			wants: []string{"sql_dsn: file:/var/lib/openvox-ca2/ca.db"},
+		},
+		{
+			// docs/upgrading.md says the scan does not decode a
+			// percent-encoded path; change that sentence if this changes.
+			name:  "a percent-encoded retired path is not decoded",
+			sets:  []string{tls, "config.sql_dsn=file:/var/lib/openvox%2Dca/ca.db"},
+			wants: []string{"sql_dsn: file:/var/lib/openvox%2Dca/ca.db"},
+		},
+		{
+			// With existingConfigMap the chart renders no ConfigMap, so
+			// config reaches nothing and a retired path in it is inert.
+			name:  "existingConfigMap leaves config out of the retired-path scan",
+			sets:  []string{tls, "existingConfigMap=mine", "config.sql_dsn=file:/var/lib/openvox-ca/ca.db"},
+			wants: []string{"name: \"mine\""},
+		},
+		{
+			name:  "existingConfigMap leaves extraConfigFiles out of the retired-path scan",
+			sets:  []string{tls, "existingConfigMap=mine", "extraConfigFiles.notes\\.txt=see /etc/openvox-ca/autosign.conf"},
+			wants: []string{"name: \"mine\""},
+		},
+		{
 			// The same surface under a release name that does not contain the
 			// chart's, which every other case cannot reach: fullname takes its
 			// <release>-<chart> branch, and the two selector labels differ, so
@@ -7995,6 +8080,183 @@ networkPolicy:
 			cluster: cluster(clusterDeployment(strings.Repeat("r", 53)+"-openvox-c", "openvox-ca", strings.Repeat("r", 53))),
 			sets:    []string{tls},
 			wantErr: "Deployment \"" + strings.Repeat("r", 53) + "-openvox-c\" belongs to release",
+		},
+		{
+			name:    "config naming a path under the retired /var/lib/openvox-ca",
+			sets:    []string{tls, "config.sql_dsn=file:/var/lib/openvox-ca/ca.db"},
+			wantErr: "config names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			// A preStop hook and an exec probe run in the same container, with
+			// the same mounts, so a path they name moves away just the same.
+			name:    "a lifecycle hook naming a retired path",
+			sets:    []string{tls, "lifecycle.preStop.exec.command={/bin/sh,-c,cp /var/lib/openvox-ca/ca.db /backup/}"},
+			wantErr: "lifecycle names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "an exec probe naming a retired path",
+			sets:    []string{tls, "livenessProbe.httpGet=null", "livenessProbe.exec.command={test,-f,/etc/openvox-ca/config.yaml}"},
+			wantErr: "livenessProbe names /etc/openvox-ca/config.yaml, under /etc/openvox-ca,",
+		},
+		{
+			name:    "an exec readiness probe naming a retired path",
+			sets:    []string{tls, "readinessProbe.httpGet=null", "readinessProbe.exec.command={test,-f,/etc/openvox-ca/config.yaml}"},
+			wantErr: "readinessProbe names /etc/openvox-ca/config.yaml, under /etc/openvox-ca,",
+		},
+		{
+			name:    "an exec startup probe naming a retired path",
+			sets:    []string{tls, "startupProbe.httpGet=null", "startupProbe.exec.command={test,-f,/etc/openvox-ca/config.yaml}"},
+			wantErr: "startupProbe names /etc/openvox-ca/config.yaml, under /etc/openvox-ca,",
+		},
+		{
+			// existingConfigMap drops only the two values it stops writing:
+			// the rest still reach the container and are still scanned.
+			name:    "env naming a retired path with existingConfigMap",
+			sets:    []string{tls, "existingConfigMap=mine", "env.VX_CADNO_SQL_DSN=file:/var/lib/openvox-ca/ca.db"},
+			wantErr: "env names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			// The absolute file URI sqlite documents, and the spelling the
+			// beta1 docs gave crl_chain.urls: the path follows a third slash.
+			name:    "config naming a retired path in a file:/// URI",
+			sets:    []string{tls, "config.sql_dsn=file:///var/lib/openvox-ca/ca.db"},
+			wantErr: "config names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			// sqlite ignores a file URI's authority, so the path is what follows it.
+			name:    "config naming a retired path in a file:// URI with a host",
+			sets:    []string{tls, "config.sql_dsn=file://localhost/var/lib/openvox-ca/ca.db"},
+			wantErr: "config names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "config naming a retired path with a doubled slash inside it",
+			sets:    []string{tls, "config.sql_dsn=file:/var/lib//openvox-ca/ca.db"},
+			wantErr: "config names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "config naming a retired path through . and .. segments",
+			sets:    []string{tls, "config.autosign_config=/etc/./puppet/../openvox-ca/autosign.conf"},
+			wantErr: "config names /etc/openvox-ca/autosign.conf, under /etc/openvox-ca,",
+		},
+		{
+			// The old Secret mounts moved too, and the setting that keeps one
+			// is the remedy.
+			name: "config naming a file under an old Secret mount",
+			sets: []string{tls, "config.ca_key_file=/run/secrets/openvox-ca-ca/tls.key"},
+			wantErr: "config names /run/secrets/openvox-ca-ca/tls.key, under /run/secrets/openvox-ca-ca, which this chart no longer mounts" +
+				": v1.0.0-beta2 moved the chart's mounts from /etc/openvox-ca, /var/lib/openvox-ca and /run/secrets/openvox-ca-* to the same paths under the vx-cadno name." +
+				" Left as it is, the path points at the read-only root filesystem or at nothing: a file there is missing, and a store there is a new, empty one." +
+				" Change it to the new directory, keep the old one with ca.mountPath: /run/secrets/openvox-ca-ca, or mount a volume at the path or above it with an extraVolumeMounts entry." +
+				" See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno",
+		},
+		{
+			// The must-fail twin of the kept ca.mountPath render: the
+			// Deployment mounts a Secret's mountPath only while its
+			// existingSecret is set, so without one nothing is there.
+			name:    "a kept Secret mountPath with no Secret to mount there",
+			sets:    []string{tls, "ca.mountPath=/run/secrets/openvox-ca-ca", "config.ca_key_file=/run/secrets/openvox-ca-ca/tls.key"},
+			wantErr: "config names /run/secrets/openvox-ca-ca/tls.key, under /run/secrets/openvox-ca-ca, which this chart no longer mounts",
+		},
+		{
+			name:    "a refused path under an old Secret mount names its mountPath as the remedy",
+			sets:    []string{tls, "extraEnv[0].name=VX_CADNO_TLS_CERT", "extraEnv[0].value=/run/secrets/openvox-ca-tls/tls.crt"},
+			wantErr: "keep the old one with tls.mountPath: /run/secrets/openvox-ca-tls, or mount",
+		},
+		{
+			name:    "a passphrase file under its old Secret mount",
+			sets:    []string{tls, "config.ca_key_passphrase_file=/run/secrets/openvox-ca-passphrase/passphrase"},
+			wantErr: "keep the old one with caKeyPassphrase.mountPath: /run/secrets/openvox-ca-passphrase, or mount",
+		},
+		{
+			name:    "config naming a retired path in a crl_chain URL",
+			sets:    []string{tls, "config.crl_chain.urls[0]=file:///etc/openvox-ca/upstream/other-ca.crl"},
+			wantErr: "config names /etc/openvox-ca/upstream/other-ca.crl, under /etc/openvox-ca,",
+		},
+		{
+			// At the end of a line.
+			name:    "config naming the retired /var/lib/openvox-ca itself",
+			sets:    []string{tls, "config.cadir=/var/lib/openvox-ca"},
+			wantErr: "config names /var/lib/openvox-ca, under /var/lib/openvox-ca,",
+		},
+		{
+			// At the very end of the text, with nothing after it.
+			name:    "env ending in the retired /var/lib/openvox-ca",
+			sets:    []string{tls, "env.VX_CADNO_CADIR=/var/lib/openvox-ca"},
+			wantErr: "env names /var/lib/openvox-ca, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "config naming a path under the retired /etc/openvox-ca",
+			sets:    []string{tls, "config.autosign_config=/etc/openvox-ca/autosign.conf"},
+			wantErr: "config names /etc/openvox-ca/autosign.conf, under /etc/openvox-ca, which this chart no longer mounts",
+		},
+		{
+			// The remedy names the setting that keeps the directory refused.
+			name:    "a refused /etc/openvox-ca path names configMount as the remedy",
+			sets:    []string{tls, "config.autosign_config=/etc/openvox-ca/autosign.conf"},
+			wantErr: "keep the old one with configMount: /etc/openvox-ca, or mount",
+		},
+		{
+			name:    "a refused /var/lib/openvox-ca path names persistence.mountPath as the remedy",
+			sets:    []string{tls, "config.sql_dsn=file:/var/lib/openvox-ca/ca.db"},
+			wantErr: "keep the old one with persistence.mountPath: /var/lib/openvox-ca, or mount",
+		},
+		{
+			// The twin of the render case with the same mount: a mount below
+			// the old directory covers nothing outside itself.
+			name: "a mount below a retired directory does not cover the rest of it",
+			sets: []string{tls, "config.autosign_config=/etc/openvox-ca/autosign.conf",
+				"extraVolumes[0].name=upstream", "extraVolumes[0].emptyDir.medium=Memory",
+				"extraVolumeMounts[0].name=upstream", "extraVolumeMounts[0].mountPath=/etc/openvox-ca/upstream"},
+			wantErr: "config names /etc/openvox-ca/autosign.conf, under /etc/openvox-ca,",
+		},
+		{
+			// A mount at a neighbouring directory is not a mount at the old
+			// one, even when its name is a prefix of the old one's.
+			name: "a mount at a neighbouring directory does not cover a retired one",
+			sets: []string{tls, "config.sql_dsn=file:/var/lib/openvox-ca/ca.db",
+				"extraVolumes[0].name=near", "extraVolumes[0].emptyDir.medium=Memory",
+				"extraVolumeMounts[0].name=near", "extraVolumeMounts[0].mountPath=/var/lib/openvox"},
+			wantErr: "config names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			// A mount below a path does not make the path itself writable:
+			// the directory above the mount is still the root filesystem.
+			name: "a mount below a retired path does not cover the path",
+			sets: []string{tls, "config.cadir=/var/lib/openvox-ca",
+				"extraVolumes[0].name=below", "extraVolumes[0].emptyDir.medium=Memory",
+				"extraVolumeMounts[0].name=below", "extraVolumeMounts[0].mountPath=/var/lib/openvox-ca/ca"},
+			wantErr: "config names /var/lib/openvox-ca, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "env naming a path under a retired directory",
+			sets:    []string{tls, "env.VX_CADNO_SQL_DSN=file:/var/lib/openvox-ca/ca.db"},
+			wantErr: "env names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "extraEnv naming a path under a retired directory",
+			sets:    []string{tls, "extraEnv[0].name=VX_CADNO_SQL_DSN", "extraEnv[0].value=file:/var/lib/openvox-ca/ca.db"},
+			wantErr: "extraEnv names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "extraArgs naming a path under a retired directory",
+			sets:    []string{tls, "extraArgs[0]=--autosign-config=/etc/openvox-ca/autosign.conf"},
+			wantErr: "extraArgs names /etc/openvox-ca/autosign.conf, under /etc/openvox-ca,",
+		},
+		{
+			name:    "args naming a path under a retired directory",
+			sets:    []string{tls, "args[0]=--config=/etc/openvox-ca/config.yaml"},
+			wantErr: "args names /etc/openvox-ca/config.yaml, under /etc/openvox-ca,",
+		},
+		{
+			// A wrapper command is a value the chart writes into the pod too.
+			name:    "command naming a path under a retired directory",
+			sets:    []string{tls, "command[0]=sh", "command[1]=-c", "command[2]=exec vx-cadno --cadir=/var/lib/openvox-ca"},
+			wantErr: "command names /var/lib/openvox-ca, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "extraConfigFiles naming a path under a retired directory",
+			sets:    []string{tls, "extraConfigFiles.notes\\.txt=see /etc/openvox-ca/autosign.conf"},
+			wantErr: "extraConfigFiles names /etc/openvox-ca/autosign.conf, under /etc/openvox-ca,",
 		},
 		{
 			// The must-fail twin of the pinned-mountPath renders: the same

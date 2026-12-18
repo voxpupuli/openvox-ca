@@ -113,8 +113,8 @@ tested floor rather than a ceiling; naming them here would go stale on its own.
 | Key | Default | Description |
 | --- | --- | --- |
 | `config` | `{}` | Written verbatim to `config.yaml`; the full [configuration reference](https://github.com/voxpupuli/vx-cadno/blob/main/docs/configuration.md) applies, but the install is refused if it holds `etcd_password`, `redis_password`, `redis_sentinel_password` or a `sql_dsn` with a password: set those through `extraEnv` from a Secret |
-| `existingConfigMap` | `""` | Use a ConfigMap you manage instead of rendering one. The chart cannot checksum what it did not render, so `configChecksumAnnotation` has no effect and editing that ConfigMap will **not** restart the pods. `config.yaml` is fixed at startup, so roll them yourself. Of this ConfigMap's contents a `SIGHUP` re-reads only the allow-list file, and only if your own config sets `puppet_server_file` at a path in it. `config`, `verbosity`, `listen.host`, `puppetServers`, `autosign`, `extraConfigFiles` and `kubernetesExport.targets` stop being written anywhere in this mode — carry the ones you need into your own ConfigMap, `listen.host` included, or a dual-stack Service will front an IPv4-only socket. Nothing writes `persistence.mountPath` as `cadir` either, and the server does not start without one: set `cadir` in your `config.yaml` to the mount point or a directory under it |
-| `configMount` | `/etc/vx-cadno` | Where the config ConfigMap is mounted |
+| `existingConfigMap` | `""` | Use a ConfigMap you manage instead of rendering one. The chart cannot checksum what it did not render, so `configChecksumAnnotation` has no effect and editing that ConfigMap will **not** restart the pods. `config.yaml` is fixed at startup, so roll them yourself. Of this ConfigMap's contents a `SIGHUP` re-reads only the allow-list file, and only if your own config sets `puppet_server_file` at a path in it. `config`, `verbosity`, `listen.host`, `puppetServers`, `autosign`, `extraConfigFiles` and `kubernetesExport.targets` stop being written anywhere in this mode — carry the ones you need into your own ConfigMap, `listen.host` included, or a dual-stack Service will front an IPv4-only socket. Nothing writes `persistence.mountPath` as `cadir` either, and vx-cadno does not start without one: set `cadir` in your `config.yaml` to the mount point or a directory under it |
+| `configMount` | `/etc/vx-cadno` | Where the config ConfigMap is mounted. `/etc/openvox-ca` before v1.0.0-beta2, and the install is refused while a value names a path left under it: see [upgrading](https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno) |
 | `extraConfigFiles` | `{}` | Extra `filename: contents` entries placed alongside `config.yaml`. Refused when the chart is rendering that file itself, since yours would take its place: `config.yaml` always, `puppet-server` with `puppetServers`, `autosign.conf` with `autosign.patterns` — none of them under `existingConfigMap`, where the chart renders no ConfigMap and these entries go nowhere. Keys must look like ConfigMap keys (letters, digits, `-`, `_`, `.`) |
 | `listen.host` | `0.0.0.0` | API listen address; use `[::]` for a dual-stack Service |
 | `listen.port` | `8140` | API listen port |
@@ -129,21 +129,21 @@ tested floor rather than a ceiling; naming them here would go stale on its own.
 | --- | --- | --- |
 | `tls.existingSecret` | `""` | Secret holding the server certificate; sets `tls_cert`/`tls_key`. vx-cadno re-reads the keypair on `SIGHUP`, but nothing sends one, so a renewal needs a signal (`kubectl debug --target` running `kill -HUP 1`, since the default image has no `kill`; `kubectl exec <pod> -- kill -HUP 1` on `-alpine`) or a restart. Mutually exclusive with `config.serving_cert`, which the chart refuses at install time where it can see the whole configuration ([How configuration works](#how-configuration-works)) — see [the guide](https://github.com/voxpupuli/vx-cadno/blob/main/docs/helm-chart.md) |
 | `tls.certKey` / `tls.keyKey` | `tls.crt` / `tls.key` | Data keys within that Secret |
-| `tls.mountPath` | `/run/secrets/vx-cadno-tls` | |
+| `tls.mountPath` | `/run/secrets/vx-cadno-tls` | Where that Secret is mounted. `/run/secrets/openvox-ca-tls` before v1.0.0-beta2, and the install is refused while a value names a path left under it: see [upgrading](https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno) |
 | `ca.existingSecret` | `""` | Secret holding the CA certificate and key; sets `ca_cert_file`/`ca_key_file` |
 | `ca.certificateOnly` | `false` | The Secret holds only the certificate: set `ca_cert_file` alone and ignore `ca.keyKey`. For a provider that holds the key (`config.ca_key_provider: openbao`). An explicit `config.ca_key_file` still wins |
 | `ca.certKey` / `ca.keyKey` | `tls.crt` / `tls.key` | Data keys within that Secret |
-| `ca.mountPath` | `/run/secrets/vx-cadno-ca` | |
+| `ca.mountPath` | `/run/secrets/vx-cadno-ca` | Where that Secret is mounted. `/run/secrets/openvox-ca-ca` before v1.0.0-beta2, and the install is refused while a value names a path left under it: see [upgrading](https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno) |
 | `caKeyPassphrase.existingSecret` | `""` | Secret holding the CA key passphrase; sets `encrypt_ca_key` and `ca_key_passphrase_file` |
 | `caKeyPassphrase.key` | `passphrase` | Data key within that Secret |
-| `caKeyPassphrase.mountPath` | `/run/secrets/vx-cadno-passphrase` | |
+| `caKeyPassphrase.mountPath` | `/run/secrets/vx-cadno-passphrase` | Where that Secret is mounted. `/run/secrets/openvox-ca-passphrase` before v1.0.0-beta2, and the install is refused while a value names a path left under it: see [upgrading](https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno) |
 
 ### Storage
 
 | Key | Default | Description |
 | --- | --- | --- |
 | `persistence.enabled` | `true` | Back `cadir` with a PersistentVolumeClaim. **Required** for the filesystem and sqlite backends |
-| `persistence.mountPath` | `/var/lib/vx-cadno` | vx-cadno's `cadir` |
+| `persistence.mountPath` | `/var/lib/vx-cadno` | vx-cadno's `cadir`. `/var/lib/openvox-ca` before v1.0.0-beta2, and the install is refused while a value names a path left under it: see [upgrading](https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno) |
 | `persistence.existingClaim` | `""` | Use a PVC you created yourself |
 | `persistence.storageClass` | `""` | |
 | `persistence.accessModes` | `[ReadWriteOnce]` | |

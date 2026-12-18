@@ -137,13 +137,33 @@ Renovate. For the Helm chart, see the next section.
   needs nothing. A path you wrote yourself under either old directory, such as
   an SQLite `sql_dsn`, a `cadir` or an `autosign_config`, would point at the
   read-only root filesystem or at nothing, and a store there would be a new,
-  empty one. Change the path, or keep the old mount point with
+  empty one. The chart refuses to render while `config`, `env`, `extraEnv`,
+  `command`, `args`, `extraArgs`, `extraConfigFiles`, `lifecycle` or a probe
+  names one, written plainly, with doubled slashes or `.` and `..` segments,
+  or in a `file:` URI with or without a host. It does not decode a
+  percent-encoded path. Change the path, keep the old mount point with
   `persistence.mountPath: /var/lib/openvox-ca` or
-  `configMount: /etc/openvox-ca`.
+  `configMount: /etc/openvox-ca`, or mount a volume at the path or above it
+  with `extraVolumeMounts`. A path that reaches the pod another way, from
+  `envFrom` or a ConfigMap you supply, the chart cannot see. Nor does it
+  check `initContainers` or `extraContainers`, which have mounts of their
+  own: if one names a path under an old directory, change that yourself.
+- **With `existingConfigMap`, keep `persistence.mountPath` or edit your
+  ConfigMap first.** Your own `config.yaml` sets `cadir` to the volume's
+  mount point, which for a release on the old default is
+  `/var/lib/openvox-ca`, and the chart cannot read it to check. Upgraded to
+  the new default, the volume moves to `/var/lib/vx-cadno` while `cadir`
+  stays behind, on the read-only root filesystem. Set
+  `persistence.mountPath: /var/lib/openvox-ca` (and `configMount`, if you
+  kept it too), or change every path in the ConfigMap to the new directories
+  before you upgrade.
 - The Secret mounts' defaults move in the same way, from
   `/run/secrets/openvox-ca-*` to `/run/secrets/vx-cadno-*`. The chart writes
   the paths into the configuration itself, so only a path you set yourself
-  needs changing, and a missing file there stops vx-cadno starting.
+  needs changing. The chart refuses one it can see, as above, and names the
+  `tls`, `ca` or `caKeyPassphrase` `mountPath` that keeps the old directory,
+  which counts only while that block's `existingSecret` is set: without it
+  nothing is mounted there.
 - The pod's container is now named `vx-cadno`, after the chart, and
   `nameOverride` does not change it. Change anything of yours that names the
   container: `kubectl logs -c`, `kubectl debug --target`, the `kill -HUP`
