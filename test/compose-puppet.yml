@@ -121,7 +121,7 @@ services:
 
   # -- OpenVoxDB (PuppetDB) ------------------------------------------------
   openvoxdb:
-    image: ghcr.io/openvoxproject/openvoxdb:8.14.1@sha256:16778c630c547cdc8277e70ece2c881eb163b4d215f51aa60c3ac2803ed819ed
+    image: ghcr.io/openvoxproject/openvoxdb:8.19.0@sha256:cabcf39f909a520f5955c6db4d4a283a8662392c9869fb41bd3413934d8db0d9
     hostname: openvoxdb
     environment:
       USE_OPENVOXSERVER: "true"
