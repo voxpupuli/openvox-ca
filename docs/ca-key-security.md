@@ -270,11 +270,15 @@ read.
 # Bootstrap with encryption. A passphrase source is required: this refuses.
 vx-cadno --cadir /srv/openvox-ca --encrypt-ca-key
 
-# Bootstrap with an explicit passphrase file:
-echo "my-secret-passphrase" > /etc/openvox-ca/key-passphrase
-chmod 600 /etc/openvox-ca/key-passphrase
+# Bootstrap with an explicit passphrase file. It is created with no access for
+# anyone but its owner before anything is written to it, and the passphrase is
+# read from the terminal so that it stays out of the shell's history. The
+# server reads the file as its own user, so create it as that user, or give it
+# to that user afterwards:
+(umask 077 && read -rsp 'CA key passphrase: ' p && echo &&
+  printf '%s\n' "$p" > /etc/vx-cadno/key-passphrase)
 vx-cadno --cadir /srv/openvox-ca --encrypt-ca-key \
-  --ca-key-passphrase-file /etc/openvox-ca/key-passphrase
+  --ca-key-passphrase-file /etc/vx-cadno/key-passphrase
 
 # Or via environment variable:
 export VX_CADNO_KEY_PASSPHRASE="my-secret-passphrase"
@@ -285,7 +289,7 @@ vx-cadno --cadir /srv/openvox-ca --encrypt-ca-key
 # above would carry it; named here instead, because a command copied out of a
 # block should not depend on what came before it:
 vx-cadno-ctl setup --cadir /srv/openvox-ca --encrypt-ca-key \
-  --ca-key-passphrase-file /etc/openvox-ca/key-passphrase
+  --ca-key-passphrase-file /etc/vx-cadno/key-passphrase
 ```
 
 ### Encrypting a key that already exists
@@ -326,7 +330,7 @@ passphrase file has to be readable by that user too.
 sudo -u puppet vx-cadno-ctl import --cadir /srv/openvox-ca \
   --cert-bundle /srv/openvox-ca/ca_crt.pem \
   --private-key /srv/openvox-ca/ca_key.pem \
-  --encrypt-ca-key --ca-key-passphrase-file /etc/openvox-ca/key-passphrase
+  --encrypt-ca-key --ca-key-passphrase-file /etc/vx-cadno/key-passphrase
 ```
 
 The key is written through the same encoder a bootstrap uses, so the result

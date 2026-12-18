@@ -57,7 +57,7 @@ rule wins.
 3. **Configuration.** Every key in `config.yaml` and `ctl.yaml`, every
    `VX_CADNO_*` and `VX_CADNO_CTL_*` environment variable, the meaning of
    each value, where the files are read from by default
-   (`/etc/openvox-ca/config.yaml` and `/etc/openvox-ca/ctl.yaml`), and the
+   (`/etc/vx-cadno/config.yaml` and `/etc/vx-cadno/ctl.yaml`), and the
    values the shipped configuration files set: the packages' port 8141 and
    serving-credential paths (`certs/openvox-ca-server.pem`,
    `private_keys/openvox-ca-server.pem`), and the images' `serving_cert` names.

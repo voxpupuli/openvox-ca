@@ -1076,8 +1076,8 @@ var _ = Describe("the environments the launcher builds", func() {
 			// near misses -- names that extend a withheld one, or carry BAO_ in
 			// the middle -- which a prefix or substring match would also take.
 			kept := append(append([]string(nil), base...),
-				ca.DefaultPassphraseEnvVar+"_FILE=/etc/openvox-ca/passphrase",
-				customVar+"_FILE=/etc/openvox-ca/site-passphrase",
+				ca.DefaultPassphraseEnvVar+"_FILE=/etc/vx-cadno/passphrase",
+				customVar+"_FILE=/etc/vx-cadno/site-passphrase",
 				"VX_CADNO_OPENBAO_ADDR=https://openbao.example.com:8200",
 				"VX_CADNO_OPENBAO_TOKEN_FILE=/run/secrets/openbao-token",
 			)
@@ -1110,7 +1110,7 @@ var _ = Describe("the environments the launcher builds", func() {
 		It("is told the passphrase variable the server's configuration reads", func() {
 			// runLauncher names the variable through keyPassphraseConfig, so this
 			// is what ties the launcher's call to the variable the CA resolves.
-			cfg := &serverConfig{CAKeyPassphraseFile: "/etc/openvox-ca/passphrase"}
+			cfg := &serverConfig{CAKeyPassphraseFile: "/etc/vx-cadno/passphrase"}
 			Expect(keyPassphraseConfig(cfg).EnvVar()).To(Equal(ca.DefaultPassphraseEnvVar))
 		})
 	})

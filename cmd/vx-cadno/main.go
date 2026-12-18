@@ -1059,7 +1059,10 @@ func newRootCmd() *cobra.Command {
 			notifier.Status("Loading configuration")
 
 			// --- Config loading (file → env → CLI flags) ---
-			resolved := resolveConfigFile(configFile, configEnvVar, defaultConfigFile)
+			resolved, err := resolveServerConfigFile(configFile)
+			if err != nil {
+				return err
+			}
 			cfg, err := loadServerConfig(resolved)
 			if err != nil {
 				return err

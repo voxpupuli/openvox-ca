@@ -20,6 +20,7 @@ package main
 import (
 	"io"
 	"os"
+	"path/filepath"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -30,6 +31,15 @@ func TestOpenvoxCACtl(t *testing.T) {
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "vx-cadno-ctl Command Suite")
 }
+
+// Every spec runs with the retired ctl.yaml pointed at a path that does not
+// exist, so that none is refused, or not, by whatever the host has left at
+// /etc/openvox-ca. A spec about that file points it at one of its own.
+var _ = BeforeEach(func() {
+	prior := retiredCtlConfigFile
+	retiredCtlConfigFile = filepath.Join(GinkgoT().TempDir(), "retired-ctl.yaml")
+	DeferCleanup(func() { retiredCtlConfigFile = prior })
+})
 
 // captureStdout runs the root command with args and returns everything it
 // printed to stdout, plus the command's error.

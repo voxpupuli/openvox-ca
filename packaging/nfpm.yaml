@@ -105,7 +105,7 @@ contents:
   # anything else would change existing hosts at their next update, and keep
   # changing an operator's own mode back. The narrowing that matters is on
   # config.yaml itself.
-  - dst: /etc/openvox-ca
+  - dst: /etc/vx-cadno
     type: dir
     file_info:
       mode: 0755
@@ -131,7 +131,7 @@ contents:
       mode: 0755
 
   # Run as root by the oneshot's other ExecStartPost=+, on both formats, to
-  # write /etc/openvox-ca/ctl.yaml for the packaged vx-cadno-ctl
+  # write /etc/vx-cadno/ctl.yaml for the packaged vx-cadno-ctl
   # (openvox-ca#639). The deb's drop-in below re-adds it after clearing the
   # list.
   - src: packaging/scripts/write-ctl-config
@@ -181,7 +181,7 @@ contents:
   # and the service only needs to read it. Getting the mode right now costs
   # nothing; discovering it later means a permissions change on upgrade.
   - src: packaging/config/config.yaml
-    dst: /etc/openvox-ca/config.yaml
+    dst: /etc/vx-cadno/config.yaml
     type: "config|noreplace"
     file_info:
       mode: 0640

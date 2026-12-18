@@ -184,6 +184,11 @@ var _ = Describe("Command-line validation", func() {
 		Entry("a configuration file that does not load", func() []string {
 			return []string{"list", "--config", writeTempCtlConfig("no_such_key: 1\n")}
 		}, "no_such_key"),
+		// The resolver's own refusal, which returns before the file loads.
+		Entry("a ctl.yaml left where v1.0.0-beta1 read it", func() []string {
+			retiredCtlConfigFile = writeTempCtlConfig("server_url: https://old.example.com:8140\n")
+			return []string{"list"}
+		}, "is no longer read"),
 	)
 
 	Describe("sign", func() {

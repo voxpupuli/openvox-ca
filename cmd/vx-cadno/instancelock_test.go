@@ -49,7 +49,7 @@ var _ = Describe("the store instance lock", func() {
 
 	// The specs below drive real root commands, which resolve VX_CADNO_CONFIG
 	// and the VX_CADNO_* environment. Without a pin, an exported
-	// VX_CADNO_STORAGE_BACKEND (or a host /etc/openvox-ca/config.yaml) sends
+	// VX_CADNO_STORAGE_BACKEND (or a host /etc/vx-cadno/config.yaml) sends
 	// them at a store the holdStore flock does not cover. It covers every
 	// command-driving spec in this file, not only the newest: the hazard is the
 	// same for csr and import-ca-cert, and counting them here would go stale

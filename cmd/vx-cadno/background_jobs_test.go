@@ -180,7 +180,7 @@ var _ = Describe("backgroundJobs", func() {
 	// switch that has nothing to do with it.
 	It("runs the chain refresh when crl_chain.file is set, and only then", func() {
 		Expect(jobNames(&serverConfig{})).NotTo(ContainElement(jobCRLChainRefresh))
-		Expect(jobNames(&serverConfig{CRLChain: config.CRLChainConfig{File: "/etc/openvox-ca/upstream-crls.pem"}})).
+		Expect(jobNames(&serverConfig{CRLChain: config.CRLChainConfig{File: "/etc/vx-cadno/upstream-crls.pem"}})).
 			To(ContainElement(jobCRLChainRefresh))
 
 		// Every other switch off, chain file set: it still runs. ConsistOf
@@ -193,7 +193,7 @@ var _ = Describe("backgroundJobs", func() {
 		Expect(jobNames(&serverConfig{
 			DisableCRLRefresh:        true,
 			EnableExpiredCertCleanup: false,
-			CRLChain:                 config.CRLChainConfig{File: "/etc/openvox-ca/upstream-crls.pem"},
+			CRLChain:                 config.CRLChainConfig{File: "/etc/vx-cadno/upstream-crls.pem"},
 		})).To(ConsistOf(jobCRLSync, jobInventoryVerify, jobSupersededSweep, jobCRLChainRefresh))
 	})
 

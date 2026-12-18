@@ -1865,14 +1865,14 @@ var _ = Describe("client_ca from a config file", func() {
 client_revocation_policy: check
 client_ca:
   - name: server-ca
-    file: /etc/openvox-ca/server-ca.pem
-    crl_file: /etc/openvox-ca/server-ca-crls.pem
+    file: /etc/vx-cadno/server-ca.pem
+    crl_file: /etc/vx-cadno/server-ca-crls.pem
     admin_cns:
       - ops-admin
       - deploy
     allow_pp_cli_auth: true
   - name: partner-ca
-    file: /etc/openvox-ca/partner.pem
+    file: /etc/vx-cadno/partner.pem
 `)
 		cfg, err := loadServerConfig(path)
 		Expect(err).NotTo(HaveOccurred())
@@ -1881,8 +1881,8 @@ client_ca:
 		Expect(cfg.ClientCA).To(HaveLen(2))
 
 		Expect(cfg.ClientCA[0].Name).To(Equal("server-ca"))
-		Expect(cfg.ClientCA[0].File).To(Equal("/etc/openvox-ca/server-ca.pem"))
-		Expect(cfg.ClientCA[0].CRLFile).To(Equal("/etc/openvox-ca/server-ca-crls.pem"))
+		Expect(cfg.ClientCA[0].File).To(Equal("/etc/vx-cadno/server-ca.pem"))
+		Expect(cfg.ClientCA[0].CRLFile).To(Equal("/etc/vx-cadno/server-ca-crls.pem"))
 		Expect(cfg.ClientCA[0].AdminCNs).To(Equal([]string{"ops-admin", "deploy"}))
 		Expect(cfg.ClientCA[0].AllowPpCliAuth).To(BeTrue())
 

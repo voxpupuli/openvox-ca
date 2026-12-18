@@ -617,12 +617,30 @@ to every Secret in scope whenever envFrom was used, which is a privilege
 escalation dressed as a fail-open.
 */}}
 {{- define "openvox-ca.configFileKnown" -}}
+{{- if and (eq (include "openvox-ca.ownConfigFlag" .) "true") (not .Values.existingConfigMap) -}}
+true
+{{- else -}}
+false
+{{- end -}}
+{{- end -}}
+
+{{/*
+Whether the server reads the file at configFilePath: whether the --config the
+chart renders is the one in effect. It is not when args replaces argv, or when
+a --config in extraArgs, rendered after the chart's, wins over it.
+
+configFileKnown is this and one more term, because existingConfigMap mounts
+somebody else's file at the same path. The VX_CADNO_CONFIG the chart sets in
+the container asks only this question: it names the file the server reads, so
+it is set exactly where that file is configFilePath, whoever wrote it.
+*/}}
+{{- define "openvox-ca.ownConfigFlag" -}}
 {{- $configOverridden := false -}}
 {{- range .Values.extraArgs -}}
 {{- $arg := . | toString -}}
 {{- if or (eq $arg "--config") (hasPrefix "--config=" $arg) }}{{ $configOverridden = true }}{{ end -}}
 {{- end -}}
-{{- if or .Values.existingConfigMap .Values.args $configOverridden -}}
+{{- if or .Values.args $configOverridden -}}
 false
 {{- else -}}
 true

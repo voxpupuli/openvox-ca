@@ -12,7 +12,7 @@
 # signing key stays out of the network-facing process.
 #
 # To serve another name, or to configure anything else, mount your own file
-# over /etc/openvox-ca/config.yaml (the commented line under `volumes:`). It
+# over /etc/vx-cadno/config.yaml (the commented line under `volumes:`). It
 # replaces the baked one entirely. See "Running" in docs/container-images.md.
 #
 # See docs/container-images.md for the available image tags, and
@@ -46,7 +46,7 @@ services:
       - "8140:8140"
     volumes:
       - ca-ssl:/etc/puppetlabs/puppet/ssl
-      # - ./config.yaml:/etc/openvox-ca/config.yaml:ro
+      # - ./config.yaml:/etc/vx-cadno/config.yaml:ro
     restart: unless-stopped
     # The image's own HEALTHCHECK, restated: Docker reads it from the image,
     # but Podman does not read it from the OCI-format images published here,

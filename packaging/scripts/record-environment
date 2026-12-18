@@ -47,7 +47,7 @@
 # the file itself; deleting both is how an operator asks for a fresh one.
 #
 # The file is not packaged, so rpm never compares it and it can never produce
-# an .rpmnew. That is the point: the shipped /etc/openvox-ca/config.yaml is
+# an .rpmnew. That is the point: the shipped /etc/vx-cadno/config.yaml is
 # %config(noreplace) and must never be edited by the package, or its operator
 # stops receiving changed defaults on upgrade (see openvox-ca#252).
 #
@@ -222,7 +222,7 @@ fi
 # an unrelated key that merely starts the same way is not one. A file that is
 # there but cannot be read counts too, for the same reason.
 if [ "$record_admin" = yes ]; then
-	CONFIG="${VX_CADNO_CONFIG:-/etc/openvox-ca/config.yaml}"
+	CONFIG="${VX_CADNO_CONFIG:-/etc/vx-cadno/config.yaml}"
 	if [ -e "$CONFIG" ] && [ ! -r "$CONFIG" ]; then
 		record_admin=no
 		info "cannot read $CONFIG to see whether it sets an admin allow-list; not recording VX_CADNO_PUPPET_SERVER."
@@ -254,7 +254,7 @@ tmp=$(mktemp "$SYSCONFIG_DIR/.openvox-ca.XXXXXX") || {
 		"# Written by openvox-ca's first-boot provisioning, once for this host, on the" \
 		"# first run that linked its serving certificate. It is not part of the package" \
 		"# and is never rewritten: it is yours to edit. Its values outrank both" \
-		"# /etc/openvox-ca/config.yaml and Environment= in any drop-in, and take effect" \
+		"# /etc/vx-cadno/config.yaml and Environment= in any drop-in, and take effect" \
 		"# on 'systemctl restart openvox-ca', not on reload. Keep it root-only (0600)" \
 		"# if you add credentials to it." \
 		"#" \

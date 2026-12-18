@@ -439,7 +439,7 @@ var _ = Describe("annotateOverlayWriteError", func() {
 	// right only for a certificate blob that could not be written, and is
 	// actively misleading for a key mismatch or a bad CRL. A later change that
 	// keyed on any import failure would still look plausible.
-	const overlay = "/etc/openvox-ca/ca_crt.pem"
+	const overlay = "/etc/vx-cadno/ca_crt.pem"
 
 	DescribeTable("appends the read-only overlay guidance only where it applies",
 		func(err error, cacertFile string, wantGuidance bool) {

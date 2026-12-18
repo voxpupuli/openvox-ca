@@ -171,7 +171,7 @@ See [running under systemd](docs/systemd.md) for the rest of a VM install.
 ### Packages (`.deb`, `.rpm`)
 
 A `.deb` and an `.rpm` per architecture install the binaries, a unit rendered
-for `/usr/bin`, a working `/etc/openvox-ca/config.yaml`, and a `Type=oneshot`
+for `/usr/bin`, a working `/etc/vx-cadno/config.yaml`, and a `Type=oneshot`
 that provisions openvox-ca the first time the service starts, with no
 configuration to write first. Each follows its distribution's convention. On
 Debian and Ubuntu, `apt install` enables and starts it, so openvox-ca is serving
@@ -338,7 +338,7 @@ Full build instructions (including the FIPS build) are in
 These commands keep everything they write, private keys included, under `tmp/`
 in the current directory, which the repository's `.gitignore` already excludes,
 so they run as an ordinary user. On a host with openvox-ca's package installed they
-do not: the server reads `/etc/openvox-ca/config.yaml` by default, which only
+do not: the server reads `/etc/vx-cadno/config.yaml` by default, which only
 root and the `puppet` group can read. A real deployment's CA directory is
 usually OpenVox Server's, `/etc/puppetlabs/puppet/ssl/ca`, which an ordinary
 user cannot write: see [running under systemd](docs/systemd.md) and the
@@ -416,7 +416,7 @@ without TLS; keep it to this one start.
 `--server-url` is needed because it defaults to HTTPS while that server speaks
 plain HTTP, and the empty `--tls-cert=`/`--tls-key=` keep this start in plain
 HTTP even if a `tls_cert` is configured elsewhere, such as in
-`/etc/openvox-ca/config.yaml`. `--out-dir` points at the directory openvox-ca
+`/etc/vx-cadno/config.yaml`. `--out-dir` points at the directory openvox-ca
 writes the key to anyway, so no second copy of it is left lying around; omit it
 and one lands in the current directory. The certificate is printed on stdout,
 and with the default filesystem backend openvox-ca also writes both halves under
@@ -477,7 +477,7 @@ certificate: add `--cacert "$PWD/tmp/ca-demo/ca_crt.pem"` to the
 `curl` command and change its URL. To stop repeating the flags, export
 `VX_CADNO_CTL_SERVER_URL`, `VX_CADNO_CTL_CA_CERT`, `VX_CADNO_CTL_CLIENT_CERT`
 and `VX_CADNO_CTL_CLIENT_KEY`; a deployment sets them in
-`/etc/openvox-ca/ctl.yaml` (see [configuration](docs/operator-cli.md#configuration)).
+`/etc/vx-cadno/ctl.yaml` (see [configuration](docs/operator-cli.md#configuration)).
 The [operator CLI reference](docs/operator-cli.md) covers the other subcommands.
 
 ## Documentation

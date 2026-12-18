@@ -12,7 +12,7 @@ re-asserting inventory integrity when openvox-ca will not start.
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--config` | `""` | Path to YAML config file (auto-detected at `/etc/openvox-ca/config.yaml`) |
+| `--config` | `""` | Path to YAML config file (auto-detected at `/etc/vx-cadno/config.yaml`) |
 | `--cadir` | `""` | CA storage directory (keys, certs, CSRs, CRL); required via flag, env, or config |
 | `--host` | `0.0.0.0` | Listen address |
 | `--port` | `8140` | Listen port |
@@ -74,21 +74,36 @@ The config file is located by checking, in order:
 
 1. `--config /path/to/config.yaml` (explicit flag)
 2. `VX_CADNO_CONFIG` environment variable
-3. `/etc/openvox-ca/config.yaml` (auto-detected if the file exists)
+3. `/etc/vx-cadno/config.yaml` (auto-detected if the file exists)
 
 Only a default path that does not exist means "no config file". If it is
 there but the server cannot reach it — a directory its user cannot enter,
-such as a host directory mounted over `/etc/openvox-ca` with mode 0700 — the
-server refuses to start with `reading config file /etc/openvox-ca/config.yaml`
-and the reason, rather than starting on built-in defaults. Every `openvox-ca`
+such as a host directory mounted over `/etc/vx-cadno` with mode 0700 — the
+server refuses to start with `reading config file /etc/vx-cadno/config.yaml`
+and the reason, rather than starting on built-in defaults. Every `vx-cadno`
 subcommand that reads the configuration, `healthcheck` included, does the same.
 Fix the path's permissions, or name another file with `--config` or
 `VX_CADNO_CONFIG`.
 
+### A file at the old path
+
+Before v1.0.0-beta2 the default was `/etc/openvox-ca/config.yaml`. Nothing
+reads that path any more, so when neither `--config` nor `VX_CADNO_CONFIG`
+names a file, every subcommand that reads the configuration refuses to start
+while a file is there, even if `/etc/vx-cadno/config.yaml` exists as well.
+Left unread, it would leave every setting in it at its default, or, in a
+container, give way to the file the image ships at the new path. Move it to
+`/etc/vx-cadno`, or delete it if the new file already holds what you want. A
+symbolic link from either path to the other is accepted. A path that cannot be
+examined is refused as well, naming the reason. Naming a file with `--config`
+or `VX_CADNO_CONFIG` skips the check, which is why the Helm chart is not
+affected by it: it passes `--config` to the server, and sets `VX_CADNO_CONFIG`
+for anything else run in the pod.
+
 ## Config file
 
 **The `.deb` and `.rpm` ship one already.** A packaged install has
-`/etc/openvox-ca/config.yaml` written for it, setting `cadir`, `tls_cert`,
+`/etc/vx-cadno/config.yaml` written for it, setting `cadir`, `tls_cert`,
 `tls_key` and `port: 8141` — enough to start without an edit, and marked as a
 configuration file in both formats so your changes survive upgrades. Everything
 below applies to it; what it sets and why 8141 rather than 8140 is in
@@ -103,7 +118,7 @@ are yours to write.
 path and line:
 
 ```text
-error: parsing config file /etc/openvox-ca/config.yaml: line 12: unknown key "encrypt_ca_kye" (openvox-ca refuses keys it does not recognise rather than ignore them: correct the spelling, or remove the key)
+error: parsing config file /etc/vx-cadno/config.yaml: line 12: unknown key "encrypt_ca_kye" (vx-cadno refuses keys it does not recognise rather than ignore them: correct the spelling, or remove the key)
 ```
 
 Ignoring it instead would leave the setting it was meant to be at its default,
@@ -111,7 +126,7 @@ with nothing in the log to say so. The keys inside `labels` and `annotations`
 are data rather than settings, and take any name. A second YAML document after
 a `---` is refused for the same reason, since only the first would be read.
 
-**Example `/etc/openvox-ca/config.yaml`:**
+**Example `/etc/vx-cadno/config.yaml`:**
 
 ```yaml
 cadir: /etc/puppetlabs/puppet/ssl/ca
@@ -782,12 +797,12 @@ crl_chain:
   urls:
     - https://openbao-active.openbao.svc:8200/v1/pki-root/issuer/root/crl/pem
     - http://pki.example.com/sub-ca.crl
-    - file:///etc/openvox-ca/upstream/other-ca.crl
+    - file:///etc/vx-cadno/upstream/other-ca.crl
   refresh_interval_sec: 3600   # the default
   fetch_timeout_sec: 30        # the default, per entry
   http_config:                 # for every http(s) entry; see "Outbound HTTP"
     tls_config:
-      ca_file: /etc/openvox-ca/openbao-ca.pem
+      ca_file: /etc/vx-cadno/openbao-ca.pem
 ```
 
 Each entry is **one ancestor's CRL**: `http://`, `https://`, or `file:///`
@@ -978,7 +993,7 @@ describe for `crl_chain.file`.
 
 ```yaml
 crl_chain:
-  file: /etc/openvox-ca/upstream-crls.pem
+  file: /etc/vx-cadno/upstream-crls.pem
 ```
 
 It is a PEM bundle of upstream CRLs, re-read by the `crl-chain-refresh`
@@ -1220,9 +1235,9 @@ settings; nothing here applies to it.
 ```yaml
 http_config:
   tls_config:
-    ca_file: /etc/openvox-ca/upstream-ca.pem   # replaces the system roots
-    # cert_file: /etc/openvox-ca/client.pem    # a client certificate, with key_file
-    # key_file: /etc/openvox-ca/client.key
+    ca_file: /etc/vx-cadno/upstream-ca.pem   # replaces the system roots
+    # cert_file: /etc/vx-cadno/client.pem    # a client certificate, with key_file
+    # key_file: /etc/vx-cadno/client.key
     # server_name: pki.example.com
     # min_version: TLS13                       # TLS12 (default) or TLS13
   follow_redirects: true                       # at most 5; never https to http
@@ -1232,10 +1247,10 @@ http_config:
   # no_proxy: .svc,10.0.0.0/8                  # with proxy_url only
   # basic_auth:
   #   username: openvox-ca
-  #   password_file: /etc/openvox-ca/upstream-password
+  #   password_file: /etc/vx-cadno/upstream-password
   # authorization:                             # or this, not both
   #   type: Bearer
-  #   credentials_file: /etc/openvox-ca/upstream-token
+  #   credentials_file: /etc/vx-cadno/upstream-token
 ```
 
 | Key | Default | What it does |
@@ -2572,8 +2587,8 @@ trust domain, it is ours, and admin is `puppet_server` plus `pp_cli_auth`.
 ```yaml
 client_ca:
   - name: server-ca
-    file: /etc/openvox-ca/server-ca.pem          # anchors for THIS entry only
-    crl_file: /etc/openvox-ca/server-ca-crls.pem # CRLs for THIS entry only
+    file: /etc/vx-cadno/server-ca.pem          # anchors for THIS entry only
+    crl_file: /etc/vx-cadno/server-ca-crls.pem # CRLs for THIS entry only
     admin_cns:
       - openvox-server.example.com
     allow_pp_cli_auth: false

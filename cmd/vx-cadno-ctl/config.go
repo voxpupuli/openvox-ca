@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/voxpupuli/openvox-ca/internal/ca"
@@ -118,4 +119,28 @@ var resolveConfigFile = config.ResolveConfigFile
 // nor VX_CADNO_CTL_CONFIG names one. It sits beside the server's own
 // config.yaml; mage test:magefile checks that it does, and that it is spelt
 // out only here.
-const defaultCtlConfigFile = "/etc/openvox-ca/ctl.yaml"
+const defaultCtlConfigFile = "/etc/vx-cadno/ctl.yaml"
+
+// ctlConfigEnvVar names the environment variable that overrides
+// defaultCtlConfigFile (and is outranked by --config).
+const ctlConfigEnvVar = "VX_CADNO_CTL_CONFIG"
+
+// retiredCtlConfigFile is where v1.0.0-beta1's CLI read its configuration by
+// default. A variable rather than a constant so that specs can point it at a
+// file of their own.
+var retiredCtlConfigFile = filepath.Join(config.RetiredConfigDir, "ctl.yaml")
+
+// resolveCtlConfigFile resolves the configuration file vx-cadno-ctl reads,
+// from --config, VX_CADNO_CTL_CONFIG or defaultCtlConfigFile, and refuses
+// while a file is left where v1.0.0-beta1 read it by default. The retired
+// environment is refused first, so that a retired OPENVOX_CA_CTL_CONFIG is
+// reported as itself rather than as the file it was meant to name.
+func resolveCtlConfigFile(flag string) (string, error) {
+	if err := retiredCtlEnv(os.Environ()); err != nil {
+		return "", err
+	}
+	if err := config.RetiredDefaultConfig(flag, ctlConfigEnvVar, retiredCtlConfigFile, defaultCtlConfigFile); err != nil {
+		return "", err
+	}
+	return resolveConfigFile(flag, ctlConfigEnvVar, defaultCtlConfigFile), nil
+}

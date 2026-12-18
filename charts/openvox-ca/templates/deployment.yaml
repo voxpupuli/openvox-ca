@@ -158,17 +158,42 @@ spec:
             {{- toYaml .Values.args | nindent 12 }}
             {{- else }}
             {{- /*
-              --config is passed explicitly rather than relying on
-              auto-detection so that the image's own CMD (which hard-codes a
-              --cadir) is always replaced.
+              --config is passed explicitly because configMount is not the
+              binaries' default path, and so that the image's own CMD (which
+              hard-codes a --cadir) is always replaced.
             */}}
             - {{ printf "--config=%s" (include "openvox-ca.configFilePath" .) | quote }}
             {{- with .Values.extraArgs }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
             {{- end }}
-          {{- if or .Values.env .Values.extraEnv }}
+          {{- /*
+            VX_CADNO_CONFIG names the server's file to everything run in this
+            container, not just to the server, which --config above already
+            tells. A subcommand run by hand with `kubectl exec` gets no
+            --config, and the mount is not the binaries' default path: under
+            the default configMount it is /etc/openvox-ca, which they refuse
+            as the retired location rather than read.
+
+            Set only while the chart's --config is the one in effect
+            (ownConfigFlag). Under args, or with a --config in extraArgs, the
+            server reads another file, and naming the chart's here would give
+            a subcommand a different configuration without a word; it is left
+            unset, so a subcommand refuses as it would anywhere else. An
+            operator's own VX_CADNO_CONFIG in env or extraEnv wins, and is not
+            duplicated; one from envFrom is not seen here, and loses to this
+            entry, but it would lose to --config in the server as well.
+          */}}
+          {{- $ownConfigEnv := or (hasKey (.Values.env | default dict) "VX_CADNO_CONFIG") (ne (include "openvox-ca.ownConfigFlag" .) "true") }}
+          {{- range .Values.extraEnv }}
+          {{- if eq (toString .name) "VX_CADNO_CONFIG" }}{{ $ownConfigEnv = true }}{{ end }}
+          {{- end }}
+          {{- if or .Values.env .Values.extraEnv (not $ownConfigEnv) }}
           env:
+            {{- if not $ownConfigEnv }}
+            - name: "VX_CADNO_CONFIG"
+              value: {{ include "openvox-ca.configFilePath" . | quote }}
+            {{- end }}
             {{- range $name, $value := .Values.env }}
             - name: {{ $name | quote }}
               value: {{ $value | quote }}

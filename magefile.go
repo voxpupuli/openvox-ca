@@ -7013,6 +7013,62 @@ networkPolicy:
 			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: false"},
 		},
 		{
+			// A subcommand run by hand with `kubectl exec` gets no --config,
+			// and the default mount is the retired /etc/openvox-ca, which the
+			// binaries refuse rather than read. The variable is what points
+			// them at the chart's file.
+			name:  "everything run in the container is told the chart's config file",
+			sets:  []string{tls},
+			wants: []string{"env:\n            - name: \"VX_CADNO_CONFIG\"\n              value: \"/etc/openvox-ca/config.yaml\""},
+		},
+		{
+			name:  "the config file it names follows configMount",
+			sets:  []string{tls, "configMount=/srv/conf/"},
+			wants: []string{"- name: \"VX_CADNO_CONFIG\"\n              value: \"/srv/conf/config.yaml\""},
+		},
+		{
+			// Kubernetes keeps one of two same-named entries and server-side
+			// apply refuses them, so the operator's must replace the chart's.
+			name:     "an operator's VX_CADNO_CONFIG in env replaces the chart's",
+			sets:     []string{tls, "env.VX_CADNO_CONFIG=/srv/own.yaml"},
+			wants:    []string{"- name: \"VX_CADNO_CONFIG\"\n              value: \"/srv/own.yaml\""},
+			notWants: []string{"value: \"/etc/openvox-ca/config.yaml\""},
+		},
+		{
+			name:     "an operator's VX_CADNO_CONFIG in extraEnv replaces the chart's",
+			sets:     []string{tls, "extraEnv[0].name=VX_CADNO_CONFIG", "extraEnv[0].value=/srv/own.yaml"},
+			wants:    []string{"- name: VX_CADNO_CONFIG\n              value: /srv/own.yaml"},
+			notWants: []string{"name: \"VX_CADNO_CONFIG\""},
+		},
+		{
+			// The server reads the operator's file here, so naming the
+			// chart's to a subcommand would give it another configuration.
+			// Left unset, a subcommand refuses as it would anywhere else.
+			name:     "a --config in extraArgs leaves VX_CADNO_CONFIG unset",
+			sets:     []string{tls, "extraArgs[0]=--config=/srv/site.yaml"},
+			wants:    []string{"- --config=/srv/site.yaml"},
+			notWants: []string{"name: \"VX_CADNO_CONFIG\""},
+		},
+		{
+			name:     "a bare --config in extraArgs leaves VX_CADNO_CONFIG unset",
+			sets:     []string{tls, "extraArgs[0]=--config", "extraArgs[1]=/srv/site.yaml"},
+			wants:    []string{"- --config\n            - /srv/site.yaml"},
+			notWants: []string{"name: \"VX_CADNO_CONFIG\""},
+		},
+		{
+			name:     "args leaves VX_CADNO_CONFIG unset",
+			sets:     []string{tls, "args[0]=--config=/srv/site.yaml"},
+			wants:    []string{"- --config=/srv/site.yaml"},
+			notWants: []string{"name: \"VX_CADNO_CONFIG\""},
+		},
+		{
+			// The must-fail twin: somebody else's file, at the chart's path
+			// and named by the chart's --config, is still the server's.
+			name:  "existingConfigMap still sets VX_CADNO_CONFIG",
+			sets:  []string{tls, "existingConfigMap=site-config"},
+			wants: []string{"- name: \"VX_CADNO_CONFIG\"\n              value: \"/etc/openvox-ca/config.yaml\""},
+		},
+		{
 			name: "an auth method passed through extraArgs mounts the token",
 			// extraArgs is appended to the argv the chart builds, so unlike
 			// `args` the chart can read it — and the flag outranks both the

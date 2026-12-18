@@ -18,6 +18,7 @@
 package main
 
 import (
+	"path/filepath"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -28,3 +29,12 @@ func TestOpenvoxCA(t *testing.T) {
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "openvox-ca Command Suite")
 }
+
+// Every spec runs with the retired config.yaml pointed at a path that does not
+// exist, so that none is refused, or not, by whatever the host has left at
+// /etc/openvox-ca. A spec about that file points it at one of its own.
+var _ = BeforeEach(func() {
+	prior := retiredConfigFile
+	retiredConfigFile = filepath.Join(GinkgoT().TempDir(), "retired-config.yaml")
+	DeferCleanup(func() { retiredConfigFile = prior })
+})

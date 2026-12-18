@@ -91,6 +91,29 @@ names do not carry the project's name.
   release whose Service is named `vx-cadno`, which would set
   `VX_CADNO_PORT=tcp://…`.
 
+### Configuration directory
+
+- The default configuration files move from `/etc/openvox-ca` to
+  `/etc/vx-cadno`: the server reads `/etc/vx-cadno/config.yaml`, and
+  vx-cadno-ctl reads `/etc/vx-cadno/ctl.yaml`. A file named with `--config`,
+  `VX_CADNO_CONFIG` or `VX_CADNO_CTL_CONFIG` is read where it is, as before.
+- When nothing names a file, each binary [refuses to
+  start](configuration.md#a-file-at-the-old-path) while its file is still at
+  the old path, even if the new one exists as well. Move it to
+  `/etc/vx-cadno`. If you copied it rather than moved it, delete the old one.
+- The packages move both files on upgrade, before they restart the service.
+  Your `config.yaml` replaces the new default, whether you edited it or not,
+  so the host keeps the paths it was set up with. The new default is left
+  beside it as `config.yaml.dpkg-dist` or `config.yaml.rpmnew` for you to
+  compare. If a
+  `ctl.yaml` is already at the new path and differs from the old one, both
+  are left and the upgrade says so. A drop-in whose `VX_CADNO_CONFIG` names
+  the old path is not changed: point it at the new one.
+- In a container, mount your configuration at `/etc/vx-cadno/config.yaml`.
+  The images ship a file there, which would otherwise be read in place of one
+  still mounted at the old path. The Helm chart passes `--config`, so the
+  check does not apply to it.
+
 ### Metrics and alerts
 
 - Every metric is renamed from `openvoxca_*` to `vx_cadno_*`: for example,

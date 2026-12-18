@@ -47,7 +47,7 @@ const specCADir = "/var/lib/openvox-ca-spec"
 // specConfigPath is the configuration file these specs pretend the server was
 // started with. Reserved like any other CA-owned path, and named here so a
 // store fixture cannot collide with it by accident.
-const specConfigPath = "/etc/openvox-ca-spec/config.yaml"
+const specConfigPath = "/etc/vx-cadno-spec/config.yaml"
 
 // stubCACerts stands in for the storage service, which is the only thing a
 // store needs from the CA at build time.
@@ -187,15 +187,15 @@ managed_certs:
 
 	It("refuses a file store that is the CA's own serving key", func() {
 		cfg := writeServerConfig(`
-tls_key: /etc/openvox-ca/serving-key.pem
+tls_key: /etc/vx-cadno/serving-key.pem
 managed_certs:
   - certname: a.example.com
     names: [a]
     renew_before: 720h
     store:
       files:
-        cert: /etc/openvox-ca/a.pem
-        key: /etc/openvox-ca/serving-key.pem
+        cert: /etc/vx-cadno/a.pem
+        key: /etc/vx-cadno/serving-key.pem
 `)
 		_, err := buildManagedCerts(cfg, specCADir, specConfigPath, stubCACerts{})
 		Expect(err).To(MatchError(ContainSubstring("is tls_key")))
@@ -429,8 +429,8 @@ var _ = Describe("saying when a managed certificate is an admin credential", fun
 		// the first mention look like the cause.
 		It("stays silent when buildAuthConfig will report it", func() {
 			cfg := badCfg()
-			cfg.TLSCert = "/etc/openvox-ca/tls.pem"
-			cfg.TLSKey = "/etc/openvox-ca/tls-key.pem"
+			cfg.TLSCert = "/etc/vx-cadno/tls.pem"
+			cfg.TLSKey = "/etc/vx-cadno/tls-key.pem"
 
 			Expect(captureLogs(slog.LevelWarn, func() {
 				warnIfManagedCertIsAdmin(cfg, managed)
@@ -483,9 +483,9 @@ var _ = Describe("saying when a managed certificate is an admin credential", fun
 					"buildAuthConfig fails the startup with the same error a moment later")
 			},
 			Entry("neither set", "", "", true),
-			Entry("only the certificate set", "/etc/openvox-ca/tls.pem", "", true),
-			Entry("only the key set", "", "/etc/openvox-ca/tls-key.pem", true),
-			Entry("both set", "/etc/openvox-ca/tls.pem", "/etc/openvox-ca/tls-key.pem", false),
+			Entry("only the certificate set", "/etc/vx-cadno/tls.pem", "", true),
+			Entry("only the key set", "", "/etc/vx-cadno/tls-key.pem", true),
+			Entry("both set", "/etc/vx-cadno/tls.pem", "/etc/vx-cadno/tls-key.pem", false),
 		)
 
 		// The arm the serving certificate added. A self-provisioned CA serves

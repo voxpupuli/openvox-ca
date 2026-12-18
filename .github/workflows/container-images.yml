@@ -235,7 +235,7 @@ jobs:
       # initialise a CA in each of those directories as the image's own user
       # (an owner in a listing is not a write), and runs the image with no
       # arguments at all. The default CMD and the configuration baked in at
-      # /etc/openvox-ca/config.yaml have to start a CA in the default cadir
+      # /etc/vx-cadno/config.yaml have to start a CA in the default cadir
       # that answers /healthz/ready over TLS a client can verify as `puppet`,
       # so a config the server cannot read, or one that left it serving the CA
       # certificate itself, fails here. On

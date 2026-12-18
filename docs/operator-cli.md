@@ -5,7 +5,7 @@
 ## Global flags
 
 ```text
---config       ""                       Path to YAML config file (auto-detected at /etc/openvox-ca/ctl.yaml)
+--config       ""                       Path to YAML config file (auto-detected at /etc/vx-cadno/ctl.yaml)
 --server-url   https://localhost:8140   openvox-ca server URL
 --ca-cert      ""                       CA cert PEM for TLS verification (omit to use system trust store)
 --client-cert  ""                       Client certificate PEM for mTLS
@@ -101,21 +101,26 @@ The config file is located by checking, in order:
 
 1. `--config /path/to/ctl.yaml` (explicit flag)
 2. `VX_CADNO_CTL_CONFIG` environment variable
-3. `/etc/openvox-ca/ctl.yaml` (auto-detected if the file exists)
+3. `/etc/vx-cadno/ctl.yaml` (auto-detected if the file exists)
 
 As for the server, only a default path that does not exist means "no config
 file": one the CLI cannot reach, such as a `ctl.yaml` in a directory your user
-cannot enter, is refused with `reading config file /etc/openvox-ca/ctl.yaml`
+cannot enter, is refused with `reading config file /etc/vx-cadno/ctl.yaml`
 and the reason, rather than ignored. Pass `--config` or set
 `VX_CADNO_CTL_CONFIG` to use another file.
 
-The `.deb` and `.rpm` write `/etc/openvox-ca/ctl.yaml` when they provision
+Before v1.0.0-beta2 the default was `/etc/openvox-ca/ctl.yaml`. When neither
+`--config` nor `VX_CADNO_CTL_CONFIG` names a file, the CLI refuses to run
+while a file is left there, as the server does with [its own
+file](configuration.md#a-file-at-the-old-path). Move it to `/etc/vx-cadno`.
+
+The `.deb` and `.rpm` write `/etc/vx-cadno/ctl.yaml` when they provision
 openvox-ca, so on a packaged host `vx-cadno-ctl` reaches the local openvox-ca
 with no flags. See [the CLI's
 configuration](systemd.md#the-clis-configuration-ctlyaml) for what goes in it
 and when it is written.
 
-**Example `/etc/openvox-ca/ctl.yaml`**, for openvox-ca installed by hand or from
+**Example `/etc/vx-cadno/ctl.yaml`**, for openvox-ca installed by hand or from
 a tarball, listening on 8140 with its CA directory at
 `/etc/puppetlabs/puppet/ssl/ca`. A packaged host listens on 8141 instead and
 keeps the CA certificate at `/etc/puppetlabs/puppet/ssl/certs/ca.pem`; the file
@@ -386,8 +391,8 @@ vx-cadno-ctl import \
 # the destination's, never written decrypted, and migrate refuses without the
 # passphrase each end needs.
 vx-cadno-ctl migrate \
-  --source-config /etc/openvox-ca/filesystem.yaml \
-  --dest-config   /etc/openvox-ca/postgres.yaml
+  --source-config /etc/vx-cadno/filesystem.yaml \
+  --dest-config   /etc/vx-cadno/postgres.yaml
 ```
 
 `setup`, `import` and `migrate` operate directly on storage, and each requires
@@ -457,7 +462,7 @@ See [running a second process against a live
 store](storage-backends.md#running-a-second-process-against-a-live-store).
 
 All four read the **server's** configuration, not `vx-cadno-ctl`'s: `--config`, or
-`VX_CADNO_CONFIG`, defaulting to `/etc/openvox-ca/config.yaml`. A working
+`VX_CADNO_CONFIG`, defaulting to `/etc/vx-cadno/config.yaml`. A working
 `ctl.yaml` has no effect on them. `--cadir` overrides the configured storage
 directory for a one-off run.
 
@@ -782,9 +787,11 @@ It is re-minting on an established deployment that forces a real outage.
 In containers, pass `--cadir` explicitly: the shipped image sets it in the
 image's `CMD` rather than in a config file, so the bare command cannot find it.
 Where the backend does coordinate, `podman exec` or `kubectl exec` into the
-running openvox-ca container is fine. Where it does not, stop the service and
-run a one-shot container against the same volume, mounting somewhere for
-`--key-out` to land that outlives the container:
+running vx-cadno container is fine; in a pod the Helm chart runs,
+`VX_CADNO_CONFIG` already names the server's configuration file. Where the
+backend does not coordinate, stop the service and run a one-shot container
+against the same volume, mounting somewhere for `--key-out` to land that
+outlives the container:
 
 ```bash
 mkdir -p ca-admin-out
@@ -1158,7 +1165,7 @@ it does not.
 
 ```console
 $ vx-cadno rebuild-inventory-hmac
-Using config file: /etc/openvox-ca/config.yaml
+Using config file: /etc/vx-cadno/config.yaml
 Storage backend: filesystem; CA key provider: file; cadir: /srv/openvox-ca
 No logfile configured: the log record of this rebuild is terminal-only.
 Backend does not coordinate locks across hosts (atomic inventory append: false), so exactly one
@@ -1249,8 +1256,12 @@ to `kubectl exec` into — and on a distributed backend you have been told to st
 every replica first, after which there is no pod at all. Use the same one-shot
 Job recipe the [OpenBao intermediate-CA
 flow](openbao-transit.md#running-under-an-external-root-ca) uses: the same
-image, ServiceAccount and mounts as the Deployment, with the command replaced.
-Substitute the chart's own names before applying it — that recipe hardcodes an
+image, ServiceAccount and volumes as the Deployment, with the command replaced.
+Mount the configuration at `/etc/vx-cadno`, as that recipe does, rather than
+at the Deployment's `configMount`: a subcommand reads `/etc/vx-cadno/config.yaml`
+by default and refuses a file at the retired `/etc/openvox-ca`, the chart's
+default mount, unless `--config` or `VX_CADNO_CONFIG` names it. Substitute the
+chart's own names before applying it — that recipe hardcodes an
 `openvox-ca-config` ConfigMap and a cadir under
 `/etc/puppetlabs/puppet/ssl/ca`, while the chart renders those from
 `openvox-ca.fullname` and `persistence.mountPath` (`/var/lib/openvox-ca` by

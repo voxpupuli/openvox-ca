@@ -86,8 +86,8 @@ RUN apt-get update && \
     useradd -m -u 65532 -g 65532 puppet && \
     { [ "$(id -u puppet):$(id -g puppet)" = "65532:65532" ] || \
         { echo "puppet is $(id -u puppet):$(id -g puppet), not 65532:65532; USER below must match" >&2; exit 1; }; } && \
-    mkdir -p /etc/puppetlabs/puppet/ssl/ca /etc/openvox-ca /data && \
-    chown -R puppet:puppet /etc/puppetlabs/puppet /etc/openvox-ca /data
+    mkdir -p /etc/puppetlabs/puppet/ssl/ca /etc/vx-cadno /data && \
+    chown -R puppet:puppet /etc/puppetlabs/puppet /etc/vx-cadno /data
 
 COPY bin/vx-cadno     /usr/local/bin/vx-cadno
 COPY bin/vx-cadno-ctl /usr/local/bin/vx-cadno-ctl

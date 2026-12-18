@@ -82,7 +82,10 @@ for deployments where the CA certificate is mounted read-only from outside
 				return fmt.Errorf("reading --cert-bundle: %w", err)
 			}
 
-			resolvedCfgFile := resolveConfigFile(configFile, configEnvVar, defaultConfigFile)
+			resolvedCfgFile, err := resolveServerConfigFile(configFile)
+			if err != nil {
+				return err
+			}
 			cfg, err := loadServerConfig(resolvedCfgFile)
 			if err != nil {
 				return err

@@ -52,9 +52,9 @@ EnvironmentFile=-/etc/sysconfig/openvox-ca
 # unit.
 ExecStartPost=+/usr/libexec/openvox-ca/record-environment
 
-# Writes /etc/openvox-ca/ctl.yaml on the same run and under the same rule, so
+# Writes /etc/vx-cadno/ctl.yaml on the same run and under the same rule, so
 # the packaged vx-cadno-ctl reaches this host's openvox-ca without flags.
-# Root for the same reason: /etc/openvox-ca is root's, and the file tells
+# Root for the same reason: /etc/vx-cadno is root's, and the file tells
 # root's CLI which key to load, so `puppet` must not be able to write it. It
 # reads only the marker's presence and the serving link's text, and never
 # fails the unit.

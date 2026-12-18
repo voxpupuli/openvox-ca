@@ -23,7 +23,7 @@ SYSTEMD_RUNTIME="${VX_CADNO_SYSTEMD_RUNTIME:-/run/systemd/system}"
 CONFMODULE="${VX_CADNO_CONFMODULE:-/usr/share/debconf/confmodule}"
 SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
 DEFAULT_FILE="${VX_CADNO_DEFAULT_FILE:-/etc/default/openvox-ca}"
-ETCDIR="${VX_CADNO_ETCDIR:-/etc/openvox-ca}"
+ETCDIR="${VX_CADNO_ETCDIR:-/etc/vx-cadno}"
 
 # Loaded before anything with an effect: the confmodule re-executes this script
 # under debconf's frontend. Only on a deb purge, and only while debconf is
@@ -130,7 +130,7 @@ if [ "${1:-}" = purge ]; then
 	# The CLI's configuration, which provisioning writes rather than the
 	# package ships (openvox-ca#639), so dpkg does not know to remove it. It is
 	# configuration like the file above, and removed on the same terms. rm
-	# unlinks a symlink rather than following it, and /etc/openvox-ca is
+	# unlinks a symlink rather than following it, and /etc/vx-cadno is
 	# root's, so nothing here can be steered elsewhere. The directory is
 	# dpkg's: it prunes it after this script returns, if this emptied it
 	# (measured on trixie, not inferred).

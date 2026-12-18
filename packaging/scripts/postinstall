@@ -8,7 +8,7 @@
 # (openvox-ca#252).
 #
 # It is shared rather than per-format because the two formats install the same
-# units, the same binaries and the same /etc/openvox-ca/config.yaml. What does
+# units, the same binaries and the same /etc/vx-cadno/config.yaml. What does
 # differ between them is selected by the argument contract this script is
 # called under -- dpkg's `configure` against rpm's install count -- in the
 # cases below, rather than by two scripts.
@@ -25,7 +25,7 @@ set -eu
 # that exported it -- points this script at the file the service will read,
 # which is the one it has to secure.
 SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
-CONFIG="${VX_CADNO_CONFIG:-/etc/openvox-ca/config.yaml}"
+CONFIG="${VX_CADNO_CONFIG:-/etc/vx-cadno/config.yaml}"
 
 # The account the ssl-root check below compares owners against. Overridable for
 # the same reason and with the same caveat as the two above: a spec runs as an
@@ -219,6 +219,74 @@ if [ -d "$SSLDIR" ]; then
 		"'systemctl restart openvox-ca-first-boot'."
 fi
 
+# -- The old configuration directory -----------------------------------------
+
+# v1.0.0-beta2 moved the configuration from /etc/openvox-ca to /etc/vx-cadno
+# (#738), and both binaries refuse to start on the default while a file is left
+# at the old path, so an upgrade has to move it before the service restarts
+# below. Overridable, both of them, so that a spec can stage the old directory.
+ETCDIR="${VX_CADNO_ETCDIR:-/etc/vx-cadno}"
+OLD_ETCDIR="${VX_CADNO_OLD_ETCDIR:-/etc/openvox-ca}"
+
+# move_old_config <name> <dist-suffix> moves $OLD_ETCDIR/<name> to
+# $ETCDIR/<name>, or removes it if it is identical to the file already there.
+# A config.yaml is moved even if it was never edited: the paths in it are the
+# ones this host was provisioned with, its serving credential's among them, and
+# a later default need not name the same ones. The package's own version, just
+# put at the new path, is kept beside the moved file under <dist-suffix>, as
+# dpkg and rpm keep a new version beside an edited configuration file. An empty
+# <dist-suffix> means the package ships no such file, so whatever is at the new
+# path is the operator's: both are left, and the binaries say which to keep.
+#
+# Two paths that are one file, through a link from either to the other or
+# from one directory to the other, are left as they are. The binaries read
+# such a file without complaint, and the identical-content branch below
+# would otherwise remove the only copy whenever the old path is the target.
+move_old_config() {
+	old="$OLD_ETCDIR/$1" new="$ETCDIR/$1"
+	[ -e "$old" ] || [ -L "$old" ] || return 0
+	[ "$old" -ef "$new" ] && return 0
+	if [ -f "$new" ] && cmp -s "$old" "$new"; then
+		rm -f -- "$old" || warn "could not remove $old, which is the same as $new; remove it yourself."
+		return 0
+	fi
+	if [ -e "$new" ] || [ -L "$new" ]; then
+		if [ -z "$2" ]; then
+			warn "both $old and $new exist and they differ. The old path is no longer read, and" \
+				"vx-cadno-ctl refuses to run while it is there: keep the one you want at $new and remove $old."
+			return 0
+		fi
+		mv -f -- "$new" "$new$2" || {
+			warn "could not move $new aside to make way for $old. Move $old to $new yourself;" \
+				"the service refuses to start while it is at the old path."
+			return 0
+		}
+	fi
+	if mv -- "$old" "$new"; then
+		if [ -n "$2" ] && [ -e "$new$2" ]; then
+			echo "openvox-ca: moved $old to $new; this version's default is beside it as $new$2." >&2
+		else
+			echo "openvox-ca: moved $old to $new." >&2
+		fi
+	else
+		warn "could not move $old to $new. Move it yourself; the old path is no longer read," \
+			"and the service refuses to start while a file is there."
+	fi
+}
+
+if [ -d "$OLD_ETCDIR" ] && [ ! -L "$OLD_ETCDIR" ]; then
+	if [ ! -d "$ETCDIR" ]; then
+		mkdir -p -- "$ETCDIR" || warn "could not create $ETCDIR."
+	fi
+	case "${1:-configure}" in
+	configure) move_old_config config.yaml .dpkg-dist ;;
+	*) move_old_config config.yaml .rpmnew ;;
+	esac
+	move_old_config ctl.yaml ""
+	# Removed only once empty: anything else in it is the operator's.
+	rmdir -- "$OLD_ETCDIR" 2>/dev/null || :
+fi
+
 # The configuration file is 0640 and can hold credentials, so the service must
 # be able to read it and nothing else should. Without this it stays root:root
 # and openvox-ca -- which runs as `puppet` -- cannot read its own
@@ -359,7 +427,7 @@ render_default_file() {
 			"# unattended keeps yours and leaves its version as .ucf-dist; unedited, it is" \
 			"# replaced. To change the name, run 'dpkg-reconfigure openvox-ca'." \
 			"#" \
-			"# These outrank /etc/openvox-ca/config.yaml and Environment= in any drop-in." \
+			"# These outrank /etc/vx-cadno/config.yaml and Environment= in any drop-in." \
 			"# VX_CADNO_PUPPET_SERVER replaces puppet_server in config.yaml rather than" \
 			"# adding to it, and takes effect on 'systemctl restart openvox-ca'." \
 			"# VX_CADNO_CERTNAME takes effect only when openvox-ca re-provisions: see the" \
@@ -583,7 +651,7 @@ if [ "${1:-}" = 1 ]; then
 		"" \
 		"    systemctl enable --now openvox-ca" \
 		"" \
-		"Review /etc/openvox-ca/config.yaml first if you want to; it works unedited." \
+		"Review /etc/vx-cadno/config.yaml first if you want to; it works unedited." \
 		"Documentation: /usr/share/doc/openvox-ca/docs/systemd.md" \
 		"If the start fails: journalctl -u openvox-ca-first-boot" || :
 fi

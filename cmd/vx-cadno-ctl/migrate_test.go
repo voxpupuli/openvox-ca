@@ -114,7 +114,7 @@ var _ = Describe("migrate command", func() {
 cadir: /var/lib/openvox-ca
 host: 0.0.0.0
 port: 8140
-tls_cert: /etc/openvox-ca/tls.crt
+tls_cert: /etc/vx-cadno/tls.crt
 encrypt_ca_key: true
 storage_backend: sqlite
 sql_dsn: file:/var/lib/openvox-ca/ca.db

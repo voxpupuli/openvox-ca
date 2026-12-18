@@ -239,7 +239,7 @@ var _ = Describe("--sql-dsn and --sql-dsn-file", func() {
 		BeforeEach(func() {
 			clearServerEnv()
 			caDir = GinkgoT().TempDir()
-			// Pinned so a /etc/openvox-ca/config.yaml on the host cannot
+			// Pinned so a /etc/vx-cadno/config.yaml on the host cannot
 			// supply a DSN of its own.
 			emptyConfig = filepath.Join(GinkgoT().TempDir(), "config.yaml")
 			Expect(os.WriteFile(emptyConfig, nil, 0o600)).To(Succeed())

@@ -53,8 +53,8 @@ COPY --from=builder /vx-cadno-ctl /usr/local/bin/vx-cadno-ctl
 # read-only to the CA; replace it by mounting another file over it, or with
 # VX_CADNO_CONFIG or --config. See packaging/container/config.yaml. Staged
 # in the builder rather than copied with --chmod, which BuildKit applies to the
-# directory it creates as well, leaving /etc/openvox-ca untraversable.
-COPY --from=builder /container-config/ /etc/openvox-ca/
+# directory it creates as well, leaving /etc/vx-cadno untraversable.
+COPY --from=builder /container-config/ /etc/vx-cadno/
 
 USER 65532:65532
 EXPOSE 8140

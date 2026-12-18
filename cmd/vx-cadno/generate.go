@@ -110,7 +110,10 @@ before a server exists.`,
 			ctx := cmd.Context()
 			out := cmd.ErrOrStderr()
 
-			resolvedCfgFile := resolveConfigFile(configFile, configEnvVar, defaultConfigFile)
+			resolvedCfgFile, err := resolveServerConfigFile(configFile)
+			if err != nil {
+				return err
+			}
 			cfg, err := loadServerConfig(resolvedCfgFile)
 			if err != nil {
 				return err

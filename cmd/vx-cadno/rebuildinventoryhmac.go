@@ -84,7 +84,10 @@ is the safe way to inspect an openvox-ca that will not start.`,
 			ctx := cmd.Context()
 			out := cmd.OutOrStdout()
 
-			resolvedCfgFile := resolveConfigFile(configFile, configEnvVar, defaultConfigFile)
+			resolvedCfgFile, err := resolveServerConfigFile(configFile)
+			if err != nil {
+				return err
+			}
 			cfg, err := loadServerConfig(resolvedCfgFile)
 			if err != nil {
 				return err

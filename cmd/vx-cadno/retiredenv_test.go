@@ -84,7 +84,7 @@ var _ = Describe("loadServerConfig under the old environment prefix", func() {
 	// OPENVOX_CA_CONFIG is reported as a rename rather than as whatever the
 	// default path it leaves in place then does.
 	It("refuses before it reads the configuration file", func() {
-		setEnv(oldName(configEnvVar), "/etc/openvox-ca/site.yaml")
+		setEnv(oldName(configEnvVar), "/etc/vx-cadno/site.yaml")
 		missing := filepath.Join(GinkgoT().TempDir(), "missing.yaml")
 		Expect(loadServerConfig(missing)).Error().To(SatisfyAll(
 			MatchError(ContainSubstring(oldName(configEnvVar)+" to "+configEnvVar)),

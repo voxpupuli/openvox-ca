@@ -1,11 +1,12 @@
 # Default values for the openvox-ca chart.
 #
 # The server's own settings live under `config` below: that block is written
-# verbatim to /etc/openvox-ca/config.yaml, where openvox-ca auto-detects it, so
-# every key in docs/configuration.md is reachable without the chart needing a
-# value of its own for each one. The blocks below it (tls, ca, puppetServers,
-# metrics, kubernetesExport, …) are conveniences that wire up the Kubernetes
-# side — volumes, RBAC, ports — *and* set the matching config keys for you.
+# verbatim to config.yaml under configMount, which the chart names to the
+# server with --config, so every key in docs/configuration.md is reachable
+# without the chart needing a value of its own for each one. The blocks below
+# it (tls, ca, puppetServers, metrics, kubernetesExport, …) are conveniences
+# that wire up the Kubernetes side — volumes, RBAC, ports — *and* set the
+# matching config keys for you.
 # Anything you set in `config` wins over what those blocks compute — except
 # `port`, `cadir` and `metrics_listen`, which also shape a Kubernetes object; the
 # install is refused when an override would leave that object behind: a port
@@ -177,9 +178,13 @@ config: {}
 #     matching port.
 existingConfigMap: ""
 
-# Where the config ConfigMap is mounted. openvox-ca auto-detects
-# /etc/openvox-ca/config.yaml, and the chart passes --config explicitly, so
-# this only needs changing in unusual layouts.
+# Where the config ConfigMap is mounted. It is not where the binaries look by
+# default (/etc/vx-cadno), so the chart names config.yaml under it explicitly:
+# with --config to the server, and with VX_CADNO_CONFIG to a subcommand run in
+# the container by hand. The variable is set only while the server reads that
+# file: under `args`, or with a --config in extraArgs, it is left unset. Set it
+# in env or extraEnv to replace it; one from envFrom loses to the chart's.
+# This only needs changing in unusual layouts.
 configMount: /etc/openvox-ca
 
 # Extra files to place alongside config.yaml in the config ConfigMap, keyed by

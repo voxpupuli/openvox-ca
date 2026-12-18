@@ -89,7 +89,7 @@ SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
 # whatever points it elsewhere moves the server's file and provisioning's
 # together -- which is what every guard below relies on, since a guard that
 # checked a file nothing else uses would check nothing.
-CONFIG="${VX_CADNO_CONFIG:-/etc/openvox-ca/config.yaml}"
+CONFIG="${VX_CADNO_CONFIG:-/etc/vx-cadno/config.yaml}"
 
 # read_config_key prints the value of a top-level scalar key from $CONFIG, or
 # nothing if the file, the key or a readable value is absent.

@@ -96,7 +96,11 @@ authenticate can do no more than word the failure message.`,
 				return fmt.Errorf("--timeout must be positive, not %s", timeout)
 			}
 
-			cfg, err := loadServerConfig(resolveConfigFile(configFile, configEnvVar, defaultConfigFile))
+			resolved, err := resolveServerConfigFile(configFile)
+			if err != nil {
+				return err
+			}
+			cfg, err := loadServerConfig(resolved)
 			if err != nil {
 				return err
 			}

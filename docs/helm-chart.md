@@ -83,8 +83,12 @@ software it installs is the container image, which carries its own — see
 openvox-ca has a large configuration surface, and the chart deliberately does
 **not** mirror it key by key. Instead:
 
-- **`config`** is written verbatim to `/etc/openvox-ca/config.yaml`, which the
-  server auto-detects and the chart passes explicitly via `--config`. Every key
+- **`config`** is written verbatim to `/etc/openvox-ca/config.yaml`. That is
+  not the binaries' default path, so the chart names it: with `--config` to the
+  server, and with `VX_CADNO_CONFIG` to a subcommand run in the container with
+  `kubectl exec`. The variable is set only while the server reads that file, so
+  not under `args` or with a `--config` in `extraArgs`. To replace it, set it in
+  `env` or `extraEnv`: a value from `envFrom` loses to the chart's. Every key
   in [configuring the server](configuration.md) is valid there, including the
   nested `kubernetes_export` and `openbao` blocks — except a backend
   credential, which the install refuses (see below).
@@ -1196,9 +1200,9 @@ Two chart facts apply to both:
 
 - **`/etc/openvox-ca` is not yours to write into.** It is `configMount`, where
   the chart projects its rendered ConfigMap read-only. The standalone examples
-  in [configuration.md](configuration.md) put these files there because that is
-  the conventional config directory outside Kubernetes; under the chart you must
-  give them a path of their own. `/run/secrets/...` is the idiom the chart
+  in [configuration.md](configuration.md) put these files in `/etc/vx-cadno`,
+  the conventional config directory outside Kubernetes; under the chart you
+  must give them a path of their own. `/run/secrets/...` is the idiom the chart
   already uses for `tls`, `ca` and the OpenBao credentials.
 - **`extraConfigFiles` is the wrong escape hatch for either file**
   (`crl_chain.file` or a `client_ca` entry's `crl_file`). It writes into that

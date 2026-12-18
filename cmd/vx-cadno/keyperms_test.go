@@ -487,7 +487,7 @@ var _ = Describe("the server's own startup, on key-material permissions", func()
 	// comment claimed it was. It deliberately keeps VX_CADNO_CONFIG, because
 	// callers use that to pin a fixture -- and none of the commands below passes
 	// --config, so resolveConfigFile falls through to VX_CADNO_CONFIG and then
-	// to /etc/openvox-ca/config.yaml. A host with insecure_allow_world_readable_keys
+	// to /etc/vx-cadno/config.yaml. A host with insecure_allow_world_readable_keys
 	// or a non-filesystem storage_backend in that file changes what these
 	// specs do: the refusal specs would start a server and wait out their
 	// Eventually instead. So the pin is set here, to an empty config, the way

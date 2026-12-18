@@ -2627,7 +2627,7 @@ contents:
   - src: packaging/scripts/first-boot
     dst: /usr/libexec/openvox-ca/first-boot
   - src: packaging/config/config.yaml
-    dst: /etc/openvox-ca/config.yaml
+    dst: /etc/vx-cadno/config.yaml
 scripts:
   postinstall: packaging/scripts/postinstall
   preremove: packaging/scripts/preremove
@@ -4090,9 +4090,9 @@ var _ = Describe("buildVariantPackages", func() {
 		// package is what gets installed beside OpenVox Server, and Server
 		// binds 8140.
 		It("sets the packaged port in the configuration file, at 0640", func() {
-			Expect(contents).To(HaveKey("/etc/openvox-ca/config.yaml"))
-			Expect(contents["/etc/openvox-ca/config.yaml"]).To(MatchRegexp(`(?m)^port: 8141$`))
-			Expect(modes["/etc/openvox-ca/config.yaml"]).To(Equal(int64(0o640)))
+			Expect(contents).To(HaveKey("/etc/vx-cadno/config.yaml"))
+			Expect(contents["/etc/vx-cadno/config.yaml"]).To(MatchRegexp(`(?m)^port: 8141$`))
+			Expect(modes["/etc/vx-cadno/config.yaml"]).To(Equal(int64(0o640)))
 		})
 
 		// Every setting the server refuses to start without. Missing any one of
@@ -4101,7 +4101,7 @@ var _ = Describe("buildVariantPackages", func() {
 		// than by the file merely being present.
 		DescribeTable("sets the settings a packaged install cannot start without",
 			func(pattern string) {
-				Expect(contents["/etc/openvox-ca/config.yaml"]).To(MatchRegexp(pattern))
+				Expect(contents["/etc/vx-cadno/config.yaml"]).To(MatchRegexp(pattern))
 			},
 			// No built-in default: "cadir is required".
 			Entry("cadir", `(?m)^cadir: /etc/puppetlabs/puppet/ssl/ca$`),
@@ -4123,7 +4123,7 @@ var _ = Describe("buildVariantPackages", func() {
 		// asking.
 		It("sets exactly the four keys it documents, none of them bootstrap-only", func() {
 			var cfg map[string]any
-			Expect(yaml.Unmarshal([]byte(contents["/etc/openvox-ca/config.yaml"]), &cfg)).To(Succeed())
+			Expect(yaml.Unmarshal([]byte(contents["/etc/vx-cadno/config.yaml"]), &cfg)).To(Succeed())
 			keys := make([]string, 0, len(cfg))
 			for k := range cfg {
 				keys = append(keys, k)
@@ -4140,7 +4140,7 @@ var _ = Describe("buildVariantPackages", func() {
 		// disagree the service starts and exits, so they are checked against
 		// each other rather than each against a literal.
 		It("names serving paths that the provisioning script links", func() {
-			cfg := contents["/etc/openvox-ca/config.yaml"]
+			cfg := contents["/etc/vx-cadno/config.yaml"]
 			script, err := os.ReadFile(firstBootScriptPath)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -4269,7 +4269,7 @@ var _ = Describe("buildVariantPackages", func() {
 					listed = append(listed, line)
 				}
 			}
-			Expect(listed).To(ConsistOf("/etc/openvox-ca/config.yaml"))
+			Expect(listed).To(ConsistOf("/etc/vx-cadno/config.yaml"))
 		})
 	})
 
@@ -4282,7 +4282,7 @@ var _ = Describe("buildVariantPackages", func() {
 		Expect(err).NotTo(HaveOccurred())
 		owners, err := debOwners(filepath.Join(distDir, "openvox-ca_9.9.9-1_amd64.deb"))
 		Expect(err).NotTo(HaveOccurred())
-		Expect(owners).To(HaveKeyWithValue("/etc/openvox-ca/config.yaml", "root:puppet"))
+		Expect(owners).To(HaveKeyWithValue("/etc/vx-cadno/config.yaml", "root:puppet"))
 	})
 
 	// The write side of the build, which nothing reached. Everything else in
@@ -5137,7 +5137,7 @@ var _ = Describe("the rpm's payload", func() {
 		Entry("the environment recorder", "/usr/libexec/openvox-ca/record-environment", 0o755),
 		Entry("the CLI configuration writer", "/usr/libexec/openvox-ca/write-ctl-config", 0o755),
 		Entry("the sysusers declaration", "/usr/lib/sysusers.d/openvox-ca.conf", 0o644),
-		Entry("the configuration file", "/etc/openvox-ca/config.yaml", 0o640),
+		Entry("the configuration file", "/etc/vx-cadno/config.yaml", 0o640),
 	)
 
 	// The rpm reads /etc/sysconfig through the units' own line; a Debian
@@ -5178,7 +5178,7 @@ var _ = Describe("the rpm's payload", func() {
 	// assertion and not the same subject.
 	DescribeTable("sets the settings a packaged install cannot start without",
 		func(pattern string) {
-			Expect(contents["/etc/openvox-ca/config.yaml"]).To(MatchRegexp(pattern))
+			Expect(contents["/etc/vx-cadno/config.yaml"]).To(MatchRegexp(pattern))
 		},
 		// 8141, not the binary's built-in 8140: a package is what gets
 		// installed alongside Server.
@@ -5200,14 +5200,14 @@ var _ = Describe("the rpm's payload", func() {
 	// source. An rpm that installed the config without noreplace would
 	// overwrite an operator's edits on every update.
 	It("marks the configuration file %config(noreplace)", func() {
-		cfg := files["/etc/openvox-ca/config.yaml"]
+		cfg := files["/etc/vx-cadno/config.yaml"]
 		Expect(cfg.config).To(BeTrue(), "config.yaml is not marked %%config")
 		Expect(cfg.noreplace).To(BeTrue(), "config.yaml is %%config but not noreplace")
 	})
 
 	It("marks nothing else as configuration", func() {
 		for path, f := range files {
-			if path == "/etc/openvox-ca/config.yaml" {
+			if path == "/etc/vx-cadno/config.yaml" {
 				continue
 			}
 			Expect(f.config).To(BeFalse(), "%s is marked %%config and should not be", path)
@@ -5227,13 +5227,13 @@ var _ = Describe("the rpm's payload", func() {
 			Expect(files[path].owner).To(Equal("root"), "owner of %s", path)
 			Expect(files[path].group).To(Equal("root"), "group of %s", path)
 		},
-		Entry("the configuration directory", "/etc/openvox-ca"),
+		Entry("the configuration directory", "/etc/vx-cadno"),
 		Entry("the libexec directory", "/usr/libexec/openvox-ca"),
 	)
 
 	It("gives the configuration file to root:puppet", func() {
-		Expect(files["/etc/openvox-ca/config.yaml"].owner).To(Equal("root"))
-		Expect(files["/etc/openvox-ca/config.yaml"].group).To(Equal("puppet"))
+		Expect(files["/etc/vx-cadno/config.yaml"].owner).To(Equal("root"))
+		Expect(files["/etc/vx-cadno/config.yaml"].group).To(Equal("puppet"))
 	})
 
 	It("carries the documentation tree", func() {
@@ -5366,7 +5366,7 @@ func firstBootHostPins() []string {
 		// defaults are REAL paths on a developer's machine or a host with a
 		// packaged CA:
 		//
-		//   VX_CADNO_CONFIG       /etc/openvox-ca/config.yaml
+		//   VX_CADNO_CONFIG       /etc/vx-cadno/config.yaml
 		//   VX_CADNO_PUPPET_CONF  /etc/puppetlabs/puppet/puppet.conf
 		//
 		// Clearing them would therefore hand the script the host's own files,
@@ -5384,7 +5384,7 @@ func firstBootHostPins() []string {
 		// came to say "nothing yet". Which function a spec CALLS does not
 		// matter: sourcing the definitions resolves CADIR from $CONFIG at the
 		// top level, and fails outright on a cadir it cannot read. So every
-		// runner that sourced them read /etc/openvox-ca/config.yaml whenever
+		// runner that sourced them read /etc/vx-cadno/config.yaml whenever
 		// one existed, and on a host whose file sets cadir in a form the
 		// reader refuses, every one of those specs would have failed for a
 		// reason in the machine rather than the code. Ask what the source
@@ -5568,7 +5568,7 @@ var _ = Describe("the provisioning oneshot's unit", func() {
 	)
 
 	// "+" is the whole of why record-environment can write /etc/sysconfig and
-	// write-ctl-config /etc/openvox-ca, and it belongs on ExecStartPost= and
+	// write-ctl-config /etc/vx-cadno, and it belongs on ExecStartPost= and
 	// nowhere else: on ExecStart= it would take provisioning itself out of the
 	// sandbox and run it as root. The runtime directory is where first-boot
 	// leaves the marker both look for, and the only place under
@@ -5949,13 +5949,13 @@ var _ = Describe("record-environment", func() {
 			Entry("the list among others", "VX_CADNO_PORT=8141 VX_CADNO_PUPPET_SERVER=a,b"),
 			// systemd quotes an assignment whose value holds a space.
 			Entry("a quoted list", `"VX_CADNO_PUPPET_SERVER=a, b"`),
-			Entry("a list file", "VX_CADNO_PUPPET_SERVER_FILE=/etc/openvox-ca/admins"),
+			Entry("a list file", "VX_CADNO_PUPPET_SERVER_FILE=/etc/vx-cadno/admins"),
 			// The service refuses each of these until it is renamed, and a
 			// list recorded meanwhile would outrank the renamed one.
 			Entry("the list under the old prefix", oldEnvPrefix+"PUPPET_SERVER=puppet1.example.com"),
 			Entry("a quoted list under the old prefix", `"`+oldEnvPrefix+`PUPPET_SERVER=a, b"`),
-			Entry("a list file under the old prefix", oldEnvPrefix+"PUPPET_SERVER_FILE=/etc/openvox-ca/admins"),
-			Entry("a configuration file under the old prefix", oldEnvPrefix+"CONFIG=/etc/openvox-ca/site.yaml"),
+			Entry("a list file under the old prefix", oldEnvPrefix+"PUPPET_SERVER_FILE=/etc/vx-cadno/admins"),
+			Entry("a configuration file under the old prefix", oldEnvPrefix+"CONFIG=/etc/vx-cadno/site.yaml"),
 		)
 
 		// Another variable whose name merely starts the same way is not one.
@@ -6031,7 +6031,7 @@ var _ = Describe("record-environment", func() {
 			}
 		},
 		Entry("puppet_server", "port: 8141\npuppet_server: admin.example.com\n", false),
-		Entry("puppet_server_file", "puppet_server_file: /etc/openvox-ca/admins\n", false),
+		Entry("puppet_server_file", "puppet_server_file: /etc/vx-cadno/admins\n", false),
 		// The shipped file carries the key commented out, and that is not
 		// a choice.
 		Entry("only a commented-out key", "port: 8141\n# puppet_server: ca.example.com\n", true),
@@ -6039,7 +6039,7 @@ var _ = Describe("record-environment", func() {
 		// The server's YAML parser accepts both, so a narrower match would
 		// report the key absent -- the fail-open direction here.
 		Entry("a quoted key", "\"puppet_server\": admin.example.com\n", false),
-		Entry("an indented key", "  puppet_server_file: /etc/openvox-ca/admins\n", false),
+		Entry("an indented key", "  puppet_server_file: /etc/vx-cadno/admins\n", false),
 		// Spellings no key-at-line-start match sees, which is why the check
 		// is a mention rather than a key (openvox-ca#557).
 		Entry("a flow mapping", "{port: 8141, puppet_server: admin.example.com}\n", false),
@@ -6074,7 +6074,7 @@ var _ = Describe("record-environment", func() {
 	// one this script cannot see from the oneshot, so its admin list is
 	// unknown -- and unknown is not recorded over.
 	It("leaves out the admin list when the service's drop-ins move its configuration file", func() {
-		stubSystemctl("VX_CADNO_CONFIG=/etc/openvox-ca/site.yaml", true)
+		stubSystemctl("VX_CADNO_CONFIG=/etc/vx-cadno/site.yaml", true)
 		r := run()
 		Expect(r.ok).To(BeTrue(), r.output)
 		Expect(assignments()).To(Equal([]string{"VX_CADNO_CERTNAME=ca.example.com"}))
@@ -6236,7 +6236,7 @@ var _ = Describe("write-ctl-config", func() {
 		}))
 
 		// The temporary file it hard-links from is gone, so a dot-file is not
-		// left in /etc/openvox-ca on every provisioning.
+		// left in /etc/vx-cadno on every provisioning.
 		entries, err := os.ReadDir(etcDir)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(entries).To(HaveLen(1), "a temporary file was left behind")
@@ -6307,7 +6307,7 @@ var _ = Describe("write-ctl-config", func() {
 		Entry("but not over the environment file's", "VX_CADNO_PORT=9440", []string{"VX_CADNO_PORT=9443"}, "https://ca.example.com:9443"),
 		// It names the port, so the configuration file no longer matters.
 		Entry("even when the drop-in also moves the configuration file",
-			"VX_CADNO_CONFIG=/etc/openvox-ca/site.yaml VX_CADNO_PORT=9440", nil, "https://ca.example.com:9440"),
+			"VX_CADNO_CONFIG=/etc/vx-cadno/site.yaml VX_CADNO_PORT=9440", nil, "https://ca.example.com:9440"),
 		Entry("and ignores a variable that merely starts the same way",
 			"VX_CADNO_PORTAL=9440", nil, "https://ca.example.com:8141"),
 	)
@@ -6321,7 +6321,7 @@ var _ = Describe("write-ctl-config", func() {
 			Expect(r.output).To(ContainSubstring(says))
 			absent()
 		},
-		Entry("a drop-in moves its configuration file", "VX_CADNO_CONFIG=/etc/openvox-ca/site.yaml", true, "reads its configuration from VX_CADNO_CONFIG"),
+		Entry("a drop-in moves its configuration file", "VX_CADNO_CONFIG=/etc/vx-cadno/site.yaml", true, "reads its configuration from VX_CADNO_CONFIG"),
 		Entry("a quoted one", `"VX_CADNO_CONFIG=/etc/openvox ca/site.yaml"`, true, "reads its configuration from VX_CADNO_CONFIG"),
 		// systemd quotes a value holding a space, and a port never holds one.
 		Entry("a drop-in's port is quoted", `"VX_CADNO_PORT=94 40"`, true, "not a number"),
@@ -6334,7 +6334,7 @@ var _ = Describe("write-ctl-config", func() {
 		Entry("even beside a port under the new one", "VX_CADNO_PORT=9440 "+oldEnvPrefix+"PORT=9441", true, "under the OPENVOX_CA_ prefix"),
 		Entry("a quoted port under the old prefix", `"`+oldEnvPrefix+`PORT=94 40"`, true, "under the OPENVOX_CA_ prefix"),
 		Entry("an unquoted configuration file under the old prefix",
-			oldEnvPrefix+"CONFIG=/etc/openvox-ca/site.yaml", true, "under the OPENVOX_CA_ prefix"),
+			oldEnvPrefix+"CONFIG=/etc/vx-cadno/site.yaml", true, "under the OPENVOX_CA_ prefix"),
 	)
 
 	// The environment file decides the port before systemd would be asked,
@@ -6466,7 +6466,7 @@ var _ = Describe("write-ctl-config", func() {
 	// Asserted at the directory it was pointed at, not the BeforeEach's: it
 	// must neither create the directory as root nor write into it, and the
 	// message is what tells this guard from the mktemp failure behind it.
-	It("writes nothing, and creates nothing, when /etc/openvox-ca is not there", func() {
+	It("writes nothing, and creates nothing, when /etc/vx-cadno is not there", func() {
 		missing := filepath.Join(GinkgoT().TempDir(), "absent")
 		r := run("VX_CADNO_ETCDIR=" + missing)
 		Expect(r.ok).To(BeTrue(), "a refusal failed the unit: %s", r.output)
@@ -6474,7 +6474,7 @@ var _ = Describe("write-ctl-config", func() {
 		absentAt(missing)
 	})
 
-	It("warns and carries on when /etc/openvox-ca cannot be written", func() {
+	It("warns and carries on when /etc/vx-cadno cannot be written", func() {
 		if os.Geteuid() == 0 {
 			Skip("running as root: every directory is writable, so the guard cannot fire")
 		}
@@ -6487,7 +6487,7 @@ var _ = Describe("write-ctl-config", func() {
 	})
 
 	// The last write can fail after the temporary file exists, and the
-	// temporary file must not be left in /etc/openvox-ca.
+	// temporary file must not be left in /etc/vx-cadno.
 	It("cleans up when the final link fails", func() {
 		Expect(os.WriteFile(filepath.Join(stubBin, "ln"), []byte("#!/bin/sh\nexit 1\n"), 0o755)).To(Succeed())
 		r := run()
@@ -7802,7 +7802,8 @@ func debHostPins() []string {
 		"VX_CADNO_STATEDIR=" + filepath.Join(pin, "state"),
 		"VX_CADNO_SYSTEMD_RUNTIME=" + filepath.Join(pin, "no-systemd"),
 		"VX_CADNO_PUPPET_CONF=" + filepath.Join(pin, "puppet.conf"),
-		"VX_CADNO_ETCDIR=" + filepath.Join(pin, "etc-openvox-ca"),
+		"VX_CADNO_ETCDIR=" + filepath.Join(pin, "etc-vx-cadno"),
+		"VX_CADNO_OLD_ETCDIR=" + filepath.Join(pin, "etc-openvox-ca"),
 		"VX_CADNO_SYSCONFIG_FILE=" + filepath.Join(pin, "sysconfig-openvox-ca"),
 	}
 }
@@ -8099,7 +8100,9 @@ var _ = Describe("the deb's postinstall", func() {
 	run := func(args ...string) (firstBootResult, []string) {
 		GinkgoHelper()
 		cmd := exec.Command("sh", append([]string{"packaging/scripts/postinstall"}, args...)...)
-		cmd.Env = append(os.Environ(),
+		// The pins first, so that a seam this runner does not set itself still
+		// cannot reach the host; the settings below override theirs.
+		cmd.Env = append(append(os.Environ(), debHostPins()...),
 			"PATH="+stubBin+":/usr/bin:/bin",
 			"VX_CADNO_CONFMODULE="+debconfStub(dir, db, log),
 			"VX_CADNO_SYSTEMD_RUNTIME="+systemdRuntime,
@@ -8199,7 +8202,7 @@ var _ = Describe("the deb's postinstall", func() {
 				Expect(os.WriteFile(config, []byte("puppet_server: admin.example.com\n"), 0o640)).To(Succeed())
 			}),
 			Entry("a quoted puppet_server_file in config.yaml", func() {
-				Expect(os.WriteFile(config, []byte("\"puppet_server_file\": /etc/openvox-ca/admins\n"), 0o640)).To(Succeed())
+				Expect(os.WriteFile(config, []byte("\"puppet_server_file\": /etc/vx-cadno/admins\n"), 0o640)).To(Succeed())
 			}),
 			// YAML the server reads that no key-at-line-start match sees.
 			Entry("puppet_server in a flow mapping in config.yaml", func() {
@@ -8221,7 +8224,7 @@ var _ = Describe("the deb's postinstall", func() {
 				dropIn("openvox-ca.service", `Environment=VX_CADNO_PORT=8141 "VX_CADNO_PUPPET_SERVER=a, b"`)
 			}),
 			Entry("the service's configuration file moved", func() {
-				dropIn("openvox-ca.service", "Environment=VX_CADNO_CONFIG=/etc/openvox-ca/site.yaml")
+				dropIn("openvox-ca.service", "Environment=VX_CADNO_CONFIG=/etc/vx-cadno/site.yaml")
 			}),
 			// The forms a parser would miss, and the reason the check is a
 			// mention rather than a parse: each one is something systemd
@@ -8254,7 +8257,7 @@ var _ = Describe("the deb's postinstall", func() {
 				dropIn("openvox-ca.service", "Environment="+oldEnvPrefix+"PUPPET_SERVER_FILE=/x")
 			}),
 			Entry("the configuration file moved by a drop-in under the old prefix", func() {
-				dropIn("openvox-ca.service", "Environment="+oldEnvPrefix+"CONFIG=/etc/openvox-ca/site.yaml")
+				dropIn("openvox-ca.service", "Environment="+oldEnvPrefix+"CONFIG=/etc/vx-cadno/site.yaml")
 			}),
 		)
 
@@ -8517,7 +8520,7 @@ var _ = Describe("the deb's purge", func() {
 	BeforeEach(func() {
 		dir = GinkgoT().TempDir()
 		db = GinkgoT().TempDir()
-		// What write-ctl-config leaves in /etc/openvox-ca once dpkg has taken
+		// What write-ctl-config leaves in /etc/vx-cadno once dpkg has taken
 		// the conffile: the one file dpkg does not know to remove.
 		etcDir = filepath.Join(GinkgoT().TempDir(), "openvox-ca")
 		ctlConfig = filepath.Join(etcDir, "ctl.yaml")
@@ -8653,7 +8656,7 @@ var _ = Describe("the deb's purge", func() {
 
 	// Provisioning writes ctl.yaml, the package does not ship it, so dpkg's
 	// purge of the package's configuration does not reach it, and with it in
-	// place dpkg would leave /etc/openvox-ca behind as well. It goes whatever
+	// place dpkg would leave /etc/vx-cadno behind as well. It goes whatever
 	// the answer, like ucf's file: it is configuration, not the CA's data.
 	// The directory itself is dpkg's to prune once this has emptied it.
 	DescribeTable("removes the CLI's configuration",
@@ -12335,5 +12338,173 @@ var _ = Describe("postinstall's rename of the environment file", func() {
 		Expect(out).To(ContainSubstring("The renamed contents are in " + tmpDir + "/renamed"))
 		Expect(out).NotTo(ContainSubstring("renamed the variables in"))
 		Expect(os.ReadFile(filepath.Join(tmpDir, "renamed"))).To(BeEquivalentTo(renamed))
+	})
+})
+
+var _ = Describe("postinstall's move of the old configuration directory", func() {
+	// v1.0.0-beta2 moved the configuration from /etc/openvox-ca to
+	// /etc/vx-cadno, and both binaries refuse to start on the default while a
+	// file is left at the old path, so an upgrade must move it before the
+	// restart that follows.
+	var stubBin, oldDir, newDir string
+
+	// The new default as the package has just installed it, and an operator's
+	// edit of the old one.
+	const shipped = "cadir: /etc/puppetlabs/puppet/ssl/ca\n"
+	const edited = "cadir: /srv/ca\nport: 8141\n"
+	// The release before's default as it stands: unedited, and naming the
+	// serving credential this host was provisioned with.
+	const released = "cadir: /etc/puppetlabs/puppet/ssl/ca\n" +
+		"tls_cert: /etc/puppetlabs/puppet/ssl/certs/openvox-ca-server.pem\n"
+
+	run := func(arg string) string {
+		GinkgoHelper()
+		cmd := exec.Command("/bin/sh", "packaging/scripts/postinstall", arg)
+		cmd.Env = append(append(os.Environ(), debHostPins()...),
+			"PATH="+stubBin+":/usr/bin:/bin",
+			"VX_CADNO_OLD_ETCDIR="+oldDir,
+			"VX_CADNO_ETCDIR="+newDir,
+		)
+		out, err := cmd.CombinedOutput()
+		Expect(err).NotTo(HaveOccurred(), string(out))
+		return string(out)
+	}
+
+	write := func(path, content string) {
+		GinkgoHelper()
+		Expect(os.WriteFile(path, []byte(content), 0o640)).To(Succeed())
+	}
+
+	BeforeEach(func() {
+		stubBin = GinkgoT().TempDir()
+		for _, name := range []string{
+			"systemctl", "systemd-sysusers", "getent", "groupadd", "useradd", "chown", "chmod",
+			"ucf", "ucfr", "deb-systemd-helper", "deb-systemd-invoke",
+		} {
+			Expect(os.WriteFile(filepath.Join(stubBin, name), []byte("#!/bin/sh\nexit 0\n"), 0o755)).To(Succeed())
+		}
+		root := GinkgoT().TempDir()
+		oldDir = filepath.Join(root, "etc-openvox-ca")
+		newDir = filepath.Join(root, "etc-vx-cadno")
+		Expect(os.Mkdir(oldDir, 0o755)).To(Succeed())
+		Expect(os.Mkdir(newDir, 0o755)).To(Succeed())
+		write(filepath.Join(newDir, "config.yaml"), shipped)
+	})
+
+	// Edited or not: the paths in it are the ones this host was provisioned
+	// with, and the new default need not name the same ones.
+	DescribeTable("moves config.yaml over the new default, and keeps the default beside it",
+		func(arg, suffix, content string) {
+			write(filepath.Join(oldDir, "config.yaml"), content)
+			Expect(run(arg)).To(ContainSubstring("moved " + filepath.Join(oldDir, "config.yaml")))
+			Expect(os.ReadFile(filepath.Join(newDir, "config.yaml"))).To(BeEquivalentTo(content))
+			Expect(os.ReadFile(filepath.Join(newDir, "config.yaml"+suffix))).To(BeEquivalentTo(shipped))
+			Expect(oldDir).NotTo(BeAnExistingFile(), "the emptied old directory was left behind")
+		},
+		Entry("the deb's, edited", "configure", ".dpkg-dist", edited),
+		Entry("the rpm's, edited", "2", ".rpmnew", edited),
+		Entry("the deb's, as the release before shipped it", "configure", ".dpkg-dist", released),
+		Entry("the rpm's, as the release before shipped it", "2", ".rpmnew", released),
+	)
+
+	// A link makes the two paths one file, so it compares identical to itself,
+	// and the identical-file branch would delete it. Where the old path is the
+	// link's target, that is the only copy.
+	DescribeTable("leaves alone a file the two paths share through a link",
+		func(name string, link func()) {
+			link()
+			Expect(run("configure")).NotTo(ContainSubstring("moved"))
+			Expect(os.ReadFile(filepath.Join(newDir, name))).To(BeEquivalentTo(edited),
+				"the file the new path reads is gone or replaced")
+		},
+		Entry("config.yaml at the new path, linked to the old one", "config.yaml", func() {
+			write(filepath.Join(oldDir, "config.yaml"), edited)
+			Expect(os.Remove(filepath.Join(newDir, "config.yaml"))).To(Succeed())
+			Expect(os.Symlink(filepath.Join(oldDir, "config.yaml"), filepath.Join(newDir, "config.yaml"))).To(Succeed())
+		}),
+		Entry("ctl.yaml at the new path, linked to the old one", "ctl.yaml", func() {
+			write(filepath.Join(oldDir, "ctl.yaml"), edited)
+			Expect(os.Symlink(filepath.Join(oldDir, "ctl.yaml"), filepath.Join(newDir, "ctl.yaml"))).To(Succeed())
+		}),
+		Entry("the new directory, linked to the old one", "config.yaml", func() {
+			write(filepath.Join(oldDir, "config.yaml"), edited)
+			Expect(os.RemoveAll(newDir)).To(Succeed())
+			Expect(os.Symlink(oldDir, newDir)).To(Succeed())
+		}),
+		Entry("config.yaml at the old path, linked to the new one", "config.yaml", func() {
+			write(filepath.Join(newDir, "config.yaml"), edited)
+			Expect(os.Symlink(filepath.Join(newDir, "config.yaml"), filepath.Join(oldDir, "config.yaml"))).To(Succeed())
+		}),
+		Entry("the old directory, linked to the new one", "config.yaml", func() {
+			write(filepath.Join(newDir, "config.yaml"), edited)
+			Expect(os.Remove(oldDir)).To(Succeed())
+			Expect(os.Symlink(newDir, oldDir)).To(Succeed())
+		}),
+	)
+
+	It("removes a config.yaml identical to the new one", func() {
+		write(filepath.Join(oldDir, "config.yaml"), shipped)
+		Expect(run("configure")).NotTo(ContainSubstring("moved"))
+		Expect(os.ReadFile(filepath.Join(newDir, "config.yaml"))).To(BeEquivalentTo(shipped))
+		Expect(oldDir).NotTo(BeAnExistingFile())
+	})
+
+	It("moves ctl.yaml when nothing is at the new path", func() {
+		write(filepath.Join(oldDir, "ctl.yaml"), "server_url: https://ca.example.com:8140\n")
+		Expect(run("configure")).To(ContainSubstring("moved " + filepath.Join(oldDir, "ctl.yaml")))
+		Expect(os.ReadFile(filepath.Join(newDir, "ctl.yaml"))).To(BeEquivalentTo("server_url: https://ca.example.com:8140\n"))
+		Expect(oldDir).NotTo(BeAnExistingFile())
+	})
+
+	// The package ships no ctl.yaml, so one at the new path is the operator's,
+	// and so is the choice between them.
+	It("leaves both ctl.yaml files when they differ, and says so", func() {
+		write(filepath.Join(oldDir, "ctl.yaml"), "server_url: https://old.example.com:8140\n")
+		write(filepath.Join(newDir, "ctl.yaml"), "server_url: https://new.example.com:8140\n")
+		Expect(run("configure")).To(ContainSubstring("both " + filepath.Join(oldDir, "ctl.yaml")))
+		Expect(os.ReadFile(filepath.Join(oldDir, "ctl.yaml"))).To(BeEquivalentTo("server_url: https://old.example.com:8140\n"))
+		Expect(os.ReadFile(filepath.Join(newDir, "ctl.yaml"))).To(BeEquivalentTo("server_url: https://new.example.com:8140\n"))
+	})
+
+	It("leaves anything else in the old directory, and the directory with it", func() {
+		write(filepath.Join(oldDir, "config.yaml"), edited)
+		write(filepath.Join(oldDir, "autosign.conf"), "*.example.com\n")
+		run("configure")
+		Expect(filepath.Join(oldDir, "autosign.conf")).To(BeAnExistingFile())
+		Expect(filepath.Join(oldDir, "config.yaml")).NotTo(BeAnExistingFile())
+	})
+
+	// The service refuses to start while the old file is there, so a restart
+	// that came first would leave it down. Each format's restart is stubbed
+	// to record whether the old file was still in place when it ran.
+	DescribeTable("moves the file before it restarts the service",
+		func(tool, want string, args ...string) {
+			write(filepath.Join(oldDir, "config.yaml"), edited)
+			runtime := GinkgoT().TempDir()
+			log := filepath.Join(GinkgoT().TempDir(), "restarts")
+			Expect(os.WriteFile(filepath.Join(stubBin, tool), []byte("#!/bin/sh\n"+
+				"if [ -e "+filepath.Join(oldDir, "config.yaml")+" ]; then w=old-still-there; else w=moved; fi\n"+
+				"printf '%s %s\\n' \"$*\" \"$w\" >>"+log+"\n"), 0o755)).To(Succeed())
+			cmd := exec.Command("/bin/sh", append([]string{"packaging/scripts/postinstall"}, args...)...)
+			cmd.Env = append(append(os.Environ(), debHostPins()...),
+				"PATH="+stubBin+":/usr/bin:/bin",
+				"VX_CADNO_OLD_ETCDIR="+oldDir,
+				"VX_CADNO_ETCDIR="+newDir,
+				"VX_CADNO_SYSTEMD_RUNTIME="+runtime,
+			)
+			out, err := cmd.CombinedOutput()
+			Expect(err).NotTo(HaveOccurred(), string(out))
+			Expect(os.ReadFile(log)).To(ContainSubstring(want + " moved\n"))
+			Expect(os.ReadFile(log)).NotTo(ContainSubstring("old-still-there"))
+		},
+		Entry("the rpm's try-restart", "systemctl", "try-restart openvox-ca.service", "2"),
+		Entry("the deb's restart", "deb-systemd-invoke", "restart openvox-ca.service", "configure", "1.0.0~beta1"),
+	)
+
+	It("does nothing on a host that never had the old directory", func() {
+		Expect(os.Remove(oldDir)).To(Succeed())
+		Expect(run("configure")).NotTo(ContainSubstring("moved"))
+		Expect(os.ReadFile(filepath.Join(newDir, "config.yaml"))).To(BeEquivalentTo(shipped))
+		Expect(filepath.Join(newDir, "config.yaml.dpkg-dist")).NotTo(BeAnExistingFile())
 	})
 })

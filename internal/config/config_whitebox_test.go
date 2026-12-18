@@ -40,7 +40,7 @@ var _ = Describe("absIfSet", func() {
 	})
 
 	It("leaves an already-absolute, clean path unchanged", func() {
-		const p = "/etc/openvox-ca/ca.pem"
+		const p = "/etc/vx-cadno/ca.pem"
 		Expect(absIfSet(p)).To(Equal(p))
 	})
 
@@ -48,8 +48,8 @@ var _ = Describe("absIfSet", func() {
 		// filepath.Abs runs filepath.Clean, so even an absolute input is
 		// normalised — the function is not a pure pass-through for absolute
 		// paths, despite its name implying it only acts when "set".
-		Expect(absIfSet("/etc/openvox-ca/../openvox-ca/ca.pem")).To(Equal("/etc/openvox-ca/ca.pem"))
-		Expect(absIfSet("/etc/openvox-ca/")).To(Equal("/etc/openvox-ca"))
+		Expect(absIfSet("/etc/vx-cadno/../vx-cadno/ca.pem")).To(Equal("/etc/vx-cadno/ca.pem"))
+		Expect(absIfSet("/etc/vx-cadno/")).To(Equal("/etc/vx-cadno"))
 	})
 })
 

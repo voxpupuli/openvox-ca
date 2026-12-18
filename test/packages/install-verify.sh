@@ -327,14 +327,14 @@ payload() {
     check "systemd-analyze verify accepts both units" \
         'systemd-analyze verify openvox-ca.service openvox-ca-first-boot.service'
     check "config.yaml is 0640 root:puppet" \
-        'test "$(stat -c "%a %U:%G" /etc/openvox-ca/config.yaml)" = "640 root:puppet"'
+        'test "$(stat -c "%a %U:%G" /etc/vx-cadno/config.yaml)" = "640 root:puppet"'
     if [[ $FORMAT == rpm ]]; then
         # The deb starts the CA as it installs, so only here is this the state
         # before provisioning.
-        check "no ctl.yaml before provisioning" 'test ! -e /etc/openvox-ca/ctl.yaml'
+        check "no ctl.yaml before provisioning" 'test ! -e /etc/vx-cadno/ctl.yaml'
         # rpm removes only the directories a package owns (openvox-ca#640).
-        check "the rpm owns /etc/openvox-ca and /usr/libexec/openvox-ca" \
-            'rpm -qf /etc/openvox-ca | grep -q "^openvox-ca-" &&
+        check "the rpm owns /etc/vx-cadno and /usr/libexec/openvox-ca" \
+            'rpm -qf /etc/vx-cadno | grep -q "^openvox-ca-" &&
              rpm -qf /usr/libexec/openvox-ca | grep -q "^openvox-ca-"'
     fi
     check "the CA directory is 0770 puppet:puppet" \
@@ -358,13 +358,13 @@ serves() {
 
 # ctl_reaches NAME asserts that the packaged vx-cadno-ctl, run with no flags
 # and no environment, reaches the packaged server (openvox-ca#639): that
-# provisioning wrote /etc/openvox-ca/ctl.yaml for NAME, root's own, and that
+# provisioning wrote /etc/vx-cadno/ctl.yaml for NAME, root's own, and that
 # the CLI reading it authenticates as an admin -- list is admin-only -- and
 # sees this host's own certificate.
 ctl_reaches() {
-    check "provisioning wrote /etc/openvox-ca/ctl.yaml 0644 root:root, for https://$1:8141" \
-        "test \"\$(stat -c '%a %U:%G' /etc/openvox-ca/ctl.yaml)\" = '644 root:root' &&
-         grep -x 'server_url: https://$1:8141' /etc/openvox-ca/ctl.yaml"
+    check "provisioning wrote /etc/vx-cadno/ctl.yaml 0644 root:root, for https://$1:8141" \
+        "test \"\$(stat -c '%a %U:%G' /etc/vx-cadno/ctl.yaml)\" = '644 root:root' &&
+         grep -x 'server_url: https://$1:8141' /etc/vx-cadno/ctl.yaml"
     check "the packaged vx-cadno-ctl lists this CA's certificates with no flags" \
         "env -i PATH=/usr/bin:/bin /usr/bin/vx-cadno-ctl list --all >/root/ctl-list.txt 2>&1 &&
          grep -q '$1' /root/ctl-list.txt || { cat /root/ctl-list.txt; false; }"
@@ -466,13 +466,13 @@ deb_scenarios() {
     check "debconf-communicate reads the answer back" \
         'echo "get openvox-ca/ca-name" | debconf-communicate openvox-ca | grep -x "0 ca.example.test"'
     check "config.yaml is a dpkg conffile and /etc/default/openvox-ca is not" \
-        "dpkg-query -W -f='\${Conffiles}\\n' openvox-ca | grep -q ' /etc/openvox-ca/config.yaml ' &&
+        "dpkg-query -W -f='\${Conffiles}\\n' openvox-ca | grep -q ' /etc/vx-cadno/config.yaml ' &&
          ! dpkg-query -W -f='\${Conffiles}\\n' openvox-ca | grep -q /etc/default/openvox-ca"
     check "ucf has registered /etc/default/openvox-ca to openvox-ca" \
         'ucfq -w /etc/default/openvox-ca | grep -q "^/etc/default/openvox-ca:openvox-ca:"'
     remember_ca
 
-    check "config.yaml and /etc/default/openvox-ca carry a local edit" 'echo "# local edit (install-verify)" >>/etc/openvox-ca/config.yaml
+    check "config.yaml and /etc/default/openvox-ca carry a local edit" 'echo "# local edit (install-verify)" >>/etc/vx-cadno/config.yaml
           echo "# local edit (install-verify)" >>/etc/default/openvox-ca'
     remember_pid
     install_upgrade
@@ -480,8 +480,8 @@ deb_scenarios() {
     check "the upgrade installed $(file_version /pkgs/upgrade.deb)" \
         "test \"\$(dpkg-query -W -f='\${Version}' openvox-ca)\" = '$(file_version /pkgs/upgrade.deb)'"
     check "the upgrade kept the edited config.yaml and left the new default as .dpkg-dist" \
-        'grep -q "local edit (install-verify)" /etc/openvox-ca/config.yaml &&
-         grep -q "build-upgrade.sh" /etc/openvox-ca/config.yaml.dpkg-dist'
+        'grep -q "local edit (install-verify)" /etc/vx-cadno/config.yaml &&
+         grep -q "build-upgrade.sh" /etc/vx-cadno/config.yaml.dpkg-dist'
     # apt's --force-confold reaches ucf as DPKG_FORCE, which outranks any
     # conflict policy the postinst could pass it, so this pins that the file
     # goes through ucf at all -- bypassing it is how an edit gets lost -- not
@@ -500,7 +500,7 @@ deb_scenarios() {
         'test "$(systemctl is-enabled openvox-ca.service 2>&1)" = masked'
     stopped "apt remove"
     ca_unchanged "after remove"
-    check "apt remove keeps ctl.yaml, as it keeps configuration" 'test -f /etc/openvox-ca/ctl.yaml'
+    check "apt remove keeps ctl.yaml, as it keeps configuration" 'test -f /etc/vx-cadno/ctl.yaml'
 
     install_upgrade
     judge "reinstalling after remove succeeds"
@@ -515,7 +515,7 @@ deb_scenarios() {
     check "purge removes /etc/default/openvox-ca and unmasks the unit" \
         'test ! -e /etc/default/openvox-ca &&
          test "$(systemctl is-enabled openvox-ca.service 2>&1)" != masked'
-    check "purge removes ctl.yaml, and /etc/openvox-ca with it" 'test ! -e /etc/openvox-ca'
+    check "purge removes ctl.yaml, and /etc/vx-cadno with it" 'test ! -e /etc/vx-cadno'
 
     # A purge that kept the CA makes the next install a takeover, by design:
     # dpkg has forgotten the package, so nothing says whose the CA is.
@@ -549,7 +549,7 @@ deb_scenarios() {
          grep -x VX_CADNO_PUPPET_SERVER=named.example.test /etc/default/openvox-ca'
     environment named.example.test /etc/default/openvox-ca
     check "ctl.yaml names the preseeded name" \
-        "grep -x 'server_url: https://named.example.test:8141' /etc/openvox-ca/ctl.yaml"
+        "grep -x 'server_url: https://named.example.test:8141' /etc/vx-cadno/ctl.yaml"
     check "debconf-communicate reads the preseeded answer back" \
         'echo "get openvox-ca/ca-name" | debconf-communicate openvox-ca | grep -x "0 named.example.test"'
     serves named.example.test
@@ -622,7 +622,7 @@ localhost_fallback() {
     check "and the oneshot exited zero" \
         'test "$(systemctl show -p ExecMainStatus --value openvox-ca-first-boot)" = 0'
     serves localhost
-    check "a fallback name is not written into ctl.yaml" 'test ! -e /etc/openvox-ca/ctl.yaml'
+    check "a fallback name is not written into ctl.yaml" 'test ! -e /etc/vx-cadno/ctl.yaml'
 }
 
 # -- EL ----------------------------------------------------------------------
@@ -639,7 +639,7 @@ rpm_scenarios() {
     unit_state enabled active
     serves ca.example.test
     check "the shipped config.yaml is unmodified (rpm -V)" \
-        '! rpm -V openvox-ca | grep " /etc/openvox-ca/config.yaml$"'
+        '! rpm -V openvox-ca | grep " /etc/vx-cadno/config.yaml$"'
     check "/etc/sysconfig/openvox-ca is 0600 root:root" \
         'test "$(stat -c "%a %U:%G" /etc/sysconfig/openvox-ca)" = "600 root:root"'
     check "it records the provisioned name and the admin list" \
@@ -665,15 +665,15 @@ rpm_scenarios() {
     unit_state enabled active
     serves ca.example.test
 
-    check "config.yaml carries a local edit" 'echo "# local edit (install-verify)" >>/etc/openvox-ca/config.yaml'
+    check "config.yaml carries a local edit" 'echo "# local edit (install-verify)" >>/etc/vx-cadno/config.yaml'
     remember_pid
     install_upgrade
     judge "an upgrade succeeds"
     check "the upgrade installed $(file_version /pkgs/upgrade.rpm)" \
         "test \"\$(rpm -q --qf '%{VERSION}-%{RELEASE}' openvox-ca)\" = '$(file_version /pkgs/upgrade.rpm)'"
     check "the upgrade kept the edited config.yaml and left the new default as .rpmnew" \
-        'grep -q "local edit (install-verify)" /etc/openvox-ca/config.yaml &&
-         grep -q "build-upgrade.sh" /etc/openvox-ca/config.yaml.rpmnew'
+        'grep -q "local edit (install-verify)" /etc/vx-cadno/config.yaml &&
+         grep -q "build-upgrade.sh" /etc/vx-cadno/config.yaml.rpmnew'
     unit_state enabled active
     restarted
     ca_unchanged "across the upgrade"
@@ -689,7 +689,7 @@ rpm_scenarios() {
         'test -z "$(find /etc/systemd/system -mindepth 2 -name "openvox-ca*" -print)" &&
          ! systemctl cat openvox-ca.service openvox-ca-first-boot.service >/dev/null 2>&1'
     check "dnf remove takes /usr/libexec/openvox-ca, and leaves ctl.yaml" \
-        'test ! -e /usr/libexec/openvox-ca && test -f /etc/openvox-ca/ctl.yaml'
+        'test ! -e /usr/libexec/openvox-ca && test -f /etc/vx-cadno/ctl.yaml'
 
     start localhost localhost
     install_first
@@ -701,8 +701,8 @@ rpm_scenarios() {
     # Nothing here that the package did not ship, so nothing should outlive it.
     remove_pkg
     judge "dnf remove succeeds"
-    check "dnf remove leaves neither /etc/openvox-ca nor /usr/libexec/openvox-ca behind" \
-        'test ! -e /etc/openvox-ca && test ! -e /usr/libexec/openvox-ca'
+    check "dnf remove leaves neither /etc/vx-cadno nor /usr/libexec/openvox-ca behind" \
+        'test ! -e /etc/vx-cadno && test ! -e /usr/libexec/openvox-ca'
 
     start takeover ca.example.test
     place_ca "$SSL/ca"

@@ -521,7 +521,7 @@ published names, which existing deployments are bound to just as firmly:
 - Prometheus metric namespace `vx_cadno_`
 - Storage key prefixes `puppet-ca`, the default `etcd_key_prefix` and
   `redis_key_prefix`
-- Config-file location `/etc/openvox-ca`
+- Config-file location `/etc/vx-cadno`
 
 These are the names; the whole public API that semantic versioning covers from
 v1.0.0-beta2 is declared in

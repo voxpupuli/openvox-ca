@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -45,10 +46,8 @@ type serverConfig config.ServerConfig
 // loading.
 func loadServerConfig(configFile string) (*serverConfig, error) {
 	// Before the file, so that a retired OPENVOX_CA_CONFIG is reported for
-	// what it is rather than as whatever the default path then does. The
-	// CLI's retired variables are its own to refuse.
-	if err := config.RetiredEnv(os.Environ(), config.RetiredServerEnvPrefix, "VX_CADNO_",
-		config.RetiredCtlEnvPrefix); err != nil {
+	// what it is rather than as whatever the default path then does.
+	if err := retiredServerEnv(); err != nil {
 		return nil, err
 	}
 
@@ -843,12 +842,44 @@ func loadPuppetServerFile(path string) ([]string, error) {
 // resolveConfigFile delegates to the shared config.ResolveConfigFile.
 var resolveConfigFile = config.ResolveConfigFile
 
+// retiredServerEnv refuses a variable under the prefix v1.0.0-beta2 retired.
+// The CLI's retired variables are its own to refuse.
+func retiredServerEnv() error {
+	return config.RetiredEnv(os.Environ(), config.RetiredServerEnvPrefix, "VX_CADNO_",
+		config.RetiredCtlEnvPrefix)
+}
+
+// retiredConfigFile is where v1.0.0-beta1 read its configuration by default.
+// A variable rather than a constant so that specs can point it at a file of
+// their own.
+var retiredConfigFile = filepath.Join(config.RetiredConfigDir, "config.yaml")
+
+// resolveServerConfigFile resolves the configuration file a command reads,
+// from its --config flag, VX_CADNO_CONFIG or defaultConfigFile, and refuses
+// while a file is left where v1.0.0-beta1 read it by default. The retired
+// environment is refused first, so that a retired OPENVOX_CA_CONFIG is
+// reported as itself rather than as the file it was meant to name.
+func resolveServerConfigFile(flag string) (string, error) {
+	if err := retiredServerEnv(); err != nil {
+		return "", err
+	}
+	if err := config.RetiredDefaultConfig(flag, configEnvVar, retiredConfigFile, configFileDefault); err != nil {
+		return "", err
+	}
+	return resolveConfigFile(flag, configEnvVar, configFileDefault), nil
+}
+
+// configFileDefault is the default resolveServerConfigFile falls back to:
+// defaultConfigFile, held in a variable so that a spec can point it at a path
+// of its own rather than read whatever the host has there.
+var configFileDefault = defaultConfigFile
+
 // defaultConfigFile is the configuration file every subcommand reads when
 // neither --config nor VX_CADNO_CONFIG names one. The packages install
 // their config.yaml here and the unit passes no --config, so it is also the
 // path packaging/nfpm.yaml, first-boot and postinstall have to agree with.
 // mage test:magefile checks all three against this constant.
-const defaultConfigFile = "/etc/openvox-ca/config.yaml"
+const defaultConfigFile = "/etc/vx-cadno/config.yaml"
 
 // configEnvVar names the environment variable that overrides defaultConfigFile
 // (and is outranked by --config). Specs that pin or clear it go through this

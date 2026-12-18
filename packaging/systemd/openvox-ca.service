@@ -36,7 +36,7 @@ NotifyAccess=all
 # "systemctl reload" wait for the new configuration to be in effect.
 ExecReload=/bin/kill -HUP $MAINPID
 
-# No --config: the binary already auto-detects /etc/openvox-ca/config.yaml when
+# No --config: the binary already auto-detects /etc/vx-cadno/config.yaml when
 # it exists, and pinning the path here would make VX_CADNO_CONFIG inert and
 # turn an env-only deployment (no YAML on disk) into a start failure.
 ExecStart=@BINDIR@/vx-cadno
@@ -103,7 +103,7 @@ TimeoutStartSec=900s
 
 # Values provisioning recorded on EL: the certificate name and the admin
 # allow-list (VX_CADNO_PUPPET_SERVER), which outranks puppet_server in
-# /etc/openvox-ca/config.yaml -- and, because systemd lets EnvironmentFile=
+# /etc/vx-cadno/config.yaml -- and, because systemd lets EnvironmentFile=
 # outrank Environment=, the same variable set with Environment= in any drop-in
 # (a drop-in's own EnvironmentFile= is read after this one and wins). Written
 # once per host by openvox-ca-first-boot.service's record-environment step,
@@ -240,7 +240,7 @@ SystemCallErrorNumber=EPERM
 # operator configures instead is unprivileged too or the service could not bind
 # it. So the service needs no capabilities at all. (The number itself is
 # deliberately not repeated here: it is set in one place, the packaged
-# /etc/openvox-ca/config.yaml, and a unit shared with the release tarballs is
+# /etc/vx-cadno/config.yaml, and a unit shared with the release tarballs is
 # not that place.)
 CapabilityBoundingSet=
 AmbientCapabilities=

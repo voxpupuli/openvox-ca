@@ -1087,11 +1087,15 @@ func newRootCmd() *cobra.Command {
 
 Global flags may be placed before or after the subcommand name.`,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			resolved := resolveConfigFile(globalConfigFile, "VX_CADNO_CTL_CONFIG", defaultCtlConfigFile)
-			cfg, err := loadCtlConfig(resolved)
+			resolved, err := resolveCtlConfigFile(globalConfigFile)
 			if err != nil {
 				// A configuration fault, not a command-line one: see
 				// silenceUsageOnceRunning.
+				cmd.SilenceUsage = true
+				return err
+			}
+			cfg, err := loadCtlConfig(resolved)
+			if err != nil {
 				cmd.SilenceUsage = true
 				return err
 			}

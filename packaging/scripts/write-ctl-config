@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Writes /etc/openvox-ca/ctl.yaml, so that the packaged vx-cadno-ctl reaches
+# Writes /etc/vx-cadno/ctl.yaml, so that the packaged vx-cadno-ctl reaches
 # the packaged server without flags (openvox-ca#639). Installed as
 # /usr/libexec/openvox-ca/write-ctl-config by both packages and run only by
 # openvox-ca-first-boot.service, as an ExecStartPost=+ -- as root and outside
@@ -11,7 +11,7 @@
 # serving certificate is issued for this host's name rather than localhost,
 # and the CA that issued it is in no system trust store.
 #
-# Root because /etc/openvox-ca is root's. first-boot runs as `puppet` under
+# Root because /etc/vx-cadno is root's. first-boot runs as `puppet` under
 # ProtectSystem=strict and cannot write there, which is as it should be: the
 # file tells root's CLI which key to load, so `puppet` must not be able to
 # write it.
@@ -33,8 +33,8 @@
 #     failure states whose remedy is re-minting under a corrected name, and
 #     recording the wrong one here would leave the CLI pointing at it. The rule
 #     is record-environment's, so the two never record different names;
-#   - /etc/openvox-ca is a directory;
-#   - there is nothing at /etc/openvox-ca/ctl.yaml, not even a dangling link.
+#   - /etc/vx-cadno is a directory;
+#   - there is nothing at /etc/vx-cadno/ctl.yaml, not even a dangling link.
 #
 # So it is written once per provisioning and never rewritten. Unlike
 # record-environment it keeps no record of having written it: a deleted
@@ -60,7 +60,7 @@ info() { echo "openvox-ca write-ctl-config: $*" >&2; }
 # Overridable so a test can run this against a scratch tree, as
 # record-environment's are. The unit sets none of them.
 SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
-ETCDIR="${VX_CADNO_ETCDIR:-/etc/openvox-ca}"
+ETCDIR="${VX_CADNO_ETCDIR:-/etc/vx-cadno}"
 CONFIG="${VX_CADNO_CONFIG:-$ETCDIR/config.yaml}"
 TARGET="$ETCDIR/ctl.yaml"
 

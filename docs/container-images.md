@@ -115,7 +115,7 @@ CA's private key stays in the signer process rather than on the listener (see
 [process isolation](ca-key-security.md#process-isolation)).
 
 That comes from the configuration baked into the image at
-`/etc/openvox-ca/config.yaml`
+`/etc/vx-cadno/config.yaml`
 ([its source](https://github.com/voxpupuli/openvox-ca/blob/main/packaging/container/config.yaml)),
 which sets [`serving_cert`](configuration.md#openvox-cas-own-serving-certificate)
 and nothing else. To serve another name, or to configure anything else (mTLS,
@@ -273,7 +273,7 @@ The check is its own process. It sees the container's environment and the
 server's config file, but not the arguments the server was started with:
 
 - **Port.** It reads `port` from the config file that `VX_CADNO_CONFIG`
-  names, or else `/etc/openvox-ca/config.yaml`, and from `VX_CADNO_PORT`, as
+  names, or else `/etc/vx-cadno/config.yaml`, and from `VX_CADNO_PORT`, as
   the server does, and defaults to 8140. A file passed to the server with
   `--config` is invisible to it. To move the port, set `VX_CADNO_PORT` on the
   container rather than passing `--port`, so the server and the check agree. A
@@ -306,7 +306,7 @@ an image without a shell:
 | `--probe` | `ready` | `live`, `ready` or `startup`: which `/healthz/` endpoint to request |
 | `--port` | from configuration | Port to check |
 | `--host` | from configuration | Address to check |
-| `--config` | `VX_CADNO_CONFIG`, else `/etc/openvox-ca/config.yaml` | The server's config file |
+| `--config` | `VX_CADNO_CONFIG`, else `/etc/vx-cadno/config.yaml` | The server's config file |
 | `--timeout` | `3s` | Give up and report unhealthy after this long |
 
 Kubernetes ignores an image's `HEALTHCHECK`. The [Helm chart](helm-chart.md)

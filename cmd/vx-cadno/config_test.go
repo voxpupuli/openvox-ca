@@ -82,7 +82,7 @@ func clearServerEnv() {
 		}
 		// VX_CADNO_CONFIG is the pin, not ambient state: callers set it to a
 		// fixture config immediately before calling this, and clearing it would
-		// send them to the host's /etc/openvox-ca/config.yaml instead.
+		// send them to the host's /etc/vx-cadno/config.yaml instead.
 		if key == configEnvVar {
 			continue
 		}
@@ -678,7 +678,7 @@ no_tls_required: true
 tls_cert: /etc/ssl/cert.pem
 tls_key: /etc/ssl/key.pem
 puppet_server: puppet-master
-puppet_server_file: /etc/openvox-ca/servers.txt
+puppet_server_file: /etc/vx-cadno/servers.txt
 no_pp_cli_auth: true
 autosign_config: "true"
 logfile: /var/log/openvox-ca.log
@@ -735,7 +735,7 @@ serial_number_format: hex
 			{"TLSCert", cfg.TLSCert, "/etc/ssl/cert.pem"},
 			{"TLSKey", cfg.TLSKey, "/etc/ssl/key.pem"},
 			{"PuppetServer", cfg.PuppetServer, "puppet-master"},
-			{"PuppetServerFile", cfg.PuppetServerFile, "/etc/openvox-ca/servers.txt"},
+			{"PuppetServerFile", cfg.PuppetServerFile, "/etc/vx-cadno/servers.txt"},
 			{"NoPpCliAuth", cfg.NoPpCliAuth, true},
 			{"AutosignConfig", cfg.AutosignConfig, "true"},
 			{"LogFile", cfg.LogFile, "/var/log/openvox-ca.log"},
@@ -1255,7 +1255,7 @@ func serverEnvBindings() []serverEnvBinding {
 		{"VX_CADNO_CRL_CHAIN_URLS", "https://a.test/r.crl, file:///b.crl", func(c *serverConfig) any { return &c.CRLChain.URLs }, []string{"https://a.test/r.crl", "file:///b.crl"}},
 		{"VX_CADNO_CRL_CHAIN_FETCH_TIMEOUT_SEC", "45", func(c *serverConfig) any { return &c.CRLChain.FetchTimeoutSec }, 45},
 		{"VX_CADNO_PUPPET_SERVER", "puppet-master", func(c *serverConfig) any { return &c.PuppetServer }, "puppet-master"},
-		{"VX_CADNO_PUPPET_SERVER_FILE", "/etc/openvox-ca/servers.txt", func(c *serverConfig) any { return &c.PuppetServerFile }, "/etc/openvox-ca/servers.txt"},
+		{"VX_CADNO_PUPPET_SERVER_FILE", "/etc/vx-cadno/servers.txt", func(c *serverConfig) any { return &c.PuppetServerFile }, "/etc/vx-cadno/servers.txt"},
 		{"VX_CADNO_NO_PP_CLI_AUTH", "true", func(c *serverConfig) any { return &c.NoPpCliAuth }, true},
 		{"VX_CADNO_NO_TLS_REQUIRED", "true", func(c *serverConfig) any { return &c.NoTLSRequired }, true},
 		{"VX_CADNO_CLIENT_REVOCATION_POLICY", "check", func(c *serverConfig) any { return &c.ClientRevocationPolicy }, "check"},
@@ -2019,10 +2019,10 @@ var _ = Describe("crl_chain wiring", func() {
 	})
 
 	It("is read from the config file", func() {
-		path := writeTempConfig("crl_chain:\n  file: /etc/openvox-ca/upstream-crls.pem\n")
+		path := writeTempConfig("crl_chain:\n  file: /etc/vx-cadno/upstream-crls.pem\n")
 		cfg, err := loadServerConfig(path)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(cfg.CRLChain.File).To(Equal("/etc/openvox-ca/upstream-crls.pem"))
+		Expect(cfg.CRLChain.File).To(Equal("/etc/vx-cadno/upstream-crls.pem"))
 	})
 
 	It("is read from the environment, which outranks the file", func() {
@@ -2034,12 +2034,12 @@ var _ = Describe("crl_chain wiring", func() {
 	})
 
 	It("reaches the CA, which is the step whose absence is silent", func() {
-		cfg, err := loadServerConfig(writeTempConfig("crl_chain:\n  file: /etc/openvox-ca/upstream-crls.pem\n"))
+		cfg, err := loadServerConfig(writeTempConfig("crl_chain:\n  file: /etc/vx-cadno/upstream-crls.pem\n"))
 		Expect(err).NotTo(HaveOccurred())
 
 		myCA := ca.New(storage.New(GinkgoT().TempDir()), ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		Expect(applyCAConfig(myCA, cfg)).To(Succeed())
-		Expect(myCA.CRLChainFile).To(Equal("/etc/openvox-ca/upstream-crls.pem"))
+		Expect(myCA.CRLChainFile).To(Equal("/etc/vx-cadno/upstream-crls.pem"))
 	})
 
 	// Refused while the configuration loads, which is before the --daemon
