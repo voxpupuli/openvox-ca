@@ -1017,12 +1017,68 @@ One probe, with the scheme filled in when the operator has not chosen one. The
 {{- end -}}
 
 {{/*
+The Deployment called .name in the release's namespace, as JSON, or {} when
+there is none, for the beta1 release check in vx-cadno.validate. It looks up one
+name rather than listing the namespace, so it needs only the get that Helm's own
+upgrade already uses, and no list. A template of its own so that chart:test can
+replace it with a fixture: `helm template` cannot reach a cluster, and lookup
+returns nothing there.
+*/}}
+{{- define "vx-cadno.clusterDeployment" -}}
+{{- toJson (lookup "apps/v1" "Deployment" (include "vx-cadno.namespace" .root) .name | default dict) -}}
+{{- end -}}
+
+{{/*
 Preconditions, checked once from the Deployment so that every one of them
 fails at `helm install` time with an explanation, rather than at runtime with a
 CrashLoopBackOff or a Service that silently routes nowhere.
 */}}
 {{- define "vx-cadno.validate" -}}
 {{- $config := include "vx-cadno.config" . | fromYaml -}}
+
+{{/*
+  This chart was called openvox-ca until v1.0.0-beta2 (#738), and the chart
+  name is part of every object name and of the Deployment's selector. So
+  upgrading a release the old chart installed, with nothing overridden, gives
+  it a new Deployment, Service and PersistentVolumeClaim under new names. Helm
+  removes the old ones, except the claim while persistence.retain keeps it,
+  and the new Deployment starts vx-cadno on a new, empty volume, where on the
+  filesystem backend it bootstraps a CA certificate and key of its own. A
+  fullnameOverride keeps the names but not the selector, which is immutable,
+  so that upgrade fails instead. nameOverride: openvox-ca keeps both.
+
+  The old chart named the Deployment as fullname does now, with openvox-ca as
+  the chart name, so this looks up the name a release without nameOverride
+  had, and refuses any nameOverride but openvox-ca while it finds one: another
+  would move that release to new names just the same. A release that had a
+  nameOverride of its own had another name and is not found, so keeping its
+  nameOverride upgrades it as before.
+
+  The chart can only see this where Helm can read the cluster: `helm template`
+  and tools that render with it see no Deployment, and the check passes. Two
+  more moves it cannot see, and the upgrade guide names instead: a release
+  with a nameOverride of its own upgraded with openvox-ca, which a render
+  cannot tell from a release installed with openvox-ca under the new chart,
+  since lookup returns nothing in a client-side dry run or helm diff either;
+  and a release uninstalled and installed again, whose Deployment is gone and
+  whose kept claim the new name does not reach.
+*/}}
+{{- if ne (toString .Values.nameOverride) "openvox-ca" -}}
+{{- $beta1 := .Values.fullnameOverride | default (ternary .Release.Name (printf "%s-openvox-ca" .Release.Name) (contains "openvox-ca" .Release.Name)) | trunc 63 | trimSuffix "-" -}}
+{{- $found := include "vx-cadno.clusterDeployment" (dict "root" . "name" $beta1) | fromJson -}}
+{{- $labels := dig "metadata" "labels" dict $found -}}
+{{- if and (eq (toString (get $labels "app.kubernetes.io/instance")) .Release.Name) (eq (toString (get $labels "app.kubernetes.io/name")) "openvox-ca") -}}
+{{- $under := ternary (printf "nameOverride: %s" (toString .Values.nameOverride)) "the new chart name" (ne (toString .Values.nameOverride) "") -}}
+{{- $outcome := "the release would get a new Deployment, Service and PersistentVolumeClaim, and vx-cadno would start on the new, empty volume — on the filesystem backend, with a new CA certificate and key of its own" -}}
+{{- if .Values.ca.existingSecret -}}
+{{- $outcome = "the release would get a new Deployment, Service and PersistentVolumeClaim, and vx-cadno would start on the new, empty volume — on the filesystem backend, with the key from ca.existingSecret but an empty inventory and CRL, so every certificate revoked before, administrator credentials included, would authenticate again" -}}
+{{- end -}}
+{{- if .Values.fullnameOverride -}}
+{{- $outcome = "the object names would stay but the Deployment's selector would change, which Kubernetes refuses, so the upgrade would fail" -}}
+{{- end -}}
+{{- fail (printf "Deployment %q belongs to release %q as the openvox-ca chart installed it, and v1.0.0-beta2 renamed that chart to vx-cadno. Upgraded under %s, %s. Set nameOverride: openvox-ca to keep every object name and selector the release already has, and upgrade with --reset-then-reuse-values rather than --reuse-values, which keeps the old image repository. See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno" $beta1 .Release.Name $under $outcome) -}}
+{{- end -}}
+{{- end -}}
 
 {{/*
   Three settings decide one thing each in two places: the convenience value

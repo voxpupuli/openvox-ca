@@ -613,7 +613,12 @@ checked from `deployment.yaml`. When a value combination would render something
 a cluster silently mishandles — a route to a port that does not exist, a
 binding to the `default` ServiceAccount — `fail` at install time with the
 remedy in the message, rather than rendering it. Each one needs a matching
-reject case in `chart:test`.
+reject case in `chart:test`. A precondition that has to read the cluster goes
+through `vx-cadno.clusterDeployment`, the chart's one `lookup`, which a case's
+`cluster` field replaces: `helm template` never reaches a cluster, so without
+it the case could not fire. It fetches one Deployment by name, so it needs
+only the `get` that `helm upgrade` already holds; a lookup that lists would
+need `list` from everyone who installs the chart.
 
 ## Commits
 

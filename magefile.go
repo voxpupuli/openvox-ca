@@ -5339,7 +5339,9 @@ type chartRenderCase struct {
 	valuesYAML string
 	// release is the release name to render under; empty means vx-cadno,
 	// the chart's own name, which takes fullname's short branch.
-	release  string
+	release string
+	// cluster is what lookup would find, as clusterStubTemplate describes.
+	cluster  string
 	wants    []string
 	notWants []string
 }
@@ -5450,7 +5452,10 @@ type chartRejectCase struct {
 	// skipSchema renders with --skip-schema-validation, for a refusal the
 	// template has to make on its own when the schema is not consulted.
 	skipSchema bool
-	wantErr    string
+	// release and cluster are as on chartRenderCase.
+	release string
+	cluster string
+	wantErr string
 	// notWants holds what helm's output must not repeat, such as the
 	// credential a refusal is about: that output ends up in CI logs.
 	notWants []string
@@ -5511,17 +5516,50 @@ data:
 {{ include "vx-cadno.notes" . | indent 4 }}
 `
 
+// clusterDeployment is one Deployment as lookup returns it, with only the
+// fields vx-cadno.validate reads.
+func clusterDeployment(name, chartName, release string) string {
+	return fmt.Sprintf(`{"metadata":{"name":%q,"labels":{"app.kubernetes.io/name":%q,"app.kubernetes.io/instance":%q}}}`,
+		name, chartName, release)
+}
+
+// cluster is a namespace holding the given Deployments, as a case's cluster
+// field names it.
+func cluster(deployments ...string) string {
+	return "[" + strings.Join(deployments, ",") + "]"
+}
+
+// clusterStubTemplate stands in for vx-cadno.clusterDeployment, the one
+// template that calls lookup: it finds the Deployment of the name asked for
+// among those a case's cluster field holds, or {} when none has it, as lookup
+// does. `helm template` never reaches a cluster, so lookup finds nothing and
+// the check behind it could not otherwise be made to fire.
+//
+// The file name is what makes it win. Helm parses templates in reverse
+// lexical order, and a later define replaces an earlier one, so a name
+// sorting before _helpers.tpl is parsed after it. A name that sorted after
+// would leave the real lookup in place, and every reject case using cluster
+// would then fail as rendering cleanly, rather than pass for no reason.
+const (
+	clusterStubName     = "_0-cluster-stub.tpl"
+	clusterStubTemplate = `{{- define "vx-cadno.clusterDeployment" -}}{{- $name := .name -}}{{- $found := dict -}}` +
+		`{{- range (fromJsonArray %q) -}}{{- if eq (toString (dig "metadata" "name" "" .)) $name -}}{{- $found = . -}}{{- end -}}{{- end -}}` +
+		`{{- toJson $found -}}{{- end -}}` + "\n"
+)
+
 // helmRender renders the chart, optionally including the post-install notes,
 // and optionally with an extra values file and extra helm arguments.
 func helmRender(notes bool, sets []string, valuesYAML string, extra ...string) (string, error) {
-	return helmRenderAs("vx-cadno", notes, sets, valuesYAML, extra...)
+	return helmRenderIn("vx-cadno", "", notes, sets, valuesYAML, extra...)
 }
 
-// helmRenderAs is helmRender under the given release name.
-func helmRenderAs(release string, notes bool, sets []string, valuesYAML string, extra ...string) (string, error) {
+// helmRenderIn is helmRender under the given release name, in a cluster
+// holding the given Deployments, as clusterStubTemplate describes; empty is
+// the empty cluster `helm template` always sees.
+func helmRenderIn(release, cluster string, notes bool, sets []string, valuesYAML string, extra ...string) (string, error) {
 	dir := chartDir
-	if notes {
-		tmp, err := os.MkdirTemp("", "vx-cadno-notes")
+	if notes || cluster != "" {
+		tmp, err := os.MkdirTemp("", "vx-cadno-render")
 		if err != nil {
 			return "", err
 		}
@@ -5530,8 +5568,16 @@ func helmRenderAs(release string, notes bool, sets []string, valuesYAML string, 
 		if err := sh.Run("cp", "-R", chartDir, dir); err != nil {
 			return "", err
 		}
+	}
+	if notes {
 		probe := filepath.Join(dir, "templates", "zz-notes-probe.yaml")
 		if err := os.WriteFile(probe, []byte(notesProbeTemplate), 0644); err != nil {
+			return "", err
+		}
+	}
+	if cluster != "" {
+		stub := filepath.Join(dir, "templates", clusterStubName)
+		if err := os.WriteFile(stub, fmt.Appendf(nil, clusterStubTemplate, cluster), 0644); err != nil {
 			return "", err
 		}
 	}
@@ -5598,6 +5644,11 @@ func (Chart) Test() error {
 		return err
 	}
 
+	// beta1Release is a cluster holding the Deployment the openvox-ca chart
+	// made for a release of that name, which is how nearly every beta1
+	// release is named, since it takes fullname's short branch.
+	beta1Release := cluster(clusterDeployment("openvox-ca", "openvox-ca", "openvox-ca"))
+
 	renders := []chartRenderCase{
 		{
 			// What `helm upgrade` depends on, which releasing.md covers. The
@@ -5622,6 +5673,61 @@ func (Chart) Test() error {
 				"app.kubernetes.io/component: certificates\n",
 				"      containers:\n        - name: \"vx-cadno\"\n",
 			},
+		},
+		{
+			// The remedy the beta1 release check names. Under it a release the
+			// openvox-ca chart installed keeps every object name and its
+			// selector, which is the whole of the claim the refusal makes.
+			name:    "nameOverride: openvox-ca keeps a beta1 release's names and selector",
+			release: "openvox-ca",
+			cluster: beta1Release,
+			sets:    []string{tls, "persistence.enabled=true", "nameOverride=openvox-ca"},
+			wants: []string{
+				"kind: Deployment\nmetadata:\n  name: \"openvox-ca\"\n",
+				"kind: Service\nmetadata:\n  name: \"openvox-ca\"\n",
+				"kind: PersistentVolumeClaim\nmetadata:\n  name: \"openvox-ca\"\n",
+				"  selector:\n    matchLabels:\n      app.kubernetes.io/name: \"openvox-ca\"\n" +
+					"      app.kubernetes.io/instance: \"openvox-ca\"\n  strategy:\n",
+				// The one name nameOverride does not keep, which
+				// docs/upgrading.md says.
+				"      containers:\n        - name: \"vx-cadno\"\n",
+			},
+		},
+		{
+			// The check is per release: another release in the namespace that
+			// the old chart installed is not this one's business, even under
+			// the name this release would have had, which a fullnameOverride
+			// can give it.
+			name:    "a beta1 Deployment of another release does not stop this one",
+			release: "ca",
+			cluster: cluster(clusterDeployment("openvox-ca", "openvox-ca", "openvox-ca"),
+				clusterDeployment("ca-openvox-ca", "openvox-ca", "other")),
+			sets:  []string{tls},
+			wants: []string{"kind: Deployment\nmetadata:\n  name: \"ca-vx-cadno\"\n"},
+		},
+		{
+			// Upgrading a release the new chart installed: its Deployment is
+			// labelled vx-cadno, which is no reason to refuse. The
+			// fullnameOverride gives it the very name the check looks up, and
+			// the instance label matches, so only the name label decides.
+			name:    "a release the vx-cadno chart installed upgrades cleanly",
+			release: "ca",
+			cluster: cluster(clusterDeployment("certs", "vx-cadno", "ca")),
+			sets:    []string{tls, "fullnameOverride=certs"},
+			wants:   []string{"kind: Deployment\nmetadata:\n  name: \"certs\"\n"},
+		},
+		{
+			// A release that set nameOverride had the same name and selector
+			// under the old chart, so the rename does not touch it. The old
+			// chart named it openvox-ca-certs, labelled certs; the check looks
+			// up the name the release would have had without nameOverride,
+			// openvox-ca here, since the release name already contains the
+			// old chart's, and finds nothing there.
+			name:    "a beta1 release with its own nameOverride upgrades cleanly",
+			release: "openvox-ca",
+			cluster: cluster(clusterDeployment("openvox-ca-certs", "certs", "openvox-ca")),
+			sets:    []string{tls, "nameOverride=certs"},
+			wants:   []string{"app.kubernetes.io/name: \"certs\"\n"},
 		},
 		{
 			// The same surface under a release name that does not contain the
@@ -7815,6 +7921,82 @@ networkPolicy:
 
 	rejects := []chartRejectCase{
 		{
+			// Upgraded under the new chart name, a beta1 release would have
+			// its Deployment, Service and claim replaced, and start on an
+			// empty volume.
+			name:    "a release the openvox-ca chart installed, upgraded without nameOverride",
+			release: "openvox-ca",
+			cluster: beta1Release,
+			sets:    []string{tls},
+			wantErr: "Upgraded under the new chart name, the release would get a new Deployment, Service and PersistentVolumeClaim, and vx-cadno would start on the new, empty volume — on the filesystem backend, with a new CA certificate and key of its own.",
+		},
+		{
+			// With the CA key in a Secret nothing bootstraps a new one, and
+			// the loss is the inventory and the CRL: the refusal says so
+			// rather than promise a new key that would not appear.
+			name:    "a beta1 release with ca.existingSecret, upgraded without nameOverride",
+			release: "openvox-ca",
+			cluster: beta1Release,
+			sets:    []string{tls, "ca.existingSecret=ca-material"},
+			wantErr: "with the key from ca.existingSecret but an empty inventory and CRL, so every certificate revoked before, administrator credentials included, would authenticate again.",
+		},
+		{
+			// A nameOverride other than the old chart's name moves a release
+			// that had none to new names just as the new chart name does.
+			name:    "a beta1 release without nameOverride, upgraded with another",
+			release: "openvox-ca",
+			cluster: beta1Release,
+			sets:    []string{tls, "nameOverride=certs"},
+			wantErr: "Upgraded under nameOverride: certs, the release would get a new Deployment",
+		},
+		{
+			// fullnameOverride keeps the object names, but not the selector,
+			// which is immutable, and the refusal says which of the two
+			// outcomes it is.
+			name:    "a beta1 release upgraded with only fullnameOverride",
+			release: "openvox-ca",
+			cluster: beta1Release,
+			sets:    []string{tls, "fullnameOverride=openvox-ca"},
+			wantErr: "the Deployment's selector would change, which Kubernetes refuses, so the upgrade would fail. Set nameOverride: openvox-ca",
+		},
+		{
+			// The old chart named the Deployment fullnameOverride outright,
+			// so that is the name to look up; the release name alone would
+			// find nothing.
+			name:    "a beta1 release with its own fullnameOverride, upgraded without nameOverride",
+			release: "ca",
+			cluster: cluster(clusterDeployment("certs", "openvox-ca", "ca")),
+			sets:    []string{tls, "fullnameOverride=certs"},
+			wantErr: "Deployment \"certs\" belongs to release \"ca\"",
+		},
+		{
+			// A release whose name does not contain the old chart's: the old
+			// chart named its Deployment <release>-openvox-ca.
+			name:    "a beta1 release named otherwise, upgraded without nameOverride",
+			release: "ca",
+			cluster: cluster(clusterDeployment("ca-openvox-ca", "openvox-ca", "ca")),
+			sets:    []string{tls},
+			wantErr: "Deployment \"ca-openvox-ca\" belongs to release \"ca\"",
+		},
+		{
+			// A release whose name contains the old chart's without being it
+			// or starting with it: the old chart used the release name alone.
+			name:    "a beta1 release whose name contains openvox-ca, upgraded without nameOverride",
+			release: "prod-openvox-ca",
+			cluster: cluster(clusterDeployment("prod-openvox-ca", "openvox-ca", "prod-openvox-ca")),
+			sets:    []string{tls},
+			wantErr: "Deployment \"prod-openvox-ca\" belongs to release \"prod-openvox-ca\"",
+		},
+		{
+			// The longest release name Helm allows: <release>-openvox-ca is
+			// 64 characters, and the old chart cut it to 63.
+			name:    "a beta1 release with the longest name, upgraded without nameOverride",
+			release: strings.Repeat("r", 53),
+			cluster: cluster(clusterDeployment(strings.Repeat("r", 53)+"-openvox-c", "openvox-ca", strings.Repeat("r", 53))),
+			sets:    []string{tls},
+			wantErr: "Deployment \"" + strings.Repeat("r", 53) + "-openvox-c\" belongs to release",
+		},
+		{
 			// The must-fail twin of the pinned-mountPath renders: the same
 			// cadir without the pin is outside the volume, which is what the
 			// pin exists to fix. Without this, a template that ignored the pin
@@ -8981,7 +9163,7 @@ config:
 		if release == "" {
 			release = "vx-cadno"
 		}
-		out, err := helmRenderAs(release, tc.notes, tc.sets, tc.valuesYAML)
+		out, err := helmRenderIn(release, tc.cluster, tc.notes, tc.sets, tc.valuesYAML)
 		if err != nil {
 			fmt.Printf("FAIL  %s\n      render failed: %v\n", tc.name, err)
 			failures++
@@ -9012,7 +9194,11 @@ config:
 		if tc.skipSchema {
 			extra = append(extra, "--skip-schema-validation")
 		}
-		out, err := helmRender(false, tc.sets, tc.valuesYAML, extra...)
+		release := tc.release
+		if release == "" {
+			release = "vx-cadno"
+		}
+		out, err := helmRenderIn(release, tc.cluster, false, tc.sets, tc.valuesYAML, extra...)
 		switch {
 		case err == nil:
 			fmt.Printf("FAIL  rejects %s\n      rendered successfully instead of failing\n", tc.name)

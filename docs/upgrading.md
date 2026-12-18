@@ -111,9 +111,26 @@ Renovate. For the Helm chart, see the next section.
 
   `--reset-then-reuse-values` takes the new chart's defaults and keeps every
   value you set yourself, so an `image.repository` you set to the old image is
-  kept too: change it as well. The chart refuses `voxpupuli/openvox-ca` with
-  no `image.tag` or `image.digest`, since the version it would pull was never
-  published there.
+  kept too: change it as well, keeping any mirror prefix. The chart refuses a
+  repository that ends in `voxpupuli/openvox-ca`, on any registry and behind
+  a cache's project prefix, while it has no `image.tag` or `image.digest`,
+  since the version it would pull was never published there.
+- The chart refuses that upgrade, naming the setting, when it finds the
+  release's Deployment, under the name the old chart gave it, labelled
+  `app.kubernetes.io/name=openvox-ca`, and `nameOverride` is unset or names
+  anything but `openvox-ca`. It reads that one Deployment with the
+  `get` permission `helm upgrade` already needs. It can look only when Helm
+  can reach the cluster, as `helm upgrade` can. A tool that renders the chart
+  with `helm template`, as Argo CD does, sees nothing and is not stopped, so
+  set it before you upgrade.
+- **Reinstalling a release the old chart installed needs the same
+  `nameOverride`.** `helm uninstall` keeps the PersistentVolumeClaim while
+  `persistence.retain` is set, as it is by default, and the old chart named it
+  as it named the Deployment. Installed again without `nameOverride:
+  openvox-ca`, the release gets a claim of its own under the new name, and
+  vx-cadno starts on that empty volume as above. The chart cannot see the old
+  claim, since the Deployment it looks for is gone. Set `nameOverride:
+  openvox-ca`, or point `persistence.existingClaim` at the kept claim.
 - `configMount` and `persistence.mountPath` now default to `/etc/vx-cadno` and
   `/var/lib/vx-cadno`. The volume is the same one, mounted in a new place, and
   the chart points `cadir` at it, so a release that leaves these to the chart

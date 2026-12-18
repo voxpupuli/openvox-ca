@@ -27,6 +27,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -74,6 +75,83 @@ var _ = Describe("chartVersions", func() {
 			"chart="+chartDir+"/Chart.yaml\n"),
 		Entry("the publish workflow", filepath.Join(".github", "workflows", "helm-chart.yml"),
 			"p' "+chartDir+"/Chart.yaml)\""),
+	)
+})
+
+// -- the chart's one cluster read -----------------------------------------------
+
+var _ = Describe("the chart's lookup", func() {
+	// chart:test replaces vx-cadno.clusterDeployment with a fixture, so no
+	// render case reaches the real lookup. This pins its shape instead: one
+	// lookup in the chart, in that template, fetching one Deployment by the
+	// name it is given. With an empty name lookup lists the namespace, which
+	// needs list as well as the get `helm upgrade` already holds, and returns
+	// a list whose labels the beta1 check would never find.
+	It("is a get of one Deployment by name, in vx-cadno.clusterDeployment alone", func() {
+		templates, err := filepath.Glob(filepath.Join(chartDir, "templates", "*"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(templates).NotTo(BeEmpty())
+
+		var sites []string
+		for _, t := range templates {
+			src, err := os.ReadFile(t)
+			Expect(err).NotTo(HaveOccurred())
+			text, starts := chartLookupCalls(string(src))
+			for _, start := range starts {
+				define := strings.LastIndex(text[:start], `{{- define "`)
+				Expect(define).NotTo(Equal(-1), "a lookup outside any define in %s", t)
+				name := strings.SplitN(text[define+len(`{{- define "`):], `"`, 2)[0]
+				rest := text[start:]
+				end := strings.IndexAny(rest, "|}")
+				Expect(end).NotTo(Equal(-1))
+				sites = append(sites, name+": "+strings.TrimSpace(rest[:end]))
+			}
+		}
+		Expect(sites).To(Equal([]string{
+			`vx-cadno.clusterDeployment: lookup "apps/v1" "Deployment" (include "vx-cadno.namespace" .root) .name`,
+		}))
+	})
+})
+
+// chartLookupCalls strips a template's comments and returns what is left with
+// the offset of every call to lookup in it. Every call counts, whatever its
+// arguments, so one built from a variable is not missed. A call is lookup
+// where a function can stand: opening an action, alone or after if, with,
+// range, else if or else with; opening a parenthesis; after an assignment; or
+// in a pipe. Comments go first, since they mention lookup in prose, and a word
+// in a fail message is in none of those places.
+func chartLookupCalls(src string) (string, []int) {
+	comment := regexp.MustCompile(`(?s)\{\{-?\s*/\*.*?\*/\s*-?\}\}`)
+	call := regexp.MustCompile(`(?:\{\{-?\s*(?:(?:else\s+)?(?:if|with)\s+|range\s+)?|\(|:?=|\|)\s*(lookup\b)`)
+	text := comment.ReplaceAllString(src, "")
+	var starts []int
+	for _, m := range call.FindAllStringSubmatchIndex(text, -1) {
+		starts = append(starts, m[2])
+	}
+	return text, starts
+}
+
+var _ = Describe("chartLookupCalls", func() {
+	// The spec above trusts this to find every lookup, so each place one can
+	// stand is pinned here, and so is the prose it must not count.
+	DescribeTable("counts a lookup wherever a function can stand",
+		func(src string, want int) {
+			_, starts := chartLookupCalls(src)
+			Expect(starts).To(HaveLen(want))
+		},
+		Entry("opening an action", `{{ lookup "v1" "Secret" "ns" "" }}`, 1),
+		Entry("opening a trimmed action", `{{- lookup "v1" "Secret" "ns" "" }}`, 1),
+		Entry("after if", `{{- if lookup "v1" "Secret" "ns" "x" }}{{ end }}`, 1),
+		Entry("after with", `{{- with lookup "v1" "Secret" "ns" "x" }}{{ end }}`, 1),
+		Entry("after range", `{{ range lookup "v1" "Secret" "ns" "" }}{{ end }}`, 1),
+		Entry("after else if", `{{ if .a }}{{- else if lookup "v1" "Secret" "ns" "x" }}{{ end }}`, 1),
+		Entry("after else with", `{{ with .a }}{{ else with lookup "v1" "Secret" "ns" "x" }}{{ end }}`, 1),
+		Entry("in a parenthesis", `{{ toJson (lookup "v1" "Secret" "ns" "x") }}`, 1),
+		Entry("after an assignment", `{{ $s := lookup "v1" "Secret" "ns" "x" }}{{ $s = lookup "v1" "Secret" "ns" "y" }}`, 2),
+		Entry("in a pipe", `{{ "x" | lookup "v1" "Secret" "ns" }}`, 1),
+		Entry("with arguments from variables", `{{ lookup $v $k $ns $name }}`, 1),
+		Entry("not in a comment", `{{- /* a lookup "v1" "Secret" here */ -}}`, 0),
+		Entry("not in a fail message", `{{ fail "the lookup found nothing" }}`, 0),
 	)
 })
 

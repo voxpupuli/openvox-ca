@@ -50,8 +50,11 @@ imagePullSecrets: []
 # -- Naming --------------------------------------------------------------------
 
 # Set to openvox-ca when upgrading a release installed before v1.0.0-beta2,
-# when this chart was called that: it keeps the release's object names and its
-# Deployment's selector. See docs/upgrading.md.
+# when this chart was called that, without a nameOverride: it keeps the
+# release's object names and its Deployment's selector. The chart refuses the
+# upgrade without it, where it can see the cluster. A release that had a
+# nameOverride of its own keeps that one: changing it moves the release to new
+# names, which the chart cannot see. See docs/upgrading.md.
 nameOverride: ""
 fullnameOverride: ""
 
