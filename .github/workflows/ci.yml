@@ -272,7 +272,7 @@ jobs:
             packaging/scripts/postremove
       - name: Run shellcheck over the package install-and-verify harness
         # bash, not sh: these run on the CI runner, not as maintainer scripts.
-        run: shellcheck test/packages/install-verify.sh test/packages/build-upgrade.sh
+        run: shellcheck test/packages/install-verify.sh test/packages/build-upgrade.sh test/packages/fetch-replaced.sh
 
   # -- Monitoring mixin --------------------------------------------------------
   # The mixin ships Prometheus alerting rules and no Go code, so nothing in the

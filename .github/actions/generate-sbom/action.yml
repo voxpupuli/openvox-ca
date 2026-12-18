@@ -60,7 +60,7 @@ runs:
         rm -rf "$scan"
         mkdir -p "$scan"
         tar xzf "$tarball" -C "$scan"
-        rm -f "$scan/openvox-ca.service"
+        rm -f "$scan/vx-cadno.service"
 
         # One scan, both formats: -o may be repeated, so the two documents
         # describe the same walk rather than two separate ones.

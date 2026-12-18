@@ -24,8 +24,8 @@ serving_cert:
   # it as it stands. It is not the certname, which is the inventory slot the
   # certificate occupies: a CA directory migrated from Puppet may well hold a
   # `puppet` certificate already, which issuing under that certname would
-  # displace. Nothing enrols as `openvox-ca` by default.
-  certname: openvox-ca
+  # displace. Nothing enrols as `vx-cadno` by default.
+  certname: vx-cadno
   names: [puppet, localhost]
   # 90 days, renewed unattended with 30 left.
   ttl: 2160h

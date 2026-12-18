@@ -2,8 +2,8 @@
 #
 # Writes /etc/vx-cadno/ctl.yaml, so that the packaged vx-cadno-ctl reaches
 # the packaged server without flags (openvox-ca#639). Installed as
-# /usr/libexec/openvox-ca/write-ctl-config by both packages and run only by
-# openvox-ca-first-boot.service, as an ExecStartPost=+ -- as root and outside
+# /usr/libexec/vx-cadno/write-ctl-config by both packages and run only by
+# vx-cadno-first-boot.service, as an ExecStartPost=+ -- as root and outside
 # the unit's sandbox, after first-boot has succeeded.
 #
 # Without it the CLI falls back to its built-in https://localhost:8140, which
@@ -45,17 +45,17 @@
 #
 # The file is not packaged, so neither format compares it on upgrade and it
 # never produces an .rpmnew or a conffile prompt. Removal leaves it, like
-# /etc/sysconfig/openvox-ca; a deb purge deletes it.
+# /etc/sysconfig/vx-cadno; a deb purge deletes it.
 #
 # Nothing here fails the unit. A non-zero ExecStartPost= fails
-# openvox-ca-first-boot.service, and the service with it, over a convenience
+# vx-cadno-first-boot.service, and the service with it, over a convenience
 # a working CA does not need; so every refusal is a warning and the exit
 # status is always 0.
 
 set -u
 
-warn() { echo "openvox-ca write-ctl-config: WARNING: $*" >&2; }
-info() { echo "openvox-ca write-ctl-config: $*" >&2; }
+warn() { echo "vx-cadno write-ctl-config: WARNING: $*" >&2; }
+info() { echo "vx-cadno write-ctl-config: $*" >&2; }
 
 # Overridable so a test can run this against a scratch tree, as
 # record-environment's are. The unit sets none of them.
@@ -66,8 +66,15 @@ TARGET="$ETCDIR/ctl.yaml"
 
 # The aliases first-boot maintains. ctl.yaml names the aliases rather than
 # the files they point at, so a re-mint that relinks them needs no edit here.
-SERVING_CERT="$SSLDIR/certs/openvox-ca-server.pem"
-SERVING_KEY="$SSLDIR/private_keys/openvox-ca-server.pem"
+SERVING_CERT="$SSLDIR/certs/vx-cadno-server.pem"
+SERVING_KEY="$SSLDIR/private_keys/vx-cadno-server.pem"
+# Or the names openvox-ca's package gave them, which first-boot keeps on a
+# host whose config.yaml still names them. first-boot creates one pair or the
+# other, never both, so the one that is a link is the one it made.
+if [ ! -L "$SERVING_CERT" ] && [ -L "$SSLDIR/certs/openvox-ca-server.pem" ]; then
+	SERVING_CERT="$SSLDIR/certs/openvox-ca-server.pem"
+	SERVING_KEY="$SSLDIR/private_keys/openvox-ca-server.pem"
+fi
 CA_CERT="$SSLDIR/certs/ca.pem"
 
 # systemd sets RUNTIME_DIRECTORY from the unit's RuntimeDirectory=. Unset means
@@ -110,7 +117,7 @@ case "$target" in
 *) name= ;;
 esac
 case "$name" in
-"" | -* | . | .. | ca | openvox-ca-server) name= ;;
+"" | -* | . | .. | ca | openvox-ca-server | vx-cadno-server) name= ;;
 *[!A-Za-z0-9._-]*) name= ;;
 esac
 if [ -z "$name" ]; then
@@ -125,7 +132,7 @@ fi
 # The environment comes from two places. The environment file is read by both
 # units, so a value from it is already here, and it outranks any Environment=
 # line: systemd lets an EnvironmentFile= value override the same variable set
-# by Environment=, wherever that line sits. A drop-in for openvox-ca.service
+# by Environment=, wherever that line sits. A drop-in for vx-cadno.service
 # alone is not in this environment, so systemd is asked for the service's
 # Environment= lines, as record-environment asks it. There, VX_CADNO_PORT is
 # the port, and VX_CADNO_CONFIG points the service at a configuration file
@@ -145,12 +152,12 @@ if [ -n "${VX_CADNO_PORT:-}" ]; then
 	port=$VX_CADNO_PORT
 else
 	if ! command -v systemctl >/dev/null 2>&1; then
-		warn "systemctl is not on PATH, so whether openvox-ca.service sets its port in a drop-in" \
+		warn "systemctl is not on PATH, so whether vx-cadno.service sets its port in a drop-in" \
 			"cannot be checked; not writing $TARGET."
 		exit 0
 	fi
-	if ! env=$(systemctl show -p Environment openvox-ca.service 2>/dev/null); then
-		warn "could not ask systemd whether openvox-ca.service sets its port in a drop-in; not" \
+	if ! env=$(systemctl show -p Environment vx-cadno.service 2>/dev/null); then
+		warn "could not ask systemd whether vx-cadno.service sets its port in a drop-in; not" \
 			"writing $TARGET."
 		exit 0
 	fi
@@ -174,12 +181,12 @@ else
 	done
 	set +f
 	if [ "$retired" = yes ]; then
-		warn "openvox-ca.service sets its port or its configuration file in a drop-in under the" \
+		warn "vx-cadno.service sets its port or its configuration file in a drop-in under the" \
 			"OPENVOX_CA_ prefix, which v1.0.0-beta2 renamed to VX_CADNO_; not writing $TARGET."
 		exit 0
 	fi
 	if [ -z "$port" ] && [ "$service_config" = yes ]; then
-		warn "openvox-ca.service reads its configuration from VX_CADNO_CONFIG, set in a drop-in," \
+		warn "vx-cadno.service reads its configuration from VX_CADNO_CONFIG, set in a drop-in," \
 			"so its port is not the one in $CONFIG; not writing $TARGET."
 		exit 0
 	fi
@@ -228,7 +235,7 @@ tmp=$(mktemp "$ETCDIR/.ctl.yaml.XXXXXX") || {
 		"# provisioning arranges on a default install. Its key is readable by root and" \
 		"# puppet only, so run vx-cadno-ctl as root." \
 		"#" \
-		"# See /usr/share/doc/openvox-ca/docs/systemd.md." \
+		"# See /usr/share/doc/vx-cadno/docs/systemd.md." \
 		"server_url: https://$name:$port" \
 		"ca_cert: $CA_CERT" \
 		"client_cert: $SERVING_CERT" \

@@ -106,14 +106,14 @@ TimeoutStartSec=900s
 # /etc/vx-cadno/config.yaml -- and, because systemd lets EnvironmentFile=
 # outrank Environment=, the same variable set with Environment= in any drop-in
 # (a drop-in's own EnvironmentFile= is read after this one and wins). Written
-# once per host by openvox-ca-first-boot.service's record-environment step,
+# once per host by vx-cadno-first-boot.service's record-environment step,
 # which leaves out a variable a drop-in's Environment= already sets, and never
 # by the package, so it is the
 # operator's from then on. The leading `-` is what lets a host without it
 # start: one that was never provisioned, a Debian host, a tarball install, or
 # one whose operator deleted it to hand those values back to the
 # configuration file.
-EnvironmentFile=-/etc/sysconfig/openvox-ca
+EnvironmentFile=-/etc/sysconfig/vx-cadno
 
 # Must exceed the drain budget (shutdown_timeout_sec, 25s by default) plus the
 # supervisor's 3s headroom, or systemd will truncate the drain it asked for.
@@ -133,14 +133,14 @@ Group=puppet
 # certificate, a serial and a CRL under here, so without this the service
 # cannot issue.
 #
-# Deliberately narrower than openvox-ca-first-boot.service, which gets the
+# Deliberately narrower than vx-cadno-first-boot.service, which gets the
 # parent /etc/puppetlabs/puppet/ssl because it links certs/ca.pem and crl.pem
 # into the tree above this one. The long-running service does not need to write
 # there unless a file_export target points at those paths (see below), so by
 # default it does not get to.
 #
 # Point cadir somewhere else and the new directory has to be writable too --
-# granted with a drop-in (`systemctl edit openvox-ca`, then [Service] and
+# granted with a drop-in (`systemctl edit vx-cadno`, then [Service] and
 # ReadWritePaths=<cadir>), not by editing this line. A packaged install replaces
 # this file on every upgrade, and the edit would go with it. ReadWritePaths= in
 # a drop-in adds to this one rather than replacing it.

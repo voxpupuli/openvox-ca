@@ -79,13 +79,15 @@ names do not carry the project's name.
   `envFrom` prefix of `OPENVOX_CA_`, at install, rather than leaving the new
   pod to crash-loop on it.
 - The packages rename the variables in the environment file they write,
-  before they restart the service. On the rpm, that is
-  `/etc/sysconfig/openvox-ca`. On the deb, `/etc/default/openvox-ca` is
-  rendered again with the new names. If you have edited it, ucf asks you
-  first, or unattended keeps your version and leaves the package's beside it
-  as `.ucf-dist`. Either way, the upgrade then renames every assignment left
-  under the old prefix in the file, yours and the package's own, in place.
-  Neither package touches a drop-in or any other file you wrote.
+  before they start the service. On the rpm, `/etc/sysconfig/openvox-ca`
+  first moves to `/etc/sysconfig/vx-cadno`, unless a file is already there,
+  in which case both are left and the upgrade says so. On the deb,
+  `/etc/default/vx-cadno` is rendered with the new names. If you had edited
+  `/etc/default/openvox-ca`, yours replaces that rendering, which is left
+  beside it as `.ucf-dist`; if you had not, it is removed. Either way, the
+  upgrade then renames every assignment left under the old prefix in the
+  file, yours and the package's own, in place. Neither package touches a
+  drop-in or any other file you wrote.
 - Kubernetes service-link variables from a Service named `openvox-ca` are not
   refused. The chart's refusal of `enableServiceLinks: true` now applies to a
   release whose Service is named `vx-cadno`, which would set

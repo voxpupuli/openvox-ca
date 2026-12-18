@@ -2,7 +2,7 @@
 #
 # Shared postinstall for the deb and the rpm. Its jobs: make sure the `puppet`
 # account exists and owns what it must, and make sure systemd knows about the
-# units. Then, per format: on the deb, render /etc/default/openvox-ca from
+# units. Then, per format: on the deb, render /etc/default/vx-cadno from
 # debconf through ucf, and enable and start the service (openvox-ca#251); on
 # rpm's first install, apply the preset and say what to run next
 # (openvox-ca#252).
@@ -38,7 +38,7 @@ SSL_OWNER="${VX_CADNO_SSL_OWNER:-puppet}"
 # Records that this package has enabled the provisioning oneshot at least once.
 # See the enable block at the foot of this file for why the alternative --
 # inferring it from dpkg's $2 -- gets a remove-then-reinstall wrong.
-STATEDIR="${VX_CADNO_STATEDIR:-/var/lib/openvox-ca}"
+STATEDIR="${VX_CADNO_STATEDIR:-/var/lib/vx-cadno}"
 ENABLED_MARKER="$STATEDIR/first-boot-enabled"
 
 # Where systemd's runtime directory lives. Overridable from the environment for
@@ -66,7 +66,7 @@ SYSTEMD_RUNTIME="${VX_CADNO_SYSTEMD_RUNTIME:-/run/systemd/system}"
 # that exits non-zero leaves the package half-configured, which is a worse
 # state to hand an operator than a working install with a loud warning.
 warn() {
-	echo "openvox-ca: WARNING: $*" >&2
+	echo "vx-cadno: WARNING: $*" >&2
 }
 
 # dpkg passes "configure" on install and upgrade; rpm passes the number of
@@ -80,7 +80,7 @@ esac
 
 # -- debconf (deb) -----------------------------------------------------------
 
-# The deb asks openvox-ca/ca-name in its config script (debian-config) and
+# The deb asks vx-cadno/ca-name in its config script (debian-config) and
 # renders the answer below. Loading the confmodule re-executes this script
 # under debconf's frontend, so it has to come before anything that has an
 # effect: everything above is assignments, a function and the argument check.
@@ -90,8 +90,8 @@ esac
 # Overridable for the reason the other paths are: a spec supplies a stand-in.
 # `set +u` around it: the confmodule is debconf's code, not written for -u.
 CONFMODULE="${VX_CADNO_CONFMODULE:-/usr/share/debconf/confmodule}"
-DEFAULT_FILE="${VX_CADNO_DEFAULT_FILE:-/etc/default/openvox-ca}"
-SYSCONFIG_FILE="${VX_CADNO_SYSCONFIG_FILE:-/etc/sysconfig/openvox-ca}"
+DEFAULT_FILE="${VX_CADNO_DEFAULT_FILE:-/etc/default/vx-cadno}"
+SYSCONFIG_FILE="${VX_CADNO_SYSCONFIG_FILE:-/etc/sysconfig/vx-cadno}"
 DROPIN_ROOT="${VX_CADNO_DROPIN_ROOT:-/etc/systemd/system}"
 VENDOR_UNIT_ROOT="${VX_CADNO_VENDOR_UNIT_ROOT:-/usr/lib/systemd/system}"
 # Where a host that has not merged /usr keeps packaged units, and OpenVox
@@ -131,16 +131,16 @@ fi
 # file the service still could not read. Warning and continuing leaves strictly
 # more working than aborting does.
 if command -v systemd-sysusers >/dev/null 2>&1; then
-	systemd-sysusers /usr/lib/sysusers.d/openvox-ca.conf || warn \
+	systemd-sysusers /usr/lib/sysusers.d/vx-cadno.conf || warn \
 		"systemd-sysusers could not create the \`puppet\` account from" \
-		"/usr/lib/sysusers.d/openvox-ca.conf. openvox-ca.service and" \
-		"openvox-ca-first-boot.service both run as that account and will not start until it exists."
+		"/usr/lib/sysusers.d/vx-cadno.conf. vx-cadno.service and" \
+		"vx-cadno-first-boot.service both run as that account and will not start until it exists."
 else
 	if ! getent group puppet >/dev/null 2>&1; then
 		groupadd --system puppet || warn "could not create the \`puppet\` group."
 	fi
 	if ! getent passwd puppet >/dev/null 2>&1; then
-		# Kept in step with packaging/sysusers/openvox-ca.conf: the home
+		# Kept in step with packaging/sysusers/vx-cadno.conf: the home
 		# directory and shell here must match the declarative form, or a host
 		# without systemd-sysusers gets a different account from one with it.
 		# magefile_test.go asserts the two agree.
@@ -216,8 +216,19 @@ if [ -d "$SSLDIR" ]; then
 	chown --no-dereference puppet:puppet $ssl_dirs || warn \
 		"could not give $ssl_dirs to puppet:puppet. The service and provisioning both run as" \
 		"\`puppet\` and will not be able to write there; fix the ownership and run" \
-		"'systemctl restart openvox-ca-first-boot'."
+		"'systemctl restart vx-cadno-first-boot'."
 fi
+
+# -- The package this one replaces -------------------------------------------
+
+# vx-cadno is openvox-ca renamed (#738). The old package's names -- its
+# package, units, files and directories, and its environment prefix -- are
+# spelt from these two, once each, so that a sweep of this file for them by
+# substring finds the one line rather than turning an old name into a new
+# one. Prose that names openvox-ca in comments and messages is not spelt this
+# way.
+OLD_PACKAGE=openvox-ca # the package vx-cadno replaces
+OLD_ENV_PREFIX=OPENVOX_CA_ # the old prefix; VX_CADNO_ replaced it
 
 # -- The old configuration directory -----------------------------------------
 
@@ -226,7 +237,7 @@ fi
 # at the old path, so an upgrade has to move it before the service restarts
 # below. Overridable, both of them, so that a spec can stage the old directory.
 ETCDIR="${VX_CADNO_ETCDIR:-/etc/vx-cadno}"
-OLD_ETCDIR="${VX_CADNO_OLD_ETCDIR:-/etc/openvox-ca}"
+OLD_ETCDIR="${VX_CADNO_OLD_ETCDIR:-/etc/$OLD_PACKAGE}"
 
 # move_old_config <name> <dist-suffix> moves $OLD_ETCDIR/<name> to
 # $ETCDIR/<name>, or removes it if it is identical to the file already there.
@@ -264,9 +275,9 @@ move_old_config() {
 	fi
 	if mv -- "$old" "$new"; then
 		if [ -n "$2" ] && [ -e "$new$2" ]; then
-			echo "openvox-ca: moved $old to $new; this version's default is beside it as $new$2." >&2
+			echo "vx-cadno: moved $old to $new; this version's default is beside it as $new$2." >&2
 		else
-			echo "openvox-ca: moved $old to $new." >&2
+			echo "vx-cadno: moved $old to $new." >&2
 		fi
 	else
 		warn "could not move $old to $new. Move it yourself; the old path is no longer read," \
@@ -285,6 +296,117 @@ if [ -d "$OLD_ETCDIR" ] && [ ! -L "$OLD_ETCDIR" ]; then
 	move_old_config ctl.yaml ""
 	# Removed only once empty: anything else in it is the operator's.
 	rmdir -- "$OLD_ETCDIR" 2>/dev/null || :
+fi
+
+# -- Replacing openvox-ca ----------------------------------------------------
+
+# vx-cadno is openvox-ca renamed (#738), and installing it replaces that
+# package (see packaging/nfpm.yaml). Neither format calls this an upgrade:
+# vx-cadno is a new package to both, so dpkg passes no previous version and
+# rpm passes 1. What says it is a replacement is openvox-ca itself:
+#
+#   deb  dpkg has already removed openvox-ca, keeping its configuration
+#        files, so its status is config-files. A host that purged it has
+#        nothing of it left to carry, and installs vx-cadno afresh.
+#   rpm  rpm erases openvox-ca only after this script has run, so its unit
+#        is still installed here.
+OLD_UNIT="$OLD_PACKAGE.service"
+OLD_SYSCONFIG_FILE="${VX_CADNO_OLD_SYSCONFIG_FILE:-/etc/sysconfig/$OLD_PACKAGE}"
+OLD_DEFAULT_FILE="${VX_CADNO_OLD_DEFAULT_FILE:-/etc/default/$OLD_PACKAGE}"
+OLD_STATEDIR="${VX_CADNO_OLD_STATEDIR:-/var/lib/$OLD_PACKAGE}"
+
+replacing=no
+case "${1:-configure}" in
+configure)
+	# shellcheck disable=SC2016 # dpkg-query's format, not the shell's
+	if [ "$(dpkg-query -W -f='${db:Status-Status}' "$OLD_PACKAGE" 2>/dev/null)" = config-files ]; then
+		replacing=yes
+	fi
+	;;
+*)
+	if [ -f "$VENDOR_UNIT_ROOT/$OLD_UNIT" ]; then
+		replacing=yes
+	fi
+	;;
+esac
+
+# Drop-ins an operator wrote for openvox-ca's units, which vx-cadno's units do
+# not read. One of them can move the configuration file, and with it the
+# storage backend and the CA directory, so vx-cadno started without them could
+# read the default configuration and provision a new CA beside the one it
+# should be serving. So their presence stops the carry-over below from
+# enabling or starting vx-cadno, as a takeover does, and the operator is told
+# to move them. They are the operator's files, so they are not moved here.
+#
+# Every directory systemd reads for those units counts, as beta1's own
+# dropins_mention counted them: each unit's own, and the prefix directories
+# (openvox-ca-.service.d and openvox-ca-first-.service.d for the oneshot,
+# openvox-.service.d for both). A drop-in in the first four applied to
+# openvox-ca alone. openvox-.service.d applies to OpenVox Server's units as
+# well, so a drop-in there counts only if it mentions this package's
+# environment, outside a comment: otherwise every host running the two side
+# by side would be refused over a file that is OpenVox Server's.
+old_dropins=
+if [ "$replacing" = yes ]; then
+	for root in "$DROPIN_ROOT" "$SYSTEMD_RUNTIME"; do
+		for dir in "$root/$OLD_UNIT.d" "$root/$OLD_PACKAGE-first-boot.service.d" \
+			"$root/$OLD_PACKAGE-.service.d" "$root/$OLD_PACKAGE-first-.service.d"; do
+			for f in "$dir"/*.conf; do
+				if [ -f "$f" ]; then
+					old_dropins="$old_dropins $dir"
+					break
+				fi
+			done
+		done
+		# openvox-, the prefix the old package's name begins with.
+		dir="$root/${OLD_PACKAGE%%-*}-.service.d"
+		for f in "$dir"/*.conf; do
+			if [ -f "$f" ] && sed -e '/^[[:space:]]*[#;]/d' "$f" | grep -q -e "$OLD_ENV_PREFIX" -e VX_CADNO_; then
+				old_dropins="$old_dropins $dir"
+				break
+			fi
+		done
+	done
+fi
+old_dropins_warning() {
+	warn "vx-cadno has replaced $OLD_PACKAGE but is neither enabled nor started:" \
+		"drop-ins for $OLD_PACKAGE's units are in$old_dropins, and vx-cadno's units do not" \
+		"read them. Carry what each sets for $OLD_PACKAGE to a drop-in for vx-cadno.service or" \
+		"vx-cadno-first-boot.service, renaming any $OLD_ENV_PREFIX variable, and remove it from" \
+		"the old directory (a prefix directory such as ${OLD_PACKAGE%%-*}-.service.d is OpenVox Server's" \
+		"too), then run 'systemctl daemon-reload' and 'systemctl enable --now vx-cadno'."
+}
+
+# The rpm's environment file was written once, at first boot, and holds what
+# the operator added since; nothing renders it again. Moved before the
+# variables in it are renamed, below. On the deb, ucf owns the file, so it is
+# carried after ucf has rendered the new one.
+if [ "$replacing" = yes ] && [ "${1:-}" != configure ] && [ -f "$OLD_SYSCONFIG_FILE" ]; then
+	if [ -e "$SYSCONFIG_FILE" ] || [ -L "$SYSCONFIG_FILE" ]; then
+		warn "both $OLD_SYSCONFIG_FILE and $SYSCONFIG_FILE exist. Only $SYSCONFIG_FILE is read:" \
+			"merge anything you still need from $OLD_SYSCONFIG_FILE into it, and remove $OLD_SYSCONFIG_FILE."
+	elif mv -- "$OLD_SYSCONFIG_FILE" "$SYSCONFIG_FILE"; then
+		echo "vx-cadno: moved $OLD_SYSCONFIG_FILE to $SYSCONFIG_FILE." >&2
+	else
+		warn "could not move $OLD_SYSCONFIG_FILE to $SYSCONFIG_FILE. Move it yourself:" \
+			"the old path is no longer read."
+	fi
+fi
+
+# The record that record-environment has decided this host's environment
+# file, moved to this package's state directory: without it, a host whose
+# operator deleted that file would have it written again at the next start.
+# Moved before openvox-ca's rpm erase, which removes its own provisioning
+# marker and then the directory, and leaves anything else. The deb never
+# wrote one.
+if [ "$replacing" = yes ] && [ "${1:-}" != configure ] && [ -f "$OLD_STATEDIR/environment-recorded" ]; then
+	if mkdir -p -- "$STATEDIR" && mv -f -- "$OLD_STATEDIR/environment-recorded" "$STATEDIR/environment-recorded"; then
+		:
+	else
+		warn "could not move $OLD_STATEDIR/environment-recorded to $STATEDIR. If you have" \
+			"deleted $SYSCONFIG_FILE, the next start may write it again; create" \
+			"$STATEDIR/environment-recorded yourself to stop it."
+	fi
 fi
 
 # The configuration file is 0640 and can hold credentials, so the service must
@@ -316,7 +438,7 @@ fi
 
 # -- Install-time values (deb) ----------------------------------------------
 
-# The deb's counterpart of the EL package's /etc/sysconfig/openvox-ca: the same
+# The deb's counterpart of the EL package's /etc/sysconfig/vx-cadno: the same
 # two variables, but rendered here from the debconf answer and handed to ucf,
 # which keeps the operator's edits and, when the rendering has changed too,
 # asks -- offering a three-way merge, which --three-way enables by keeping the
@@ -341,7 +463,7 @@ fi
 
 # dropins_mention succeeds when any drop-in systemd would apply to the unit
 # mentions any of the named variables outside a comment: the unit's own <unit>.d,
-# its prefix directories (openvox-.service.d and the like) and service.d, under
+# its prefix directories (vx-.service.d and the like) and service.d, under
 # /etc, /run and the vendor tree. Read from the files rather than asked of
 # systemd, because this runs before the daemon-reload below -- systemd has not
 # seen an operator's pre-placed drop-in yet on a first install -- and in
@@ -358,7 +480,7 @@ dropins_mention() {
 	unit=$1
 	shift
 	for root in "$DROPIN_ROOT" "$SYSTEMD_RUNTIME" "$VENDOR_UNIT_ROOT"; do
-		for f in "$root/$unit.d"/*.conf "$root"/openvox-*.service.d/*.conf "$root/service.d"/*.conf; do
+		for f in "$root/$unit.d"/*.conf "$root"/vx-*.service.d/*.conf "$root/service.d"/*.conf; do
 			[ -f "$f" ] || continue
 			for var in "$@"; do
 				if sed -e '/^[[:space:]]*[#;]/d' "$f" | grep -q -- "$var"; then
@@ -371,21 +493,21 @@ dropins_mention() {
 }
 
 render_default_file() {
-	db_get openvox-ca/ca-name || RET=
+	db_get vx-cadno/ca-name || RET=
 	name=$RET
 	# The config script refuses an unusable name; checked again here, because
 	# a preseeded answer reaches this script without passing through it, and
 	# the value is written into a file systemd parses as KEY=VALUE.
 	case "$name" in
-	"" | -* | . | .. | ca | openvox-ca-server) name= ;;
+	"" | -* | . | .. | ca | "$OLD_PACKAGE-server" | vx-cadno-server) name= ;;
 	*[!A-Za-z0-9._-]*) name= ;;
 	esac
 	if [ -z "$name" ] && [ -n "$RET" ]; then
 		# Non-printing characters shown as `?`, so a newline in the refused
 		# value cannot forge a second line of output.
-		warn "ignoring openvox-ca/ca-name \"$(printf '%s' "$RET" | tr -c '[:print:]' '?')\": not a" \
+		warn "ignoring vx-cadno/ca-name \"$(printf '%s' "$RET" | tr -c '[:print:]' '?')\": not a" \
 			"usable certificate name. Provisioning will choose the name; to set one, run" \
-			"'dpkg-reconfigure openvox-ca'."
+			"'dpkg-reconfigure vx-cadno'."
 	fi
 
 	record_certname=no
@@ -395,7 +517,7 @@ render_default_file() {
 		# The old prefix's names count too: a drop-in an upgrade finds still
 		# setting one is the operator's choice, about to be renamed when the
 		# server refuses it, and recording over it here would outrank it then.
-		if dropins_mention openvox-ca-first-boot.service VX_CADNO_CERTNAME OPENVOX_CA_CERTNAME; then
+		if dropins_mention vx-cadno-first-boot.service VX_CADNO_CERTNAME OPENVOX_CA_CERTNAME; then
 			record_certname=no
 		fi
 		record_admin=yes
@@ -405,7 +527,7 @@ render_default_file() {
 			sed -e '/^[[:space:]]*#/d' "$CONFIG" |
 			grep -Eq '(^|[^A-Za-z0-9_])puppet_server(_file)?([^A-Za-z0-9_]|$)'; then
 			record_admin=no
-		elif dropins_mention openvox-ca.service \
+		elif dropins_mention vx-cadno.service \
 			VX_CADNO_PUPPET_SERVER VX_CADNO_PUPPET_SERVER_FILE VX_CADNO_CONFIG \
 			OPENVOX_CA_PUPPET_SERVER OPENVOX_CA_PUPPET_SERVER_FILE OPENVOX_CA_CONFIG; then # the old prefix too
 			record_admin=no
@@ -425,19 +547,19 @@ render_default_file() {
 			"# Install-time values for openvox-ca, rendered by the package from debconf and" \
 			"# kept by ucf: once you edit it, a change from the package asks you first, or" \
 			"# unattended keeps yours and leaves its version as .ucf-dist; unedited, it is" \
-			"# replaced. To change the name, run 'dpkg-reconfigure openvox-ca'." \
+			"# replaced. To change the name, run 'dpkg-reconfigure vx-cadno'." \
 			"#" \
 			"# These outrank /etc/vx-cadno/config.yaml and Environment= in any drop-in." \
 			"# VX_CADNO_PUPPET_SERVER replaces puppet_server in config.yaml rather than" \
-			"# adding to it, and takes effect on 'systemctl restart openvox-ca'." \
+			"# adding to it, and takes effect on 'systemctl restart vx-cadno'." \
 			"# VX_CADNO_CERTNAME takes effect only when openvox-ca re-provisions: see the" \
 			"# re-mint steps in the documentation below. Keep this file root-only (0600)" \
 			"# if you add credentials to it." \
 			"#" \
-			"# See /usr/share/doc/openvox-ca/docs/systemd.md." &&
+			"# See /usr/share/doc/vx-cadno/docs/systemd.md." &&
 			if [ "$record_certname" = yes ]; then printf 'VX_CADNO_CERTNAME=%s\n' "$name"; fi &&
 			if [ "$record_admin" = yes ]; then printf 'VX_CADNO_PUPPET_SERVER=%s\n' "$name"; fi
-	} >"$tmp" && ucf --three-way --debconf-ok "$tmp" "$DEFAULT_FILE" && ucfr openvox-ca "$DEFAULT_FILE"; then
+	} >"$tmp" && ucf --three-way --debconf-ok "$tmp" "$DEFAULT_FILE" && ucfr vx-cadno "$DEFAULT_FILE"; then
 		:
 	else
 		warn "could not update $DEFAULT_FILE through ucf. openvox-ca works without it, but" \
@@ -449,6 +571,38 @@ render_default_file() {
 
 if [ "$debconf" = yes ]; then
 	render_default_file
+fi
+
+# openvox-ca's environment file, which ucf kept for it. The rendering above
+# already holds its answer: the config script carried the certificate name
+# over. So an unedited file has nothing more to give and is removed, while an
+# edited one replaces the rendering, which is left beside it as .ucf-dist --
+# ucf's own name for the package's version of a file the operator has edited,
+# and what ucf will take it for from now on, since it no longer matches what
+# ucf recorded. A file whose state ucfq cannot report counts as edited, which
+# loses nothing. Its variables are renamed below, with the rest.
+carry_default_file() {
+	[ -f "$OLD_DEFAULT_FILE" ] || return 0
+	changed=$(ucfq -w "$OLD_DEFAULT_FILE" 2>/dev/null | cut -d: -f4) || changed=
+	if [ "$changed" = No ]; then
+		rm -f -- "$OLD_DEFAULT_FILE" || warn "could not remove $OLD_DEFAULT_FILE, which is no longer read."
+		return 0
+	fi
+	if [ -e "$DEFAULT_FILE" ] && ! mv -f -- "$DEFAULT_FILE" "$DEFAULT_FILE.ucf-dist"; then
+		warn "could not move $DEFAULT_FILE aside for $OLD_DEFAULT_FILE, which you edited." \
+			"Merge what you need from it into $DEFAULT_FILE; it is no longer read."
+		return 0
+	fi
+	if mv -- "$OLD_DEFAULT_FILE" "$DEFAULT_FILE"; then
+		echo "vx-cadno: moved $OLD_DEFAULT_FILE to $DEFAULT_FILE; the package's rendering is beside it as $DEFAULT_FILE.ucf-dist." >&2
+	else
+		warn "could not move $OLD_DEFAULT_FILE to $DEFAULT_FILE. Merge what you need from it" \
+			"into $DEFAULT_FILE; it is no longer read."
+	fi
+}
+
+if [ "$replacing" = yes ] && [ "${1:-}" = configure ]; then
+	carry_default_file
 fi
 
 # -- The environment file after the prefix rename ----------------------------
@@ -472,8 +626,7 @@ fi
 # and with it the mode, owner and SELinux label it had: this package never
 # changes the mode of a file it finds. Drop-ins, and any other file an
 # operator wrote, are left alone; the server's refusal names what they still
-# set.
-OLD_ENV_PREFIX=OPENVOX_CA_ # the old prefix; VX_CADNO_ replaced it
+# set. OLD_ENV_PREFIX is set with OLD_PACKAGE, above.
 
 # rename_env_file renames the variables in the environment file $1. Only an
 # assignment or a comment counts as something to rename: the prefix inside a
@@ -492,14 +645,14 @@ rename_env_file() {
 		rm -f "${tmp:-}"
 		warn "could not rename the variables in $file to the VX_CADNO_ prefix. The service" \
 			"refuses to start until they are renamed; see" \
-			"/usr/share/doc/openvox-ca/docs/upgrading.md."
+			"/usr/share/doc/vx-cadno/docs/upgrading.md."
 		return 0
 	fi
 	# Once `cat >` has started, $file may be truncated, and $tmp is the only
 	# whole copy of it: kept, and named, rather than removed.
 	if cat "$tmp" >"$file"; then
 		rm -f "$tmp"
-		echo "openvox-ca: renamed the variables in $file to the VX_CADNO_ prefix." >&2
+		echo "vx-cadno: renamed the variables in $file to the VX_CADNO_ prefix." >&2
 	else
 		warn "could not rewrite $file with its variables renamed to the VX_CADNO_ prefix, and it" \
 			"may now be incomplete. The renamed contents are in $tmp: check them and copy them" \
@@ -507,27 +660,29 @@ rename_env_file() {
 	fi
 }
 
+# The rpm's on an install as well as an upgrade: replacing openvox-ca is an
+# install to rpm, and the file moved above holds its variables.
 case "${1:-}" in
-2) rename_env_file "$SYSCONFIG_FILE" ;;
+1 | 2) rename_env_file "$SYSCONFIG_FILE" ;;
 configure) rename_env_file "$DEFAULT_FILE" ;;
 esac
 
 # -- systemd -----------------------------------------------------------------
 
-# On the rpm, openvox-ca.service is neither enabled nor started here: the
+# On the rpm, vx-cadno.service is neither enabled nor started here: the
 # operator gets a configuration file to review first, and an install is not
 # consent to create a certificate authority. (The one exception is rpm's
 # preset, at the foot of this file: a site preset that enables the unit is that
 # consent, given in advance.) The deb follows Debian's convention instead and
 # enables and starts it, in its own block at the foot of this file.
 #
-# openvox-ca-first-boot.service IS enabled, and that is not the same thing.
-# Its [Install] section carries only RequiredBy=openvox-ca.service, so enabling
-# it installs one symlink into openvox-ca.service.requires/ and nothing that
+# vx-cadno-first-boot.service IS enabled, and that is not the same thing.
+# Its [Install] section carries only RequiredBy=vx-cadno.service, so enabling
+# it installs one symlink into vx-cadno.service.requires/ and nothing that
 # any target pulls in. It therefore runs when openvox-ca first starts and at no
 # other time -- which on the deb is this install's own start, and on the rpm is
 # the operator's `enable --now` (or the next boot, where a site preset enables
-# openvox-ca.service itself; see the preset at the foot of this file).
+# vx-cadno.service itself; see the preset at the foot of this file).
 # Without this the [Install] section is inert, because systemd acts on
 # [Install] at enable time and never merely because a unit file is present.
 #
@@ -538,7 +693,7 @@ esac
 # install into a mounted root. Gating the enable on a *running* systemd meant
 # none of those hosts ever got the symlink -- and because the oneshot's only
 # [Install] directive is RequiredBy=, a unit that is never enabled is a unit
-# that never runs. The first `systemctl start openvox-ca` on such a host then
+# that never runs. The first `systemctl start vx-cadno` on such a host then
 # exits on the serving credential provisioning would have created, and nothing
 # retries the enable on the next boot.
 if [ -d "$SYSTEMD_RUNTIME" ]; then
@@ -566,14 +721,81 @@ if [ -d "$SYSTEMD_RUNTIME" ]; then
 	# restart. And not on the deb at all: Debian restarts through
 	# deb-systemd-invoke, which honours policy-rc.d, at the foot of this file.
 	if [ "${1:-}" = 2 ]; then
-		systemctl try-restart openvox-ca.service >/dev/null 2>&1 || warn \
-			"could not restart openvox-ca.service after the upgrade. If it is running it is still" \
-			"executing the previous binary; run 'systemctl restart openvox-ca' when convenient."
+		systemctl try-restart vx-cadno.service >/dev/null 2>&1 || warn \
+			"could not restart vx-cadno.service after the upgrade. If it is running it is still" \
+			"executing the previous binary; run 'systemctl restart vx-cadno' when convenient."
 	fi
 fi
 
+# The filesystem backend's spellings, as first-boot's own copy has them; mage
+# dev:check holds the two copies equal (verifyBackendAliases).
+FILESYSTEM_BACKEND_ALIASES="filesystem file fs disk local"
+
+# first_boot_refuses_backend prints why first-boot would refuse this host's
+# storage backend, and fails if it would not. Like dropins_mention it fails
+# closed, on a mention it cannot read as one of the filesystem's spellings:
+# leaving the oneshot disabled on a host that has been provisioned costs
+# nothing, while enabling it where it refuses stops the service. A
+# VX_CADNO_CONFIG setting counts as such a mention: it points first-boot at a
+# configuration file this script does not read, as render_default_file also
+# assumes.
+first_boot_refuses_backend() {
+	for f in "$DEFAULT_FILE" "$SYSCONFIG_FILE"; do
+		[ -f "$f" ] || continue
+		if sed -e '/^[[:space:]]*#/d' "$f" | grep -q VX_CADNO_CONFIG; then
+			printf '%s\n' "$f sets VX_CADNO_CONFIG"
+			return 0
+		fi
+		sed -e '/^[[:space:]]*#/d' "$f" | grep -q VX_CADNO_STORAGE_BACKEND || continue
+		value=$(sed -n "s/^[[:space:]]*VX_CADNO_STORAGE_BACKEND=[\"']\{0,1\}\([^\"'#[:space:]]*\).*/\1/p" "$f" | tail -n 1)
+		if ! filesystem_backend "$value"; then
+			printf '%s\n' "$f sets VX_CADNO_STORAGE_BACKEND"
+			return 0
+		fi
+	done
+	if dropins_mention vx-cadno-first-boot.service VX_CADNO_STORAGE_BACKEND; then
+		printf '%s\n' "a drop-in for vx-cadno-first-boot.service sets VX_CADNO_STORAGE_BACKEND"
+		return 0
+	fi
+	if dropins_mention vx-cadno-first-boot.service VX_CADNO_CONFIG; then
+		printf '%s\n' "a drop-in for vx-cadno-first-boot.service sets VX_CADNO_CONFIG"
+		return 0
+	fi
+	# openvox-ca's own, which hold the carry-over back until the operator
+	# moves them; the oneshot is enabled now or not at all.
+	for dir in $old_dropins; do
+		for f in "$dir"/*.conf; do
+			[ -f "$f" ] || continue
+			for var in STORAGE_BACKEND CONFIG; do
+				if sed -e '/^[[:space:]]*[#;]/d' "$f" | grep -q "$OLD_ENV_PREFIX$var"; then
+					printf '%s\n' "$f sets $OLD_ENV_PREFIX$var"
+					return 0
+				fi
+			done
+		done
+	done
+	if [ -f "$CONFIG" ] && sed -e '/^[[:space:]]*#/d' "$CONFIG" | grep -q storage_backend; then
+		value=$(sed -n "s/^storage_backend:[[:space:]]*[\"']\{0,1\}\([^\"'#[:space:]]*\).*/\1/p" "$CONFIG" | tail -n 1)
+		if ! filesystem_backend "$value"; then
+			printf '%s\n' "$CONFIG sets storage_backend"
+			return 0
+		fi
+	fi
+	return 1
+}
+
+filesystem_backend() {
+	want=$(printf '%s\n' "$1" | tr '[:upper:]' '[:lower:]')
+	for alias in $FILESYSTEM_BACKEND_ALIASES; do
+		if [ "$want" = "$alias" ]; then
+			return 0
+		fi
+	done
+	return 1
+}
+
 # Enabled once, by us, and not re-enabled afterwards -- an operator who runs
-# `systemctl disable openvox-ca-first-boot` must not have that undone by the
+# `systemctl disable vx-cadno-first-boot` must not have that undone by the
 # next package update.
 #
 # The marker, rather than dpkg's $2, is what distinguishes the two cases. dpkg
@@ -586,16 +808,44 @@ fi
 #
 # The outcome is reported. It decides whether provisioning ever runs, and the
 # previous version sent it to /dev/null: an install could "succeed" and leave a
-# host whose first `systemctl start openvox-ca` bootstraps a CA inside the
+# host whose first `systemctl start vx-cadno` bootstraps a CA inside the
 # server process under a name none of first-boot's checks ever saw.
-if [ ! -e "$ENABLED_MARKER" ]; then
-	if systemctl enable openvox-ca-first-boot.service >/dev/null 2>&1; then
+#
+# Replacing openvox-ca, whether to enable is a decision already made for
+# openvox-ca-first-boot.service, and it carries over (#738). An operator on
+# another backend disables the oneshot, because it refuses every backend but
+# the filesystem, and as vx-cadno.service requires it that refusal would stop
+# the service as well. On the rpm openvox-ca is still installed, so its unit
+# says. On the deb dpkg has run openvox-ca's prerm by now, which disabled the
+# unit and removed its marker, so nothing records the choice; it is judged
+# from the backend instead, which is what the choice was usually about. The
+# marker is written either way, so a later upgrade does not enable it.
+first_boot_declined=
+if [ ! -e "$ENABLED_MARKER" ] && [ "$replacing" = yes ]; then
+	if [ "${1:-}" = configure ]; then
+		first_boot_declined=$(first_boot_refuses_backend) || first_boot_declined=
+	elif ! systemctl is-enabled --quiet "$OLD_PACKAGE-first-boot.service" 2>/dev/null; then
+		first_boot_declined="$OLD_PACKAGE-first-boot.service was not enabled"
+	fi
+fi
+if [ -n "$first_boot_declined" ]; then
+	if ! { mkdir -p "$STATEDIR" 2>/dev/null && printf '' >"$ENABLED_MARKER" 2>/dev/null; }; then
+		warn "could not record at $ENABLED_MARKER that vx-cadno-first-boot.service is left" \
+			"disabled. The next package upgrade will enable it; create that file yourself to" \
+			"prevent that."
+	fi
+	printf '%s\n' \
+		"vx-cadno-first-boot.service is left disabled, because $first_boot_declined." \
+		"It provisions only the filesystem backend; 'systemctl enable vx-cadno-first-boot'" \
+		"enables it." || :
+elif [ ! -e "$ENABLED_MARKER" ]; then
+	if systemctl enable vx-cadno-first-boot.service >/dev/null 2>&1; then
 		# Reported, not swallowed, like every other step in this script. The
 		# unit is enabled at this point whatever happens next, so a failure
 		# here is not an install failure -- but it leaves no record that we
 		# enabled it, and the marker is the only thing that stops the NEXT
 		# upgrade enabling it again. An operator who has since run
-		# `systemctl disable openvox-ca-first-boot` would have that decision
+		# `systemctl disable vx-cadno-first-boot` would have that decision
 		# silently undone, which is the one outcome this marker exists to
 		# prevent. Causes are mundane and real: a read-only /var during an
 		# image build, a full filesystem, an SELinux denial, something already
@@ -608,16 +858,16 @@ if [ ! -e "$ENABLED_MARKER" ]; then
 		if mkdir -p "$STATEDIR" 2>/dev/null && printf '' >"$ENABLED_MARKER" 2>/dev/null; then
 			:
 		else
-			warn "enabled openvox-ca-first-boot.service but could not record it at" \
+			warn "enabled vx-cadno-first-boot.service but could not record it at" \
 				"$ENABLED_MARKER. Provisioning is set up correctly and will run. The only" \
-				"consequence is later: if you run 'systemctl disable openvox-ca-first-boot'," \
+				"consequence is later: if you run 'systemctl disable vx-cadno-first-boot'," \
 				"the next package upgrade will re-enable it. Create that file yourself to" \
 				"make the disable stick."
 		fi
 	else
-		warn "could not enable openvox-ca-first-boot.service. First-boot provisioning will not" \
-			"run, and 'systemctl start openvox-ca' will create the CA certificate and key under a" \
-			"name none of its checks have seen. Run 'systemctl enable openvox-ca-first-boot'" \
+		warn "could not enable vx-cadno-first-boot.service. First-boot provisioning will not" \
+			"run, and 'systemctl start vx-cadno' will create the CA certificate and key under a" \
+			"name none of its checks have seen. Run 'systemctl enable vx-cadno-first-boot'" \
 			"before starting the service."
 	fi
 fi
@@ -632,14 +882,39 @@ fi
 # A preset, not an enable. The distribution's default policy disables a
 # third-party unit, which is the EL convention: `dnf install` installs and
 # nothing else, and a CA key pair is created by an explicit act. A site or
-# image whose own preset enables openvox-ca.service gets that, which is what
+# image whose own preset enables vx-cadno.service gets that, which is what
 # presets are for. On-disk work like the enable above, so it is not behind the
-# runtime check either. openvox-ca-first-boot.service is deliberately left out:
+# runtime check either. vx-cadno-first-boot.service is deliberately left out:
 # under the default policy a preset would disable it, undoing the enable above,
 # and then the first start would provision nothing.
-if [ "${1:-}" = 1 ]; then
-	systemctl preset openvox-ca.service >/dev/null 2>&1 || warn \
-		"could not apply the systemd preset for openvox-ca.service. It is left as it was," \
+#
+# Except when this install replaces openvox-ca. Then the operator has already
+# decided, for openvox-ca.service, and vx-cadno.service takes that decision
+# over: enabled if it was enabled, and running if it was running, unless
+# drop-ins written for openvox-ca's units are still in place (see
+# old_dropins). Running means stopping openvox-ca here, before rpm's erase of
+# it would: the two cannot serve one CA directory at once, and vx-cadno cannot
+# bind its port while openvox-ca holds it. A failure to start is reported and leaves the
+# install standing, as everywhere in this script.
+if [ "${1:-}" = 1 ] && [ "$replacing" = yes ] && [ -n "$old_dropins" ]; then
+	# rpm's erase of openvox-ca stops it once this script has run.
+	old_dropins_warning
+elif [ "${1:-}" = 1 ] && [ "$replacing" = yes ]; then
+	if systemctl is-enabled --quiet "$OLD_UNIT" 2>/dev/null; then
+		systemctl enable vx-cadno.service >/dev/null 2>&1 || warn \
+			"could not enable vx-cadno.service as $OLD_UNIT was; run 'systemctl enable vx-cadno'."
+	fi
+	if [ -d "$SYSTEMD_RUNTIME" ] && systemctl is-active --quiet "$OLD_UNIT" 2>/dev/null; then
+		systemctl stop "$OLD_UNIT" >/dev/null 2>&1 || :
+		systemctl start vx-cadno.service >/dev/null 2>&1 || warn \
+			"could not start vx-cadno.service in place of $OLD_UNIT. If provisioning failed, the" \
+			"reason is in 'journalctl -u vx-cadno-first-boot'; fix it and run 'systemctl restart" \
+			"vx-cadno-first-boot vx-cadno'."
+	fi
+	printf '%s\n' "vx-cadno has replaced $OLD_PACKAGE: see /usr/share/doc/vx-cadno/docs/upgrading.md." || :
+elif [ "${1:-}" = 1 ]; then
+	systemctl preset vx-cadno.service >/dev/null 2>&1 || warn \
+		"could not apply the systemd preset for vx-cadno.service. It is left as it was," \
 		"which on a new install is disabled."
 
 	# Since nothing has started, say what does. On stdout, because this is
@@ -649,11 +924,11 @@ if [ "${1:-}" = 1 ]; then
 	printf '%s\n' \
 		"openvox-ca is installed but not running. To create its CA certificate and key and start it:" \
 		"" \
-		"    systemctl enable --now openvox-ca" \
+		"    systemctl enable --now vx-cadno" \
 		"" \
 		"Review /etc/vx-cadno/config.yaml first if you want to; it works unedited." \
-		"Documentation: /usr/share/doc/openvox-ca/docs/systemd.md" \
-		"If the start fails: journalctl -u openvox-ca-first-boot" || :
+		"Documentation: /usr/share/doc/vx-cadno/docs/systemd.md" \
+		"If the start fails: journalctl -u vx-cadno-first-boot" || :
 fi
 
 # -- Debian: enable and start ------------------------------------------------
@@ -666,7 +941,7 @@ fi
 # them, and the package manager waits on it for ever.
 #
 # The enable is deb-systemd-helper's, not systemctl's: it records the state,
-# so an operator's `systemctl disable openvox-ca` survives an upgrade (was-enabled
+# so an operator's `systemctl disable vx-cadno` survives an upgrade (was-enabled
 # then fails, and only the state is updated), while a first install, where
 # nothing is recorded yet, enables. On-disk work, so not behind the runtime
 # check.
@@ -711,9 +986,23 @@ server_installed() {
 	return 1
 }
 
+# Nor is replacing openvox-ca: the CA directory is the one it served, and
+# whether to enable and start was decided for openvox-ca.service, so that
+# decision carries over. dpkg has stopped openvox-ca by now, so "enabled" is
+# all that is left to go by; deb-systemd-helper keeps that record until
+# openvox-ca is purged. Drop-ins written for openvox-ca's units decline it
+# instead, for the reason given where they are found.
 if [ "${1:-}" = configure ]; then
 	takeover=
-	if [ -z "${2:-}" ]; then
+	declined=
+	if [ "$replacing" = yes ]; then
+		if [ -n "$old_dropins" ]; then
+			declined=dropins
+		elif command -v deb-systemd-helper >/dev/null 2>&1 &&
+			! deb-systemd-helper --quiet was-enabled "$OLD_UNIT"; then
+			declined="$OLD_UNIT was not enabled"
+		fi
+	elif [ -z "${2:-}" ]; then
 		if dir=$(existing_ca_dir); then
 			takeover="$dir already holds a CA from before this install"
 		elif server_installed; then
@@ -724,12 +1013,12 @@ if [ "${1:-}" = configure ]; then
 	fi
 
 	if command -v deb-systemd-helper >/dev/null 2>&1; then
-		deb-systemd-helper unmask openvox-ca.service >/dev/null 2>&1 || :
-		if [ -z "$takeover" ] && deb-systemd-helper --quiet was-enabled openvox-ca.service; then
-			deb-systemd-helper enable openvox-ca.service >/dev/null 2>&1 || warn \
-				"could not enable openvox-ca.service; run 'systemctl enable openvox-ca'."
+		deb-systemd-helper unmask vx-cadno.service >/dev/null 2>&1 || :
+		if [ -z "$takeover" ] && [ -z "$declined" ] && deb-systemd-helper --quiet was-enabled vx-cadno.service; then
+			deb-systemd-helper enable vx-cadno.service >/dev/null 2>&1 || warn \
+				"could not enable vx-cadno.service; run 'systemctl enable vx-cadno'."
 		else
-			deb-systemd-helper update-state openvox-ca.service >/dev/null 2>&1 || :
+			deb-systemd-helper update-state vx-cadno.service >/dev/null 2>&1 || :
 		fi
 	fi
 
@@ -738,21 +1027,26 @@ if [ "${1:-}" = configure ]; then
 	fi
 
 	if [ -n "$takeover" ]; then
-		warn "openvox-ca was installed but neither enabled nor started: $takeover." \
+		warn "vx-cadno was installed but neither enabled nor started: $takeover." \
 			"If OpenVox Server's CA is involved, disable it first, as" \
-			"/usr/share/doc/openvox-ca/docs/migrating-from-puppet-server.md describes," \
+			"/usr/share/doc/vx-cadno/docs/migrating-from-puppet-server.md describes," \
 			"or the two would both write to one CA directory. If this is a CA directory that" \
-			"an earlier purge of openvox-ca kept, nothing else is needed. Then run" \
-			"'systemctl enable --now openvox-ca'."
+			"an earlier purge of vx-cadno or $OLD_PACKAGE kept, nothing else is needed. Then run" \
+			"'systemctl enable --now vx-cadno'."
+	elif [ "$declined" = dropins ]; then
+		old_dropins_warning
+	elif [ -n "$declined" ]; then
+		warn "vx-cadno has replaced $OLD_PACKAGE but is neither enabled nor started:" \
+			"$declined. Run 'systemctl enable --now vx-cadno' when you want it serving."
 	elif [ -d "$SYSTEMD_RUNTIME" ]; then
 		action=start
 		[ -n "${2:-}" ] && action=restart
 		# stderr left alone: it is where deb-systemd-invoke says policy-rc.d
 		# declined the start, which is the answer to "why is it not running".
 		{ command -v deb-systemd-invoke >/dev/null 2>&1 &&
-			deb-systemd-invoke "$action" openvox-ca.service >/dev/null; } || warn \
-			"could not $action openvox-ca.service. If provisioning failed, the reason is in" \
-			"'journalctl -u openvox-ca-first-boot'; fix it and run 'systemctl restart" \
-			"openvox-ca-first-boot openvox-ca'."
+			deb-systemd-invoke "$action" vx-cadno.service >/dev/null; } || warn \
+			"could not $action vx-cadno.service. If provisioning failed, the reason is in" \
+			"'journalctl -u vx-cadno-first-boot'; fix it and run 'systemctl restart" \
+			"vx-cadno-first-boot vx-cadno'."
 	fi
 fi

@@ -8,7 +8,7 @@
 # there; the deb's drop-in leaves it out). It can run
 # again after the CA directory is wiped, which a postinst that already ran will
 # not; RemainAfterExit=yes means that is the next boot or an explicit
-# `systemctl restart openvox-ca-first-boot`, not a restart of the service. And
+# `systemctl restart vx-cadno-first-boot`, not a restart of the service. And
 # it fails visibly in `systemctl status` rather than in package-manager output
 # nobody keeps.
 #
@@ -31,16 +31,16 @@ Wants=network-online.target
 # an integrity record covering a state that never existed, after which the
 # server refuses to start and there is no supported repair. Ordering this
 # before the service is what makes that unreachable, so do not relax it.
-Before=openvox-ca.service
+Before=vx-cadno.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/libexec/openvox-ca/first-boot
+ExecStart=/usr/libexec/vx-cadno/first-boot
 
-# The same environment file as openvox-ca.service, because VX_CADNO_CERTNAME
+# The same environment file as vx-cadno.service, because VX_CADNO_CERTNAME
 # in it is the first tier of the name this provisions under. See that unit.
-EnvironmentFile=-/etc/sysconfig/openvox-ca
+EnvironmentFile=-/etc/sysconfig/vx-cadno
 
 # Records this run's name in that file, once per host, after provisioning has
 # succeeded. `+` runs it as root and outside every directive below:
@@ -50,7 +50,7 @@ EnvironmentFile=-/etc/sysconfig/openvox-ca
 # must not do. The script reads only a marker's presence and a symlink's text
 # from the tree `puppet` writes, never a file's content, and never fails the
 # unit.
-ExecStartPost=+/usr/libexec/openvox-ca/record-environment
+ExecStartPost=+/usr/libexec/vx-cadno/record-environment
 
 # Writes /etc/vx-cadno/ctl.yaml on the same run and under the same rule, so
 # the packaged vx-cadno-ctl reaches this host's openvox-ca without flags.
@@ -58,12 +58,12 @@ ExecStartPost=+/usr/libexec/openvox-ca/record-environment
 # root's CLI which key to load, so `puppet` must not be able to write it. It
 # reads only the marker's presence and the serving link's text, and never
 # fails the unit.
-ExecStartPost=+/usr/libexec/openvox-ca/write-ctl-config
+ExecStartPost=+/usr/libexec/vx-cadno/write-ctl-config
 
 # Where first-boot leaves that marker. Created afresh by systemd, owned by
 # `puppet`, writable under ProtectSystem=strict, and removed when the unit
 # stops -- so a marker can only ever describe the run that just happened.
-RuntimeDirectory=openvox-ca-first-boot
+RuntimeDirectory=vx-cadno-first-boot
 
 # The same account the service runs as, so everything provisioning creates is
 # already owned by the process that will read it.
@@ -72,12 +72,12 @@ Group=puppet
 
 # The parent ssl tree, not just the CA directory: the last step links
 # certs/ca.pem and crl.pem into the tree above the CA directory, which is where
-# an agent on this host looks for them. openvox-ca.service gets the narrower
+# an agent on this host looks for them. vx-cadno.service gets the narrower
 # /etc/puppetlabs/puppet/ssl/ca, because the long-running service never writes
 # outside it.
 ReadWritePaths=/etc/puppetlabs/puppet/ssl
 
-# The same figure as openvox-ca.service, kept equal so the two cannot drift,
+# The same figure as vx-cadno.service, kept equal so the two cannot drift,
 # though not for the same reason. This unit provisions the filesystem backend
 # only and runs no launcher, so neither the schema migration's ceiling nor the
 # frontend's wait for the signer is inside it. What it does have is generating
@@ -95,7 +95,7 @@ PrivateDevices=yes
 ProtectSystem=strict
 ProtectHome=yes
 ProtectProc=invisible
-# openvox-ca.service explains MemoryDenyWriteExecute= and UMask= below, and
+# vx-cadno.service explains MemoryDenyWriteExecute= and UMask= below, and
 # why ProcSubset=pid is left off.
 ProtectClock=yes
 ProtectHostname=yes
@@ -115,7 +115,7 @@ UMask=0077
 # the unit stops -- the UID, not this unit's processes. That was harmless while
 # the service ran as a private `puppet-ca` account. It is not once the account
 # is `puppet`, which is shared with openvox-agent and openvox-server by design
-# -- openvox-ca.service argues that case where it sets User=, and
+# -- vx-cadno.service argues that case where it sets User=, and
 # docs/systemd.md states it for operators -- because openvox-ca co-located with
 # OpenVox Server is exactly the deployment that sharing exists for. The
 # `User=puppet` above in THIS file only says the oneshot matches the service;
@@ -150,25 +150,25 @@ AmbientCapabilities=
 
 [Install]
 # Enabling this unit installs a Requires= symlink into
-# openvox-ca.service.requires/ and nothing else. Two consequences, both
+# vx-cadno.service.requires/ and nothing else. Two consequences, both
 # deliberate:
 #
-# It is pulled in by openvox-ca.service and never on its own. There is no
+# It is pulled in by vx-cadno.service and never on its own. There is no
 # WantedBy=multi-user.target, so enabling it at install time does not provision
 # anything by itself -- the CA certificate and key are minted the first time
 # openvox-ca starts. On EL that is the operator's `enable --now`: installing a
 # package is not consent to mint a CA certificate and key there, except where a
-# site preset enables openvox-ca.service, when the next boot starts it. On
+# site preset enables vx-cadno.service, when the next boot starts it. On
 # Debian it is the install's own start, by Debian's convention
 # (openvox-ca#251), or the next boot where policy-rc.d declined that start.
 #
 # And provisioning that fails stops the service, rather than letting it start
 # against a CA directory that provisioning did not finish. That edge carries
 # stop and restart in both directions, which is the price of the guarantee:
-# stopping this unit stops openvox-ca with it, even long after provisioning has
+# stopping this unit stops vx-cadno with it, even long after provisioning has
 # finished.
 #
-# It lives here rather than as a Requires= in openvox-ca.service because that
+# It lives here rather than as a Requires= in vx-cadno.service because that
 # unit is shared with the release tarballs, which ship no oneshot for it to
 # require.
-RequiredBy=openvox-ca.service
+RequiredBy=vx-cadno.service

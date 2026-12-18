@@ -1211,7 +1211,7 @@ var _ = Describe("The shipped systemd unit", func() {
 	var unit map[string]string
 
 	BeforeEach(func() {
-		raw, err := os.ReadFile("../../packaging/systemd/openvox-ca.service")
+		raw, err := os.ReadFile("../../packaging/systemd/vx-cadno.service")
 		Expect(err).NotTo(HaveOccurred(), "the unit staged into every release tarball must exist")
 
 		unit = map[string]string{}
@@ -1367,12 +1367,12 @@ var _ = Describe("The shipped systemd unit", func() {
 	})
 
 	It("gives the provisioning oneshot the same start budget", func() {
-		// openvox-ca-first-boot.service provisions the filesystem backend only
+		// vx-cadno-first-boot.service provisions the filesystem backend only
 		// and runs no launcher, so the ordering above does not bind it; what it
 		// does need time for is generating the CA key, which has no ceiling of
 		// its own. It keeps the service's figure so the two units cannot drift,
 		// and that is what is pinned here.
-		raw, err := os.ReadFile("../../packaging/systemd/openvox-ca-first-boot.service")
+		raw, err := os.ReadFile("../../packaging/systemd/vx-cadno-first-boot.service")
 		Expect(err).NotTo(HaveOccurred())
 		var oneshot string
 		for _, line := range strings.Split(string(raw), "\n") {

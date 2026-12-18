@@ -102,7 +102,7 @@ $ docker run -d --name openvox-ca \
 On first run this bootstraps a new CA under `/etc/puppetlabs/puppet/ssl/ca`, and
 openvox-ca issues its own serving certificate, for the names `puppet` and
 `localhost`, into `/etc/puppetlabs/puppet/ssl` beside it. Its certname, the
-inventory slot it occupies, is `openvox-ca` rather than `puppet`, so on a CA
+inventory slot it occupies, is `vx-cadno` rather than `puppet`, so on a CA
 directory carried over from Puppet it does not displace an existing `puppet`
 certificate. The volume keeps both, and openvox-ca renews the certificate before
 it expires. A volume mounted somewhere else, with `--cadir` pointed into it,

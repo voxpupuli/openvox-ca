@@ -214,10 +214,10 @@ var _ = Describe("dividing the memory budget across the process tree", func() {
 			// order fails here.
 			root := GinkgoT().TempDir()
 			Expect(os.WriteFile(filepath.Join(root, "memory.max"), []byte("1073741824\n"), 0o600)).To(Succeed())
-			own := filepath.Join(root, "system.slice", "openvox-ca.service")
+			own := filepath.Join(root, "system.slice", "vx-cadno.service")
 			Expect(os.MkdirAll(own, 0o700)).To(Succeed())
 			Expect(os.WriteFile(filepath.Join(own, "memory.max"), []byte("268435456\n"), 0o600)).To(Succeed())
-			stubSelfCgroup("/system.slice/openvox-ca.service")
+			stubSelfCgroup("/system.slice/vx-cadno.service")
 
 			budget, kind, reason := resolveMemoryBudget(defaultCfg(), noEnv, root)
 
@@ -228,7 +228,7 @@ var _ = Describe("dividing the memory budget across the process tree", func() {
 
 		It("falls back to the mount root when the process's own cgroup states nothing", func() {
 			root := writeCgroupFile("268435456\n")
-			stubSelfCgroup("/system.slice/openvox-ca.service") // no memory.max written there
+			stubSelfCgroup("/system.slice/vx-cadno.service") // no memory.max written there
 
 			budget, kind, _ := resolveMemoryBudget(defaultCfg(), noEnv, root)
 			Expect(kind).To(Equal(budgetApplied))
@@ -768,11 +768,11 @@ var _ = Describe("dividing the memory budget across the process tree", func() {
 			// resolver rebound to return "" would fall back to the mount root
 			// and pass every other spec in this file.
 			root := GinkgoT().TempDir()
-			own := filepath.Join(root, "system.slice", "openvox-ca.service")
+			own := filepath.Join(root, "system.slice", "vx-cadno.service")
 			Expect(os.MkdirAll(own, 0o700)).To(Succeed())
 			Expect(os.WriteFile(filepath.Join(own, "memory.max"), []byte("268435456\n"), 0o600)).To(Succeed())
 			Expect(os.WriteFile(filepath.Join(root, "memory.max"), []byte("1073741824\n"), 0o600)).To(Succeed())
-			stubSelfCgroup("/system.slice/openvox-ca.service")
+			stubSelfCgroup("/system.slice/vx-cadno.service")
 
 			budget, kind, reason := resolveMemoryBudget(defaultCfg(), noEnv, root)
 
@@ -823,12 +823,12 @@ var _ = Describe("dividing the memory budget across the process tree", func() {
 		// because the mount-root candidate answers either way.
 		It("returns the unified path from the file it is pointed at", func() {
 			f := filepath.Join(GinkgoT().TempDir(), "cgroup")
-			Expect(os.WriteFile(f, []byte("12:pids:/system.slice/x.service\n0::/system.slice/openvox-ca.service\n"), 0o600)).To(Succeed())
+			Expect(os.WriteFile(f, []byte("12:pids:/system.slice/x.service\n0::/system.slice/vx-cadno.service\n"), 0o600)).To(Succeed())
 			previous := cgroupSelfPathFile
 			cgroupSelfPathFile = f
 			DeferCleanup(func() { cgroupSelfPathFile = previous })
 
-			Expect(selfCgroupPath()).To(Equal("/system.slice/openvox-ca.service"))
+			Expect(selfCgroupPath()).To(Equal("/system.slice/vx-cadno.service"))
 		})
 
 		It("reports nothing when the file cannot be read", func() {
@@ -849,8 +849,8 @@ var _ = Describe("dividing the memory budget across the process tree", func() {
 		// systemd MemoryMax= promise with every spec still green, because the
 		// mount-root candidate answers either way.
 		Entry("a systemd host, unified line last",
-			"12:pids:/system.slice/x.service\n0::/system.slice/openvox-ca.service\n",
-			"/system.slice/openvox-ca.service"),
+			"12:pids:/system.slice/x.service\n0::/system.slice/vx-cadno.service\n",
+			"/system.slice/vx-cadno.service"),
 		Entry("a container with its own namespace, which the mount root covers", "0::/\n", ""),
 		Entry("no trailing newline", "0::/system.slice/x.service", "/system.slice/x.service"),
 		Entry("a v1-only file with no unified line", "12:pids:/system.slice/x.service\n", ""),

@@ -490,7 +490,7 @@ common name for years.
 
 **On a packaged install you do not need this procedure.** The `.deb` and
 `.rpm` provision a serving credential the first time the service starts — at
-install on Debian, at `systemctl enable --now openvox-ca` on EL — and point
+install on Debian, at `systemctl enable --now vx-cadno` on EL — and point
 `tls_cert`/`tls_key` at it — see [installing from a
 package](systemd.md#installing-from-a-package). The published container
 images do not need it either: their baked configuration has openvox-ca issue its
@@ -2157,7 +2157,7 @@ store may not write to. A file store
 therefore needs its directory named in `ReadWritePaths=`:
 
 ```ini
-# /etc/systemd/system/openvox-ca.service.d/managed-certs.conf
+# /etc/systemd/system/vx-cadno.service.d/managed-certs.conf
 [Service]
 ReadWritePaths=/etc/openvox/ssl
 ```
@@ -3567,6 +3567,6 @@ reload.
 
 A reload that fails (an unreadable keypair, a missing allow-list file) is logged and leaves the previous configuration in place; the server keeps serving. Each input is applied independently, so a broken allow list does not block a certificate rotation.
 
-In the default isolated-process deployment, send `SIGHUP` to the supervisor (the process you started); it forwards the signal to the frontend. Under systemd this is `systemctl reload openvox-ca` — see [running under systemd](systemd.md#reloading).
+In the default isolated-process deployment, send `SIGHUP` to the supervisor (the process you started); it forwards the signal to the frontend. Under systemd this is `systemctl reload vx-cadno` — see [running under systemd](systemd.md#reloading).
 
 Under `--daemon` the process you started has already forked and exited, so there is nothing left to signal by job control; find the supervisor with `pgrep -f vx-cadno` (the parent of the two child processes) and send `SIGHUP` to that. Running in the foreground under a service manager avoids the question entirely.

@@ -29,13 +29,13 @@ package leaves itself neither enabled nor started when it finds an existing CA
 that, hold it back yourself straight away:
 
 ```console
-$ sudo systemctl disable --now openvox-ca
+$ sudo systemctl disable --now vx-cadno
 ```
 
 A `policy-rc.d` that refuses starts is not enough on its own: the unit is still
 enabled, so it starts at the next reboot or upgrade. Then, at step 7, start it
-with `sudo systemctl enable --now openvox-ca`, after `sudo systemctl unmask
-openvox-ca` if you masked it. The EL package never starts on install.
+with `sudo systemctl enable --now vx-cadno`, after `sudo systemctl unmask
+vx-cadno` if you masked it. The EL package never starts on install.
 
 ## Quick overview
 
@@ -341,7 +341,7 @@ the next upgrade. See [using a different CA
 directory](systemd.md#using-a-different-ca-directory).
 
 **On a packaged install that is two units, not one.** The packages add
-`openvox-ca-first-boot.service`, which provisions openvox-ca and therefore
+`vx-cadno-first-boot.service`, which provisions openvox-ca and therefore
 writes into `cadir` as well, under its own `ProtectSystem=strict`. Both units
 need the moved directory granted, or provisioning fails on a read-only
 filesystem the next time it mints.
@@ -811,12 +811,12 @@ vx-cadno-ctl revoke --certname admin-tool
 # 4. Stop openvox-ca before re-minting. On the filesystem backend this guide
 #    configures, generate is refused while a server holds the store.
 #    See docs/operator-cli.md#running-alongside-a-live-server.
-systemctl stop openvox-ca
+systemctl stop vx-cadno
 
 vx-cadno generate --cadir "$NEW_CADIR" --certname admin-tool \
   --ttl 8760h --pp-cli-auth --key-out admin-tool_key.pem > admin-tool.crt
 
-systemctl start openvox-ca
+systemctl start vx-cadno
 ```
 
 Note that step 1 is an admin-authenticated API call and needs a running server —
@@ -870,7 +870,7 @@ cp "$NEW_CADIR/inventory.txt" /root/inventory-at-handback.txt
 
 # Stop openvox-ca, and keep it stopped: the unit is enabled, and would start
 # again at the next boot on the directory OpenVox Server now holds
-systemctl disable --now openvox-ca
+systemctl disable --now vx-cadno
 
 # Re-enable the built-in CA in OpenVox Server (or Puppet Server)
 sed -i \
@@ -906,6 +906,6 @@ stopping vx-cadno if they must be in force under OpenVox Server.
 To return to openvox-ca afterwards, stop OpenVox Server's CA and, if it signed
 anything in the meantime, run [`vx-cadno rebuild-inventory-hmac`](operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity),
 checking the inventory against the copy kept above, before
-`systemctl enable --now openvox-ca`. That is the only preparation.
+`systemctl enable --now vx-cadno`. That is the only preparation.
 
 The backup from step 1 remains the way back from anything else.

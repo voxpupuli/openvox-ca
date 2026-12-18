@@ -152,7 +152,7 @@ with a drop-in, as [running under systemd](systemd.md#installing-the-unit)
 describes for `cadir`:
 
 ```ini
-# /etc/systemd/system/openvox-ca.service.d/file-export.conf
+# /etc/systemd/system/vx-cadno.service.d/file-export.conf
 [Service]
 ReadWritePaths=-/etc/puppetlabs/puppet/ssl -/srv/trust
 ReadOnlyPaths=-/etc/puppetlabs/puppet/ssl/private_keys

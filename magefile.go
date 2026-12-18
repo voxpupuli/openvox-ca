@@ -1237,7 +1237,7 @@ func verifyExtensionParity(globbed, want []string, noun string) error {
 // count mentions, not distinct names.
 //
 // Only these two shapes count, which is why prose may name a file freely: a
-// comment saying "openvox-ca_VER_amd64.deb" has no `*` or `"$variant"` in
+// comment saying "vx-cadno_VER_amd64.deb" has no `*` or `"$variant"` in
 // front of the extension and so cannot satisfy a check by being written down.
 func globbedExtensionsIn(src []byte) []string {
 	var out []string
@@ -1528,6 +1528,7 @@ func distArchiveName(ver, variant string) string {
 // build here.
 const (
 	firstBootScriptPath = "packaging/scripts/first-boot"
+	postinstallPath     = "packaging/scripts/postinstall"
 	caSigningPath       = "internal/ca/signing.go"
 	storageSpecPath     = "internal/storage/spec.go"
 )
@@ -1561,13 +1562,15 @@ var (
 )
 
 // verifyBackendAliases asserts that first-boot accepts exactly the spellings
-// of the filesystem backend that openvox-ca itself accepts.
+// of the filesystem backend that openvox-ca itself accepts, and that the
+// postinstall's copy, which decides whether replacing openvox-ca on the deb
+// enables first-boot, matches first-boot's (verifyPostinstallBackendAliasesIn).
 //
 // Provisioning re-implements, in shell, a classification the product already
 // owns. The copy started out narrower than the original -- it matched
 // "filesystem" and nothing else -- so a config saying `storage_backend: local`
 // was a perfectly ordinary filesystem deployment to the server and a hard
-// refusal to the oneshot. Because that oneshot is RequiredBy=openvox-ca.service,
+// refusal to the oneshot. Because that oneshot is RequiredBy=vx-cadno.service,
 // the refusal stopped the service too: a correctly configured host that would
 // not boot.
 //
@@ -1584,7 +1587,50 @@ func verifyBackendAliases() error {
 	if err != nil {
 		return err
 	}
-	return verifyBackendAliasesIn(script, spec)
+	if err := verifyBackendAliasesIn(script, spec); err != nil {
+		return err
+	}
+	postinst, err := os.ReadFile(postinstallPath)
+	if err != nil {
+		return err
+	}
+	return verifyPostinstallBackendAliasesIn(script, postinst)
+}
+
+// verifyPostinstallBackendAliasesIn asserts that the postinstall's copy of the
+// list is first-boot's. Replacing openvox-ca on the deb, the postinstall
+// enables first-boot only for a backend first-boot accepts (#738), so a
+// spelling one accepts and the other does not either enables a oneshot that
+// refuses, stopping vx-cadno.service with it, or leaves disabled one that
+// would have run.
+func verifyPostinstallBackendAliasesIn(firstBoot, postinst []byte) error {
+	set := func(path string, script []byte) (map[string]bool, error) {
+		m := shellBackendAliasesRE.FindSubmatch(script)
+		if m == nil {
+			return nil, fmt.Errorf("%s no longer sets FILESYSTEM_BACKEND_ALIASES=\"...\", so its "+
+				"spellings of the filesystem backend can no longer be compared", path)
+		}
+		out := map[string]bool{}
+		for _, a := range strings.Fields(string(m[1])) {
+			out[a] = true
+		}
+		return out, nil
+	}
+	want, err := set(firstBootScriptPath, firstBoot)
+	if err != nil {
+		return err
+	}
+	got, err := set(postinstallPath, postinst)
+	if err != nil {
+		return err
+	}
+	if !maps.Equal(want, got) {
+		return fmt.Errorf("%s's FILESYSTEM_BACKEND_ALIASES is %v and %s's is %v; replacing openvox-ca, "+
+			"the postinstall would enable first-boot for a backend it refuses, or leave it disabled "+
+			"for one it accepts. Make them the same", postinstallPath, slices.Sorted(maps.Keys(got)),
+			firstBootScriptPath, slices.Sorted(maps.Keys(want)))
+	}
+	return nil
 }
 
 func verifyBackendAliasesIn(script, spec []byte) error {
@@ -1637,7 +1683,7 @@ func verifyBackendAliasesIn(script, spec []byte) error {
 	if len(missing) > 0 {
 		return fmt.Errorf("openvox-ca accepts %v as the filesystem backend but %s does not, so a host "+
 			"configured that way is a filesystem deployment to the server and a hard refusal to "+
-			"provisioning -- and because the oneshot is RequiredBy=openvox-ca.service, the service "+
+			"provisioning -- and because the oneshot is RequiredBy=vx-cadno.service, the service "+
 			"will not start either. Add them to FILESYSTEM_BACKEND_ALIASES",
 			missing, firstBootScriptPath)
 	}
@@ -3340,7 +3386,7 @@ func distVariants() []distVariantSpec {
 // install has a unit that matches this build's notification behaviour (see
 // docs/systemd.md). Named once: the same string is the name under
 // packaging/systemd/ and the name inside the tarball.
-const distUnitFile = "openvox-ca.service"
+const distUnitFile = "vx-cadno.service"
 
 // The unit under packaging/systemd/ is a template, not an installable file:
 // its ExecStart names unitBindirPlaceholder, which is substituted per channel.
@@ -3442,7 +3488,7 @@ func buildDistVariant(distDir, ver string, v distVariantSpec) (string, error) {
 
 // Dist cross-compiles release artifacts for all supported platforms and writes
 // them to dist/. Each artifact is a .tar.gz containing vx-cadno,
-// vx-cadno-ctl, and the systemd unit openvox-ca.service (see
+// vx-cadno-ctl, and the systemd unit vx-cadno.service (see
 // docs/systemd.md). A SHA-256 checksums.txt is also written to dist/.
 //
 // Artifacts produced (VERSION is the internal/version constant):
@@ -3536,7 +3582,7 @@ func (Build) DistVariant(name string) error {
 	return fmt.Errorf("unknown dist variant %q (known: %s)", name, strings.Join(known, ", "))
 }
 
-// Unit renders the systemd unit template to dist/openvox-ca.service for the
+// Unit renders the systemd unit template to dist/vx-cadno.service for the
 // given bindir, so a from-source install has an installable unit without
 // building a release tarball to get one.
 //
@@ -3618,7 +3664,7 @@ func writeRenderedUnit(distDir, bindir string) (string, string, error) {
 // tarballs already in dist/, and writes them beside those tarballs.
 //
 // It does NOT build binaries, and that is the whole point of it. The binaries
-// inside openvox-ca_VER_amd64.deb are byte-for-byte the ones inside
+// inside vx-cadno_VER_amd64.deb are byte-for-byte the ones inside
 // vx-cadno_VER_linux_amd64.tar.gz, because they are literally taken out of
 // it. A package is therefore never a second compilation of the same source
 // that might differ from the artefact that was tested, checksummed and
@@ -3632,10 +3678,10 @@ func writeRenderedUnit(distDir, bindir string) (string, string, error) {
 // distVariantSpec.packaged.
 //
 // The filenames are nfpm's conventional ones, which is what apt and dnf
-// expect: openvox-ca_VER-1_amd64.deb, openvox-ca-VER-1.x86_64.rpm. They carry no
+// expect: vx-cadno_VER-1_amd64.deb, vx-cadno-VER-1.x86_64.rpm. They carry no
 // variant name, and nothing downstream should try to derive one from them. A
 // pre-release keeps nfpm's tilde in the filename as well as the version
-// (openvox-ca_1.0.0~alpha1-1_amd64.deb); the GitHub release publishes it with a
+// (vx-cadno_1.0.0~alpha1-1_amd64.deb); the GitHub release publishes it with a
 // dot instead -- see packageFileNameRE.
 func (Build) Packages() error {
 	return buildPackagesInto("dist")
@@ -3786,7 +3832,7 @@ func buildVariantPackages(distDir, ver string, v distVariantSpec) ([]string, err
 	if err != nil {
 		return nil, err
 	}
-	stagedUnit := filepath.Join(stage, "openvox-ca.service.pkg")
+	stagedUnit := filepath.Join(stage, "vx-cadno.service.pkg")
 	if err := os.WriteFile(stagedUnit, unit, 0644); err != nil {
 		return nil, err
 	}
@@ -3801,9 +3847,12 @@ func buildVariantPackages(distDir, ver string, v distVariantSpec) ([]string, err
 	}
 	env := map[string]string{
 		"PKG_VERSION": ver,
-		"PKG_ARCH":    goarch,
-		"PKG_STAGE":   stage,
-		"PKG_UNIT":    stagedUnit,
+		// The version as rpm spells it, for a versioned dependency, where a
+		// pre-release's hyphen would end the version and start the release.
+		"PKG_RPM_VERSION": rpmVersion(ver),
+		"PKG_ARCH":        goarch,
+		"PKG_STAGE":       stage,
+		"PKG_UNIT":        stagedUnit,
 	}
 
 	cfg, err := nfpm.ParseFileWithEnvMapping(filepath.Join("packaging", "nfpm.yaml"), func(k string) string {
@@ -3894,6 +3943,23 @@ func checkPackageFileName(name string) error {
 		"choose a version without the character, or teach that job to map it", name)
 }
 
+// rpmVersion spells a semantic version as nfpm writes an rpm's own Version
+// tag: the pre-release after a tilde, so that it sorts before the release, with
+// its own hyphens made underscores, since rpm reads a hyphen as the start of
+// the release. 1.0.0-beta2 becomes 1.0.0~beta2, and 1.0.0-beta2-dev becomes
+// 1.0.0~beta2_dev. A versioned dependency on the package needs the same
+// spelling, or it names a different version.
+func rpmVersion(ver string) string {
+	ver, meta, hasMeta := strings.Cut(ver, "+")
+	if base, pre, ok := strings.Cut(ver, "-"); ok {
+		ver = base + "~" + strings.ReplaceAll(pre, "-", "_")
+	}
+	if hasMeta {
+		ver += "+" + meta
+	}
+	return ver
+}
+
 // variantGOARCH recovers a variant's target architecture from its build
 // environment, so the packages are described by the same value that compiled
 // the binaries they contain rather than by a second mapping off the variant
@@ -3953,7 +4019,7 @@ func verifyPackagesWritten(written []string, wantPerFormat int) error {
 }
 
 // docTreeEntries are the documentation paths a package installs under
-// /usr/share/doc/openvox-ca, with the repository's own layout preserved so a
+// /usr/share/doc/vx-cadno, with the repository's own layout preserved so a
 // relative link between two documents still resolves once installed.
 var docTreeEntries = []string{"LICENSE", "README.md", "docs"}
 
@@ -4117,7 +4183,7 @@ func gitListFiles(args []string) (string, error) {
 // `git ls-files` exits 0 and prints nothing when it matches nothing, so a
 // pathspec that stopped matching -- docs/ renamed, this target run from a
 // subdirectory -- would otherwise stage an empty tree and package a
-// /usr/share/doc/openvox-ca holding no documentation at all, silently.
+// /usr/share/doc/vx-cadno holding no documentation at all, silently.
 //
 // Split out from stageDocTree so it can be exercised without renaming
 // directories in the working tree: the enumeration is the hard part to
@@ -4158,7 +4224,7 @@ func copyStagedFile(src, dst string) error {
 	// whatever it points AT into the staged tree -- a credentials file on the
 	// build host, or /proc/self/environ, which in the release job holds that
 	// job's environment -- and it would land as an ordinary 0644 file inside
-	// /usr/share/doc/openvox-ca in every published .deb and .rpm.
+	// /usr/share/doc/vx-cadno in every published .deb and .rpm.
 	//
 	// It is also close to invisible in review: a symlink appears in a diff as a
 	// one-line path, not as the content it will pull in.
@@ -4230,7 +4296,7 @@ func stagedFileKind(m os.FileMode) string {
 // 0750 and under 0077 they came out 0700. Those modes reach the package:
 // packaging/nfpm.yaml declares the documentation tree as a `type: tree` with no
 // file_info block, and nfpm's tree walk takes each entry's mode from disk. The
-// result is a package whose /usr/share/doc/openvox-ca is unreadable to non-root
+// result is a package whose /usr/share/doc/vx-cadno is unreadable to non-root
 // -- the documentation the package exists to ship -- on one build host and not
 // on another, from one commit.
 //

@@ -978,7 +978,7 @@ var _ = Describe("loadServerConfig unknown keys", func() {
 		Expect(cfg.ServingCert).NotTo(BeNil(), "the baked file sets serving_cert; nil means it was not read")
 		// Not `puppet`: that is a name on the certificate, but as the certname
 		// it would take the inventory slot a migrated Puppet server holds.
-		Expect(cfg.ServingCert.Certname).To(Equal("openvox-ca"))
+		Expect(cfg.ServingCert.Certname).To(Equal("vx-cadno"))
 		Expect(cfg.ServingCert.Names).To(ContainElement("puppet"))
 
 		// And past decoding: the validation the server runs at startup, against

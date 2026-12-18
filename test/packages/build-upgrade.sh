@@ -9,7 +9,7 @@
 # tested. So the packages built here differ from the real ones in exactly three
 # ways: the version's patch number is one higher, packaging/config/config.yaml
 # gains a comment line, and the header the deb's postinstall renders into
-# /etc/default/openvox-ca gains one too. The last is the same argument for ucf:
+# /etc/default/vx-cadno gains one too. The last is the same argument for ucf:
 # an upgrade that renders the same file never reaches ucf's conflict handling,
 # which is where an operator's edit is kept or lost.
 #
@@ -69,11 +69,11 @@ grep -q "^const Version = \"$next\"\$" "$src/internal/version/version.go"
 printf '\n# Changed by test/packages/build-upgrade.sh so the upgrade has a new default.\n' \
     >>"$src/packaging/config/config.yaml"
 postinstall=$src/packaging/scripts/postinstall
-sed -i.orig 's|"# See /usr/share/doc/openvox-ca/docs/systemd.md." &&|"# See /usr/share/doc/openvox-ca/docs/systemd.md." "# Changed by test/packages/build-upgrade.sh." \&\&|' \
+sed -i.orig 's|"# See /usr/share/doc/vx-cadno/docs/systemd.md." &&|"# See /usr/share/doc/vx-cadno/docs/systemd.md." "# Changed by test/packages/build-upgrade.sh." \&\&|' \
     "$postinstall"
 rm -f "$postinstall.orig"
 if ! grep -q '"# Changed by test/packages/build-upgrade.sh."' "$postinstall"; then
-    printf 'could not change the header postinstall renders into /etc/default/openvox-ca\n' >&2
+    printf 'could not change the header postinstall renders into /etc/default/vx-cadno\n' >&2
     exit 1
 fi
 

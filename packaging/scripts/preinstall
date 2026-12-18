@@ -27,13 +27,13 @@
 #
 # groupadd/useradd rather than systemd-sysusers: the sysusers declaration is in
 # the payload, which is not on disk yet. The arguments match
-# packaging/sysusers/openvox-ca.conf and the postinstall's own fallback, and
+# packaging/sysusers/vx-cadno.conf and the postinstall's own fallback, and
 # magefile_test.go asserts all three create the same account.
 
 set -u
 
 warn() {
-	echo "openvox-ca: WARNING: $*" >&2
+	echo "vx-cadno: WARNING: $*" >&2
 }
 
 # rpm passes 1 on install and 2 on upgrade; both want the account to exist,

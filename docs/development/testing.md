@@ -526,7 +526,8 @@ container booted with systemd as PID 1: `debian:trixie` for the deb and UBI 10
 the packages from the installed state. The CA must answer TLS verified through
 the `certs/ca.pem` the package linked, a CA placed before install must come
 through byte-identical, and each format's lifecycle (takeover, upgrade,
-remove, purge, the environment file) must behave as
+remove, purge, the environment file, and replacing an openvox-ca v1.0.0-beta1
+install) must behave as
 [docs/systemd.md](../systemd.md#installing-from-a-package) describes.
 `test/packages/install-verify.sh` holds every assertion and says why each one
 is there.
@@ -541,12 +542,16 @@ $ mage build:distVariant linux_amd64
 $ mage build:distVariant linux_arm64
 $ mage build:packages
 $ test/packages/build-upgrade.sh dist/upgrade
+$ test/packages/fetch-replaced.sh dist/replaced
 $ test/packages/install-verify.sh deb dist   # or rpm
 ```
 
 It installs the package for the Docker engine's own architecture.
 `build-upgrade.sh` builds the newer packages the upgrade cases install, from
 `HEAD` in a temporary worktree, so commit packaging changes before running it.
+`fetch-replaced.sh` downloads the openvox-ca v1.0.0-beta1 packages from that
+release, checked against digests pinned in the script, for the scenarios that
+install this build over them.
 The output is TAP. A scenario with a failure prints the journal of both units
 before its container is removed, and a container whose systemd never boots
 prints its own log.

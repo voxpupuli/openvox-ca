@@ -1,8 +1,8 @@
 #!/bin/sh
 #
 # First-boot provisioning for a packaged openvox-ca, installed as
-# /usr/libexec/openvox-ca/first-boot and run only by
-# openvox-ca-first-boot.service. Not an operator entry point: it takes no
+# /usr/libexec/vx-cadno/first-boot and run only by
+# vx-cadno-first-boot.service. Not an operator entry point: it takes no
 # arguments, and everything it decides it decides from the filesystem.
 #
 # Every step is guarded on absence, so it adopts rather than replaces: nothing
@@ -14,7 +14,7 @@
 # That is the point; it is what makes an install on a host with an existing
 # cadir produce a service that starts.
 #
-# It runs BEFORE openvox-ca.service, never alongside it. That ordering is not
+# It runs BEFORE vx-cadno.service, never alongside it. That ordering is not
 # tidiness: this script writes to the configured storage backend directly, and
 # the packages default to the filesystem backend, which coordinates no writes
 # across processes on different hosts and cannot append to the inventory
@@ -23,9 +23,9 @@
 
 set -eu
 
-warn() { echo "openvox-ca first-boot: WARNING: $*" >&2; }
-info() { echo "openvox-ca first-boot: $*" >&2; }
-fail() { echo "openvox-ca first-boot: ERROR: $*" >&2; exit 1; }
+warn() { echo "vx-cadno first-boot: WARNING: $*" >&2; }
+info() { echo "vx-cadno first-boot: $*" >&2; }
+fail() { echo "vx-cadno first-boot: ERROR: $*" >&2; exit 1; }
 
 # refuse_retired_env stops provisioning while the environment sets a non-empty
 # variable under the prefix v1.0.0-beta2 retired. openvox-ca refuses one, and
@@ -58,14 +58,14 @@ refuse_retired_env() {
 	done
 	[ -n "$retired" ] || return 0
 	fail "the environment sets$retired, which is no longer read: v1.0.0-beta2 renamed the
-${OLD_ENV_PREFIX}* variables to VX_CADNO_* (see /usr/share/doc/openvox-ca/docs/upgrading.md).
+${OLD_ENV_PREFIX}* variables to VX_CADNO_* (see /usr/share/doc/vx-cadno/docs/upgrading.md).
 Nothing has been provisioned. Rename them wherever they are set -- a drop-in for
-openvox-ca-first-boot.service, or the package's environment file:
+vx-cadno-first-boot.service, or the package's environment file:
 $renames
 
 then start both units again:
 
-    systemctl restart openvox-ca-first-boot openvox-ca"
+    systemctl restart vx-cadno-first-boot vx-cadno"
 }
 
 # The two roots. Both are overridable from the environment so this script can
@@ -73,8 +73,8 @@ then start both units again:
 # "first-boot's certname allow-list" specs run the functions below directly,
 # and "first-boot's provisioning steps" drives the whole script this way.
 # Nothing in the packages sets either. The unit's only environment is the
-# install-time file -- /etc/sysconfig/openvox-ca on EL, which provisioning
-# writes, or /etc/default/openvox-ca on Debian, which the package renders --
+# install-time file -- /etc/sysconfig/vx-cadno on EL, which provisioning
+# writes, or /etc/default/vx-cadno on Debian, which the package renders --
 # holding VX_CADNO_CERTNAME and VX_CADNO_PUPPET_SERVER and nothing else,
 # and RUNTIME_DIRECTORY; so an installed system takes the defaults.
 SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
@@ -281,11 +281,11 @@ and provisioning guesses the shipped defaults when it cannot tell, so it refuses
 has one, whatever else the file says. Rewrite that flow mapping or merge key as plain top-level
 entries, cadir and storage_backend among them, then start both units again:
 
-    systemctl restart openvox-ca-first-boot openvox-ca
+    systemctl restart vx-cadno-first-boot vx-cadno
 
 or do the provisioning yourself and disable the oneshot:
 
-    systemctl disable --now openvox-ca-first-boot"
+    systemctl disable --now vx-cadno-first-boot"
 	fi
 	if [ -e "$CONFIG" ] && [ ! -r "$CONFIG" ]; then
 		fail "$CONFIG exists but is not readable by $(id -un).
@@ -298,7 +298,7 @@ key it never asked for.
 Fix the ownership or the mode, then start again:
 
     chown root:puppet $CONFIG && chmod 0640 $CONFIG
-    systemctl restart openvox-ca-first-boot openvox-ca"
+    systemctl restart vx-cadno-first-boot vx-cadno"
 	fi
 }
 
@@ -310,7 +310,7 @@ Fix the ownership or the mode, then start again:
 #
 # VX_CADNO_CADIR is read first because the server reads it first: config.go
 # lets it override whatever the file said. A drop-in that moves the cadir for
-# openvox-ca.service and not for this one is precisely the two-CA split the
+# vx-cadno.service and not for this one is precisely the two-CA split the
 # paragraph above is about, so provisioning has to see the same layers.
 CADIR="${VX_CADNO_CADIR:-$(read_config_key cadir)}"
 if [ -z "$CADIR" ]; then
@@ -337,7 +337,7 @@ cadir at the start of a line, with a plain or quoted value on that line -- cadir
 If that line does not set cadir at all, write it out anyway: the shipped default is
 cadir: $SSLDIR/ca. Then start both units again:
 
-    systemctl restart openvox-ca-first-boot openvox-ca"
+    systemctl restart vx-cadno-first-boot vx-cadno"
 	fi
 	CADIR="$SSLDIR/ca"
 fi
@@ -358,14 +358,24 @@ NODE_TTL=43800h
 # Left behind when the certname could not be resolved to anything an agent
 # could use. Outside the CA directory on purpose -- the storage backend owns
 # that tree, and this is a note to a human.
-UNRESOLVED_MARKER="$SSLDIR/openvox-ca-certname-unresolved"
+UNRESOLVED_MARKER="$SSLDIR/vx-cadno-certname-unresolved"
 
 # The stable paths the packaged configuration names for the server's own
 # keypair. They are aliases for this host's credential, which is named after
 # the certname and so cannot be written into a file the package ships. See
 # link_serving_credential.
-SERVING_CERT="$SSLDIR/certs/openvox-ca-server.pem"
-SERVING_KEY="$SSLDIR/private_keys/openvox-ca-server.pem"
+SERVING_CERT="$SSLDIR/certs/vx-cadno-server.pem"
+SERVING_KEY="$SSLDIR/private_keys/vx-cadno-server.pem"
+
+# The names openvox-ca's package gave the same two links, before the rename
+# (#738). A host it provisioned keeps them: the upgrade moves its config.yaml
+# without changing it, so tls_cert and tls_key still point there. So the links
+# follow the configuration -- see choose_serving_names -- and a re-mint on such
+# a host relinks the names its server reads rather than creating two it does
+# not. Reserved below for the same reason as the new names.
+OLD_SERVING_NAME=openvox-ca-server
+OLD_SERVING_CERT="$SSLDIR/certs/$OLD_SERVING_NAME.pem"
+OLD_SERVING_KEY="$SSLDIR/private_keys/$OLD_SERVING_NAME.pem"
 
 # Basenames this script creates under certs/ or private_keys/ that are NOT a
 # node's certificate. A certname equal to one of them collides: step 3 writes
@@ -378,7 +388,7 @@ SERVING_KEY="$SSLDIR/private_keys/openvox-ca-server.pem"
 # looks for the CA certificate, and a host named `ca` is ordinary in a Puppet
 # estate -- it is what `hostname -s` returns for ca.example.com, so tier 3
 # reaches this without anyone typing it.
-RESERVED_CERTNAMES="ca openvox-ca-server"
+RESERVED_CERTNAMES="ca $OLD_SERVING_NAME vx-cadno-server"
 
 # -- The certificate name ----------------------------------------------------
 
@@ -454,8 +464,8 @@ puppet_conf_certname() {
 resolve_certname() {
 	# 1. An explicit answer. VX_CADNO_CERTNAME is the operator's override,
 	#    set through a systemd drop-in (Environment= or EnvironmentFile=) or
-	#    recorded in the install-time file (/etc/sysconfig/openvox-ca on EL,
-	#    /etc/default/openvox-ca from debconf on Debian), which outranks a
+	#    recorded in the install-time file (/etc/sysconfig/vx-cadno on EL,
+	#    /etc/default/vx-cadno from debconf on Debian), which outranks a
 	#    drop-in's Environment= when both set it;
 	#    puppet.conf is the answer a host running an agent has already given.
 	#    Neither is second-guessed for reachability: an explicit name is taken
@@ -466,11 +476,11 @@ resolve_certname() {
 	#    mistake in a file someone wrote by hand, and silently provisioning
 	#    under a different name than the one they set would hide it.
 	if [ -n "${VX_CADNO_CERTNAME:-}" ]; then
-		# Said, because on EL it is usually /etc/sysconfig/openvox-ca that set
+		# Said, because on EL it is usually /etc/sysconfig/vx-cadno that set
 		# it, an earlier provisioning's record that outranks puppet.conf and
 		# the host's name from then on. To stderr: this runs in a command
 		# substitution, and stdout is the answer.
-		info "taking the name from VX_CADNO_CERTNAME (/etc/sysconfig/openvox-ca, /etc/default/openvox-ca or a drop-in)"
+		info "taking the name from VX_CADNO_CERTNAME (/etc/sysconfig/vx-cadno, /etc/default/vx-cadno or a drop-in)"
 		is_safe_certname "$VX_CADNO_CERTNAME" ||
 			fail "VX_CADNO_CERTNAME=\"$VX_CADNO_CERTNAME\" is not a usable certificate name.
 Names may contain only letters, digits, dots, dashes and underscores, and may not begin with a dash."
@@ -499,9 +509,9 @@ Names may contain only letters, digits, dots, dashes and underscores, and may no
 		warn "this host has no fully qualified domain name; openvox-ca will be provisioned as \"$name\"."
 		warn "Agents configured with a dotted server name will not accept it. To re-mint under the"
 		warn "right name: set the name in /etc/puppetlabs/puppet/puppet.conf or in a drop-in for"
-		warn "openvox-ca-first-boot.service, remove $SSLDIR/certs/$name.pem,"
+		warn "vx-cadno-first-boot.service, remove $SSLDIR/certs/$name.pem,"
 		warn "$SSLDIR/private_keys/$name.pem and the two serving-credential links"
-		warn "$SERVING_CERT and $SERVING_KEY, then 'systemctl restart openvox-ca-first-boot'."
+		warn "$SERVING_CERT and $SERVING_KEY, then 'systemctl restart vx-cadno-first-boot'."
 		echo "$name"
 		return 0
 	fi
@@ -580,12 +590,12 @@ ensure_ssl_tree() {
 	#
 	#   $SSLDIR             crl.pem (link_ca_material) and the
 	#                       unresolved-certname marker (write_unresolved_marker)
-	#   $SSLDIR/certs       $NAME.pem, ca.pem, openvox-ca-server.pem
-	#   $SSLDIR/private_keys $NAME.pem, openvox-ca-server.pem
+	#   $SSLDIR/certs       $NAME.pem, ca.pem, the serving link ($SERVING_CERT)
+	#   $SSLDIR/private_keys $NAME.pem, the serving link ($SERVING_KEY)
 	#
 	# public_keys is created above because it is part of puppet's layout, and
 	# is deliberately NOT checked: nothing this script writes lands there, and
-	# because `fail` exits 1 and the oneshot is RequiredBy=openvox-ca.service, a
+	# because `fail` exits 1 and the oneshot is RequiredBy=vx-cadno.service, a
 	# root-owned public_keys/ would hard-stop the CA over a directory nothing
 	# touches. $SSLDIR itself was the other half of the same mismatch -- it was
 	# not checked, and a non-writable one reaches exactly the bare
@@ -620,7 +630,7 @@ not own. Two ways forward:
   Hand the tree to \`puppet\`, then start again:
 
     chown puppet:puppet $SSLDIR $SSLDIR/certs $SSLDIR/private_keys
-    systemctl restart openvox-ca-first-boot
+    systemctl restart vx-cadno-first-boot
 
   Only the directories change owner, but owning them is owning the right to replace what is in
   them -- including $SSLDIR/certs/ca.pem, the CA certificate a root-running agent on this host
@@ -644,7 +654,7 @@ not own. Two ways forward:
 # The spellings openvox-ca itself accepts for the filesystem backend, from
 # ParseBackendKind in internal/storage/spec.go. Refusing one the server accepts
 # would stop a service that is configured perfectly well -- and because the
-# oneshot is RequiredBy=openvox-ca.service, refusing it stops the service too.
+# oneshot is RequiredBy=vx-cadno.service, refusing it stops the service too.
 # `mage dev:check` compares this list against the Go one (verifyBackendAliases),
 # so the copy cannot quietly fall behind the original.
 FILESYSTEM_BACKEND_ALIASES="filesystem file fs disk local"
@@ -665,11 +675,11 @@ Provisioning only supports the filesystem backend and will not assume this line 
 storage_backend at the start of a line, with a plain or quoted value on that line -- if that
 line does not set it at all, storage_backend: filesystem -- then start both units again:
 
-    systemctl restart openvox-ca-first-boot openvox-ca
+    systemctl restart vx-cadno-first-boot vx-cadno
 
 or disable provisioning and bootstrap by hand:
 
-    systemctl disable --now openvox-ca-first-boot"
+    systemctl disable --now vx-cadno-first-boot"
 	fi
 	want=$(printf '%s\n' "${backend:-filesystem}" | tr '[:upper:]' '[:lower:]')
 	for alias in $FILESYSTEM_BACKEND_ALIASES; do
@@ -688,13 +698,13 @@ which one agents should trust.
 
 Create the CA certificate and key in that store yourself, then start the service:
 
-  systemctl disable --now openvox-ca-first-boot
+  systemctl disable --now vx-cadno-first-boot
   vx-cadno-ctl setup   # against your configured backend, per
-                         # /usr/share/doc/openvox-ca/docs/storage-backends.md, which this
+                         # /usr/share/doc/vx-cadno/docs/storage-backends.md, which this
                          # package installs
 
-and supply the credential the shipped configuration names -- $SSLDIR/certs/openvox-ca-server.pem
-and $SSLDIR/private_keys/openvox-ca-server.pem -- or point tls_cert and tls_key at your own."
+and supply the credential the configuration names -- $SERVING_CERT
+and $SERVING_KEY -- or point tls_cert and tls_key at your own."
 }
 
 # 2. The CA itself, unless one is already there. ca_crt.pem is the filesystem
@@ -740,7 +750,7 @@ has_generate_subcommand() {
 # the same thing and failed open on the second run: the first run bootstrapped
 # the CA before the guard fired, so every later run observed a CA already
 # present, read that as a takeover, and adopted the very credential the first
-# run refused. A plain `systemctl restart openvox-ca-first-boot` -- which every
+# run refused. A plain `systemctl restart vx-cadno-first-boot` -- which every
 # other remedy in this script ends with -- was enough to defeat it.
 #
 # Compared by content, not just by name: a host whose agent certname matches a
@@ -817,10 +827,10 @@ the CA this service should use:
 
   Use the existing CA -- point cadir in $CONFIG at it, make that directory writable for both units
   with a drop-in (unit files are replaced on every package upgrade, so do not edit them), $discard
-  'systemctl restart openvox-ca-first-boot':
+  'systemctl restart vx-cadno-first-boot':
 
-    systemctl edit openvox-ca              # add the two lines below
-    systemctl edit openvox-ca-first-boot   # and the same two here
+    systemctl edit vx-cadno              # add the two lines below
+    systemctl edit vx-cadno-first-boot   # and the same two here
 
         [Service]
         ReadWritePaths=<the existing CA's directory>
@@ -845,7 +855,7 @@ offline. Every openvox-ca that ships this script has one, so the likely cause is
 pair -- an older binary left on PATH by a tarball install, or a partial upgrade -- rather than
 a missing feature. The CA in $CADIR is bootstrapped and intact; what is missing is only the
 node certificate. Either install a matching openvox-ca and re-run 'systemctl restart
-openvox-ca-first-boot', or supply the credential out of band as $cert and $key."
+vx-cadno-first-boot', or supply the credential out of band as $cert and $key."
 	fi
 
 	info "minting a node certificate for \"$NAME\""
@@ -914,12 +924,12 @@ link_serving_credential() {
 }
 
 # 6. Tell record-environment, which runs after this as root, that this run is
-#    the one whose name is worth recording. It writes /etc/sysconfig/openvox-ca
+#    the one whose name is worth recording. It writes /etc/sysconfig/vx-cadno
 #    on EL; see that script for what it records and why it runs as root.
 #
 #    Only on the run that created the serving link, so the marker appears once
 #    per provisioning and never on the reboots in between; record-environment's
-#    own record under /var/lib/openvox-ca is what makes the file once per
+#    own record under /var/lib/vx-cadno is what makes the file once per
 #    host, since a re-mint is another run that creates the link. And only
 #    for a name from an explicit tier or a usable FQDN: the short-hostname and
 #    localhost tiers are failure states, their warnings tell the operator to
@@ -939,7 +949,7 @@ mark_serving_credential_linked() {
 	# exits the shell before `|| warn` can run.
 	printf '' >"$RUNTIME_DIRECTORY/serving-credential-linked" || warn \
 		"could not leave a marker in $RUNTIME_DIRECTORY, so this run's name will not be recorded" \
-		"in /etc/sysconfig/openvox-ca. openvox-ca serves without it."
+		"in /etc/sysconfig/vx-cadno. openvox-ca serves without it."
 }
 
 # name_is_explicit reports whether resolve_certname answered from tier 1. It
@@ -984,13 +994,13 @@ write_unresolved_marker() {
 		"To fix it, give the host a resolvable name (or set certname in" \
 		"/etc/puppetlabs/puppet/puppet.conf), then start again from an empty $CADIR:" \
 		"" \
-		"    systemctl stop openvox-ca" \
+		"    systemctl stop vx-cadno" \
 		"    rm -rf $CADIR" \
 		"    rm -f $SSLDIR/certs/$NAME.pem $SSLDIR/private_keys/$NAME.pem" \
 		"    rm -f $SSLDIR/certs/ca.pem $SSLDIR/crl.pem" \
-		"    rm -f $SSLDIR/certs/openvox-ca-server.pem $SSLDIR/private_keys/openvox-ca-server.pem" \
+		"    rm -f $SERVING_CERT $SERVING_KEY" \
 		"    rm -f $UNRESOLVED_MARKER" \
-		"    systemctl restart openvox-ca-first-boot openvox-ca" \
+		"    systemctl restart vx-cadno-first-boot vx-cadno" \
 		"" \
 		"That list is exactly what this run created. Anything else under certs/ or private_keys/" \
 		"belongs to something this package did not install -- an agent's own credential, most" \
@@ -999,11 +1009,21 @@ write_unresolved_marker() {
 		"Re-minting replaces the CA certificate and key, so every certificate openvox-ca has already" \
 		"issued stops being trusted." \
 		"On a host that has served agents, migrate instead -- see" \
-		"/usr/share/doc/openvox-ca/docs/migrating-from-puppet-server.md, which this package installs." \
+		"/usr/share/doc/vx-cadno/docs/migrating-from-puppet-server.md, which this package installs." \
 		>"$UNRESOLVED_MARKER" || warn \
 		"could not write $UNRESOLVED_MARKER. openvox-ca has been provisioned under the name" \
 		"\"localhost\", which no agent can use; see the openvox-ca documentation for how to re-mint" \
 		"it under a resolvable name."
+}
+
+# choose_serving_names keeps the old link names where the configuration's
+# tls_cert names the old certificate link. Read with read_config_key, so a value
+# it declines leaves the new names, which is what the shipped file names.
+choose_serving_names() {
+	if [ "$(read_config_key tls_cert)" = "$OLD_SERVING_CERT" ]; then
+		SERVING_CERT=$OLD_SERVING_CERT
+		SERVING_KEY=$OLD_SERVING_KEY
+	fi
 }
 
 # -- Run ---------------------------------------------------------------------
@@ -1018,13 +1038,16 @@ refuse_retired_env
 # that is simply incomplete. The two have different remedies, which is why
 # this check exists rather than letting the later one speak.
 for bin in "$SERVICE_BIN" "$CTL_BIN"; do
-	[ -x "$bin" ] || fail "$bin is missing or not executable; the openvox-ca package is incomplete."
+	[ -x "$bin" ] || fail "$bin is missing or not executable; the vx-cadno package is incomplete."
 done
 
 # Before any guard consults it. CADIR was resolved at load time from a file
 # this may find unreadable, so the check has to come before the steps act on
 # that value, and its message has to name the file rather than the symptom.
 require_readable_config
+
+# Before resolve_certname, whose warnings name the links.
+choose_serving_names
 
 NAME="$(resolve_certname)"
 
@@ -1043,7 +1066,7 @@ Provisioning under it would leave that path holding a node certificate where eve
 host looks for the CA certificate.
 
 Set a different name -- certname in /etc/puppetlabs/puppet/puppet.conf, or VX_CADNO_CERTNAME in
-a drop-in for openvox-ca-first-boot.service -- and run 'systemctl restart openvox-ca-first-boot'.
+a drop-in for vx-cadno-first-boot.service -- and run 'systemctl restart vx-cadno-first-boot'.
 The fully qualified name is the right answer where there is one. Reserved names: $RESERVED_CERTNAMES"
 fi
 

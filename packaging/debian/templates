@@ -1,4 +1,4 @@
-Template: openvox-ca/ca-name
+Template: vx-cadno/ca-name
 Type: string
 Default:
 Description: Certificate name for this host:
@@ -16,18 +16,19 @@ Description: Certificate name for this host:
  not made an administrator: it cannot sign, revoke or clean until
  puppet_server in /etc/vx-cadno/config.yaml names it.
 
-Template: openvox-ca/ca-name-invalid
+Template: vx-cadno/ca-name-invalid
 Type: error
 Description: Unusable certificate name
  "${name}" cannot be used as a certificate name. A name may contain only
  letters, digits, dots, dashes and underscores, and may not begin with a dash.
- "ca" and "openvox-ca-server" are reserved: the package uses them for aliases.
+ "ca", "vx-cadno-server" and "openvox-ca-server" are reserved: the package
+ uses them for aliases.
 
-Template: openvox-ca/purge_ca_data
+Template: vx-cadno/purge_ca_data
 Type: boolean
 Default: false
 Description: Delete the CA key, certificate and issuance records?
- Purging openvox-ca can also delete /etc/puppetlabs/puppet/ssl/ca, along with
+ Purging vx-cadno can also delete /etc/puppetlabs/puppet/ssl/ca, along with
  the links provisioning created to it. That directory holds the CA private key
  and certificate, and the record of every certificate issued and revoked under
  them, including any issued before openvox-ca took the directory over.

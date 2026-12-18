@@ -706,7 +706,7 @@ func provisionServingCert(ctx context.Context, myCA *ca.CA, s *servingCert) erro
 	// This runs before the listener binds, inside the window a Kubernetes
 	// startupProbe and systemd's TimeoutStartSec are both measuring. The
 	// probe's default was derived for CA.Init alone; the unit's figure counts
-	// this pass (see packaging/systemd/openvox-ca.service).
+	// this pass (see packaging/systemd/vx-cadno.service).
 	//
 	// The number of certificates a deployment configures no longer enters that
 	// window. It used to: reconciling the whole set charged startup one budget

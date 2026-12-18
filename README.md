@@ -82,7 +82,7 @@ wire-compatible with your existing Puppet/OpenVox fleet.
 - **Helm chart:** an OCI-published chart, versioned in lockstep with the server, covering dual-stack Services, TLS-passthrough Ingress and Gateway API routes, an opt-in ServiceMonitor and network policies; it derives the RBAC for managed certificates kept in Secrets from the server's own configuration; and the server's settings pass straight through to its config file, so the whole configuration reference is reachable. See [deploying with Helm](docs/helm-chart.md)
 - **Graceful shutdown:** `SIGTERM`/`SIGINT` drains in-flight requests with a configurable window (25s default) before exiting; background jobs are stopped and waited for, then deferred storage and signer cleanup always runs
 - **Configuration reload:** `SIGHUP` (or `systemctl reload`) re-reads the TLS keypair and the admin allow list without dropping connections, so renewing openvox-ca's server certificate or decommissioning a compile server needs no restart. See [reloading configuration](docs/configuration.md#reloading-configuration)
-- **systemd integration:** `Type=notify` readiness (`systemctl start` returns once the listener is actually accepting), a live status line covering the listener, CA certificate expiry and CRL freshness, watchdog keep-alives, and `systemctl reload` for TLS certificate renewal and admin allow-list changes; ships a hardened unit, rendered per channel from [one template](https://github.com/voxpupuli/openvox-ca/blob/main/packaging/systemd/openvox-ca.service) — installed by the packages, and in every release tarball ready to use. See [running under systemd](docs/systemd.md)
+- **systemd integration:** `Type=notify` readiness (`systemctl start` returns once the listener is actually accepting), a live status line covering the listener, CA certificate expiry and CRL freshness, watchdog keep-alives, and `systemctl reload` for TLS certificate renewal and admin allow-list changes; ships a hardened unit, rendered per channel from [one template](https://github.com/voxpupuli/openvox-ca/blob/main/packaging/systemd/vx-cadno.service) — installed by the packages, and in every release tarball ready to use. See [running under systemd](docs/systemd.md)
 - **FIPS-compatible:** openvox-ca's core uses the standard library only (`crypto/x509`, `net/http`); no CGO by default; FIPS build available via `GOEXPERIMENT=boringcrypto` (the optional Kubernetes export and a managed certificate stored in a Secret add the `client-go` dependency)
 - **`vx-cadno-ctl`:** operator CLI modelled on `puppetserver ca`; the [CLI command mapping](docs/migrating-from-puppet-server.md#cli-command-mapping) lists where it differs. See the [operator CLI reference](docs/operator-cli.md)
 
@@ -134,7 +134,7 @@ FIPS (`_fips`) build — plus a `.deb` and an `.rpm` for each of the two non-FIP
 SBOM pair per tarball, `checksums.txt`, and a signed provenance
 bundle (see [verifying what you downloaded](#verifying-what-you-downloaded)). Every archive
 contains both binaries (`vx-cadno`, `vx-cadno-ctl`) and the systemd unit
-`openvox-ca.service`. Asset names carry the release version, so set `VERSION` to the release you
+`vx-cadno.service`. Asset names carry the release version, so set `VERSION` to the release you
 want and download by tag. The first command below asks the GitHub API for the newest
 final release through the GitHub CLI, which must be signed in
 (`gh auth login`, or `GH_TOKEN` set) even though the repository is public; the second says so
@@ -154,11 +154,11 @@ $ tar xzf vx-cadno_${VERSION}_linux_amd64.tar.gz
 ```
 
 A package downloads and checks the same way, with one difference in its name for a
-pre-release. The version inside the package has a tilde (`1.0.0~beta1`), which sorts it
+pre-release. The version inside the package has a tilde (`1.0.0~beta2`), which sorts it
 before `1.0.0` in both `apt` and `dnf`. GitHub does not keep a `~` in an asset name, so the
 published filename has a dot there instead, and that is the name `checksums.txt` lists:
-`openvox-ca_1.0.0.beta1-1_amd64.deb`, `openvox-ca-1.0.0.beta1-1.x86_64.rpm`. A final
-release has no tilde to replace: `openvox-ca_1.0.0-1_amd64.deb`.
+`vx-cadno_1.0.0.beta2-1_amd64.deb`, `vx-cadno-1.0.0.beta2-1.x86_64.rpm`. A final
+release has no tilde to replace: `vx-cadno_1.0.0-1_amd64.deb`.
 
 v1.0.0-alpha1 is the exception: its `checksums.txt` lists the packages under their tilde
 names, so `sha256sum -c` cannot find them. For that release, compare a package's hash with
@@ -178,7 +178,7 @@ Debian and Ubuntu, `apt install` enables and starts it, so openvox-ca is serving
 when the install returns; the package may first ask which name to issue this
 host's certificate under (debconf), and it does not start where `policy-rc.d` forbids
 it, or on a host that already holds a CA or has OpenVox Server installed. On EL, `dnf
-install` installs and nothing else; `systemctl enable --now openvox-ca` creates
+install` installs and nothing else; `systemctl enable --now vx-cadno` creates
 the CA certificate and key. They create the `puppet`
 service account and use the OpenVox/Puppet layout
 (`/etc/puppetlabs/puppet/ssl`), so they coexist with an openvox-agent or
