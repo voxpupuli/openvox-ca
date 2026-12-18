@@ -29,7 +29,7 @@ services:
     # (test/contract/record reads it from here). Moving it to a new OpenVox
     # Server release means re-recording the contract: see
     # docs/development/testing.md#the-puppet-ca-api-contract.
-    image: ghcr.io/openvoxproject/openvoxserver:8.14.1-main@sha256:806c5eb471c3f1d499308d903dc84210d96b00761de481d2cc7dee380d78c152
+    image: ghcr.io/openvoxproject/openvoxserver:8.18.0-main@sha256:121bc930ff5ae9b95d07781f8c41e944ce934193de4792ca73073d604a32427c
     hostname: old-puppet
     environment:
       OPENVOXSERVER_HOSTNAME: old-puppet
