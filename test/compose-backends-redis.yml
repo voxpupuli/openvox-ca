@@ -37,7 +37,7 @@ services:
 
   # -- Redis (CA storage backend) -----------------------------------------─
   redis:
-    image: docker.io/redis:8.10.0-alpine@sha256:978f0e01593e65eed801f2402944efcd936d43b5027e4908a7897baf88ed6241
+    image: docker.io/redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     hostname: redis
     # Redis 7 default config is fine: standalone, no auth, in-memory only.
     # The integration test does not require persistence -- if the redis

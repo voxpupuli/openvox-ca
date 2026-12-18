@@ -15,7 +15,7 @@ name: openvox-ca-backends-redis-go
 
 services:
   redis:
-    image: docker.io/redis:8.10.0-alpine@sha256:978f0e01593e65eed801f2402944efcd936d43b5027e4908a7897baf88ed6241
+    image: docker.io/redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     ports:
       # Host 56379 -> container 6379, matching OPENVOX_CA_TEST_REDIS_ADDR used by
       # the mage target. Distinct from any other compose stack's mappings.
