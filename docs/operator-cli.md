@@ -799,7 +799,7 @@ podman unshare chown 65532:65532 ca-admin-out
 podman run --rm \
   -v ca-ssl:/etc/puppetlabs/puppet/ssl \
   -v "$PWD/ca-admin-out":/out:Z \
-  ghcr.io/voxpupuli/openvox-ca:1.2.3 \
+  ghcr.io/voxpupuli/vx-cadno:1.2.3 \
   generate --cadir /etc/puppetlabs/puppet/ssl/ca --certname admin-cli --ttl 8760h \
   --pp-cli-auth --key-out /out/admin-cli_key.pem > admin-cli.crt
 
@@ -836,8 +836,9 @@ from the key write to the CA directory, which is a worse place to discover it.
 Pinning an older release can also mean another uid: the unsuffixed tags up to
 v1.0.0-alpha1 are a CentOS image that runs as 1000. Read the uid of the image
 you are using with
-`podman image inspect --format '{{.Config.User}}' ghcr.io/voxpupuli/openvox-ca:<tag>`,
-and put it in the first `podman unshare chown` in place of `65532:65532`.
+`podman image inspect --format '{{.Config.User}}' <image>:<tag>`, where
+`<image>` is `ghcr.io/voxpupuli/openvox-ca` for a release up to 1.0.0-beta1
+and `ghcr.io/voxpupuli/vx-cadno` after it, and put it in the first `podman unshare chown` in place of `65532:65532`.
 The images set an entrypoint, which is why the recipe above appends
 `generate ...` rather than a shell command. And the mount
 is a dedicated directory with `:Z` rather than `$PWD` with `:z`, because `:Z`
@@ -873,7 +874,7 @@ podman inspect --format '{{index .RepoDigests 0}}' \
 
 `openvox-ca` is the container name — `compose.yml` sets none, so under compose
 it is named for the project and service; `podman ps` will tell you. The command
-prints `ghcr.io/voxpupuli/openvox-ca@sha256:…`, which goes into the `podman run`
+prints `ghcr.io/voxpupuli/vx-cadno@sha256:…`, which goes into the `podman run`
 above in place of the tag. Prefer that digest to the
 `org.opencontainers.image.version` label: the label is stamped from the git ref
 and the variant's tag suffix, so on a release it reads `v1.2.3` (or
@@ -899,14 +900,14 @@ whatever selector your own Deployment carries; the Deployment you are about to
 scale down will tell you
 (`kubectl get deploy <name> -o jsonpath='{.spec.selector.matchLabels}'`). An
 empty result means the selector matched nothing, not that there is no digest.
-Expect `ghcr.io/voxpupuli/openvox-ca@sha256:…`, usable as the Job's `image:`
+Expect `ghcr.io/voxpupuli/vx-cadno@sha256:…`, usable as the Job's `image:`
 verbatim; some runtimes report a bare `sha256:…` config id instead, which is not
 pullable. Resolve it registry-side in that case, with the tag the pod is still
 running (`kubectl get pod <name> -o jsonpath='{.spec.containers[0].image}'`):
 
 ```bash
 skopeo inspect --format '{{.Digest}}' \
-  docker://ghcr.io/voxpupuli/openvox-ca:<tag>
+  docker://ghcr.io/voxpupuli/vx-cadno:<tag>
 ```
 
 Two caveats. This asks the registry what the tag means *now*, which is the very
@@ -1257,14 +1258,15 @@ every replica first, after which there is no pod at all. Use the same one-shot
 Job recipe the [OpenBao intermediate-CA
 flow](openbao-transit.md#running-under-an-external-root-ca) uses: the same
 image, ServiceAccount and volumes as the Deployment, with the command replaced.
-Mount the configuration at `/etc/vx-cadno`, as that recipe does, rather than
-at the Deployment's `configMount`: a subcommand reads `/etc/vx-cadno/config.yaml`
-by default and refuses a file at the retired `/etc/openvox-ca`, the chart's
-default mount, unless `--config` or `VX_CADNO_CONFIG` names it. Substitute the
-chart's own names before applying it — that recipe hardcodes an
-`openvox-ca-config` ConfigMap and a cadir under
-`/etc/puppetlabs/puppet/ssl/ca`, while the chart renders those from
-`openvox-ca.fullname` and `persistence.mountPath` (`/var/lib/openvox-ca` by
+Mount the configuration at `/etc/vx-cadno`, as that recipe does: a subcommand
+reads `/etc/vx-cadno/config.yaml` by default, which is also the chart's default
+`configMount`. A release that kept `configMount: /etc/openvox-ca` when it moved
+from the old chart needs the same mount in the Job, with `VX_CADNO_CONFIG`
+naming the file there, because a subcommand refuses a file at that retired
+path unless `--config` or `VX_CADNO_CONFIG` names it. Substitute the chart's own
+names before applying it — that recipe hardcodes a `vx-cadno` ConfigMap and a
+cadir under `/etc/puppetlabs/puppet/ssl/ca`, while the chart renders those from
+`vx-cadno.fullname` and `persistence.mountPath` (`/var/lib/vx-cadno` by
 default), as [the Helm chart guide](helm-chart.md) sets out. Mounting the PVC
 somewhere the configured cadir is not gives this command an empty store, which
 it reports as a store that never initialised integrity — advice that is false

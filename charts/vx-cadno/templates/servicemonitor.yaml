@@ -1,12 +1,12 @@
 {{- if .Values.metrics.serviceMonitor.enabled }}
-{{- /* The metrics.enabled precondition is checked in openvox-ca.validate. */}}
+{{- /* The metrics.enabled precondition is checked in vx-cadno.validate. */}}
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: {{ include "openvox-ca.fullname" . | quote }}
-  namespace: {{ default (include "openvox-ca.namespace" .) .Values.metrics.serviceMonitor.namespace | quote }}
+  name: {{ include "vx-cadno.fullname" . | quote }}
+  namespace: {{ default (include "vx-cadno.namespace" .) .Values.metrics.serviceMonitor.namespace | quote }}
   labels:
-    {{- include "openvox-ca.labels" . | nindent 4 }}
+    {{- include "vx-cadno.labels" . | nindent 4 }}
     {{- with .Values.metrics.serviceMonitor.labels }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
@@ -36,11 +36,11 @@ spec:
   {{- if .Values.metrics.serviceMonitor.namespace }}
   namespaceSelector:
     matchNames:
-      - {{ include "openvox-ca.namespace" . | quote }}
+      - {{ include "vx-cadno.namespace" . | quote }}
   {{- end }}
   selector:
     matchLabels:
-      {{- include "openvox-ca.selectorLabels" . | nindent 6 }}
+      {{- include "vx-cadno.selectorLabels" . | nindent 6 }}
   endpoints:
     - port: metrics
       scheme: {{ .Values.metrics.serviceMonitor.scheme | quote }}

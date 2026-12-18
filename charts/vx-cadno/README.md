@@ -1,45 +1,45 @@
-# openvox-ca Helm chart
+# vx-cadno Helm chart
 
-Deploys [openvox-ca](https://github.com/voxpupuli/openvox-ca), which issues and
+Deploys [vx-cadno](https://github.com/voxpupuli/vx-cadno), which issues and
 revokes the X.509 certificates that OpenVox and Puppet agents and servers use to
 authenticate to each other. It is a drop-in replacement for the CA built into
 OpenVox/Puppet Server.
 
-The chart is released in lockstep with openvox-ca itself: its `version` and
+The chart is released in lockstep with vx-cadno itself: its `version` and
 `appVersion` are always the release version, so chart `X.Y.Z` deploys
-openvox-ca `X.Y.Z`. It is published as an OCI artefact only — there is no HTTP
+vx-cadno `X.Y.Z`. It is published as an OCI artefact only — there is no HTTP
 chart repository to add. Omitting `--version` installs the newest final
 release; pass `--version X.Y.Z` to pin one. A pre-release, such as
-`1.0.0-beta1`, is installed only when `--version` names it, so the command below
+`1.0.0-beta2`, is installed only when `--version` names it, so the command below
 fails while every published chart is a pre-release, as before 1.0.0. `--devel`
 is not a substitute: it takes the highest version published, which is usually
 the development chart (a `-dev` version) that every push to `main` overwrites.
 
-A server TLS certificate is **required**: openvox-ca refuses to serve plain
+A server TLS certificate is **required**: vx-cadno refuses to serve plain
 HTTP on a non-loopback address, so the chart refuses to render an install that
 has none rather than handing you a crash-looping pod — wherever it can see the
 whole configuration (see [How configuration works](#how-configuration-works)).
 
 ```console
-$ helm install openvox-ca \
-    oci://ghcr.io/voxpupuli/openvox-ca-charts/openvox-ca \
+$ helm install vx-cadno \
+    oci://ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno \
     --namespace puppet --create-namespace \
-    --set tls.existingSecret=openvox-ca-server-tls
+    --set tls.existingSecret=vx-cadno-server-tls
 ```
 
 A narrative guide — TLS termination, storage backends, ingress and Gateway API,
 monitoring, Kubernetes export — is in
-[docs/helm-chart.md](https://github.com/voxpupuli/openvox-ca/blob/main/docs/helm-chart.md). This file is the values
+[docs/helm-chart.md](https://github.com/voxpupuli/vx-cadno/blob/main/docs/helm-chart.md). This file is the values
 reference.
 
 ## How configuration works
 
-openvox-ca has a large configuration surface (see
-[docs/configuration.md](https://github.com/voxpupuli/openvox-ca/blob/main/docs/configuration.md)), and the chart does not
+vx-cadno has a large configuration surface (see
+[docs/configuration.md](https://github.com/voxpupuli/vx-cadno/blob/main/docs/configuration.md)), and the chart does not
 mirror it key by key. Instead:
 
-- **`config`** is written verbatim to `/etc/openvox-ca/config.yaml`, which the
-  server reads. Every documented setting — including the nested
+- **`config`** is written verbatim to `/etc/vx-cadno/config.yaml`, which
+  vx-cadno reads. Every documented setting — including the nested
   `kubernetes_export` and `openbao` blocks — is valid there, except a backend
   credential, which the install refuses (see `env` below).
 - **Convenience blocks** (`tls`, `ca`, `caKeyPassphrase`, `puppetServers`,
@@ -66,7 +66,7 @@ mirror it key by key. Instead:
   `etcd_password`, `redis_password`, `redis_sentinel_password`, or a `sql_dsn`
   carrying a password, set there. To keep a DSN out of the environment as well,
   mount its Secret through `extraVolumes` and `extraVolumeMounts` and point
-  `config.sql_dsn_file` at the file (see [the guide](https://github.com/voxpupuli/openvox-ca/blob/main/docs/helm-chart.md)).
+  `config.sql_dsn_file` at the file (see [the guide](https://github.com/voxpupuli/vx-cadno/blob/main/docs/helm-chart.md)).
 
 A single `helm template` will show you exactly what the merge produced.
 
@@ -81,7 +81,7 @@ cluster's, so with a Helm built against an older one pass
 
 Helm 3 or 4. CI validates the chart against one pinned version of each major —
 see the chart matrix in
-[`.github/workflows/ci.yml`](https://github.com/voxpupuli/openvox-ca/blob/main/.github/workflows/ci.yml).
+[`.github/workflows/ci.yml`](https://github.com/voxpupuli/vx-cadno/blob/main/.github/workflows/ci.yml).
 Renovate moves those pins forward within each major, so treat them as the
 tested floor rather than a ceiling; naming them here would go stale on its own.
 
@@ -92,7 +92,7 @@ tested floor rather than a ceiling; naming them here would go stale on its own.
 | Key | Default | Description |
 | --- | --- | --- |
 | `image.registry` | `ghcr.io` | Registry hosting the image |
-| `image.repository` | `voxpupuli/openvox-ca` | Image repository |
+| `image.repository` | `voxpupuli/vx-cadno` | Image repository. `voxpupuli/openvox-ca` before v1.0.0-beta2, where nothing newer is published, and the install is refused while it names that repository, on any registry or behind a mirror prefix, with no `image.tag` or `image.digest`: see [upgrading](https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno) |
 | `image.tag` | `""` | Empty resolves to `<appVersion>`, the unsuffixed tag: the distroless image, which has no shell. A development chart (a `-dev` appVersion) resolves it to the rolling `edge` tag instead. An explicit tag is used verbatim — this is how you select the Alpine variant (`tag: "0.9.0-alpine"`), which has one |
 | `image.digest` | `""` | `sha256:…` digest; takes precedence over `tag` |
 | `image.pullPolicy` | `IfNotPresent` | |
@@ -102,7 +102,7 @@ tested floor rather than a ceiling; naming them here would go stale on its own.
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `nameOverride` | `""` | Overrides the chart name in generated names and labels |
+| `nameOverride` | `""` | Overrides the chart name in generated names and labels. Set it to `openvox-ca` to upgrade a release the chart installed under that name, before v1.0.0-beta2, without a `nameOverride`; a release that had one keeps it. The install is refused without it only for a release that had none: see [upgrading](https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno) |
 | `fullnameOverride` | `""` | Overrides the generated resource name outright |
 | `namespaceOverride` | `""` | Deploy into a namespace other than the release namespace |
 | `commonLabels` | `{}` | Added to every object the chart creates |
@@ -112,9 +112,9 @@ tested floor rather than a ceiling; naming them here would go stale on its own.
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `config` | `{}` | Written verbatim to `config.yaml`; the full [configuration reference](https://github.com/voxpupuli/openvox-ca/blob/main/docs/configuration.md) applies, but the install is refused if it holds `etcd_password`, `redis_password`, `redis_sentinel_password` or a `sql_dsn` with a password: set those through `extraEnv` from a Secret |
+| `config` | `{}` | Written verbatim to `config.yaml`; the full [configuration reference](https://github.com/voxpupuli/vx-cadno/blob/main/docs/configuration.md) applies, but the install is refused if it holds `etcd_password`, `redis_password`, `redis_sentinel_password` or a `sql_dsn` with a password: set those through `extraEnv` from a Secret |
 | `existingConfigMap` | `""` | Use a ConfigMap you manage instead of rendering one. The chart cannot checksum what it did not render, so `configChecksumAnnotation` has no effect and editing that ConfigMap will **not** restart the pods. `config.yaml` is fixed at startup, so roll them yourself. Of this ConfigMap's contents a `SIGHUP` re-reads only the allow-list file, and only if your own config sets `puppet_server_file` at a path in it. `config`, `verbosity`, `listen.host`, `puppetServers`, `autosign`, `extraConfigFiles` and `kubernetesExport.targets` stop being written anywhere in this mode — carry the ones you need into your own ConfigMap, `listen.host` included, or a dual-stack Service will front an IPv4-only socket. Nothing writes `persistence.mountPath` as `cadir` either, and the server does not start without one: set `cadir` in your `config.yaml` to the mount point or a directory under it |
-| `configMount` | `/etc/openvox-ca` | Where the config ConfigMap is mounted |
+| `configMount` | `/etc/vx-cadno` | Where the config ConfigMap is mounted |
 | `extraConfigFiles` | `{}` | Extra `filename: contents` entries placed alongside `config.yaml`. Refused when the chart is rendering that file itself, since yours would take its place: `config.yaml` always, `puppet-server` with `puppetServers`, `autosign.conf` with `autosign.patterns` — none of them under `existingConfigMap`, where the chart renders no ConfigMap and these entries go nowhere. Keys must look like ConfigMap keys (letters, digits, `-`, `_`, `.`) |
 | `listen.host` | `0.0.0.0` | API listen address; use `[::]` for a dual-stack Service |
 | `listen.port` | `8140` | API listen port |
@@ -127,23 +127,23 @@ tested floor rather than a ceiling; naming them here would go stale on its own.
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `tls.existingSecret` | `""` | Secret holding the server certificate; sets `tls_cert`/`tls_key`. The server re-reads the keypair on `SIGHUP`, but nothing sends one, so a renewal needs a signal (`kubectl debug --target` running `kill -HUP 1`, since the default image has no `kill`; `kubectl exec <pod> -- kill -HUP 1` on `-alpine`) or a restart. Mutually exclusive with `config.serving_cert`, which the chart refuses at install time where it can see the whole configuration ([How configuration works](#how-configuration-works)) — see [the guide](https://github.com/voxpupuli/openvox-ca/blob/main/docs/helm-chart.md) |
+| `tls.existingSecret` | `""` | Secret holding the server certificate; sets `tls_cert`/`tls_key`. vx-cadno re-reads the keypair on `SIGHUP`, but nothing sends one, so a renewal needs a signal (`kubectl debug --target` running `kill -HUP 1`, since the default image has no `kill`; `kubectl exec <pod> -- kill -HUP 1` on `-alpine`) or a restart. Mutually exclusive with `config.serving_cert`, which the chart refuses at install time where it can see the whole configuration ([How configuration works](#how-configuration-works)) — see [the guide](https://github.com/voxpupuli/vx-cadno/blob/main/docs/helm-chart.md) |
 | `tls.certKey` / `tls.keyKey` | `tls.crt` / `tls.key` | Data keys within that Secret |
-| `tls.mountPath` | `/run/secrets/openvox-ca-tls` | |
+| `tls.mountPath` | `/run/secrets/vx-cadno-tls` | |
 | `ca.existingSecret` | `""` | Secret holding the CA certificate and key; sets `ca_cert_file`/`ca_key_file` |
 | `ca.certificateOnly` | `false` | The Secret holds only the certificate: set `ca_cert_file` alone and ignore `ca.keyKey`. For a provider that holds the key (`config.ca_key_provider: openbao`). An explicit `config.ca_key_file` still wins |
 | `ca.certKey` / `ca.keyKey` | `tls.crt` / `tls.key` | Data keys within that Secret |
-| `ca.mountPath` | `/run/secrets/openvox-ca-ca` | |
+| `ca.mountPath` | `/run/secrets/vx-cadno-ca` | |
 | `caKeyPassphrase.existingSecret` | `""` | Secret holding the CA key passphrase; sets `encrypt_ca_key` and `ca_key_passphrase_file` |
 | `caKeyPassphrase.key` | `passphrase` | Data key within that Secret |
-| `caKeyPassphrase.mountPath` | `/run/secrets/openvox-ca-passphrase` | |
+| `caKeyPassphrase.mountPath` | `/run/secrets/vx-cadno-passphrase` | |
 
 ### Storage
 
 | Key | Default | Description |
 | --- | --- | --- |
 | `persistence.enabled` | `true` | Back `cadir` with a PersistentVolumeClaim. **Required** for the filesystem and sqlite backends |
-| `persistence.mountPath` | `/var/lib/openvox-ca` | openvox-ca's `cadir` |
+| `persistence.mountPath` | `/var/lib/vx-cadno` | vx-cadno's `cadir` |
 | `persistence.existingClaim` | `""` | Use a PVC you created yourself |
 | `persistence.storageClass` | `""` | |
 | `persistence.accessModes` | `[ReadWriteOnce]` | |
@@ -189,8 +189,8 @@ tested floor rather than a ceiling; naming them here would go stale on its own.
 The certificates themselves live under `config.managed_certs` and
 `config.serving_cert`; this block only creates the RBAC for the ones kept in a
 Secret. See
-[managed certificates](https://github.com/voxpupuli/openvox-ca/blob/main/docs/configuration.md#managed-certificates)
-and [openvox-ca's own serving certificate](https://github.com/voxpupuli/openvox-ca/blob/main/docs/configuration.md#openvox-cas-own-serving-certificate).
+[managed certificates](https://github.com/voxpupuli/vx-cadno/blob/main/docs/configuration.md#managed-certificates)
+and [vx-cadno's own serving certificate](https://github.com/voxpupuli/vx-cadno/blob/main/docs/configuration.md#openvox-cas-own-serving-certificate).
 
 | Key | Default | Description |
 | --- | --- | --- |
@@ -200,7 +200,7 @@ and [openvox-ca's own serving certificate](https://github.com/voxpupuli/openvox-
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `replicaCount` | `1` | More than one requires an external storage backend; the chart refuses it on filesystem or sqlite where it can see the backend, and warns in the notes where it cannot (see [Storage and replicas](https://github.com/voxpupuli/openvox-ca/blob/main/docs/helm-chart.md#storage-and-replicas)) |
+| `replicaCount` | `1` | More than one requires an external storage backend; the chart refuses it on filesystem or sqlite where it can see the backend, and warns in the notes where it cannot (see [Storage and replicas](https://github.com/voxpupuli/vx-cadno/blob/main/docs/helm-chart.md#storage-and-replicas)) |
 | `strategy` | `{}` | Empty follows `persistence.enabled`: Recreate while the cadir is a ReadWriteOnce PVC, RollingUpdate (maxUnavailable 0, maxSurge 1) once the state is external. Set it explicitly to override either way — a map without `type` is refused, because Kubernetes would read it as RollingUpdate |
 | `revisionHistoryLimit` | `10` | |
 | `command` | `[]` | Overrides the container entrypoint |
@@ -209,21 +209,21 @@ and [openvox-ca's own serving certificate](https://github.com/voxpupuli/openvox-
 | `env` | `{}` | Literal environment variables, as a map |
 | `extraEnv` | `[]` | Environment variables in list form, for `valueFrom` |
 | `envFrom` | `[]` | `configMapRef`/`secretRef` sources, verbatim |
-| `resources` | 10m CPU / 96–128Mi | The memory limit is a hard cap and the footprint grows with the certificate count; raise it before a growing inventory reaches it. The launcher also divides this ceiling across the three server processes, claiming 90% and giving the launcher 8Mi, the signer 24Mi and the frontend the remainder — 83.2Mi at the 128Mi default. Where this limit is the ceiling, 63Mi is the smallest whole MiB that divides: **below it nothing is divided and no process gets a memory limit at all**, so lowering this value past the default disables the mechanism rather than tightening it — whereas a `GOMEMLIMIT` set via `env` replaces this limit as the ceiling, and one too small to divide stays in force on all three processes, the whole of it each. See [sizing](https://github.com/voxpupuli/openvox-ca/blob/main/docs/helm-chart.md#sizing) |
+| `resources` | 10m CPU / 96–128Mi | The memory limit is a hard cap and the footprint grows with the certificate count; raise it before a growing inventory reaches it. The launcher also divides this ceiling across the three server processes, claiming 90% and giving the launcher 8Mi, the signer 24Mi and the frontend the remainder — 83.2Mi at the 128Mi default. Where this limit is the ceiling, 63Mi is the smallest whole MiB that divides: **below it nothing is divided and no process gets a memory limit at all**, so lowering this value past the default disables the mechanism rather than tightening it — whereas a `GOMEMLIMIT` set via `env` replaces this limit as the ceiling, and one too small to divide stays in force on all three processes, the whole of it each. See [sizing](https://github.com/voxpupuli/vx-cadno/blob/main/docs/helm-chart.md#sizing) |
 | `configChecksumAnnotation` | `true` | Roll the pods when the rendered config changes. Inert when `existingConfigMap` is set |
 | `podAnnotations` / `podLabels` | `{}` | |
 | `deploymentAnnotations` | `{}` | Annotations on the Deployment rather than the pods |
 | `podSecurityContext` | non-root uid/gid 65532, `fsGroup` 65532, `RuntimeDefault` | |
 | `securityContext` | no privilege escalation, read-only rootfs, all capabilities dropped | |
-| `livenessProbe` / `readinessProbe` / `startupProbe` | probes on `/healthz/*` | Set `enabled: false` to drop one; other keys are the probe spec. `httpGet.scheme` defaults to HTTPS or HTTP to match whether the server has a certificate. `startupProbe.failureThreshold x periodSeconds` is the entire budget openvox-ca gets before the probe path is served. The default 60s does not cover `CA.Init`'s worst case (two `internal/ca.LockTimeout` waits plus CA key generation); raise it if you run several replicas against a fresh shared backend, where both locks can be contended. **With `config.serving_cert` the window also has to cover issuing that certificate**, which runs after Init and before the listener binds and is bounded at one further `LockTimeout` plus the store read that follows it (up to 30s for a Secret store) — so raise it when self-provisioning, particularly against a remote key provider or a Secret store. **On a SQL backend the window also contains the schema migration**, bounded at `config.sql_migration_timeout_sec` (600s by default) and spent in milliseconds when the schema is current — so raise it past that for the first start of an upgrade that adds a migration on a large inventory, or a migration that runs longer is cut off and restarted. **Two starts also rewrite every stored certificate's index row inside Init**: the first after a backend migration, and the first after adding a digest to `config.status_fingerprint_algorithms` — so raise it for that start on a large fleet; see [Status fingerprints](https://github.com/voxpupuli/openvox-ca/blob/main/docs/configuration.md#status-fingerprints) |
+| `livenessProbe` / `readinessProbe` / `startupProbe` | probes on `/healthz/*` | Set `enabled: false` to drop one; other keys are the probe spec. `httpGet.scheme` defaults to HTTPS or HTTP to match whether vx-cadno has a certificate. `startupProbe.failureThreshold x periodSeconds` is the entire budget vx-cadno gets before the probe path is served. The default 60s does not cover `CA.Init`'s worst case (two `internal/ca.LockTimeout` waits plus CA key generation); raise it if you run several replicas against a fresh shared backend, where both locks can be contended. **With `config.serving_cert` the window also has to cover issuing that certificate**, which runs after Init and before the listener binds and is bounded at one further `LockTimeout` plus the store read that follows it (up to 30s for a Secret store) — so raise it when self-provisioning, particularly against a remote key provider or a Secret store. **On a SQL backend the window also contains the schema migration**, bounded at `config.sql_migration_timeout_sec` (600s by default) and spent in milliseconds when the schema is current — so raise it past that for the first start of an upgrade that adds a migration on a large inventory, or a migration that runs longer is cut off and restarted. **Two starts also rewrite every stored certificate's index row inside Init**: the first after a backend migration, and the first after adding a digest to `config.status_fingerprint_algorithms` — so raise it for that start on a large fleet; see [Status fingerprints](https://github.com/voxpupuli/vx-cadno/blob/main/docs/configuration.md#status-fingerprints) |
 | `lifecycle` | `{}` | |
 | `terminationGracePeriodSeconds` | `30` | Must exceed `shutdown_timeout_sec` by ≥ 3s |
 | `nodeSelector` / `tolerations` / `affinity` | `{}` / `[]` / `{}` | |
 | `topologySpreadConstraints` | one soft constraint per hostname | A constraint with no `labelSelector` gets this release's own selector, and `matchLabelKeys: [pod-template-hash]` so a rollout counts only the incoming ReplicaSet. Set `matchLabelKeys` on the constraint, even to `[]`, to keep your own |
 | `priorityClassName` / `runtimeClassName` / `schedulerName` | `""` | |
 | `dnsPolicy` / `dnsConfig` / `hostAliases` | `""` / `{}` / `[]` | |
-| `enableServiceLinks` | `false` | Keep false: a Service named `vx-cadno` would set `VX_CADNO_PORT=tcp://…`, which openvox-ca refuses as a port. Refused at install when it is this release's own Service |
-| `automountServiceAccountToken` | `null` | `null` mounts the token when the pod needs the API — Kubernetes export (`kubernetesExport.enabled` or `config.kubernetes_export.targets`), a managed certificate or openvox-ca's own serving certificate in a Secret (`config.managed_certs` or `config.serving_cert` with a `store.secret`), or OpenBao Kubernetes auth (`config.openbao.auth_method`, `VX_CADNO_OPENBAO_AUTH_METHOD` in `env`/`extraEnv`, or `--openbao-auth-method=kubernetes` in `extraArgs`) — and whenever the chart cannot tell: `existingConfigMap`, `args`, `envFrom`, a `--config` in `extraArgs`, an `extraEnv` `valueFrom` for that variable, or a bare `--openbao-auth-method` in `extraArgs`. See [the guide](https://github.com/voxpupuli/openvox-ca/blob/main/docs/helm-chart.md) for the full table |
+| `enableServiceLinks` | `false` | Keep false: a Service named `vx-cadno` would set `VX_CADNO_PORT=tcp://…`, which vx-cadno refuses as a port. Refused at install when it is this release's own Service |
+| `automountServiceAccountToken` | `null` | `null` mounts the token when the pod needs the API — Kubernetes export (`kubernetesExport.enabled` or `config.kubernetes_export.targets`), a managed certificate or vx-cadno's own serving certificate in a Secret (`config.managed_certs` or `config.serving_cert` with a `store.secret`), or OpenBao Kubernetes auth (`config.openbao.auth_method`, `VX_CADNO_OPENBAO_AUTH_METHOD` in `env`/`extraEnv`, or `--openbao-auth-method=kubernetes` in `extraArgs`) — and whenever the chart cannot tell: `existingConfigMap`, `args`, `envFrom`, a `--config` in `extraArgs`, an `extraEnv` `valueFrom` for that variable, or a bare `--openbao-auth-method` in `extraArgs`. See [the guide](https://github.com/voxpupuli/vx-cadno/blob/main/docs/helm-chart.md) for the full table |
 | `initContainers` / `extraContainers` | `[]` | Templated, so they can reference `.Values` |
 | `extraVolumes` | `[]` | Templated |
 | `extraVolumeMounts` | `[]` | Passed through as written |
@@ -253,7 +253,7 @@ and [openvox-ca's own serving certificate](https://github.com/voxpupuli/openvox-
 
 ### Ingress
 
-openvox-ca terminates TLS itself and authenticates agents by client
+vx-cadno terminates TLS itself and authenticates agents by client
 certificate, so the controller **must** pass TLS through untouched.
 
 | Key | Default | Description |
@@ -269,7 +269,7 @@ certificate, so the controller **must** pass TLS through untouched.
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `gateway.tlsRoute.enabled` | `false` | TLS passthrough — preserves client certificates, and the right choice for openvox-ca |
+| `gateway.tlsRoute.enabled` | `false` | TLS passthrough — preserves client certificates, and the right choice for vx-cadno |
 | `gateway.tlsRoute.apiVersion` | `gateway.networking.k8s.io/v1alpha2` | TLSRoute is in the experimental channel |
 | `gateway.tlsRoute.parentRefs` / `.hostnames` | `[]` | Templated |
 | `gateway.tlsRoute.backendPort` | `https` | `https` or `metrics`; `metrics` requires `metrics.enabled` |
@@ -321,7 +321,7 @@ $ mage chart:version    # Chart.yaml tracks internal/version
 $ mage chart:lint       # helm lint, once per fixture
 $ mage chart:validate   # render everything, check against Kubernetes schemas and the server's config keys
 $ mage chart:test       # assert what it renders, and that the guards refuse
-$ mage chart:package    # write dist/openvox-ca-<version>.tgz
+$ mage chart:package    # write dist/vx-cadno-<version>.tgz
 ```
 
 `chart:validate` needs `helm` and

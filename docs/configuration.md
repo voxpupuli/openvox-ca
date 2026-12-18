@@ -2351,7 +2351,7 @@ unit or in a pod.
 ```yaml
 # Narrowed so the serving pair can sit beside it: openvox-ca reserves the whole
 # cadir subtree against every file store, its own included.
-cadir: /var/lib/openvox-ca/ca
+cadir: /var/lib/vx-cadno/ca
 
 serving_cert:
   certname: ca.example.com
@@ -2360,15 +2360,15 @@ serving_cert:
   renew_before: 720h
   store:
     files:
-      cert: /var/lib/openvox-ca/tls.crt
-      key: /var/lib/openvox-ca/tls.key
-      ca: /var/lib/openvox-ca/ca.crt
+      cert: /var/lib/vx-cadno/tls.crt
+      key: /var/lib/vx-cadno/tls.key
+      ca: /var/lib/vx-cadno/ca.crt
 ```
 
 **Changing `cadir` on an existing deployment moves where openvox-ca looks for its
 own key and certificate.** The example above is written for a fresh install. On
-an existing deployment, narrowing `cadir` from `/var/lib/openvox-ca` to
-`/var/lib/openvox-ca/ca` points openvox-ca at a directory that does not contain the
+an existing deployment, narrowing `cadir` from `/var/lib/vx-cadno` to
+`/var/lib/vx-cadno/ca` points openvox-ca at a directory that does not contain the
 CA tree, and nothing notices: finding no CA there, it bootstraps a new one, and
 every agent that trusts the old CA stops trusting it. With `ca_cert_file` and
 `ca_key_file` set it keeps its key but starts from an empty inventory and an
@@ -2398,7 +2398,7 @@ issuing.
 >    describes the same constraint for a component certificate.
 > 2. **Outside the `cadir`.** openvox-ca reserves that whole subtree against every
 >    file store, its own included. The example above therefore narrows
->    `cadir` to `/var/lib/openvox-ca/ca`, with the pair at `/var/lib/openvox-ca`
+>    `cadir` to `/var/lib/vx-cadno/ca`, with the pair at `/var/lib/vx-cadno`
 >    beside it — the layout of the Helm chart's persistent volume.
 > 3. **In a directory that already exists.** The store will not create one, and
 >    nothing creates a subdirectory for it. A `serving/` subdirectory is

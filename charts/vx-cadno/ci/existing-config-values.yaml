@@ -4,29 +4,29 @@
 # ClusterRole branch, so it stays linted and schema-checked; the chart refuses
 # that scope without allowClusterWideSecretCreate.
 
-existingConfigMap: openvox-ca-config
+existingConfigMap: vx-cadno-config
 
 command:
   - /usr/local/bin/vx-cadno
 args:
-  - --config=/etc/openvox-ca/config.yaml
+  - --config=/etc/vx-cadno/config.yaml
   - --verbosity=2
   - --single-process
 
 serviceAccount:
   create: false
-  name: openvox-ca-external
+  name: vx-cadno-external
 
 persistence:
   enabled: true
-  existingClaim: openvox-ca-data
+  existingClaim: vx-cadno-data
 
 kubernetesExport:
   enabled: true
   targets:
     - kind: Secret
       metadata:
-        name: openvox-ca-trust
+        name: vx-cadno-trust
       cert: true
   rbac:
     create: true

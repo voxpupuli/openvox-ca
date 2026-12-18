@@ -54,7 +54,7 @@ config:
     renew_before: 720h
     store:
       secret:
-        name: openvox-ca-serving-tls
+        name: vx-cadno-serving-tls
 
   # A component certificate alongside it, in the same namespace, so the fixture
   # covers both sources of Secret targets landing in one Role rather than each

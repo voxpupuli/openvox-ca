@@ -1,11 +1,11 @@
-{{- include "openvox-ca.validate" . }}
+{{- include "vx-cadno.validate" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "openvox-ca.fullname" . | quote }}
-  namespace: {{ include "openvox-ca.namespace" . | quote }}
+  name: {{ include "vx-cadno.fullname" . | quote }}
+  namespace: {{ include "vx-cadno.namespace" . | quote }}
   labels:
-    {{- include "openvox-ca.labels" . | nindent 4 }}
+    {{- include "vx-cadno.labels" . | nindent 4 }}
   {{- if or .Values.commonAnnotations .Values.deploymentAnnotations }}
   annotations:
     {{- with .Values.commonAnnotations }}
@@ -22,7 +22,7 @@ spec:
   revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
   selector:
     matchLabels:
-      {{- include "openvox-ca.selectorLabels" . | nindent 6 }}
+      {{- include "vx-cadno.selectorLabels" . | nindent 6 }}
   {{- /*
     An unset strategy follows persistence: Recreate has to hold while the cadir
     is a ReadWriteOnce PVC, and has no justification once the state lives in an
@@ -48,7 +48,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "openvox-ca.labels" . | nindent 8 }}
+        {{- include "vx-cadno.labels" . | nindent 8 }}
         {{- with .Values.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -56,7 +56,7 @@ spec:
       {{- if or $checksum .Values.podAnnotations .Values.commonAnnotations }}
       annotations:
         {{- if $checksum }}
-        checksum/config: {{ include "openvox-ca.configMapData" . | sha256sum | quote }}
+        checksum/config: {{ include "vx-cadno.configMapData" . | sha256sum | quote }}
         {{- end }}
         {{- with .Values.commonAnnotations }}
         {{- toYaml . | nindent 8 }}
@@ -66,8 +66,8 @@ spec:
         {{- end }}
       {{- end }}
     spec:
-      serviceAccountName: {{ include "openvox-ca.serviceAccountName" . | quote }}
-      automountServiceAccountToken: {{ include "openvox-ca.automountServiceAccountToken" . }}
+      serviceAccountName: {{ include "vx-cadno.serviceAccountName" . | quote }}
+      automountServiceAccountToken: {{ include "vx-cadno.automountServiceAccountToken" . }}
       enableServiceLinks: {{ .Values.enableServiceLinks }}
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       {{- with .Values.imagePullSecrets }}
@@ -126,7 +126,7 @@ spec:
         against other workloads, whose pods carry a different hash. A
         constraint that sets matchLabelKeys itself, even to [], keeps it.
       */}}
-      {{- $selector := dict "matchLabels" (include "openvox-ca.selectorLabels" . | fromYaml) }}
+      {{- $selector := dict "matchLabels" (include "vx-cadno.selectorLabels" . | fromYaml) }}
       {{- $constraints := list }}
       {{- range .Values.topologySpreadConstraints }}
       {{- $c := deepCopy . }}
@@ -147,7 +147,7 @@ spec:
       {{- end }}
       containers:
         - name: {{ .Chart.Name | quote }}
-          image: {{ include "openvox-ca.image" . | quote }}
+          image: {{ include "vx-cadno.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
           {{- with .Values.command }}
           command:
@@ -158,11 +158,11 @@ spec:
             {{- toYaml .Values.args | nindent 12 }}
             {{- else }}
             {{- /*
-              --config is passed explicitly because configMount is not the
-              binaries' default path, and so that the image's own CMD (which
-              hard-codes a --cadir) is always replaced.
+              --config is passed explicitly because configMount need not be
+              the binaries' default path, and so that the image's own CMD
+              (which hard-codes a --cadir) is always replaced.
             */}}
-            - {{ printf "--config=%s" (include "openvox-ca.configFilePath" .) | quote }}
+            - {{ printf "--config=%s" (include "vx-cadno.configFilePath" .) | quote }}
             {{- with .Values.extraArgs }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -171,9 +171,10 @@ spec:
             VX_CADNO_CONFIG names the server's file to everything run in this
             container, not just to the server, which --config above already
             tells. A subcommand run by hand with `kubectl exec` gets no
-            --config, and the mount is not the binaries' default path: under
-            the default configMount it is /etc/openvox-ca, which they refuse
-            as the retired location rather than read.
+            --config. The default configMount is the binaries' own default
+            path, but any other leaves a subcommand reading the image's
+            /etc/vx-cadno/config.yaml, or, at the retired /etc/openvox-ca a
+            release kept from beta1 may still use, refusing to start.
 
             Set only while the chart's --config is the one in effect
             (ownConfigFlag). Under args, or with a --config in extraArgs, the
@@ -184,7 +185,7 @@ spec:
             duplicated; one from envFrom is not seen here, and loses to this
             entry, but it would lose to --config in the server as well.
           */}}
-          {{- $ownConfigEnv := or (hasKey (.Values.env | default dict) "VX_CADNO_CONFIG") (ne (include "openvox-ca.ownConfigFlag" .) "true") }}
+          {{- $ownConfigEnv := or (hasKey (.Values.env | default dict) "VX_CADNO_CONFIG") (ne (include "vx-cadno.ownConfigFlag" .) "true") }}
           {{- range .Values.extraEnv }}
           {{- if eq (toString .name) "VX_CADNO_CONFIG" }}{{ $ownConfigEnv = true }}{{ end }}
           {{- end }}
@@ -192,7 +193,7 @@ spec:
           env:
             {{- if not $ownConfigEnv }}
             - name: "VX_CADNO_CONFIG"
-              value: {{ include "openvox-ca.configFilePath" . | quote }}
+              value: {{ include "vx-cadno.configFilePath" . | quote }}
             {{- end }}
             {{- range $name, $value := .Values.env }}
             - name: {{ $name | quote }}
@@ -217,15 +218,15 @@ spec:
             {{- end }}
           {{- if .Values.livenessProbe.enabled }}
           livenessProbe:
-            {{- include "openvox-ca.probe" (dict "probe" .Values.livenessProbe "root" $) | nindent 12 }}
+            {{- include "vx-cadno.probe" (dict "probe" .Values.livenessProbe "root" $) | nindent 12 }}
           {{- end }}
           {{- if .Values.readinessProbe.enabled }}
           readinessProbe:
-            {{- include "openvox-ca.probe" (dict "probe" .Values.readinessProbe "root" $) | nindent 12 }}
+            {{- include "vx-cadno.probe" (dict "probe" .Values.readinessProbe "root" $) | nindent 12 }}
           {{- end }}
           {{- if .Values.startupProbe.enabled }}
           startupProbe:
-            {{- include "openvox-ca.probe" (dict "probe" .Values.startupProbe "root" $) | nindent 12 }}
+            {{- include "vx-cadno.probe" (dict "probe" .Values.startupProbe "root" $) | nindent 12 }}
           {{- end }}
           {{- with .Values.lifecycle }}
           lifecycle:
@@ -270,7 +271,7 @@ spec:
         - name: data
           {{- if .Values.persistence.enabled }}
           persistentVolumeClaim:
-            claimName: {{ include "openvox-ca.pvcName" . | quote }}
+            claimName: {{ include "vx-cadno.pvcName" . | quote }}
           {{- else if or .Values.emptyDir.medium .Values.emptyDir.sizeLimit }}
           emptyDir:
             {{- with .Values.emptyDir.medium }}
@@ -285,7 +286,7 @@ spec:
           {{- end }}
         - name: config
           configMap:
-            name: {{ include "openvox-ca.configMapName" . | quote }}
+            name: {{ include "vx-cadno.configMapName" . | quote }}
         {{- /*
           The three key-material volumes below are all mode 0600. Combined with
           the pod's fsGroup the kubelet ORs group access in, so the container

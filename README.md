@@ -100,19 +100,20 @@ Prebuilt, multi-arch images are published to the GitHub Container Registry for
 every release:
 
 ```console
-$ docker pull ghcr.io/voxpupuli/openvox-ca:latest
+$ docker pull ghcr.io/voxpupuli/vx-cadno:latest
 ```
 
 `latest` is the newest final release. A pre-release never moves it, so it first
 appears with 1.0.0: pull a pre-release by its full version, such as
-`1.0.0-beta1`, or pull `edge`. `edge` moves with every merge to `main` and
+`1.0.0-beta2`, or pull `edge`. Releases up to 1.0.0-beta1 were published as
+`ghcr.io/voxpupuli/openvox-ca` and stay there, but nothing new is published there: see [upgrading](docs/upgrading.md#container-images-renamed-to-vx-cadno). `edge` moves with every merge to `main` and
 carries changes no release has yet, so pin the digest you tested rather than the tag, and read what changed on `main`
 before you move it (each image's `org.opencontainers.image.revision` label names
 the commit it was built from):
 
 ```console
-$ docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/voxpupuli/openvox-ca:edge
-ghcr.io/voxpupuli/openvox-ca@sha256:…
+$ docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/voxpupuli/vx-cadno:edge
+ghcr.io/voxpupuli/vx-cadno@sha256:…
 ```
 
 Read the digest straight after the pull, since the local tag moves with every
@@ -252,7 +253,7 @@ also built for pull requests, whose certificates name `refs/pull/N/merge`, pin t
 identity to the release shape rather than accepting any identity from this repository:
 
 ```console
-$ cosign verify ghcr.io/voxpupuli/openvox-ca:${VERSION} \
+$ cosign verify ghcr.io/voxpupuli/vx-cadno:${VERSION} \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     --certificate-identity-regexp '^https://github\.com/voxpupuli/openvox-ca/\.github/workflows/container-images\.yml@refs/tags/v'
 ```
@@ -268,9 +269,9 @@ they differ — so resolve a child digest first; a tag resolves to the index, wh
 carries provenance only:
 
 ```console
-$ digest="$(docker buildx imagetools inspect ghcr.io/voxpupuli/openvox-ca:${VERSION} \
+$ digest="$(docker buildx imagetools inspect ghcr.io/voxpupuli/vx-cadno:${VERSION} \
     --format '{{range .Manifest.Manifests}}{{if eq .Platform.Architecture "amd64"}}{{.Digest}}{{end}}{{end}}')"
-$ gh attestation verify oci://ghcr.io/voxpupuli/openvox-ca@${digest} \
+$ gh attestation verify oci://ghcr.io/voxpupuli/vx-cadno@${digest} \
     --repo voxpupuli/openvox-ca \
     --signer-workflow voxpupuli/openvox-ca/.github/workflows/container-images.yml \
     --source-ref refs/tags/v${VERSION} \
@@ -294,21 +295,24 @@ A chart is published as an OCI artefact for every release, versioned in lockstep
 with the server:
 
 ```console
-$ helm install openvox-ca \
-    oci://ghcr.io/voxpupuli/openvox-ca-charts/openvox-ca \
+$ helm install vx-cadno \
+    oci://ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno \
     --namespace puppet --create-namespace \
-    --set tls.existingSecret=openvox-ca-server-tls
+    --set tls.existingSecret=vx-cadno-server-tls
 ```
 
 Without `--version`, Helm installs the newest final release, and a pre-release only
-when it is named: `--version 1.0.0-beta1`. See [installing](docs/helm-chart.md#installing).
+when it is named: `--version 1.0.0-beta2`. Charts up to 1.0.0-beta1 were
+published as `oci://ghcr.io/voxpupuli/openvox-ca-charts/openvox-ca`: see
+[upgrading](docs/upgrading.md#helm-chart-renamed-to-vx-cadno). See
+[installing](docs/helm-chart.md#installing).
 
 See [deploying with Helm](docs/helm-chart.md) for the guide and the
-[chart README](https://github.com/voxpupuli/openvox-ca/blob/main/charts/openvox-ca/README.md) for the values reference. The chart is
+[chart README](https://github.com/voxpupuli/openvox-ca/blob/main/charts/vx-cadno/README.md) for the values reference. The chart is
 signed and attested like the images:
 
 ```console
-$ cosign verify ghcr.io/voxpupuli/openvox-ca-charts/openvox-ca:${VERSION} \
+$ cosign verify ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno:${VERSION} \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     --certificate-identity-regexp '^https://github\.com/voxpupuli/openvox-ca/\.github/workflows/helm-chart\.yml@refs/tags/v'
 ```
@@ -490,7 +494,7 @@ The [operator CLI reference](docs/operator-cli.md) covers the other subcommands.
 | [Storage backends](docs/storage-backends.md) | filesystem, SQLite, PostgreSQL, MySQL, etcd, Redis/Valkey; migrating between them |
 | [CA key security](docs/ca-key-security.md) | Process isolation and the signer handshake, key encryption at rest, key-custody options, PKCS#11 plans, destructive-op monitoring, and where the inventory-integrity key lives |
 | [OpenBao Transit-engine CA key](docs/openbao-transit.md) | Delegating CA key custody to OpenBao |
-| [Deploying with Helm](docs/helm-chart.md) | The `openvox-ca` chart: installation, TLS passthrough, ingress and Gateway API, monitoring |
+| [Deploying with Helm](docs/helm-chart.md) | The `vx-cadno` chart: installation, TLS passthrough, ingress and Gateway API, monitoring |
 | [Kubernetes export](docs/kubernetes-export.md) | Publishing the CA cert/CRL into Secrets and ConfigMaps |
 | [File export](docs/file-export.md) | Keeping local copies of the CA cert/CRL current on disk |
 | [Metrics & monitoring](docs/metrics.md) | The Prometheus exporter and the alerting [mixin](https://github.com/voxpupuli/openvox-ca/tree/main/mixin) |

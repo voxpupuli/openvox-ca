@@ -12,7 +12,9 @@ built, differing in base image:
 Every variant is built for `linux/amd64` and `linux/arm64` and published as a
 single multi-arch manifest per variant, so `docker`/`podman` pulls the right
 architecture automatically. The images are published as
-`ghcr.io/voxpupuli/openvox-ca`.
+`ghcr.io/voxpupuli/vx-cadno`. Releases up to 1.0.0-beta1 were published as
+`ghcr.io/voxpupuli/openvox-ca` and stay there, but nothing new is published
+under that name: see [upgrading](upgrading.md#container-images-renamed-to-vx-cadno).
 
 The distroless variant holds the two binaries, a CA trust store and little
 else: no shell, no package manager, no `curl` or `kill`. It has the least in it
@@ -25,17 +27,17 @@ so either can take over data the other wrote.
 ## Pulling
 
 ```console
-$ docker pull ghcr.io/voxpupuli/openvox-ca:latest          # distroless
-$ docker pull ghcr.io/voxpupuli/openvox-ca:latest-alpine   # Alpine
+$ docker pull ghcr.io/voxpupuli/vx-cadno:latest          # distroless
+$ docker pull ghcr.io/voxpupuli/vx-cadno:latest-alpine   # Alpine
 ```
 
 `latest` names the most recent final release. A pre-release never moves it, so
-a pre-release is pulled by its full version (`1.0.0-beta1`), and `latest` first
+a pre-release is pulled by its full version (`1.0.0-beta2`), and `latest` first
 appears with 1.0.0: until then, pull a pre-release or `edge`.
 v1.0.0-alpha1 predates the configuration the examples below rely on, so its
 own documentation applies to it.
 `edge` moves with every merge to `main`, so pin it by digest
-(`ghcr.io/voxpupuli/openvox-ca@sha256:…`, which `docker image inspect --format
+(`ghcr.io/voxpupuli/vx-cadno@sha256:…`, which `docker image inspect --format
 '{{index .RepoDigests 0}}'` prints after a pull) and read the commits on `main`
 before moving the pin: each image's `org.opencontainers.image.revision` label
 names the commit it was built from. Verify the digest before you pin it.
@@ -43,7 +45,7 @@ names the commit it was built from. Verify the digest before you pin it.
 `@refs/heads/main` rather than matching the release pattern below:
 
 ```console
-$ cosign verify ghcr.io/voxpupuli/openvox-ca@sha256:… \
+$ cosign verify ghcr.io/voxpupuli/vx-cadno@sha256:… \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     --certificate-identity https://github.com/voxpupuli/openvox-ca/.github/workflows/container-images.yml@refs/heads/main
 ```
@@ -53,7 +55,7 @@ $ cosign verify ghcr.io/voxpupuli/openvox-ca@sha256:… \
 | Tag | Points at |
 | --- | --- |
 | `latest` / `latest-distroless` / `latest-alpine` | The most recent final release; pre-releases never move it, so it does not exist before 1.0.0 |
-| `1.2.3`, `1.2`, `1` (+ `-distroless`, `-alpine`) | A specific release and its semver aliases; the major-only tag (`1`) is published for v1+ releases only, so `0.x` releases have no `0` tag. A pre-release such as `1.0.0-alpha1` gets only its full version tag |
+| `1.2.3`, `1.2`, `1` (+ `-distroless`, `-alpine`) | A specific release and its semver aliases; the major-only tag (`1`) is published for v1+ releases only, so `0.x` releases have no `0` tag. A pre-release such as `1.0.0-beta2` gets only its full version tag |
 | `edge` / `edge-distroless` / `edge-alpine` | The latest build from the default branch (`main`) |
 | `main` / `main-distroless` / `main-alpine` | Same as `edge`; the head of `main` |
 
@@ -68,7 +70,7 @@ release shape rather than accepting anything this repository signed, because
 pull-request builds are signed too:
 
 ```console
-$ cosign verify ghcr.io/voxpupuli/openvox-ca:1.2.3 \
+$ cosign verify ghcr.io/voxpupuli/vx-cadno:1.2.3 \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     --certificate-identity-regexp '^https://github\.com/voxpupuli/openvox-ca/\.github/workflows/container-images\.yml@refs/tags/v'
 ```
@@ -96,7 +98,7 @@ container restarts, and publish port 8140:
 $ docker run -d --name openvox-ca \
     -p 8140:8140 \
     -v openvox-ca-ssl:/etc/puppetlabs/puppet/ssl \
-    ghcr.io/voxpupuli/openvox-ca:latest
+    ghcr.io/voxpupuli/vx-cadno:latest
 ```
 
 On first run this bootstraps a new CA under `/etc/puppetlabs/puppet/ssl/ca`, and
@@ -152,7 +154,7 @@ run the server with no configuration file at all and pass the flags, restating
 $ docker run -d --name openvox-ca -p 8140:8140 \
     -v openvox-ca-ssl:/etc/puppetlabs/puppet/ssl \
     -e VX_CADNO_CONFIG=/dev/null \
-    ghcr.io/voxpupuli/openvox-ca:latest \
+    ghcr.io/voxpupuli/vx-cadno:latest \
     --cadir=/etc/puppetlabs/puppet/ssl/ca \
     --tls-cert=/etc/puppetlabs/puppet/ssl/tls.crt \
     --tls-key=/etc/puppetlabs/puppet/ssl/tls.key
@@ -228,13 +230,14 @@ not work, and needs another route:
   outside instead: `docker kill --signal=HUP <container>`, or `podman kill
   --signal=HUP`. Under Kubernetes, `kubectl rollout restart` works for every
   variant. To signal without a restart, run `kill` from an ephemeral container
-  that joins the server's process namespace: `kubectl debug -it <pod>
+  that joins vx-cadno's process namespace: `kubectl debug -it <pod>
   --profile=restricted --image=docker.io/library/busybox:1.37@sha256:<digest>
-  --target=openvox-ca -- kill -HUP 1`. It must run as the server's uid, which a
-  pod-level `runAsUser` gives it, and `--profile=restricted` lets a namespace
-  that enforces the `restricted` Pod Security standard admit it. That container
-  can read openvox-ca's private keys through the server's `/proc/1/root`, so pin
-  the image by digest and give it the trust you give the openvox-ca image itself.
+  --target=vx-cadno -- kill -HUP 1`, where `vx-cadno` is the chart's container
+  name. It must run as vx-cadno's uid, which a pod-level `runAsUser` gives it,
+  and `--profile=restricted` lets a namespace that enforces the `restricted`
+  Pod Security standard admit it. That container can read vx-cadno's private
+  keys through its `/proc/1/root`, so pin the image by digest and give it the
+  trust you give the vx-cadno image itself.
 - **Healthchecks.** A Docker or Compose healthcheck that runs `curl` or `wget`
   cannot run here. The image's own [health check](#health-check), `vx-cadno
   healthcheck`, needs neither, and Kubernetes `httpGet` probes are unaffected,
@@ -256,7 +259,7 @@ $ podman run -d --name openvox-ca \
     --health-cmd '["/usr/local/bin/vx-cadno", "healthcheck"]' \
     --health-interval 30s --health-timeout 5s \
     --health-start-period 120s --health-retries 3 \
-    … ghcr.io/voxpupuli/openvox-ca:latest
+    … ghcr.io/voxpupuli/vx-cadno:latest
 ```
 
 The check requests `/healthz/ready` every 30 seconds and marks the container

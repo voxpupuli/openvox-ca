@@ -38,7 +38,7 @@ import (
 // all depend on this line's exact textual shape, so any reformatting must
 // update all of them together.
 //
-// The Helm chart's version and appVersion (charts/openvox-ca/Chart.yaml)
+// The Helm chart's version and appVersion (charts/vx-cadno/Chart.yaml)
 // track this constant. release:prepare rewrites them alongside it, and
 // chart:version — plus the tag gates above — refuse a mismatch.
 const Version = "1.0.0-beta1-dev"

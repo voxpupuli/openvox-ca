@@ -41,7 +41,7 @@ just that key rather than granting broader Transit access.
 
 ```bash
 bao secrets enable transit   # if not already enabled
-bao write -f transit/keys/openvox-ca \
+bao write -f transit/keys/vx-cadno \
   type=rsa-4096 \
   exportable=false \
   allow_plaintext_backup=false
@@ -71,12 +71,12 @@ documentation — that's an OpenBao-side operation, not an openvox-ca one.
 ### Create a policy scoped to that key
 
 ```bash
-bao policy write openvox-ca - <<'EOF'
-path "transit/sign/openvox-ca" {
+bao policy write vx-cadno - <<'EOF'
+path "transit/sign/vx-cadno" {
   capabilities = ["update"]
 }
 
-path "transit/keys/openvox-ca" {
+path "transit/keys/vx-cadno" {
   capabilities = ["read"]
 }
 EOF
@@ -97,10 +97,10 @@ OpenBao/Kubernetes setup, not specific to this integration, so see OpenBao's
 own Kubernetes auth documentation for it.
 
 ```bash
-bao write auth/kubernetes/role/openvox-ca \
-  bound_service_account_names=openvox-ca \
-  bound_service_account_namespaces=openvox-ca \
-  token_policies=openvox-ca \
+bao write auth/kubernetes/role/vx-cadno \
+  bound_service_account_names=vx-cadno \
+  bound_service_account_namespaces=vx-cadno \
+  token_policies=vx-cadno \
   token_ttl=1h \
   token_max_ttl=4h
 ```
@@ -114,13 +114,13 @@ This assumes the `approle` auth method is already enabled; see OpenBao's own
 AppRole documentation for that part.
 
 ```bash
-bao write auth/approle/role/openvox-ca \
-  token_policies=openvox-ca \
+bao write auth/approle/role/vx-cadno \
+  token_policies=vx-cadno \
   token_ttl=1h \
   token_max_ttl=4h
 
-bao read auth/approle/role/openvox-ca/role-id
-bao write -f auth/approle/role/openvox-ca/secret-id
+bao read auth/approle/role/vx-cadno/role-id
+bao write -f auth/approle/role/vx-cadno/secret-id
 ```
 
 Write the `secret_id` value from that last command into the file
@@ -131,7 +131,7 @@ mode `0600`:
 
 ```bash
 install -o puppet -g puppet -m 0600 /dev/null /etc/vx-cadno/openbao-secret-id
-bao write -f -field=secret_id auth/approle/role/openvox-ca/secret-id \
+bao write -f -field=secret_id auth/approle/role/vx-cadno/secret-id \
   > /etc/vx-cadno/openbao-secret-id
 ```
 
@@ -143,7 +143,7 @@ secret_id rotation practice; there's no single default that's right for
 every environment, so they're left unset (unlimited) above rather than
 copied blindly.
 
-Then configure `openvox-ca` with `openbao.key_name: openvox-ca` (and the
+Then configure vx-cadno with `openbao.key_name: vx-cadno` (and the
 matching `ca_key_algo`/`ca_key_size` if you want `vx-cadno-ctl setup`'s
 offline bootstrap to describe the same algorithm — the key's actual type is
 whatever you created in OpenBao). This keeps the running server's OpenBao
@@ -201,7 +201,7 @@ environment variables, and several of them override the settings above. See
 ca_key_provider: openbao
 openbao:
   addr: https://openbao.example.com:8200
-  key_name: openvox-ca
+  key_name: vx-cadno
   auth_method: approle
   approle_role_id: 11111111-2222-3333-4444-555555555555
   approle_secret_id_file: /etc/vx-cadno/openbao-secret-id
@@ -238,9 +238,9 @@ revoked.
 ca_key_provider: openbao
 openbao:
   addr: https://openbao.default.svc:8200
-  key_name: openvox-ca
+  key_name: vx-cadno
   auth_method: kubernetes
-  kubernetes_role: openvox-ca
+  kubernetes_role: vx-cadno
 ```
 
 No Vault/OpenBao Agent sidecar, injector, or init container is required — the
@@ -445,19 +445,19 @@ already been scaled down.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: openvox-ca-csr
+  name: vx-cadno-csr
 spec:
   template:
     spec:
       restartPolicy: Never
-      serviceAccountName: openvox-ca        # the same one the Deployment uses
+      serviceAccountName: vx-cadno          # the same one the Deployment uses
       containers:
         - name: csr
-          image: ghcr.io/voxpupuli/openvox-ca:1.2.3   # the version it was running, not its tag
+          image: ghcr.io/voxpupuli/vx-cadno:1.2.3   # the version it was running, not its tag
           # No --out: the request goes to stdout, so it survives the pod. Logs
           # go to stderr and kubectl merges the two streams, so extract the
           # block rather than redirecting wholesale:
-          #   kubectl logs job/openvox-ca-csr \
+          #   kubectl logs job/vx-cadno-csr \
           #     | sed -n '/BEGIN CERTIFICATE REQUEST/,/END CERTIFICATE REQUEST/p'
           # logfile does not apply here: these subcommands write their progress
           # messages to stderr unconditionally, so extract the block rather than
@@ -481,8 +481,8 @@ spec:
             # in the cadir.
             - { name: cadir, mountPath: /etc/puppetlabs/puppet/ssl/ca }
       volumes:
-        - { name: config, configMap: { name: openvox-ca-config } }   # key: config.yaml
-        - { name: cadir, persistentVolumeClaim: { claimName: openvox-ca } }
+        - { name: config, configMap: { name: vx-cadno } }   # key: config.yaml
+        - { name: cadir, persistentVolumeClaim: { claimName: vx-cadno } }
 ```
 
 The images run as uid/gid 65532. The `cadir` PVC has to be writable by that

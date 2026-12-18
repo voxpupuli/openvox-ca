@@ -1,5 +1,5 @@
 apiVersion: v2
-name: openvox-ca
+name: vx-cadno
 description: Issues and revokes the X.509 certificates that OpenVox and Puppet use for authentication, a drop-in replacement for the OpenVox/Puppet Server CA
 type: application
 
@@ -17,9 +17,9 @@ appVersion: "1.0.0-beta1-dev"
 
 kubeVersion: ">=1.34.0-0"
 
-home: https://github.com/voxpupuli/openvox-ca
+home: https://github.com/voxpupuli/vx-cadno
 sources:
-  - https://github.com/voxpupuli/openvox-ca
+  - https://github.com/voxpupuli/vx-cadno
 icon: https://voxpupuli.org/assets/img/logo.png
 
 keywords:
@@ -38,6 +38,6 @@ annotations:
   artifacthub.io/license: GPL-2.0-or-later
   artifacthub.io/links: |
     - name: Documentation
-      url: https://github.com/voxpupuli/openvox-ca/blob/main/docs/helm-chart.md
+      url: https://github.com/voxpupuli/vx-cadno/blob/main/docs/helm-chart.md
     - name: Source
-      url: https://github.com/voxpupuli/openvox-ca
+      url: https://github.com/voxpupuli/vx-cadno

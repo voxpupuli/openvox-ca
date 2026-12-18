@@ -253,7 +253,7 @@ var _ = Describe("the server's environment variables", func() {
 	// `NAME=value` as much as a reference row's `NAME`.
 	It("are all that any table in the docs names", func() {
 		read := serverEnvNamesRead()
-		md, err := os.ReadFile(filepath.Join("..", "..", "charts", "openvox-ca", "README.md"))
+		md, err := os.ReadFile(filepath.Join("..", "..", "charts", "vx-cadno", "README.md"))
 		Expect(err).NotTo(HaveOccurred())
 		documented := envTableMentions(string(md))
 		Expect(filepath.WalkDir(filepath.Join("..", "..", "docs"), func(path string, d fs.DirEntry, err error) error {

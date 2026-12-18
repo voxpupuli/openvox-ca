@@ -219,7 +219,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
           load: true
-          tags: openvox-ca:smoke-${{ matrix.variant.name }}-${{ matrix.arch }}
+          tags: vx-cadno:smoke-${{ matrix.variant.name }}-${{ matrix.arch }}
 
       # Who the image runs as, and whether it can write where the CA writes.
       # Each Dockerfile asserts this as it builds, but Dockerfile.distroless can
@@ -230,7 +230,7 @@ jobs:
       # default --cadir is read out of the image's CMD rather than repeated
       # here, so moving it there without moving the directory fails. The
       # version label must carry the variant's tag suffix. Then it checks
-      # that openvox-ca starts at all (a cgo build has no libc to load in
+      # that vx-cadno starts at all (a cgo build has no libc to load in
       # distroless, and builds without complaint), has vx-cadno-ctl
       # initialise a CA in each of those directories as the image's own user
       # (an owner in a listing is not a write), and runs the image with no
@@ -247,7 +247,7 @@ jobs:
         env:
           PUSH: ${{ needs.setup.outputs.push }}
           PUSHED: ${{ needs.setup.outputs.image }}@${{ steps.push.outputs.digest }}
-          LOADED: openvox-ca:smoke-${{ matrix.variant.name }}-${{ matrix.arch }}
+          LOADED: vx-cadno:smoke-${{ matrix.variant.name }}-${{ matrix.arch }}
           SUFFIX: ${{ matrix.variant.suffix }}
           SUFFIXES: ${{ needs.setup.outputs.suffixes }}
         run: |
@@ -307,7 +307,7 @@ jobs:
             echo "ok: /${dir%/} is owned by $uid:$gid"
           done
           if ! docker run --rm "$ref" --version; then
-            echo "::error::openvox-ca does not run in this image"
+            echo "::error::vx-cadno does not run in this image"
             exit 1
           fi
           for dir in "$cadir" /data; do

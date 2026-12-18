@@ -31,7 +31,10 @@ while IFS= read -r line; do
 		echo "Land the version bump first (mage release:prepare $want) and tag the merged commit."
 		status=1
 	fi
-	chart=$(git show "$commit:charts/openvox-ca/Chart.yaml" 2>/dev/null)
+	# v1.0.0-beta2 moved the chart from charts/openvox-ca, and a tag made before
+	# that (re-pushed, or pushed with --tags) still holds it there.
+	chart=$(git show "$commit:charts/vx-cadno/Chart.yaml" 2>/dev/null) ||
+		chart=$(git show "$commit:charts/openvox-ca/Chart.yaml" 2>/dev/null)
 	chart_version=$(printf '%s\n' "$chart" | sed -n 's/^version: \(.*\)$/\1/p')
 	chart_app_version=$(printf '%s\n' "$chart" | sed -n 's/^appVersion: "\(.*\)"$/\1/p')
 	if [ "$chart_version" != "$want" ] || [ "$chart_app_version" != "$want" ]; then

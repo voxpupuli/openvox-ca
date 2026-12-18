@@ -1,10 +1,10 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "openvox-ca.fullname" . | quote }}
-  namespace: {{ include "openvox-ca.namespace" . | quote }}
+  name: {{ include "vx-cadno.fullname" . | quote }}
+  namespace: {{ include "vx-cadno.namespace" . | quote }}
   labels:
-    {{- include "openvox-ca.labels" . | nindent 4 }}
+    {{- include "vx-cadno.labels" . | nindent 4 }}
     {{- with .Values.service.labels }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
@@ -20,7 +20,7 @@ metadata:
 spec:
   type: {{ .Values.service.type | quote }}
   selector:
-    {{- include "openvox-ca.selectorLabels" . | nindent 4 }}
+    {{- include "vx-cadno.selectorLabels" . | nindent 4 }}
   {{- /*
     Dual stack. ipFamilyPolicy governs whether the Service gets one or two
     cluster IPs; ipFamilies pins which families, and in which order (the first

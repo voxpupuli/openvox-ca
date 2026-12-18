@@ -44,10 +44,11 @@ var _ = Describe("chartVersions", func() {
 	//
 	// One direction only. Three other parsers read the same two lines with sed —
 	// the pre-push hook (covered by its own specs below), the verify-release-tag
-	// action and the publish workflow (neither covered) — and this spec reads
-	// none of their expressions, so a divergence in one of those is not caught
-	// here. Both uncovered ones fail closed on an empty parse, so a defect there
-	// surfaces loudly at release time rather than passing silently.
+	// action and the publish workflow (whose paths the next spec pins, but not
+	// their expressions) — and this spec reads none of their expressions, so a
+	// divergence in one of those is not caught here. All three fail closed on
+	// an empty parse, so a defect there surfaces loudly at release time rather
+	// than passing silently.
 	It("parses the real Chart.yaml and agrees with internal/version", func() {
 		version, appVersion, err := chartVersions()
 		Expect(err).NotTo(HaveOccurred())
@@ -57,6 +58,23 @@ var _ = Describe("chartVersions", func() {
 		Expect(version).To(Equal(want))
 		Expect(appVersion).To(Equal(want))
 	})
+
+	// The two release-time parsers name the chart's path themselves. Moved
+	// without them, each reads no file, which fails closed but only at release
+	// time, after the tag is pushed. Each entry matches the line that reads the
+	// file, not just any mention of it: the publish workflow also names the
+	// path in its error message, which would otherwise satisfy this alone.
+	DescribeTable("the release-time parsers read the chart chartDir names",
+		func(file, read string) {
+			src, err := os.ReadFile(file)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(src)).To(ContainSubstring(read))
+		},
+		Entry("the verify-release-tag action", filepath.Join(".github", "actions", "verify-release-tag", "action.yml"),
+			"chart="+chartDir+"/Chart.yaml\n"),
+		Entry("the publish workflow", filepath.Join(".github", "workflows", "helm-chart.yml"),
+			"p' "+chartDir+"/Chart.yaml)\""),
+	)
 })
 
 var _ = Describe("chartValuesFiles", func() {
@@ -138,7 +156,7 @@ var _ = Describe("inlineCredentialKeys", func() {
 		Expect(err).NotTo(HaveOccurred())
 		// store.secret names a Kubernetes Secret; it holds no credential.
 		Expect(found).To(Equal([]string{"secret"}), "a credential-shaped key outside "+
-			"inlineCredentialSources needs a refusal in openvox-ca.validate and a reject case "+
+			"inlineCredentialSources needs a refusal in vx-cadno.validate and a reject case "+
 			"by hand, since chart:test cannot see it; then add it here")
 	})
 
@@ -751,8 +769,8 @@ func newTagGateRepo(constVersion, chartVersion, chartAppVersion string) *tagGate
 		"package version\n\n// preamble\nconst Version = %q\n", constVersion))
 	// apiVersion deliberately precedes version, because a careless ^version:
 	// parse would match it.
-	write("charts/openvox-ca/Chart.yaml", fmt.Sprintf(
-		"apiVersion: v2\nname: openvox-ca\nversion: %s\nappVersion: %q\n",
+	write("charts/vx-cadno/Chart.yaml", fmt.Sprintf(
+		"apiVersion: v2\nname: vx-cadno\nversion: %s\nappVersion: %q\n",
 		chartVersion, chartAppVersion))
 
 	git("add", "-A")
@@ -1199,7 +1217,7 @@ var _ = Describe("the pre-push tag gate", func() {
 		// halves must fail closed: an empty parse is a mismatch, not a pass.
 		repo := newTagGateRepo(version, version, version)
 		Expect(os.WriteFile(
-			filepath.Join(repo.dir, "charts", "openvox-ca", "Chart.yaml"),
+			filepath.Join(repo.dir, "charts", "vx-cadno", "Chart.yaml"),
 			[]byte("apiVersion: v2\nversion: "+version+"\nappVersion: "+version+"\n"), 0o644,
 		)).To(Succeed())
 		repo.git("commit", "--quiet", "--no-gpg-sign", "-a", "-m", "unquoted")
@@ -1207,6 +1225,31 @@ var _ = Describe("the pre-push tag gate", func() {
 		hookOut, err := repo.push("refs/tags/v"+version, repo.git("rev-parse", "HEAD"))
 		Expect(err).To(HaveOccurred())
 		Expect(hookOut).To(ContainSubstring(`appVersion=""`))
+	})
+
+	It("reads the chart from charts/openvox-ca at a commit made before the rename", func() {
+		// Every tag before v1.0.0-beta2 holds the chart there, and git push
+		// --tags sends them all again. Read only from the new directory, such a
+		// commit has no chart, which the gate reads as a mismatch.
+		repo := newTagGateRepo(version, version, version)
+		repo.git("mv", "charts/vx-cadno", "charts/openvox-ca")
+		repo.git("commit", "--quiet", "--no-gpg-sign", "-m", "before the rename")
+
+		out, err := repo.push("refs/tags/v"+version, repo.git("rev-parse", "HEAD"))
+		Expect(err).NotTo(HaveOccurred(), out)
+		Expect(out).To(BeEmpty())
+	})
+
+	It("still refuses a mismatch in a chart read from charts/openvox-ca", func() {
+		// The twin of the spec above: the fallback reads the old directory,
+		// and does not pass whatever it finds there.
+		repo := newTagGateRepo(version, version, "0.8.0")
+		repo.git("mv", "charts/vx-cadno", "charts/openvox-ca")
+		repo.git("commit", "--quiet", "--no-gpg-sign", "-m", "before the rename")
+
+		out, err := repo.push("refs/tags/v"+version, repo.git("rev-parse", "HEAD"))
+		Expect(err).To(HaveOccurred())
+		Expect(out).To(ContainSubstring(`appVersion="0.8.0"`))
 	})
 
 	It("ignores a branch push", func() {

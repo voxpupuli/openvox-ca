@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema#",
-  "title": "openvox-ca chart values",
-  "description": "Deliberately shallow: it pins the shape and type of each top-level key and rejects unknown ones, so a typo like `metric.enabled` fails at install time rather than silently doing nothing. Nested objects that pass straight through to Kubernetes or to openvox-ca's own config are left unconstrained, so this file does not have to be revised every time either of them grows a field.",
+  "title": "vx-cadno chart values",
+  "description": "Deliberately shallow: it pins the shape and type of each top-level key and rejects unknown ones, so a typo like `metric.enabled` fails at install time rather than silently doing nothing. Nested objects that pass straight through to Kubernetes or to vx-cadno's own config are left unconstrained, so this file does not have to be revised every time either of them grows a field.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "global": {
-      "description": "Helm's shared values namespace. Unconstrained: it belongs to the parent chart, not to this one, and rejecting it would break both `--set global.*` and any use of openvox-ca as a subchart.",
+      "description": "Helm's shared values namespace. Unconstrained: it belongs to the parent chart, not to this one, and rejecting it would break both `--set global.*` and any use of vx-cadno as a subchart.",
       "type": "object"
     },
     "image": {

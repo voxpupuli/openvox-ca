@@ -15,7 +15,7 @@ Container Registry (GHCR).
 | Alpine | [`Dockerfile.alpine`](../../Dockerfile.alpine) | `alpine` | `-alpine` |
 
 Every variant is built for `linux/amd64` and `linux/arm64` and published as a
-single multi-arch manifest per variant, as `ghcr.io/voxpupuli/openvox-ca`. The
+single multi-arch manifest per variant, as `ghcr.io/voxpupuli/vx-cadno`. The
 variant list is written once, in the workflow's setup job, with each variant's
 Dockerfile and tag suffix; the build and merge jobs both read it. The
 unsuffixed variant also carries an alias, `-distroless`: the merge job
@@ -107,6 +107,15 @@ repository. Until then, every build that pushes (a release, a push to `main`, a
 same-repo PR, and a manual run with **push** ticked) will fail at the push step;
 fork PR builds still work, since they do not push.
 
+**Steps 2 and 3 have to be repeated after the rename to vx-cadno.** The image
+and chart packages are named from the repository, so the first push after the
+repository becomes `voxpupuli/vx-cadno` creates new `vx-cadno` and
+`vx-cadno-charts/vx-cadno` packages, private like any new one. The old
+`openvox-ca` packages keep their own settings. Make both new ones public and
+link the chart package before v1.0.0-beta2 is announced, and check with an
+anonymous `docker pull` and `helm pull` from a machine that is not logged in to
+GHCR, since a private package fails only for users who are.
+
 1. **Allow Actions to publish packages.**
    Settings → Actions → General → *Workflow permissions*. The build and merge
    jobs already request `packages: write` (the grant is per-job, not
@@ -117,14 +126,14 @@ fork PR builds still work, since they do not push.
 2. **Publish a release to create the package, then set its visibility.**
    The GHCR package is created on the first successful push and is **private**
    by default. To make the images publicly pullable: your profile/org →
-   *Packages* → `openvox-ca` → *Package settings* → *Change visibility* →
+   *Packages* → `vx-cadno` → *Package settings* → *Change visibility* →
    **Public**. The package is automatically linked to this repository via the
    `org.opencontainers.image.source` label.
 
 3. **Set the Helm chart package's visibility too.**
    The chart is published by [`helm-chart.yml`](../../.github/workflows/helm-chart.yml)
    into a *second*, separate GHCR package —
-   `openvox-ca-charts/openvox-ca` — because one package cannot hold both
+   `vx-cadno-charts/vx-cadno` — because one package cannot hold both
    container images and a chart. It is created private on its first push and
    needs the same *Change visibility* → **Public** treatment. Unlike the image
    package it carries no `image.source` label, so link it to this repository by
