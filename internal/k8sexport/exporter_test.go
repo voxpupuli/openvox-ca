@@ -118,7 +118,7 @@ var _ = Describe("Exporter", func() {
 		Expect(sec.Data).To(HaveKeyWithValue("ca.crl", []byte("CRL-PEM")))
 		Expect(string(sec.Type)).To(Equal("Opaque"))
 		Expect(sec.Labels).To(HaveKeyWithValue("app", "demo"))
-		Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
+		Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "vx-cadno"))
 	})
 
 	It("does not set the type when none is configured, so it is not owned", func() {
@@ -154,7 +154,7 @@ var _ = Describe("Exporter", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cm.Data).To(HaveKeyWithValue("openvox.crl", "CRL-PEM"))
 		Expect(cm.Data).NotTo(HaveKey("ca.crt"))
-		Expect(cm.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
+		Expect(cm.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "vx-cadno"))
 	})
 
 	It("uses the default namespace for targets without one", func() {
@@ -325,7 +325,7 @@ var _ = Describe("Exporter", func() {
 
 		sec, err := client.CoreV1().Secrets("ns1").Get(ctx, "trust", metav1.GetOptions{})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
+		Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "vx-cadno"))
 	})
 
 	It("propagates configured annotations onto applied objects", func() {
@@ -688,7 +688,7 @@ var _ = Describe("Exporter, upgrading from v1.0.0-beta1", func() {
 
 		sec := getSecret()
 		Expect(sec.Data).To(HaveKeyWithValue("ca.crl", []byte("CRL-PEM")))
-		Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "cadno"))
+		Expect(sec.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "vx-cadno"))
 	})
 
 	It("releases beta1's field manager, keeping the values it still exports", func() {
@@ -696,7 +696,7 @@ var _ = Describe("Exporter, upgrading from v1.0.0-beta1", func() {
 		Expect(k8sexport.New(client, *target(k8sexport.KindSecret, keptLabels), src, "", nil).ExportAll(ctx)).To(Succeed())
 
 		sec := getSecret()
-		Expect(applyManagers(sec.ManagedFields)).To(ConsistOf("cadno"))
+		Expect(applyManagers(sec.ManagedFields)).To(ConsistOf("vx-cadno"))
 		Expect(sec.Data).To(HaveKeyWithValue("ca.crt", []byte("CERT-PEM")))
 		Expect(string(sec.Type)).To(Equal("Opaque"))
 		Expect(sec.Labels).To(HaveKeyWithValue("tier", "edge"))
@@ -722,7 +722,7 @@ var _ = Describe("Exporter, upgrading from v1.0.0-beta1", func() {
 
 		cm, err := client.CoreV1().ConfigMaps("ns1").Get(ctx, "trust", metav1.GetOptions{})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(applyManagers(cm.ManagedFields)).To(ConsistOf("cadno"))
+		Expect(applyManagers(cm.ManagedFields)).To(ConsistOf("vx-cadno"))
 		Expect(cm.Data).To(HaveKeyWithValue("ca.crt", "CERT-PEM"))
 		Expect(cm.Labels).To(HaveKeyWithValue("tier", "edge"))
 	})

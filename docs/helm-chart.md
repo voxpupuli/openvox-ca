@@ -1666,14 +1666,14 @@ $ kubectl delete pvc openvox-ca --namespace puppet
 
 Objects created by [Kubernetes export](kubernetes-export.md) also survive —
 openvox-ca does not delete what it exported. They carry
-`app.kubernetes.io/managed-by=cadno`, or `=openvox-ca` if v1.0.0-beta1 was the
+`app.kubernetes.io/managed-by=vx-cadno`, or `=openvox-ca` if v1.0.0-beta1 was the
 last release to export them (see
 [upgrading](upgrading.md#kubernetes-the-managed-by-label-and-field-managers)) —
 and *only* that: the exporter sets no per-release label, so the selector cannot
 tell one release's exports from another's. Find them cluster-wide:
 
 ```console
-$ kubectl get secret,configmap -A -l 'app.kubernetes.io/managed-by in (cadno,openvox-ca)'
+$ kubectl get secret,configmap -A -l 'app.kubernetes.io/managed-by in (vx-cadno,openvox-ca)'
 ```
 
 > **Read that listing before deleting anything from it.** A
@@ -1693,7 +1693,7 @@ selecting on that:
 
 ```console
 $ kubectl delete secret,configmap --namespace puppet \
-    -l app.kubernetes.io/managed-by=cadno,example.com/openvox-ca-export=true
+    -l app.kubernetes.io/managed-by=vx-cadno,example.com/openvox-ca-export=true
 ```
 
 That extra label is worth setting anyway if you run more than one openvox-ca and

@@ -49,8 +49,8 @@ func lockNameSamples() []string {
 		"CRL",
 		"bootstrap2",
 		"crlx",
-		"cadno:0:crl",
-		"cadno:1:crl",
+		"vx-cadno:0:crl",
+		"vx-cadno:1:crl",
 		"subject:" + strings.Repeat("a", 512),
 		lockKeyDomain + "crl",
 	}
@@ -183,9 +183,9 @@ var _ = Describe("SQLReservedLockKeys", func() {
 // SQLAdvisoryLockKeyDigestStrength re-derives the old FNV-1a key with a second
 // implementation rather than hard-coding it.
 const (
-	goldenDerivedKey       = int64(-1882618299414989941)
-	goldenDerivedMySQLName = "cadno:1:65df98a197b8338b6a68bfc23706b307"
-	goldenCRLKey           = int64(7161970730446356482)
+	goldenDerivedKey       = int64(-1042067853752503214)
+	goldenDerivedMySQLName = "vx-cadno:1:f189d4cee13a74528b87ff6fae5ead3d"
+	goldenCRLKey           = int64(8536682374828654594)
 )
 
 var _ = Describe("SQLLockKeyGoldenVectors", func() {
@@ -197,7 +197,7 @@ var _ = Describe("SQLLockKeyGoldenVectors", func() {
 		// docs/development/locking.md).
 		//
 		// The structural assertions elsewhere in this file — bit 63 set, the
-		// cadno:1: tag, the 32-hex width — all survive a change of
+		// vx-cadno:1: tag, the 32-hex width — all survive a change of
 		// lockKeyDomain, a swap to little-endian, or taking a different slice
 		// of the digest, each of which silently changes every subject-lock key.
 		// These vectors are what actually pin it. Recompute them deliberately
@@ -209,7 +209,7 @@ var _ = Describe("SQLLockKeyGoldenVectors", func() {
 			"derived GET_LOCK name encoding changed; this breaks mutual exclusion mid-rollout")
 		Expect(advisoryLockKey("crl")).To(Equal(goldenCRLKey),
 			"reserved advisory-lock key for crl changed")
-		Expect(mysqlLockName("crl")).To(Equal("cadno:0:crl"),
+		Expect(mysqlLockName("crl")).To(Equal("vx-cadno:0:crl"),
 			"reserved GET_LOCK name for crl changed")
 	})
 })

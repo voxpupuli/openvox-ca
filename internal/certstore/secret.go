@@ -62,7 +62,7 @@ const secretType = corev1.SecretTypeTLS
 // deletes it. The two features are refused from sharing a Secret at startup
 // anyway -- see Config.CheckExportOverlap -- and this is the second line of
 // that defence rather than a substitute for it.
-const managedCertFieldManager = "cadno-managed-certs"
+const managedCertFieldManager = "vx-cadno-managed-certs"
 
 // legacyManagedCertFieldManager is the name v1.0.0-beta1 applied under, before
 // the project was renamed (#738). ownedByUs accepts it as well as the current

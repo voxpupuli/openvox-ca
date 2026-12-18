@@ -51,7 +51,7 @@ const (
 	// writes so other managers (e.g. kubectl) can co-own unrelated fields.
 	// Exported for the exporter's release of LegacyDefaultFieldManager, which
 	// applies only under it.
-	DefaultFieldManager = "cadno"
+	DefaultFieldManager = "vx-cadno"
 	// LegacyDefaultFieldManager is the default v1.0.0-beta1 applied under,
 	// before the rename (#738). An exporter on the default manager releases it
 	// from an object once it has written the object; see Exporter.applyTarget.

@@ -26,12 +26,12 @@ The exporter runs inside the openvox-ca pod and talks to the Kubernetes API
 using the pod's **in-cluster ServiceAccount** credentials. It is therefore only
 available when openvox-ca itself runs inside a Kubernetes cluster.
 
-Objects are reconciled with **server-side apply** (field manager `cadno` by
+Objects are reconciled with **server-side apply** (field manager `vx-cadno` by
 default), which makes every export an idempotent create-or-update and lets
 openvox-ca co-exist with other managers of the same object. Apply uses `force`,
 so fields owned by the exporter are reclaimed if something else overwrites them.
 
-Every managed object carries the label `app.kubernetes.io/managed-by: cadno`
+Every managed object carries the label `app.kubernetes.io/managed-by: vx-cadno`
 so you can find the objects openvox-ca owns. **It does not
 distinguish them from a [managed certificate](configuration.md#managed-certificates)
 Secret, nor from the Secret holding [openvox-ca's own serving
@@ -42,7 +42,7 @@ selector to list with and not to delete
 with:
 
 ```sh
-kubectl get secret,configmap -A -l app.kubernetes.io/managed-by=cadno
+kubectl get secret,configmap -A -l app.kubernetes.io/managed-by=vx-cadno
 ```
 
 Each replica runs its own exporter; because writes go through server-side apply,
@@ -56,8 +56,8 @@ environment variables. Add a `kubernetes_export` block to the config file:
 
 ```yaml
 kubernetes_export:
-  # Server-side apply field manager. Optional; default "cadno".
-  field_manager: cadno
+  # Server-side apply field manager. Optional; default "vx-cadno".
+  field_manager: vx-cadno
 
   targets:
     # A Secret holding both the CA cert and the CRL.
@@ -298,7 +298,7 @@ to initialise client` line in openvox-ca's log, which names the actual error.
 - In-cluster ServiceAccount authentication only (no external kubeconfig).
 - PEM encoding only (no DER).
 - Objects are not deleted when a target is removed from the config; delete them
-  manually. They carry the `app.kubernetes.io/managed-by=cadno` label, or
+  manually. They carry the `app.kubernetes.io/managed-by=vx-cadno` label, or
   `=openvox-ca` if v1.0.0-beta1 was the last release to export them (see
   [upgrading](upgrading.md#kubernetes-the-managed-by-label-and-field-managers)) — but
   **that label alone is not a safe delete selector**: a
