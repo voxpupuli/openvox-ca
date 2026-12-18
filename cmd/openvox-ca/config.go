@@ -44,6 +44,14 @@ type serverConfig config.ServerConfig
 // file, then overlays environment variables. configFile may be "" to skip file
 // loading.
 func loadServerConfig(configFile string) (*serverConfig, error) {
+	// Before the file, so that a retired OPENVOX_CA_CONFIG is reported for
+	// what it is rather than as whatever the default path then does. The
+	// CLI's retired variables are its own to refuse.
+	if err := config.RetiredEnv(os.Environ(), config.RetiredServerEnvPrefix, "VX_CADNO_",
+		config.RetiredCtlEnvPrefix); err != nil {
+		return nil, err
+	}
+
 	cfg := &serverConfig{
 		Host:         "0.0.0.0",
 		Port:         8140,
@@ -493,133 +501,133 @@ func (c *serverConfig) supersededCertSweepInterval() time.Duration {
 	return defaultSupersededCertSweepInterval
 }
 
-// applyServerEnv overlays OPENVOX_CA_* environment variables onto cfg. A
+// applyServerEnv overlays VX_CADNO_* environment variables onto cfg. A
 // boolean or integer variable whose value does not parse is an error naming it,
 // and every such variable is reported, not just the first, so a deployment
 // with several mistakes learns of them in one restart.
 func applyServerEnv(cfg *serverConfig) error {
 	var errs []error
-	if v := os.Getenv("OPENVOX_CA_CADIR"); v != "" {
+	if v := os.Getenv("VX_CADNO_CADIR"); v != "" {
 		cfg.CADir = v
 	}
-	if v := os.Getenv("OPENVOX_CA_AUTOSIGN_CONFIG"); v != "" {
+	if v := os.Getenv("VX_CADNO_AUTOSIGN_CONFIG"); v != "" {
 		cfg.AutosignConfig = v
 	}
-	if v := os.Getenv("OPENVOX_CA_HOST"); v != "" {
+	if v := os.Getenv("VX_CADNO_HOST"); v != "" {
 		cfg.Host = v
 	}
-	errs = append(errs, config.EnvInt("OPENVOX_CA_PORT", &cfg.Port, nil))
-	if v := os.Getenv("OPENVOX_CA_HOSTNAME"); v != "" {
+	errs = append(errs, config.EnvInt("VX_CADNO_PORT", &cfg.Port, nil))
+	if v := os.Getenv("VX_CADNO_HOSTNAME"); v != "" {
 		cfg.Hostname = v
 	}
-	errs = append(errs, config.EnvInt("OPENVOX_CA_VERBOSITY", &cfg.Verbosity, nil))
-	if v := os.Getenv("OPENVOX_CA_LOGFILE"); v != "" {
+	errs = append(errs, config.EnvInt("VX_CADNO_VERBOSITY", &cfg.Verbosity, nil))
+	if v := os.Getenv("VX_CADNO_LOGFILE"); v != "" {
 		cfg.LogFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_TLS_CERT"); v != "" {
+	if v := os.Getenv("VX_CADNO_TLS_CERT"); v != "" {
 		cfg.TLSCert = v
 	}
-	if v := os.Getenv("OPENVOX_CA_TLS_KEY"); v != "" {
+	if v := os.Getenv("VX_CADNO_TLS_KEY"); v != "" {
 		cfg.TLSKey = v
 	}
-	if v := os.Getenv("OPENVOX_CA_CRL_CHAIN_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_CRL_CHAIN_FILE"); v != "" {
 		cfg.CRLChain.File = v
 	}
 	// Ungated, so a negative or out-of-range value reaches
 	// CRLChainConfig.Validate from the environment as it does from the file.
-	errs = append(errs, config.EnvInt("OPENVOX_CA_CRL_CHAIN_REFRESH_INTERVAL_SEC", &cfg.CRLChain.RefreshIntervalSec, nil))
-	if v := os.Getenv("OPENVOX_CA_CRL_CHAIN_URLS"); v != "" {
+	errs = append(errs, config.EnvInt("VX_CADNO_CRL_CHAIN_REFRESH_INTERVAL_SEC", &cfg.CRLChain.RefreshIntervalSec, nil))
+	if v := os.Getenv("VX_CADNO_CRL_CHAIN_URLS"); v != "" {
 		cfg.CRLChain.URLs = splitAndTrim(v, ",")
 	}
 	// Ungated, so a negative value reaches CRLChainConfig.Validate from the
 	// environment just as it does from the file.
-	errs = append(errs, config.EnvInt("OPENVOX_CA_CRL_CHAIN_FETCH_TIMEOUT_SEC", &cfg.CRLChain.FetchTimeoutSec, nil))
-	if v := os.Getenv("OPENVOX_CA_PUPPET_SERVER"); v != "" {
+	errs = append(errs, config.EnvInt("VX_CADNO_CRL_CHAIN_FETCH_TIMEOUT_SEC", &cfg.CRLChain.FetchTimeoutSec, nil))
+	if v := os.Getenv("VX_CADNO_PUPPET_SERVER"); v != "" {
 		cfg.PuppetServer = v
 	}
-	if v := os.Getenv("OPENVOX_CA_PUPPET_SERVER_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_PUPPET_SERVER_FILE"); v != "" {
 		cfg.PuppetServerFile = v
 	}
-	errs = append(errs, config.EnvBool("OPENVOX_CA_NO_PP_CLI_AUTH", &cfg.NoPpCliAuth))
-	errs = append(errs, config.EnvBool("OPENVOX_CA_NO_TLS_REQUIRED", &cfg.NoTLSRequired))
-	if v := os.Getenv("OPENVOX_CA_CLIENT_REVOCATION_POLICY"); v != "" {
+	errs = append(errs, config.EnvBool("VX_CADNO_NO_PP_CLI_AUTH", &cfg.NoPpCliAuth))
+	errs = append(errs, config.EnvBool("VX_CADNO_NO_TLS_REQUIRED", &cfg.NoTLSRequired))
+	if v := os.Getenv("VX_CADNO_CLIENT_REVOCATION_POLICY"); v != "" {
 		cfg.ClientRevocationPolicy = v
 	}
-	errs = append(errs, config.EnvInt("OPENVOX_CA_CLIENT_CRL_REFRESH_INTERVAL_SEC", &cfg.ClientCRLRefreshIntervalSec, config.Positive))
-	errs = append(errs, config.EnvBool("OPENVOX_CA_ALLOW_PUBLIC_STATUS", &cfg.AllowPublicStatus))
-	if v := os.Getenv("OPENVOX_CA_OCSP_URL"); v != "" {
+	errs = append(errs, config.EnvInt("VX_CADNO_CLIENT_CRL_REFRESH_INTERVAL_SEC", &cfg.ClientCRLRefreshIntervalSec, config.Positive))
+	errs = append(errs, config.EnvBool("VX_CADNO_ALLOW_PUBLIC_STATUS", &cfg.AllowPublicStatus))
+	if v := os.Getenv("VX_CADNO_OCSP_URL"); v != "" {
 		cfg.OCSPUrl = v
 	}
-	if v := os.Getenv("OPENVOX_CA_CRL_URL"); v != "" {
+	if v := os.Getenv("VX_CADNO_CRL_URL"); v != "" {
 		cfg.CRLUrl = v
 	}
-	if v := os.Getenv("OPENVOX_CA_METRICS_LISTEN"); v != "" {
+	if v := os.Getenv("VX_CADNO_METRICS_LISTEN"); v != "" {
 		cfg.MetricsListen = v
 	}
-	errs = append(errs, config.EnvInt("OPENVOX_CA_SHUTDOWN_TIMEOUT_SEC", &cfg.ShutdownTimeoutSec, config.Positive))
-	if v := os.Getenv("OPENVOX_CA_MEMORY_RESERVE_LAUNCHER"); v != "" {
+	errs = append(errs, config.EnvInt("VX_CADNO_SHUTDOWN_TIMEOUT_SEC", &cfg.ShutdownTimeoutSec, config.Positive))
+	if v := os.Getenv("VX_CADNO_MEMORY_RESERVE_LAUNCHER"); v != "" {
 		cfg.MemoryReserveLauncher = v
 	}
-	if v := os.Getenv("OPENVOX_CA_MEMORY_RESERVE_SIGNER"); v != "" {
+	if v := os.Getenv("VX_CADNO_MEMORY_RESERVE_SIGNER"); v != "" {
 		cfg.MemoryReserveSigner = v
 	}
-	errs = append(errs, config.EnvInt("OPENVOX_CA_MEMORY_BUDGET_PERCENT", &cfg.MemoryBudgetPercent, nil))
-	if v := os.Getenv("OPENVOX_CA_CA_KEY_ALGO"); v != "" {
+	errs = append(errs, config.EnvInt("VX_CADNO_MEMORY_BUDGET_PERCENT", &cfg.MemoryBudgetPercent, nil))
+	if v := os.Getenv("VX_CADNO_CA_KEY_ALGO"); v != "" {
 		cfg.CAKeyAlgo = v
 	}
-	errs = append(errs, config.EnvInt("OPENVOX_CA_CA_KEY_SIZE", &cfg.CAKeySize, nil))
-	if v := os.Getenv("OPENVOX_CA_LEAF_KEY_ALGO"); v != "" {
+	errs = append(errs, config.EnvInt("VX_CADNO_CA_KEY_SIZE", &cfg.CAKeySize, nil))
+	if v := os.Getenv("VX_CADNO_LEAF_KEY_ALGO"); v != "" {
 		cfg.LeafKeyAlgo = v
 	}
-	errs = append(errs, config.EnvInt("OPENVOX_CA_LEAF_KEY_SIZE", &cfg.LeafKeySize, nil))
-	if v := os.Getenv("OPENVOX_CA_CA_SUBJECT_ORG"); v != "" {
+	errs = append(errs, config.EnvInt("VX_CADNO_LEAF_KEY_SIZE", &cfg.LeafKeySize, nil))
+	if v := os.Getenv("VX_CADNO_CA_SUBJECT_ORG"); v != "" {
 		cfg.CASubjectOrg = v
 	}
-	if v := os.Getenv("OPENVOX_CA_CA_SUBJECT_OU"); v != "" {
+	if v := os.Getenv("VX_CADNO_CA_SUBJECT_OU"); v != "" {
 		cfg.CASubjectOU = v
 	}
-	if v := os.Getenv("OPENVOX_CA_CA_SUBJECT_COUNTRY"); v != "" {
+	if v := os.Getenv("VX_CADNO_CA_SUBJECT_COUNTRY"); v != "" {
 		cfg.CASubjectCountry = v
 	}
-	if v := os.Getenv("OPENVOX_CA_CA_SUBJECT_LOCALITY"); v != "" {
+	if v := os.Getenv("VX_CADNO_CA_SUBJECT_LOCALITY"); v != "" {
 		cfg.CASubjectLocality = v
 	}
-	if v := os.Getenv("OPENVOX_CA_CA_SUBJECT_PROVINCE"); v != "" {
+	if v := os.Getenv("VX_CADNO_CA_SUBJECT_PROVINCE"); v != "" {
 		cfg.CASubjectProvince = v
 	}
-	errs = append(errs, config.EnvInt("OPENVOX_CA_CA_PATH_LENGTH", &cfg.CAPathLength, nil))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_CA_VALIDITY_DAYS", &cfg.CAValidityDays, config.Positive))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_LEAF_VALIDITY_DAYS", &cfg.LeafValidityDays, config.Positive))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_CRL_VALIDITY_DAYS", &cfg.CRLValidityDays, config.Positive))
-	errs = append(errs, config.EnvBool("OPENVOX_CA_DISABLE_CRL_REFRESH", &cfg.DisableCRLRefresh))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_CRL_REFRESH_INTERVAL_SEC", &cfg.CRLRefreshIntervalSec, config.Positive))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_CRL_REFRESH_BEFORE_SEC", &cfg.CRLRefreshBeforeSec, config.Positive))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_CRL_SYNC_INTERVAL_SEC", &cfg.CRLSyncIntervalSec, config.Positive))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_OCSP_INDEX_SYNC_INTERVAL_SEC", &cfg.OCSPIndexSyncIntervalSec, config.Positive))
-	errs = append(errs, config.EnvBool("OPENVOX_CA_ENABLE_OCSP", &cfg.EnableOCSP))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_INVENTORY_VERIFY_INTERVAL_SEC", &cfg.InventoryVerifyIntervalSec, config.Positive))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_OCSP_RATE_LIMIT", &cfg.OCSPRateLimit, nil))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_RATE_LIMIT_IPV6_PREFIX_LENGTH", &cfg.RateLimitIPv6PrefixLength, nil))
-	errs = append(errs, config.EnvBool("OPENVOX_CA_ENABLE_EXPIRED_CERT_CLEANUP", &cfg.EnableExpiredCertCleanup))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_EXPIRED_CERT_RETENTION_SEC", &cfg.ExpiredCertRetentionSec, config.Positive))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_EXPIRED_CERT_CLEANUP_INTERVAL_SEC", &cfg.ExpiredCertCleanupIntervalSec, config.Positive))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_CSR_RATE_LIMIT", &cfg.CSRRateLimit, nil))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_SIGNING_CONCURRENCY", &cfg.CASigningConcurrency, nil))
-	errs = append(errs, config.EnvBool("OPENVOX_CA_ENCRYPT_CA_KEY", &cfg.EncryptCAKey))
-	errs = append(errs, config.EnvBool("OPENVOX_CA_INSECURE_ALLOW_WORLD_READABLE_KEYS", &cfg.InsecureAllowWorldReadableKeys))
-	errs = append(errs, config.EnvBool("OPENVOX_CA_INSECURE_ALLOW_UNSAFE_AUTOSIGN_PATH", &cfg.InsecureAllowUnsafeAutosignPath))
-	errs = append(errs, config.EnvBool("OPENVOX_CA_INSECURE_ALLOW_PLAIN_HTTP_GENERATE", &cfg.InsecureAllowPlainHTTPGenerate))
-	errs = append(errs, config.EnvBool("OPENVOX_CA_PROMOTE_CN_TO_SAN", &cfg.PromoteCNToSAN))
-	errs = append(errs, config.EnvBool("OPENVOX_CA_ALLOW_SUBJECT_ALT_NAMES", &cfg.AllowSubjectAltNames))
-	errs = append(errs, config.EnvBool("OPENVOX_CA_ALLOW_DUPLICATE_CERTS", &cfg.AllowDuplicateCerts))
-	errs = append(errs, config.EnvBool("OPENVOX_CA_PUPPET_DATETIME_FORMAT", &cfg.PuppetDateTimeFormat))
-	if v := os.Getenv("OPENVOX_CA_SERIAL_NUMBER_FORMAT"); v != "" {
+	errs = append(errs, config.EnvInt("VX_CADNO_CA_PATH_LENGTH", &cfg.CAPathLength, nil))
+	errs = append(errs, config.EnvInt("VX_CADNO_CA_VALIDITY_DAYS", &cfg.CAValidityDays, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_LEAF_VALIDITY_DAYS", &cfg.LeafValidityDays, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_CRL_VALIDITY_DAYS", &cfg.CRLValidityDays, config.Positive))
+	errs = append(errs, config.EnvBool("VX_CADNO_DISABLE_CRL_REFRESH", &cfg.DisableCRLRefresh))
+	errs = append(errs, config.EnvInt("VX_CADNO_CRL_REFRESH_INTERVAL_SEC", &cfg.CRLRefreshIntervalSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_CRL_REFRESH_BEFORE_SEC", &cfg.CRLRefreshBeforeSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_CRL_SYNC_INTERVAL_SEC", &cfg.CRLSyncIntervalSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_OCSP_INDEX_SYNC_INTERVAL_SEC", &cfg.OCSPIndexSyncIntervalSec, config.Positive))
+	errs = append(errs, config.EnvBool("VX_CADNO_ENABLE_OCSP", &cfg.EnableOCSP))
+	errs = append(errs, config.EnvInt("VX_CADNO_INVENTORY_VERIFY_INTERVAL_SEC", &cfg.InventoryVerifyIntervalSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_OCSP_RATE_LIMIT", &cfg.OCSPRateLimit, nil))
+	errs = append(errs, config.EnvInt("VX_CADNO_RATE_LIMIT_IPV6_PREFIX_LENGTH", &cfg.RateLimitIPv6PrefixLength, nil))
+	errs = append(errs, config.EnvBool("VX_CADNO_ENABLE_EXPIRED_CERT_CLEANUP", &cfg.EnableExpiredCertCleanup))
+	errs = append(errs, config.EnvInt("VX_CADNO_EXPIRED_CERT_RETENTION_SEC", &cfg.ExpiredCertRetentionSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_EXPIRED_CERT_CLEANUP_INTERVAL_SEC", &cfg.ExpiredCertCleanupIntervalSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_CSR_RATE_LIMIT", &cfg.CSRRateLimit, nil))
+	errs = append(errs, config.EnvInt("VX_CADNO_SIGNING_CONCURRENCY", &cfg.CASigningConcurrency, nil))
+	errs = append(errs, config.EnvBool("VX_CADNO_ENCRYPT_CA_KEY", &cfg.EncryptCAKey))
+	errs = append(errs, config.EnvBool("VX_CADNO_INSECURE_ALLOW_WORLD_READABLE_KEYS", &cfg.InsecureAllowWorldReadableKeys))
+	errs = append(errs, config.EnvBool("VX_CADNO_INSECURE_ALLOW_UNSAFE_AUTOSIGN_PATH", &cfg.InsecureAllowUnsafeAutosignPath))
+	errs = append(errs, config.EnvBool("VX_CADNO_INSECURE_ALLOW_PLAIN_HTTP_GENERATE", &cfg.InsecureAllowPlainHTTPGenerate))
+	errs = append(errs, config.EnvBool("VX_CADNO_PROMOTE_CN_TO_SAN", &cfg.PromoteCNToSAN))
+	errs = append(errs, config.EnvBool("VX_CADNO_ALLOW_SUBJECT_ALT_NAMES", &cfg.AllowSubjectAltNames))
+	errs = append(errs, config.EnvBool("VX_CADNO_ALLOW_DUPLICATE_CERTS", &cfg.AllowDuplicateCerts))
+	errs = append(errs, config.EnvBool("VX_CADNO_PUPPET_DATETIME_FORMAT", &cfg.PuppetDateTimeFormat))
+	if v := os.Getenv("VX_CADNO_SERIAL_NUMBER_FORMAT"); v != "" {
 		cfg.SerialNumberFormat = v
 	}
-	if v := os.Getenv("OPENVOX_CA_STATUS_FINGERPRINT_ALGORITHMS"); v != "" {
+	if v := os.Getenv("VX_CADNO_STATUS_FINGERPRINT_ALGORITHMS"); v != "" {
 		cfg.StatusFingerprintAlgorithms = splitAndTrim(v, ",")
 	}
-	errs = append(errs, config.EnvBool("OPENVOX_CA_REVOKE_ON_AUTO_RENEW", &cfg.RevokeOnAutoRenew))
+	errs = append(errs, config.EnvBool("VX_CADNO_REVOKE_ON_AUTO_RENEW", &cfg.RevokeOnAutoRenew))
 	// n >= 0, unlike every interval setting around it. Those treat 0 as "unset,
 	// use the built-in default", so refusing it costs nothing. Here 0 is the
 	// feature's off switch and a distinct, meaningful value: with a positive
@@ -633,154 +641,154 @@ func applyServerEnv(cfg *serverConfig) error {
 	// as "unset" — has to reach it rather than being filtered out here. A
 	// bound of n >= 0 would silently drop exactly the documented way to say
 	// "go back to the default" when a config file has set a window.
-	errs = append(errs, config.EnvInt("OPENVOX_CA_SUPERSEDED_CERT_REVOKE_AFTER_SEC", &cfg.SupersededCertRevokeAfterSec, nil))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_SUPERSEDED_CERT_SWEEP_INTERVAL_SEC", &cfg.SupersededCertSweepIntervalSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_SUPERSEDED_CERT_REVOKE_AFTER_SEC", &cfg.SupersededCertRevokeAfterSec, nil))
+	errs = append(errs, config.EnvInt("VX_CADNO_SUPERSEDED_CERT_SWEEP_INTERVAL_SEC", &cfg.SupersededCertSweepIntervalSec, config.Positive))
 	// Not gated on n > 0: a negative value has to reach validation to be
 	// refused, and discarding it here would leave the operator with the
 	// default and no error. A non-numeric one is refused by EnvInt itself.
-	errs = append(errs, config.EnvInt("OPENVOX_CA_LEAF_BACKDATE_SEC", &cfg.LeafBackdateSec, nil))
+	errs = append(errs, config.EnvInt("VX_CADNO_LEAF_BACKDATE_SEC", &cfg.LeafBackdateSec, nil))
 	// Ungated for the same reason as the backdate above, and it used not to
 	// be: with `n > 0` here a negative value was discarded and the server
 	// started on the default, which is exactly the YAML-versus-environment
 	// asymmetry the refusal in loadServerConfig was added to end.
-	errs = append(errs, config.EnvInt("OPENVOX_CA_MANAGED_CERT_INTERVAL_SEC", &cfg.ManagedCertIntervalSec, nil))
-	if v := os.Getenv("OPENVOX_CA_KEY_PASSPHRASE_FILE"); v != "" {
+	errs = append(errs, config.EnvInt("VX_CADNO_MANAGED_CERT_INTERVAL_SEC", &cfg.ManagedCertIntervalSec, nil))
+	if v := os.Getenv("VX_CADNO_KEY_PASSPHRASE_FILE"); v != "" {
 		cfg.CAKeyPassphraseFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_STORAGE_BACKEND"); v != "" {
+	if v := os.Getenv("VX_CADNO_STORAGE_BACKEND"); v != "" {
 		cfg.StorageBackend = v
 	}
-	if v := os.Getenv("OPENVOX_CA_ETCD_ENDPOINTS"); v != "" {
+	if v := os.Getenv("VX_CADNO_ETCD_ENDPOINTS"); v != "" {
 		cfg.EtcdEndpoints = splitAndTrim(v, ",")
 	}
-	if v := os.Getenv("OPENVOX_CA_ETCD_KEY_PREFIX"); v != "" {
+	if v := os.Getenv("VX_CADNO_ETCD_KEY_PREFIX"); v != "" {
 		cfg.EtcdKeyPrefix = v
 	}
-	if v := os.Getenv("OPENVOX_CA_ETCD_USERNAME"); v != "" {
+	if v := os.Getenv("VX_CADNO_ETCD_USERNAME"); v != "" {
 		cfg.EtcdUsername = v
 	}
-	if v := os.Getenv("OPENVOX_CA_ETCD_PASSWORD"); v != "" {
+	if v := os.Getenv("VX_CADNO_ETCD_PASSWORD"); v != "" {
 		cfg.EtcdPassword = v
 	}
-	errs = append(errs, config.EnvInt("OPENVOX_CA_ETCD_DIAL_TIMEOUT_SEC", &cfg.EtcdDialTimeoutSec, config.Positive))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_ETCD_REQUEST_TIMEOUT_SEC", &cfg.EtcdRequestTimeoutSec, config.Positive))
-	if v := os.Getenv("OPENVOX_CA_ETCD_TLS_CA_FILE"); v != "" {
+	errs = append(errs, config.EnvInt("VX_CADNO_ETCD_DIAL_TIMEOUT_SEC", &cfg.EtcdDialTimeoutSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_ETCD_REQUEST_TIMEOUT_SEC", &cfg.EtcdRequestTimeoutSec, config.Positive))
+	if v := os.Getenv("VX_CADNO_ETCD_TLS_CA_FILE"); v != "" {
 		cfg.EtcdTLSCAFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_ETCD_TLS_CERT_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_ETCD_TLS_CERT_FILE"); v != "" {
 		cfg.EtcdTLSCertFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_ETCD_TLS_KEY_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_ETCD_TLS_KEY_FILE"); v != "" {
 		cfg.EtcdTLSKeyFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_REDIS_ADDRS"); v != "" {
+	if v := os.Getenv("VX_CADNO_REDIS_ADDRS"); v != "" {
 		cfg.RedisAddrs = splitAndTrim(v, ",")
 	}
-	if v := os.Getenv("OPENVOX_CA_REDIS_SENTINEL_MASTER_NAME"); v != "" {
+	if v := os.Getenv("VX_CADNO_REDIS_SENTINEL_MASTER_NAME"); v != "" {
 		cfg.RedisSentinelMasterName = v
 	}
-	if v := os.Getenv("OPENVOX_CA_REDIS_SENTINEL_ADDRS"); v != "" {
+	if v := os.Getenv("VX_CADNO_REDIS_SENTINEL_ADDRS"); v != "" {
 		cfg.RedisSentinelAddrs = splitAndTrim(v, ",")
 	}
-	if v := os.Getenv("OPENVOX_CA_REDIS_SENTINEL_USERNAME"); v != "" {
+	if v := os.Getenv("VX_CADNO_REDIS_SENTINEL_USERNAME"); v != "" {
 		cfg.RedisSentinelUsername = v
 	}
-	if v := os.Getenv("OPENVOX_CA_REDIS_SENTINEL_PASSWORD"); v != "" {
+	if v := os.Getenv("VX_CADNO_REDIS_SENTINEL_PASSWORD"); v != "" {
 		cfg.RedisSentinelPassword = v
 	}
-	errs = append(errs, config.EnvInt("OPENVOX_CA_REDIS_DB", &cfg.RedisDB, config.NonNegative))
-	if v := os.Getenv("OPENVOX_CA_REDIS_USERNAME"); v != "" {
+	errs = append(errs, config.EnvInt("VX_CADNO_REDIS_DB", &cfg.RedisDB, config.NonNegative))
+	if v := os.Getenv("VX_CADNO_REDIS_USERNAME"); v != "" {
 		cfg.RedisUsername = v
 	}
-	if v := os.Getenv("OPENVOX_CA_REDIS_PASSWORD"); v != "" {
+	if v := os.Getenv("VX_CADNO_REDIS_PASSWORD"); v != "" {
 		cfg.RedisPassword = v
 	}
-	if v := os.Getenv("OPENVOX_CA_REDIS_KEY_PREFIX"); v != "" {
+	if v := os.Getenv("VX_CADNO_REDIS_KEY_PREFIX"); v != "" {
 		cfg.RedisKeyPrefix = v
 	}
-	errs = append(errs, config.EnvInt("OPENVOX_CA_REDIS_DIAL_TIMEOUT_SEC", &cfg.RedisDialTimeoutSec, config.Positive))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_REDIS_REQUEST_TIMEOUT_SEC", &cfg.RedisRequestTimeoutSec, config.Positive))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_REDIS_LOCK_TTL_SEC", &cfg.RedisLockTTLSec, config.Positive))
-	if v := os.Getenv("OPENVOX_CA_REDIS_TLS_CA_FILE"); v != "" {
+	errs = append(errs, config.EnvInt("VX_CADNO_REDIS_DIAL_TIMEOUT_SEC", &cfg.RedisDialTimeoutSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_REDIS_REQUEST_TIMEOUT_SEC", &cfg.RedisRequestTimeoutSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_REDIS_LOCK_TTL_SEC", &cfg.RedisLockTTLSec, config.Positive))
+	if v := os.Getenv("VX_CADNO_REDIS_TLS_CA_FILE"); v != "" {
 		cfg.RedisTLSCAFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_REDIS_TLS_CERT_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_REDIS_TLS_CERT_FILE"); v != "" {
 		cfg.RedisTLSCertFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_REDIS_TLS_KEY_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_REDIS_TLS_KEY_FILE"); v != "" {
 		cfg.RedisTLSKeyFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_SQL_DSN"); v != "" {
+	if v := os.Getenv("VX_CADNO_SQL_DSN"); v != "" {
 		cfg.SQLDSN = v
 	}
-	if v := os.Getenv("OPENVOX_CA_SQL_DSN_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_SQL_DSN_FILE"); v != "" {
 		cfg.SQLDSNFile = v
 	}
-	errs = append(errs, config.EnvInt("OPENVOX_CA_SQL_REQUEST_TIMEOUT_SEC", &cfg.SQLRequestTimeoutSec, config.Positive))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_SQL_MIGRATION_TIMEOUT_SEC", &cfg.SQLMigrationTimeoutSec, config.Positive))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_SQL_MAX_OPEN_CONNS", &cfg.SQLMaxOpenConns, config.Positive))
-	errs = append(errs, config.EnvInt("OPENVOX_CA_SQL_MAX_IDLE_CONNS", &cfg.SQLMaxIdleConns, config.Positive))
-	if v := os.Getenv("OPENVOX_CA_SQL_TLS_CA_FILE"); v != "" {
+	errs = append(errs, config.EnvInt("VX_CADNO_SQL_REQUEST_TIMEOUT_SEC", &cfg.SQLRequestTimeoutSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_SQL_MIGRATION_TIMEOUT_SEC", &cfg.SQLMigrationTimeoutSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_SQL_MAX_OPEN_CONNS", &cfg.SQLMaxOpenConns, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_SQL_MAX_IDLE_CONNS", &cfg.SQLMaxIdleConns, config.Positive))
+	if v := os.Getenv("VX_CADNO_SQL_TLS_CA_FILE"); v != "" {
 		cfg.SQLTLSCAFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_SQL_TLS_CERT_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_SQL_TLS_CERT_FILE"); v != "" {
 		cfg.SQLTLSCertFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_SQL_TLS_KEY_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_SQL_TLS_KEY_FILE"); v != "" {
 		cfg.SQLTLSKeyFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_CA_CERT_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_CA_CERT_FILE"); v != "" {
 		cfg.CACertFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_CA_KEY_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_CA_KEY_FILE"); v != "" {
 		cfg.CAKeyFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_CA_KEY_PROVIDER"); v != "" {
+	if v := os.Getenv("VX_CADNO_CA_KEY_PROVIDER"); v != "" {
 		cfg.CAKeyProvider = v
 	}
-	if v := os.Getenv("OPENVOX_CA_OPENBAO_ADDR"); v != "" {
+	if v := os.Getenv("VX_CADNO_OPENBAO_ADDR"); v != "" {
 		cfg.OpenBao.Addr = v
 	}
-	if v := os.Getenv("OPENVOX_CA_OPENBAO_TRANSIT_MOUNT"); v != "" {
+	if v := os.Getenv("VX_CADNO_OPENBAO_TRANSIT_MOUNT"); v != "" {
 		cfg.OpenBao.TransitMount = v
 	}
-	if v := os.Getenv("OPENVOX_CA_OPENBAO_KEY_NAME"); v != "" {
+	if v := os.Getenv("VX_CADNO_OPENBAO_KEY_NAME"); v != "" {
 		cfg.OpenBao.KeyName = v
 	}
-	if v := os.Getenv("OPENVOX_CA_OPENBAO_TLS_CA_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_OPENBAO_TLS_CA_FILE"); v != "" {
 		cfg.OpenBao.TLSCAFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_OPENBAO_TLS_CERT_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_OPENBAO_TLS_CERT_FILE"); v != "" {
 		cfg.OpenBao.TLSCertFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_OPENBAO_TLS_KEY_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_OPENBAO_TLS_KEY_FILE"); v != "" {
 		cfg.OpenBao.TLSKeyFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_OPENBAO_AUTH_METHOD"); v != "" {
+	if v := os.Getenv("VX_CADNO_OPENBAO_AUTH_METHOD"); v != "" {
 		cfg.OpenBao.AuthMethod = v
 	}
-	if v := os.Getenv("OPENVOX_CA_OPENBAO_APPROLE_MOUNT"); v != "" {
+	if v := os.Getenv("VX_CADNO_OPENBAO_APPROLE_MOUNT"); v != "" {
 		cfg.OpenBao.AppRoleMount = v
 	}
-	if v := os.Getenv("OPENVOX_CA_OPENBAO_APPROLE_ROLE_ID"); v != "" {
+	if v := os.Getenv("VX_CADNO_OPENBAO_APPROLE_ROLE_ID"); v != "" {
 		cfg.OpenBao.AppRoleRoleID = v
 	}
-	if v := os.Getenv("OPENVOX_CA_OPENBAO_APPROLE_ROLE_ID_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_OPENBAO_APPROLE_ROLE_ID_FILE"); v != "" {
 		cfg.OpenBao.AppRoleRoleIDFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_OPENBAO_APPROLE_SECRET_ID_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_OPENBAO_APPROLE_SECRET_ID_FILE"); v != "" {
 		cfg.OpenBao.AppRoleSecretIDFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_OPENBAO_TOKEN_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_OPENBAO_TOKEN_FILE"); v != "" {
 		cfg.OpenBao.TokenFile = v
 	}
-	if v := os.Getenv("OPENVOX_CA_OPENBAO_KUBERNETES_MOUNT"); v != "" {
+	if v := os.Getenv("VX_CADNO_OPENBAO_KUBERNETES_MOUNT"); v != "" {
 		cfg.OpenBao.KubernetesMount = v
 	}
-	if v := os.Getenv("OPENVOX_CA_OPENBAO_KUBERNETES_ROLE"); v != "" {
+	if v := os.Getenv("VX_CADNO_OPENBAO_KUBERNETES_ROLE"); v != "" {
 		cfg.OpenBao.KubernetesRole = v
 	}
-	if v := os.Getenv("OPENVOX_CA_OPENBAO_KUBERNETES_JWT_FILE"); v != "" {
+	if v := os.Getenv("VX_CADNO_OPENBAO_KUBERNETES_JWT_FILE"); v != "" {
 		cfg.OpenBao.KubernetesJWTFile = v
 	}
 	return errors.Join(errs...)
@@ -836,7 +844,7 @@ func loadPuppetServerFile(path string) ([]string, error) {
 var resolveConfigFile = config.ResolveConfigFile
 
 // defaultConfigFile is the configuration file every subcommand reads when
-// neither --config nor OPENVOX_CA_CONFIG names one. The packages install
+// neither --config nor VX_CADNO_CONFIG names one. The packages install
 // their config.yaml here and the unit passes no --config, so it is also the
 // path packaging/nfpm.yaml, first-boot and postinstall have to agree with.
 // mage test:magefile checks all three against this constant.
@@ -846,7 +854,7 @@ const defaultConfigFile = "/etc/openvox-ca/config.yaml"
 // (and is outranked by --config). Specs that pin or clear it go through this
 // constant rather than the literal, so a rename of the variable cannot leave
 // such a pin quietly guarding a name nothing reads any more.
-const configEnvVar = "OPENVOX_CA_CONFIG"
+const configEnvVar = "VX_CADNO_CONFIG"
 
 // supersededWindowWarning reports whether the configured sweep interval makes
 // the overlap window meaningfully longer than the operator asked for, and the

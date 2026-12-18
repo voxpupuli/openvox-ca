@@ -103,5 +103,5 @@ jobs:
       - name: Install and verify
         env:
           FORMAT: ${{ matrix.format }}
-          OPENVOX_CA_PKGTEST_ARCH: ${{ matrix.arch }}
+          VX_CADNO_PKGTEST_ARCH: ${{ matrix.arch }}
         run: test/packages/install-verify.sh "$FORMAT" dist

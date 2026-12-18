@@ -25,9 +25,9 @@ set -e
 
 # Overridable so a spec can supply a stand-in for debconf's protocol; the
 # package never sets either.
-CONFMODULE="${OPENVOX_CA_CONFMODULE:-/usr/share/debconf/confmodule}"
-PUPPET_CONF="${OPENVOX_CA_PUPPET_CONF:-/etc/puppetlabs/puppet/puppet.conf}"
-SYSTEMD_RUNTIME="${OPENVOX_CA_SYSTEMD_RUNTIME:-/run/systemd/system}"
+CONFMODULE="${VX_CADNO_CONFMODULE:-/usr/share/debconf/confmodule}"
+PUPPET_CONF="${VX_CADNO_PUPPET_CONF:-/etc/puppetlabs/puppet/puppet.conf}"
+SYSTEMD_RUNTIME="${VX_CADNO_SYSTEMD_RUNTIME:-/run/systemd/system}"
 
 # shellcheck disable=SC1090 # the confmodule is debconf's, not ours
 . "$CONFMODULE"

@@ -443,7 +443,7 @@ var _ = Describe("healthcheck subcommand", func() {
 			Expect(out).To(ContainSubstring("https://127.0.0.1:" + port + "/"))
 		})
 
-		It("finds the configuration file through OPENVOX_CA_CONFIG", func() {
+		It("finds the configuration file through VX_CADNO_CONFIG", func() {
 			writeConfig("port: " + port + "\n")
 			setEnv(configEnvVar, cfgPath)
 			_, err := runHealthcheck()
@@ -452,8 +452,8 @@ var _ = Describe("healthcheck subcommand", func() {
 			Expect(h.requested()).To(Equal([]string{"/healthz/ready"}))
 		})
 
-		It("takes the port from OPENVOX_CA_PORT", func() {
-			setEnv("OPENVOX_CA_PORT", port)
+		It("takes the port from VX_CADNO_PORT", func() {
+			setEnv("VX_CADNO_PORT", port)
 			_, err := runHealthcheck("--config", cfgPath)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(h.requested()).To(Equal([]string{"/healthz/ready"}))

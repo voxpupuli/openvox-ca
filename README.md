@@ -475,8 +475,8 @@ above is one, because that server names it in `--puppet-server`:
 `sign` takes the same four flags. Submitting a request needs no client
 certificate: add `--cacert "$PWD/tmp/ca-demo/ca_crt.pem"` to the
 `curl` command and change its URL. To stop repeating the flags, export
-`OPENVOX_CA_CTL_SERVER_URL`, `OPENVOX_CA_CTL_CA_CERT`, `OPENVOX_CA_CTL_CLIENT_CERT`
-and `OPENVOX_CA_CTL_CLIENT_KEY`; a deployment sets them in
+`VX_CADNO_CTL_SERVER_URL`, `VX_CADNO_CTL_CA_CERT`, `VX_CADNO_CTL_CLIENT_CERT`
+and `VX_CADNO_CTL_CLIENT_KEY`; a deployment sets them in
 `/etc/openvox-ca/ctl.yaml` (see [configuration](docs/operator-cli.md#configuration)).
 The [operator CLI reference](docs/operator-cli.md) covers the other subcommands.
 

@@ -128,7 +128,7 @@ var _ = Describe("the serve command's operator-signal series", func() {
 	var caDir, configPath, metricsAddr string
 
 	BeforeEach(func() {
-		// Ambient OPENVOX_CA_* would outrank the fixture config.
+		// Ambient VX_CADNO_* would outrank the fixture config.
 		clearServerEnv()
 		caDir = GinkgoT().TempDir()
 		bootstrapCAInDir(caDir, "ca.example.com")

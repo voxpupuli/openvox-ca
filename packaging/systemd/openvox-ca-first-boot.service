@@ -38,7 +38,7 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/openvox-ca/first-boot
 
-# The same environment file as openvox-ca.service, because OPENVOX_CA_CERTNAME
+# The same environment file as openvox-ca.service, because VX_CADNO_CERTNAME
 # in it is the first tier of the name this provisions under. See that unit.
 EnvironmentFile=-/etc/sysconfig/openvox-ca
 

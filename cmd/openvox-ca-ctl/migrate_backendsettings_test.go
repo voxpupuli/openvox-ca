@@ -63,7 +63,7 @@ var _ = Describe("migrate given another backend's settings but no storage_backen
 	It("names the setting by its config-file key alone", func() {
 		writeFile(srcCfg, "cadir: "+srcDir+"\nsql_dsn: postgres://ca@db/ca\n")
 
-		Expect(migrate()).To(MatchError(Not(ContainSubstring("OPENVOX_CA_"))))
+		Expect(migrate()).To(MatchError(Not(ContainSubstring("VX_CADNO_"))))
 	})
 
 	It("refuses the destination, and writes nothing to its cadir", func() {

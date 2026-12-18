@@ -36,7 +36,7 @@ import (
 // contract across every input layer (flag, env, file). The field is sentinelled
 // to -1 ("unset") so an explicit 0 is never silently rewritten to the default.
 var _ = Describe("CSR rate-limit resolution", func() {
-	// Each layer alone: an ambient OPENVOX_CA_* variable would overlay the
+	// Each layer alone: an ambient VX_CADNO_* variable would overlay the
 	// file, and a malformed one now refuses the load outright.
 	BeforeEach(func() { clearServerEnv() })
 
@@ -88,13 +88,13 @@ var _ = Describe("CSR rate-limit resolution", func() {
 		var saved func()
 
 		setEnvTemp := func(val string) {
-			prev, had := os.LookupEnv("OPENVOX_CA_CSR_RATE_LIMIT")
-			Expect(os.Setenv("OPENVOX_CA_CSR_RATE_LIMIT", val)).To(Succeed())
+			prev, had := os.LookupEnv("VX_CADNO_CSR_RATE_LIMIT")
+			Expect(os.Setenv("VX_CADNO_CSR_RATE_LIMIT", val)).To(Succeed())
 			saved = func() {
 				if had {
-					_ = os.Setenv("OPENVOX_CA_CSR_RATE_LIMIT", prev)
+					_ = os.Setenv("VX_CADNO_CSR_RATE_LIMIT", prev)
 				} else {
-					_ = os.Unsetenv("OPENVOX_CA_CSR_RATE_LIMIT")
+					_ = os.Unsetenv("VX_CADNO_CSR_RATE_LIMIT")
 				}
 			}
 			DeferCleanup(func() { saved() })
@@ -117,7 +117,7 @@ var _ = Describe("the serve command's CSR rate-limited counter", func() {
 	var configPath, metricsAddr string
 
 	BeforeEach(func() {
-		// Ambient OPENVOX_CA_* would outrank the fixture config.
+		// Ambient VX_CADNO_* would outrank the fixture config.
 		clearServerEnv()
 		caDir := GinkgoT().TempDir()
 		bootstrapCAInDir(caDir, "ca.example.com")

@@ -158,12 +158,12 @@ func newTLSConfig(notices io.Writer) (*tls.Config, error) {
 		// environment.
 		return nil, fmt.Errorf("--client-cert %s given without --client-key "+
 			"(also settable as client_cert/client_key in the config file, or "+
-			"OPENVOX_CA_CTL_CLIENT_CERT/OPENVOX_CA_CTL_CLIENT_KEY); both are required for mTLS",
+			"VX_CADNO_CTL_CLIENT_CERT/VX_CADNO_CTL_CLIENT_KEY); both are required for mTLS",
 			globalClientCert)
 	case globalClientKey != "":
 		return nil, fmt.Errorf("--client-key %s given without --client-cert "+
 			"(also settable as client_cert/client_key in the config file, or "+
-			"OPENVOX_CA_CTL_CLIENT_CERT/OPENVOX_CA_CTL_CLIENT_KEY); both are required for mTLS",
+			"VX_CADNO_CTL_CLIENT_CERT/VX_CADNO_CTL_CLIENT_KEY); both are required for mTLS",
 			globalClientKey)
 	}
 
@@ -1087,7 +1087,7 @@ func newRootCmd() *cobra.Command {
 
 Global flags may be placed before or after the subcommand name.`,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			resolved := resolveConfigFile(globalConfigFile, "OPENVOX_CA_CTL_CONFIG", defaultCtlConfigFile)
+			resolved := resolveConfigFile(globalConfigFile, "VX_CADNO_CTL_CONFIG", defaultCtlConfigFile)
 			cfg, err := loadCtlConfig(resolved)
 			if err != nil {
 				// A configuration fault, not a command-line one: see

@@ -217,7 +217,7 @@ var _ = Describe("openvox-ca generate", func() {
 			// "frontend", so the predicate is easy to invert -- hence both
 			// directions below.
 			bootstrapCAInDir(caDir, "puppet.example.com")
-			setEnv("OPENVOX_CA_ROLE", "frontend")
+			setEnv("VX_CADNO_ROLE", "frontend")
 
 			_, _, err := runGenerate("--cadir", caDir, "--certname", "web01",
 				"--ttl", "1h", "--key-out", keyPath("web01"))
@@ -226,7 +226,7 @@ var _ = Describe("openvox-ca generate", func() {
 
 		It("proceeds on the signer role, which does hold the key", func() {
 			bootstrapCAInDir(caDir, "puppet.example.com")
-			setEnv("OPENVOX_CA_ROLE", "signer")
+			setEnv("VX_CADNO_ROLE", "signer")
 
 			_, _, err := runGenerate("--cadir", caDir, "--certname", "web01",
 				"--ttl", "1h", "--key-out", keyPath("web01"))

@@ -22,7 +22,7 @@ set -eu
 # systemd. Duplicated rather than sourced, deliberately -- see the comment on
 # this line in packaging/scripts/postinstall for why a maintainer script must
 # be self-contained.
-SYSTEMD_RUNTIME="${OPENVOX_CA_SYSTEMD_RUNTIME:-/run/systemd/system}"
+SYSTEMD_RUNTIME="${VX_CADNO_SYSTEMD_RUNTIME:-/run/systemd/system}"
 
 case "${1:-}" in
 0 | remove) ;;
@@ -34,7 +34,7 @@ esac
 # "removed, now being reinstalled" from "being upgraded" by its arguments
 # alone, and without this a reinstall would leave the unit disabled by the very
 # disable below.
-STATEDIR="${OPENVOX_CA_STATEDIR:-/var/lib/openvox-ca}"
+STATEDIR="${VX_CADNO_STATEDIR:-/var/lib/openvox-ca}"
 rm -f "$STATEDIR/first-boot-enabled" 2>/dev/null || :
 
 # And the directory itself, which nothing else owns. `rmdir` rather than

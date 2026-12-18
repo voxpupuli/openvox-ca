@@ -50,7 +50,7 @@ const realServerChild = "real-server"
 
 // runRealServerChild runs the server exactly as an operator would, with no
 // arguments: spawnChild re-executes with os.Args[1:], which is empty here, so
-// the whole configuration travels as OPENVOX_CA_* in the environment, the way an
+// the whole configuration travels as VX_CADNO_* in the environment, the way an
 // environment-configured deployment supplies it -- and through frontendEnv for
 // the frontend, which is the point.
 //
@@ -58,7 +58,7 @@ const realServerChild = "real-server"
 // one that finds a launcher already above it refuses instead of starting a
 // second, each of which would re-execute this test binary in turn.
 func runRealServerChild() int {
-	if os.Getenv("OPENVOX_CA_ROLE") == "" {
+	if os.Getenv("VX_CADNO_ROLE") == "" {
 		if os.Getenv(launcherStartedEnv) != "" {
 			fmt.Fprintln(os.Stderr, "real-server child: a launcher is already running above this process")
 			return 2
@@ -84,7 +84,7 @@ func runRealServerChild() int {
 // and exited 0. The operator is told the CA came up, and it never does.
 var _ = Describe("the server's own startup, on a missing key passphrase", func() {
 	// Same reasoning as the key-permission startup specs: these drive whole
-	// commands, so OPENVOX_CA_* from the developer's environment would change
+	// commands, so VX_CADNO_* from the developer's environment would change
 	// what they assert without failing them, and an unpinned config file means
 	// a host /etc/openvox-ca/config.yaml decides whether they refuse at all.
 	BeforeEach(func() {
@@ -455,17 +455,17 @@ var _ = Describe("the real launcher, with the passphrase only in the environment
 
 		var out bytes.Buffer
 		cmd := exec.CommandContext(ctx, os.Args[0])
-		// The parent's environment, less anything that would make the launcher
-		// think it was already a role, already under a launcher, or configured
-		// from a file on this host.
-		cmd.Env = append(filterEnv(os.Environ(), append(append([]string{}, internalEnvKeys...),
-			launcherStartedEnv, ca.DefaultPassphraseEnvVar, configEnvVar, "OPENVOX_CA_KEY_PASSPHRASE_FILE")...),
+		// The parent's environment, less its old-prefix variables and anything
+		// that would make the launcher think it was already a role, already
+		// under a launcher, or configured from a file on this host.
+		cmd.Env = append(filterEnv(withoutRetiredEnv(os.Environ()), append(append([]string{}, internalEnvKeys...),
+			launcherStartedEnv, ca.DefaultPassphraseEnvVar, configEnvVar, "VX_CADNO_KEY_PASSPHRASE_FILE")...),
 			pskChildEnv+"="+realServerChild,
 			configEnvVar+"="+emptyConfig,
-			"OPENVOX_CA_CADIR="+cadir,
-			"OPENVOX_CA_HOST=127.0.0.1",
-			"OPENVOX_CA_PORT="+strconv.Itoa(port),
-			"OPENVOX_CA_ENCRYPT_CA_KEY=true",
+			"VX_CADNO_CADIR="+cadir,
+			"VX_CADNO_HOST=127.0.0.1",
+			"VX_CADNO_PORT="+strconv.Itoa(port),
+			"VX_CADNO_ENCRYPT_CA_KEY=true",
 			// The only passphrase source. #477 strips it from the frontend.
 			ca.DefaultPassphraseEnvVar+"=end-to-end-passphrase",
 		)

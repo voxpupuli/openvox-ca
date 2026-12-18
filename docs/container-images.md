@@ -120,7 +120,7 @@ That comes from the configuration baked into the image at
 which sets [`serving_cert`](configuration.md#openvox-cas-own-serving-certificate)
 and nothing else. To serve another name, or to configure anything else (mTLS,
 a storage backend, autosigning), mount your own file over it, or set
-`OPENVOX_CA_CONFIG` to where you mounted it. The [health check](#health-check)
+`VX_CADNO_CONFIG` to where you mounted it. The [health check](#health-check)
 reads the same file. Yours replaces the baked one entirely, so keep a
 `serving_cert` block in it unless you supply the certificate yourself:
 
@@ -151,7 +151,7 @@ run the server with no configuration file at all and pass the flags, restating
 ```console
 $ docker run -d --name openvox-ca -p 8140:8140 \
     -v openvox-ca-ssl:/etc/puppetlabs/puppet/ssl \
-    -e OPENVOX_CA_CONFIG=/dev/null \
+    -e VX_CADNO_CONFIG=/dev/null \
     ghcr.io/voxpupuli/openvox-ca:latest \
     --cadir=/etc/puppetlabs/puppet/ssl/ca \
     --tls-cert=/etc/puppetlabs/puppet/ssl/tls.crt \
@@ -161,7 +161,7 @@ $ docker run -d --name openvox-ca -p 8140:8140 \
 **Behind a TLS-terminating proxy**, the same applies to `--no-tls-required`:
 the baked configuration always serves TLS, so the flag has no effect while it is
 in place, and the server says so at startup. Run with
-`-e OPENVOX_CA_CONFIG=/dev/null`, `--cadir=/etc/puppetlabs/puppet/ssl/ca` and
+`-e VX_CADNO_CONFIG=/dev/null`, `--cadir=/etc/puppetlabs/puppet/ssl/ca` and
 `--no-tls-required`, or mount a configuration without `serving_cert` that sets
 `no_tls_required: true`. Only do this behind a trusted proxy, or in a test
 environment. Without TLS the server installs no authorisation at all, so every
@@ -272,16 +272,16 @@ in `docker inspect`, then ends `answered HTTP 503 (reason
 The check is its own process. It sees the container's environment and the
 server's config file, but not the arguments the server was started with:
 
-- **Port.** It reads `port` from the config file that `OPENVOX_CA_CONFIG`
-  names, or else `/etc/openvox-ca/config.yaml`, and from `OPENVOX_CA_PORT`, as
+- **Port.** It reads `port` from the config file that `VX_CADNO_CONFIG`
+  names, or else `/etc/openvox-ca/config.yaml`, and from `VX_CADNO_PORT`, as
   the server does, and defaults to 8140. A file passed to the server with
-  `--config` is invisible to it. To move the port, set `OPENVOX_CA_PORT` on the
+  `--config` is invisible to it. To move the port, set `VX_CADNO_PORT` on the
   container rather than passing `--port`, so the server and the check agree. A
   server listening on every address is checked over loopback; one bound with
   `host` to a specific address is checked there.
 - **Scheme.** It tries HTTPS first and falls back to plain HTTP only when the
   server answers in plain HTTP, so TLS enabled anywhere the check cannot see,
-  such as `--tls-cert` on the command line under `OPENVOX_CA_CONFIG=/dev/null`,
+  such as `--tls-cert` on the command line under `VX_CADNO_CONFIG=/dev/null`,
   needs nothing repeated.
 - **Certificate.** It does not verify the certificate openvox-ca serves. It
   sends no credentials, and reads only the status code and, on a failure, the
@@ -306,7 +306,7 @@ an image without a shell:
 | `--probe` | `ready` | `live`, `ready` or `startup`: which `/healthz/` endpoint to request |
 | `--port` | from configuration | Port to check |
 | `--host` | from configuration | Address to check |
-| `--config` | `OPENVOX_CA_CONFIG`, else `/etc/openvox-ca/config.yaml` | The server's config file |
+| `--config` | `VX_CADNO_CONFIG`, else `/etc/openvox-ca/config.yaml` | The server's config file |
 | `--timeout` | `3s` | Give up and report unhealthy after this long |
 
 Kubernetes ignores an image's `HEALTHCHECK`. The [Helm chart](helm-chart.md)
@@ -325,7 +325,7 @@ working tree and are not deployment examples.
 
 > **Autosigning is off by default.** Only enable it in dev/test environments,
 > with `autosign_config: "true"` in a configuration you mount or
-> `OPENVOX_CA_AUTOSIGN_CONFIG=true` under the service's `environment:`: it lets
+> `VX_CADNO_AUTOSIGN_CONFIG=true` under the service's `environment:`: it lets
 > any CSR submitter obtain a signed certificate without operator review.
 
 ## Publishing

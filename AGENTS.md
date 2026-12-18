@@ -517,7 +517,7 @@ compatibility with OpenVox/Puppet Server; the rest are this project's own
 published names, which existing deployments are bound to just as firmly:
 
 - HTTP route prefix `/puppet-ca/v1`
-- Environment-variable prefix `OPENVOX_CA_` (and `OPENVOX_CA_CTL_` for the CLI)
+- Environment-variable prefix `VX_CADNO_` (and `VX_CADNO_CTL_` for the CLI)
 - Prometheus metric namespace `vx_cadno_`
 - Storage key prefixes `puppet-ca`, the default `etcd_key_prefix` and
   `redis_key_prefix`

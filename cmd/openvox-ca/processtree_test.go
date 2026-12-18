@@ -56,7 +56,7 @@ type processTree struct {
 	apiPort int
 }
 
-// startProcessTree starts the tree with the given OPENVOX_CA_* settings on top
+// startProcessTree starts the tree with the given VX_CADNO_* settings on top
 // of a fresh CA directory and an empty config, waits for the frontend to
 // accept connections, and stops the whole tree when the spec ends.
 func startProcessTree(env ...string) *processTree {
@@ -72,12 +72,12 @@ func startProcessTree(env ...string) *processTree {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	DeferCleanup(cancel)
 
-	// None of the developer's own OPENVOX_CA_* settings, nothing that would
-	// make the launcher think it was already a role or already under a
-	// launcher, and no config file from this host.
+	// None of the developer's own VX_CADNO_* settings or old-prefix ones,
+	// nothing that would make the launcher think it was already a role or
+	// already under a launcher, and no config file from this host.
 	var base []string
-	for _, e := range os.Environ() {
-		if k, _, _ := strings.Cut(e, "="); !strings.HasPrefix(k, "OPENVOX_CA_") && k != launcherStartedEnv {
+	for _, e := range withoutRetiredEnv(os.Environ()) {
+		if k, _, _ := strings.Cut(e, "="); !strings.HasPrefix(k, "VX_CADNO_") && k != launcherStartedEnv {
 			base = append(base, e)
 		}
 	}
@@ -85,11 +85,11 @@ func startProcessTree(env ...string) *processTree {
 	cmd.Env = append(base,
 		pskChildEnv+"="+realServerChild,
 		configEnvVar+"="+emptyConfig,
-		"OPENVOX_CA_CADIR="+cadir,
-		"OPENVOX_CA_HOST=127.0.0.1",
-		"OPENVOX_CA_PORT="+strconv.Itoa(t.apiPort),
-		"OPENVOX_CA_CA_KEY_ALGO=ecdsa",
-		"OPENVOX_CA_CA_KEY_SIZE=256",
+		"VX_CADNO_CADIR="+cadir,
+		"VX_CADNO_HOST=127.0.0.1",
+		"VX_CADNO_PORT="+strconv.Itoa(t.apiPort),
+		"VX_CADNO_CA_KEY_ALGO=ecdsa",
+		"VX_CADNO_CA_KEY_SIZE=256",
 	)
 	cmd.Env = append(cmd.Env, env...)
 	cmd.Stdout = t.out
@@ -195,7 +195,7 @@ var _ = Describe("the real process tree's metrics", func() {
 	// and what it serves describes all three processes, each under its role.
 	It("serves every process's go_* and process_* series on the frontend's /metrics", func() {
 		metricsAddr := "127.0.0.1:" + strconv.Itoa(freeLoopbackPort())
-		startProcessTree("OPENVOX_CA_METRICS_LISTEN=" + metricsAddr)
+		startProcessTree("VX_CADNO_METRICS_LISTEN=" + metricsAddr)
 
 		var mfs map[string]*dto.MetricFamily
 		Eventually(func(g Gomega) []string {
@@ -280,7 +280,7 @@ var _ = Describe("the real process tree's logs", func() {
 
 	It("names the writing process on every role's lines in the JSON logfile", func() {
 		logFile := filepath.Join(GinkgoT().TempDir(), "ca.log")
-		startProcessTree("OPENVOX_CA_LOGFILE=" + logFile)
+		startProcessTree("VX_CADNO_LOGFILE=" + logFile)
 		readLog := func() []byte {
 			data, _ := os.ReadFile(logFile) // absent until a process has logged
 			return data

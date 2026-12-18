@@ -204,7 +204,7 @@ func (c StorageConfig) refuseFilesystemWithBackendSettings() error {
 //
 // It names each setting by its config-file key. A caller whose configuration
 // also reads the environment sets EnvPrefix, so that the message names each
-// setting's variable too: an operator whose DSN arrives as OPENVOX_CA_SQL_DSN
+// setting's variable too: an operator whose DSN arrives as VX_CADNO_SQL_DSN
 // finds no sql_dsn to remove in the config file.
 type BackendSettingsError struct {
 	// StorageBackend is storage_backend as configured, empty when unset.

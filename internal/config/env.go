@@ -31,7 +31,7 @@ import (
 // counterparts), and anything else is an error naming the variable. "yes" and
 // "on" are not among them, though YAML takes both.
 //
-// Refused rather than ignored: `OPENVOX_CA_ENCRYPT_CA_KEY=enabled` used to be
+// Refused rather than ignored: `VX_CADNO_ENCRYPT_CA_KEY=enabled` used to be
 // dropped without a word, so a CA meant to encrypt its key bootstrapped with a
 // plaintext one.
 func EnvBool(name string, dst *bool) error {
@@ -67,8 +67,8 @@ func EnvInt(name string, dst *int, keep func(int) bool) error {
 	n, err := strconv.Atoi(v)
 	if err != nil {
 		// A Kubernetes service link, which nobody set by hand and nobody can
-		// unset: a Service named openvox-ca gives every pod in its namespace
-		// OPENVOX_CA_PORT=tcp://<cluster IP>:<port>. Say so, since the generic
+		// unset: a Service named vx-cadno gives every pod in its namespace
+		// VX_CADNO_PORT=tcp://<cluster IP>:<port>. Say so, since the generic
 		// advice would send the operator looking for a setting that is not
 		// there.
 		if strings.HasPrefix(v, "tcp://") || strings.HasPrefix(v, "udp://") {

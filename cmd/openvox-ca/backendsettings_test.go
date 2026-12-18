@@ -46,7 +46,7 @@ var _ = Describe("a server given another backend's settings but no storage_backe
 	)
 
 	// Pinned as keyperms_test.go's startup specs pin them: an ambient
-	// OPENVOX_CA_STORAGE_BACKEND would satisfy the refusal for these specs.
+	// VX_CADNO_STORAGE_BACKEND would satisfy the refusal for these specs.
 	BeforeEach(func() {
 		clearServerEnv()
 		cfg = filepath.Join(GinkgoT().TempDir(), "config.yaml")
@@ -77,7 +77,7 @@ var _ = Describe("a server given another backend's settings but no storage_backe
 	refusal := func(key string) OmegaMatcher {
 		return MatchError(And(
 			ContainSubstring("storage_backend is not set, so the filesystem backend is selected"),
-			ContainSubstring("("+key+" or OPENVOX_CA_"+strings.ToUpper(key)+")"),
+			ContainSubstring("("+key+" or VX_CADNO_"+strings.ToUpper(key)+")"),
 		))
 	}
 
@@ -91,7 +91,7 @@ var _ = Describe("a server given another backend's settings but no storage_backe
 	})
 
 	It("refuses a setting from the environment, before forking", func() {
-		GinkgoT().Setenv("OPENVOX_CA_REDIS_ADDRS", "redis:6379")
+		GinkgoT().Setenv("VX_CADNO_REDIS_ADDRS", "redis:6379")
 
 		out, err := run()
 		Expect(err).To(refusal("redis_addrs"))
@@ -116,11 +116,11 @@ var _ = Describe("a server given another backend's settings but no storage_backe
 	})
 })
 
-// The refusal names each setting's variable as OPENVOX_CA_ followed by its key
+// The refusal names each setting's variable as VX_CADNO_ followed by its key
 // in upper case. That is a claim about applyServerEnv, so it is checked
 // against applyServerEnv for every setting the refusal can name: a variable
 // spelt otherwise would send the operator looking for one that is not there.
-var _ = DescribeTable("each backend setting is read from OPENVOX_CA_ and its key in upper case",
+var _ = DescribeTable("each backend setting is read from VX_CADNO_ and its key in upper case",
 	func(field int, key string) {
 		clearServerEnv()
 		value := "set"
@@ -128,12 +128,12 @@ var _ = DescribeTable("each backend setting is read from OPENVOX_CA_ and its key
 		if f.Type.Kind() == reflect.Int {
 			value = "1"
 		}
-		GinkgoT().Setenv("OPENVOX_CA_"+strings.ToUpper(key), value)
+		GinkgoT().Setenv("VX_CADNO_"+strings.ToUpper(key), value)
 
 		var cfg serverConfig
 		Expect(applyServerEnv(&cfg)).To(Succeed())
 		Expect(reflect.ValueOf(cfg.StorageConfig).Field(field).IsZero()).To(BeFalse(),
-			"OPENVOX_CA_%s did not reach %s", strings.ToUpper(key), key)
+			"VX_CADNO_%s did not reach %s", strings.ToUpper(key), key)
 	},
 	backendSettingEnvEntries(),
 )

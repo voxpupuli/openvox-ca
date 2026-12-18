@@ -279,48 +279,48 @@ var _ = Describe("the server's environment variables", func() {
 	// agreeing.
 	It("finds every name a binding function reads, and refuses one it cannot see", func() {
 		src := "package p\nfunc bind(cfg *C) error {\n" +
-			"\tif v := os.Getenv(\"OPENVOX_CA_A\"); v != \"\" { cfg.A = v }\n" +
-			"\tif v, ok := os.LookupEnv(\"OPENVOX_CA_B\"); ok { cfg.B = v }\n" +
-			"\terrs = append(errs, config.EnvBool(\"OPENVOX_CA_C\", &cfg.C))\n" +
-			"\terrs = append(errs, config.EnvInt(\"OPENVOX_CA_D\", &cfg.D, nil))\n" +
+			"\tif v := os.Getenv(\"VX_CADNO_A\"); v != \"\" { cfg.A = v }\n" +
+			"\tif v, ok := os.LookupEnv(\"VX_CADNO_B\"); ok { cfg.B = v }\n" +
+			"\terrs = append(errs, config.EnvBool(\"VX_CADNO_C\", &cfg.C))\n" +
+			"\terrs = append(errs, config.EnvInt(\"VX_CADNO_D\", &cfg.D, nil))\n" +
 			"\tif v := os.Getenv(name); v != \"\" { cfg.E = v }\n" +
-			"\terrs = append(errs, config.EnvString(\"OPENVOX_CA_F\", &cfg.F))\n" +
+			"\terrs = append(errs, config.EnvString(\"VX_CADNO_F\", &cfg.F))\n" +
 			"\treturn nil\n}\n"
 		names, problems := envNamesRead(src, "bind")
-		// OPENVOX_CA_F is counted although its reader is unknown, so it still
+		// VX_CADNO_F is counted although its reader is unknown, so it still
 		// needs a binding spec and a docs row, and it is refused until the
 		// reader is added to the guard.
-		Expect(names).To(ConsistOf("OPENVOX_CA_A", "OPENVOX_CA_B", "OPENVOX_CA_C", "OPENVOX_CA_D", "OPENVOX_CA_F"))
+		Expect(names).To(ConsistOf("VX_CADNO_A", "VX_CADNO_B", "VX_CADNO_C", "VX_CADNO_D", "VX_CADNO_F"))
 		Expect(problems).To(ConsistOf(
 			ContainSubstring("os.Getenv by a name that is not a string literal"),
-			ContainSubstring("names OPENVOX_CA_F outside a reader this guard knows")))
+			ContainSubstring("names VX_CADNO_F outside a reader this guard knows")))
 	})
 
 	It("names any table cell's variable, in any form, and not prose's", func() {
-		md := "Prose naming `OPENVOX_CA_PROSE` is not a table.\n\n" +
+		md := "Prose naming `VX_CADNO_PROSE` is not a table.\n\n" +
 			"| Flag | Variable | Config |\n| --- | --- | --- |\n" +
-			"| `--a 1` | `OPENVOX_CA_A=1` | `a: 1` |\n" +
-			"| `OPENVOX_CA_B` in `env` | set from a Secret |\n" +
-			"| `c` | mentions `OPENVOX_CA_C` and `OPENVOX_CA_OPENBAO_*` |\n"
-		Expect(envTableMentions(md)).To(ConsistOf("OPENVOX_CA_A", "OPENVOX_CA_B", "OPENVOX_CA_C"))
+			"| `--a 1` | `VX_CADNO_A=1` | `a: 1` |\n" +
+			"| `VX_CADNO_B` in `env` | set from a Secret |\n" +
+			"| `c` | mentions `VX_CADNO_C` and `VX_CADNO_OPENBAO_*` |\n"
+		Expect(envTableMentions(md)).To(ConsistOf("VX_CADNO_A", "VX_CADNO_B", "VX_CADNO_C"))
 	})
 
 	// The server reads these two outside applyServerEnv, and the operator CLI
 	// reads its own prefix, so a table may name any of them; anything else it
 	// names that applyServerEnv does not read is refused.
 	It("allows a table to name what the server reads elsewhere, and nothing more", func() {
-		documented := []string{"OPENVOX_CA_A", configEnvVar, ca.DefaultPassphraseEnvVar, "OPENVOX_CA_CTL_X", "OPENVOX_CA_NOPE"}
-		Expect(envNamesNotRead(documented, []string{"OPENVOX_CA_A"})).To(ConsistOf("OPENVOX_CA_NOPE"))
+		documented := []string{"VX_CADNO_A", configEnvVar, ca.DefaultPassphraseEnvVar, "VX_CADNO_CTL_X", "VX_CADNO_NOPE"}
+		Expect(envNamesNotRead(documented, []string{"VX_CADNO_A"})).To(ConsistOf("VX_CADNO_NOPE"))
 	})
 
 	It("reads a variable from a table's second column only", func() {
-		md := "Prose naming `OPENVOX_CA_PROSE` is not a table.\n\n" +
+		md := "Prose naming `VX_CADNO_PROSE` is not a table.\n\n" +
 			"| Flag | Environment variable |\n| --- | --- |\n" +
-			"| `--a` | `OPENVOX_CA_A` |\n" +
+			"| `--a` | `VX_CADNO_A` |\n" +
 			"| Key | Variable | Flag | Description |\n| --- | --- | --- | --- |\n" +
-			"| `b` | `OPENVOX_CA_B` (comma-separated) | `--b` | mentions `OPENVOX_CA_DESC` |\n" +
-			"| `OPENVOX_CA_FIRST` | not a variable |\n"
-		Expect(envTableNames(md)).To(ConsistOf("OPENVOX_CA_A", "OPENVOX_CA_B"))
+			"| `b` | `VX_CADNO_B` (comma-separated) | `--b` | mentions `VX_CADNO_DESC` |\n" +
+			"| `VX_CADNO_FIRST` | not a variable |\n"
+		Expect(envTableNames(md)).To(ConsistOf("VX_CADNO_A", "VX_CADNO_B"))
 	})
 })
 
@@ -344,7 +344,7 @@ func serverEnvNamesRead() []string {
 //
 // A read is a call to one of envReaders with the name as a string literal, and
 // a reader called with any other name is a problem, since the guard cannot
-// tell what it reads. Any other OPENVOX_CA_ literal in fn is counted as well,
+// tell what it reads. Any other VX_CADNO_ literal in fn is counted as well,
 // and is a problem until its reader is added to envReaders: keyed on the
 // callee alone, a variable bound through a new helper would need neither a
 // binding spec nor a docs row. A variable read in a function fn calls is
@@ -397,7 +397,7 @@ func envNamesRead(src, fn string) ([]string, []string) {
 			switch {
 			case read[n]:
 				names = append(names, name)
-			case strings.HasPrefix(name, "OPENVOX_CA_"):
+			case strings.HasPrefix(name, "VX_CADNO_"):
 				names = append(names, name)
 				problems = append(problems, fmt.Sprintf("%s: %s names %s outside a reader this guard "+
 					"knows; add the function that reads it to envReaders", fset.Position(n.Pos()), fn, name))
@@ -409,9 +409,9 @@ func envNamesRead(src, fn string) ([]string, []string) {
 }
 
 // envTableRow matches a Markdown table row whose second cell starts with an
-// OPENVOX_CA_ variable: the column every environment-variable table in docs/
+// VX_CADNO_ variable: the column every environment-variable table in docs/
 // puts it in.
-var envTableRow = regexp.MustCompile("^\\|[^|]*\\|\\s*`(OPENVOX_CA_[A-Z0-9_]+)`")
+var envTableRow = regexp.MustCompile("^\\|[^|]*\\|\\s*`(VX_CADNO_[A-Z0-9_]+)`")
 
 // envTableNames returns the variables md's tables list, by envTableRow.
 func envTableNames(md string) []string {
@@ -424,11 +424,11 @@ func envTableNames(md string) []string {
 	return names
 }
 
-// envName matches an OPENVOX_CA_ variable, or a prefix of several such as
-// OPENVOX_CA_OPENBAO_, which ends in an underscore.
-var envName = regexp.MustCompile(`OPENVOX_CA_[A-Z0-9_]+`)
+// envName matches a VX_CADNO_ variable, or a prefix of several such as
+// VX_CADNO_OPENBAO_, which ends in an underscore.
+var envName = regexp.MustCompile(`VX_CADNO_[A-Z0-9_]+`)
 
-// envTableMentions returns every OPENVOX_CA_ variable md's table rows name, in
+// envTableMentions returns every VX_CADNO_ variable md's table rows name, in
 // any cell and in any form: `NAME`, `NAME=value` or within a sentence. A
 // prefix standing for several variables is not one of them.
 func envTableMentions(md string) []string {
@@ -448,7 +448,7 @@ func envTableMentions(md string) []string {
 
 // serverEnvReadElsewhere is what the server reads outside applyServerEnv that
 // an operator sets, named by the constants the code reads so that a rename
-// moves both. OPENVOX_CA_ROLE, OPENVOX_CA_DAEMON and OPENVOX_CA_SIGNER_PSK are
+// moves both. VX_CADNO_ROLE, VX_CADNO_DAEMON and VX_CADNO_SIGNER_PSK are
 // read elsewhere too, but they are the launcher's own and no table should
 // offer them to an operator, so they are left out.
 func serverEnvReadElsewhere() []string {
@@ -457,12 +457,12 @@ func serverEnvReadElsewhere() []string {
 
 // envNamesNotRead returns, sorted and once each, the names in documented that
 // the server does not read: not in read, not in serverEnvReadElsewhere, and
-// not under OPENVOX_CA_CTL_, the operator CLI's prefix, which applyCtlEnv
+// not under VX_CADNO_CTL_, the operator CLI's prefix, which applyCtlEnv
 // reads.
 func envNamesNotRead(documented, read []string) []string {
 	var server []string
 	for _, name := range documented {
-		if !strings.HasPrefix(name, "OPENVOX_CA_CTL_") {
+		if !strings.HasPrefix(name, "VX_CADNO_CTL_") {
 			server = append(server, name)
 		}
 	}

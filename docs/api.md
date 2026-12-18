@@ -348,7 +348,7 @@ It is also asked *again* once the per-subject lock is held, immediately before t
 
 The re-read is best-effort in one direction: if the storage read itself fails, the check falls back to the CRL already in memory rather than refusing every renewal in the fleet over a storage blip. A renewal in that window is then bounded by the same propagation window as everything else, not by the stronger guarantee above. `vx_cadno_crl_sync_failures_total` counts those failures — see [metrics](metrics.md#crl). See also [Revocation across replicas](configuration.md#revocation-across-replicas).
 
-`revoke_on_auto_renew` (env `OPENVOX_CA_REVOKE_ON_AUTO_RENEW`, default `true`) controls whether the certificate replaced by an auto-renewal (empty body) is revoked, and likewise for an operator's empty-body [`POST /renew/{subject}`](#renewal-by-an-operator). The default keeps only the newest serial per subject valid. Set to `false` to match OpenVox Server's own (Clojure) CA exactly, which leaves the replaced certificate valid — for the same key — until it naturally expires. This setting has no effect on the CSR-body (re-key) path, which always retires the certificate it replaces. It is a *whether*, not a *when*: [`superseded_cert_revoke_after_sec`](configuration.md#delayed-supersession) decides how long the replaced certificate stays valid first, on both paths, and with `revoke_on_auto_renew: false` the auto-renewal path records nothing at all rather than deferring anything.
+`revoke_on_auto_renew` (env `VX_CADNO_REVOKE_ON_AUTO_RENEW`, default `true`) controls whether the certificate replaced by an auto-renewal (empty body) is revoked, and likewise for an operator's empty-body [`POST /renew/{subject}`](#renewal-by-an-operator). The default keeps only the newest serial per subject valid. Set to `false` to match OpenVox Server's own (Clojure) CA exactly, which leaves the replaced certificate valid — for the same key — until it naturally expires. This setting has no effect on the CSR-body (re-key) path, which always retires the certificate it replaces. It is a *whether*, not a *when*: [`superseded_cert_revoke_after_sec`](configuration.md#delayed-supersession) decides how long the replaced certificate stays valid first, on both paths, and with `revoke_on_auto_renew: false` the auto-renewal path records nothing at all rather than deferring anything.
 
 > **CRL growth:** with the default `true`, every auto-renewal appends the retired serial to the CRL, and the entry stays there until the certificate expires. Entries are only pruned by the expired-certificate cleanup job, which is off by default — enable `enable_expired_cert_cleanup` to bound CRL size on a busy deployment, and watch `vx_cadno_crl_revoked_certificates` to keep an eye on it. Revocation is best-effort (a failure never fails the renewal), and `vx_cadno_supersede_failures_total` counts a failure whichever path retired the certificate, the CRL lock acquisition included. Retiring it *immediately*, with no overlap window configured, nothing will try again, and a CRL that could not be read, re-signed or written also counts in `vx_cadno_crl_update_failures_total`. Retiring it *later*, with [`superseded_cert_revoke_after_sec`](configuration.md#delayed-supersession) set, the counter takes every failure to record the supersession, because a supersession that was never recorded is lost outright rather than merely missing from the CRL. See [delayed supersession](metrics.md#delayed-supersession). A superseded certificate left valid this way is reachable only by [revocation by serial](#revocation-by-serial): asking for its subject would revoke the replacement instead. See [Authorization tiers](#authorization-tiers) for the same distinction on the clean path.
 
@@ -449,7 +449,7 @@ A `GET` answers `404 Not Found` when no CRL is stored, and `503 Service Unavaila
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `POST` | `/generate/{subject}` | Generate key + cert server-side; optional `?dns=alt.name`. Key algorithm follows `leaf_key_algo` / `leaf_key_size` in the [config file](configuration.md#config-file), or `OPENVOX_CA_LEAF_KEY_ALGO` / `OPENVOX_CA_LEAF_KEY_SIZE` (default: RSA 2048) |
+| `POST` | `/generate/{subject}` | Generate key + cert server-side; optional `?dns=alt.name`. Key algorithm follows `leaf_key_algo` / `leaf_key_size` in the [config file](configuration.md#config-file), or `VX_CADNO_LEAF_KEY_ALGO` / `VX_CADNO_LEAF_KEY_SIZE` (default: RSA 2048) |
 
 Response:
 
@@ -696,7 +696,7 @@ next CSR at all, and step 1 is the only lever that does.
 In plain HTTP mode (no TLS), all endpoints are accessible without authentication:
 the authorisation middleware is only installed when TLS is configured — by
 `--tls-cert`/`--tls-key` (`tls_cert`/`tls_key` in the config file), by the
-`OPENVOX_CA_TLS_CERT`/`OPENVOX_CA_TLS_KEY` environment variables, or by
+`VX_CADNO_TLS_CERT`/`VX_CADNO_TLS_KEY` environment variables, or by
 [`serving_cert`](configuration.md#openvox-cas-own-serving-certificate), where openvox-ca
 issues its own.
 

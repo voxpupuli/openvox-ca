@@ -109,13 +109,13 @@ esac
 # the architecture it expects, and a runner that disagrees is a wiring fault.
 # Required under GitHub Actions, so that losing packages.yml's env line fails
 # the leg instead of switching the comparison off.
-if [[ ${GITHUB_ACTIONS:-} == true && -z ${OPENVOX_CA_PKGTEST_ARCH:-} ]]; then
-    printf 'Bail out! OPENVOX_CA_PKGTEST_ARCH is unset; packages.yml must name the architecture each leg expects\n'
+if [[ ${GITHUB_ACTIONS:-} == true && -z ${VX_CADNO_PKGTEST_ARCH:-} ]]; then
+    printf 'Bail out! VX_CADNO_PKGTEST_ARCH is unset; packages.yml must name the architecture each leg expects\n'
     exit 1
 fi
-if [[ -n ${OPENVOX_CA_PKGTEST_ARCH:-} && $OPENVOX_CA_PKGTEST_ARCH != "$DEB_ARCH" ]]; then
+if [[ -n ${VX_CADNO_PKGTEST_ARCH:-} && $VX_CADNO_PKGTEST_ARCH != "$DEB_ARCH" ]]; then
     printf 'Bail out! expected to run on %s, but the container engine is %s\n' \
-        "$OPENVOX_CA_PKGTEST_ARCH" "$DEB_ARCH"
+        "$VX_CADNO_PKGTEST_ARCH" "$DEB_ARCH"
     exit 1
 fi
 
@@ -415,9 +415,9 @@ stopped() {
 # install-time environment file. Read from the process, because a file on disk
 # that the unit does not read would otherwise pass.
 environment() {
-    check "the running service has OPENVOX_CA_CERTNAME=$1 from $2" \
+    check "the running service has VX_CADNO_CERTNAME=$1 from $2" \
         "tr '\\0' '\\n' </proc/\$(systemctl show -p MainPID --value openvox-ca)/environ |
-            grep -x OPENVOX_CA_CERTNAME=$1"
+            grep -x VX_CADNO_CERTNAME=$1"
 }
 
 # place_ca DIR mints a CA into DIR with the packaged openvox-ca-ctl, unpacked
@@ -459,8 +459,8 @@ deb_scenarios() {
         "test -f $SSL/certs/ca.example.test.pem && test \"\$(readlink $SSL/certs/openvox-ca-server.pem)\" = ca.example.test.pem"
     serves ca.example.test
     check "/etc/default/openvox-ca carries the detected name and the admin list" \
-        'grep -x OPENVOX_CA_CERTNAME=ca.example.test /etc/default/openvox-ca &&
-         grep -x OPENVOX_CA_PUPPET_SERVER=ca.example.test /etc/default/openvox-ca'
+        'grep -x VX_CADNO_CERTNAME=ca.example.test /etc/default/openvox-ca &&
+         grep -x VX_CADNO_PUPPET_SERVER=ca.example.test /etc/default/openvox-ca'
     environment ca.example.test /etc/default/openvox-ca
     ctl_reaches ca.example.test
     check "debconf-communicate reads the answer back" \
@@ -545,8 +545,8 @@ deb_scenarios() {
     check "it mints for the preseeded name, not the detected one" \
         "test \"\$(readlink $SSL/certs/openvox-ca-server.pem)\" = named.example.test.pem"
     check "/etc/default/openvox-ca carries the preseeded name" \
-        'grep -x OPENVOX_CA_CERTNAME=named.example.test /etc/default/openvox-ca &&
-         grep -x OPENVOX_CA_PUPPET_SERVER=named.example.test /etc/default/openvox-ca'
+        'grep -x VX_CADNO_CERTNAME=named.example.test /etc/default/openvox-ca &&
+         grep -x VX_CADNO_PUPPET_SERVER=named.example.test /etc/default/openvox-ca'
     environment named.example.test /etc/default/openvox-ca
     check "ctl.yaml names the preseeded name" \
         "grep -x 'server_url: https://named.example.test:8141' /etc/openvox-ca/ctl.yaml"
@@ -564,7 +564,7 @@ deb_scenarios() {
     unit_state enabled inactive
     check "nothing was provisioned" "test ! -e $SSL/ca/ca_crt.pem"
     check "/etc/default/openvox-ca sets no name, since none was usable" \
-        'test -f /etc/default/openvox-ca && ! grep -q "^OPENVOX_CA_" /etc/default/openvox-ca'
+        'test -f /etc/default/openvox-ca && ! grep -q "^VX_CADNO_" /etc/default/openvox-ca'
     localhost_fallback
 
     # A CA placed before install is adopted, not overwritten.
@@ -643,8 +643,8 @@ rpm_scenarios() {
     check "/etc/sysconfig/openvox-ca is 0600 root:root" \
         'test "$(stat -c "%a %U:%G" /etc/sysconfig/openvox-ca)" = "600 root:root"'
     check "it records the provisioned name and the admin list" \
-        'grep -x OPENVOX_CA_CERTNAME=ca.example.test /etc/sysconfig/openvox-ca &&
-         grep -x OPENVOX_CA_PUPPET_SERVER=ca.example.test /etc/sysconfig/openvox-ca'
+        'grep -x VX_CADNO_CERTNAME=ca.example.test /etc/sysconfig/openvox-ca &&
+         grep -x VX_CADNO_PUPPET_SERVER=ca.example.test /etc/sysconfig/openvox-ca'
     environment ca.example.test /etc/sysconfig/openvox-ca
     ctl_reaches ca.example.test
     remember_ca
