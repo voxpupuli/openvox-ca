@@ -22,7 +22,6 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
 	"github.com/voxpupuli/openvox-ca/internal/config"
 )
 
@@ -42,20 +41,20 @@ var _ = Describe("loadCtlConfig under the old environment prefix", func() {
 	// leftover one under the old name would otherwise surface as a missing
 	// passphrase rather than as a rename.
 	It("refuses the CA key passphrase under the server's old prefix", func() {
-		old := config.RetiredServerEnvPrefix + strings.TrimPrefix(ca.DefaultPassphraseEnvVar, "VX_CADNO_")
-		setCtlEnv(old, "secret")
+		// Literal names, not derived the way the code derives them, so a
+		// drifted constant fails here rather than passing with it.
+		setCtlEnv("OPENVOX_CA_KEY_PASSPHRASE", "secret")
 		_, err := loadCtlConfig("")
-		Expect(err).To(MatchError(ContainSubstring(old + " to " + ca.DefaultPassphraseEnvVar)))
+		Expect(err).To(MatchError(ContainSubstring("OPENVOX_CA_KEY_PASSPHRASE to VX_CADNO_KEY_PASSPHRASE")))
 		Expect(err.Error()).NotTo(ContainSubstring("secret"))
 	})
 
 	It("names both kinds when both are set", func() {
-		old := config.RetiredServerEnvPrefix + strings.TrimPrefix(ca.DefaultPassphraseEnvVar, "VX_CADNO_")
-		setCtlEnv(old, "secret")
-		setCtlEnv(config.RetiredCtlEnvPrefix+"SERVER_URL", "https://x")
+		setCtlEnv("OPENVOX_CA_KEY_PASSPHRASE", "secret")
+		setCtlEnv("OPENVOX_CA_CTL_SERVER_URL", "https://x")
 		Expect(loadCtlConfig("")).Error().To(SatisfyAll(
-			MatchError(ContainSubstring(old+" to "+ca.DefaultPassphraseEnvVar)),
-			MatchError(ContainSubstring(config.RetiredCtlEnvPrefix+"SERVER_URL to VX_CADNO_CTL_SERVER_URL")),
+			MatchError(ContainSubstring("OPENVOX_CA_KEY_PASSPHRASE to VX_CADNO_KEY_PASSPHRASE")),
+			MatchError(ContainSubstring("OPENVOX_CA_CTL_SERVER_URL to VX_CADNO_CTL_SERVER_URL")),
 		))
 	})
 })
