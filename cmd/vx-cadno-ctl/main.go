@@ -1081,9 +1081,9 @@ func main() {
 func newRootCmd() *cobra.Command {
 	rootCmd := &cobra.Command{
 		Use:     "vx-cadno-ctl",
-		Short:   "Operator management CLI for openvox-ca",
+		Short:   "Operator management CLI for vx-cadno",
 		Version: version.Full(),
-		Long: `vx-cadno-ctl manages certificates on a running openvox-ca server.
+		Long: `vx-cadno-ctl manages certificates on a running vx-cadno server.
 
 Global flags may be placed before or after the subcommand name.`,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
@@ -1138,7 +1138,7 @@ Global flags may be placed before or after the subcommand name.`,
 
 	pf := rootCmd.PersistentFlags()
 	pf.StringVar(&globalConfigFile, "config", "", "Path to YAML config file (default: "+defaultCtlConfigFile+" if it exists)")
-	pf.StringVar(&globalServerURL, "server-url", "https://localhost:8140", "openvox-ca server URL")
+	pf.StringVar(&globalServerURL, "server-url", "https://localhost:8140", "vx-cadno server URL")
 	pf.StringVar(&globalCACert, "ca-cert", "", "Path to CA cert PEM for TLS verification (omit to use system trust store)")
 	pf.StringVar(&globalClientCert, "client-cert", "", "Path to client certificate PEM for mTLS")
 	pf.StringVar(&globalClientKey, "client-key", "", "Path to client private key PEM for mTLS")

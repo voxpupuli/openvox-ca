@@ -116,7 +116,7 @@ var _ = Describe("the serve command with a self-provisioned serving certificate"
 
 		status, body = requestOverTLS(addr, roots, &admin, "POST", "/puppet-ca/v1/renew/localhost")
 		Expect(status).To(Equal(http.StatusConflict), "body: %s", body)
-		Expect(body).To(ContainSubstring("managed by openvox-ca"))
+		Expect(body).To(ContainSubstring("managed by vx-cadno"))
 	})
 
 	// The twin of "does not announce a drain when it fails to start" below,

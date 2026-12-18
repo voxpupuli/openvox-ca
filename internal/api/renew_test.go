@@ -178,7 +178,7 @@ var _ = Describe("POST /renew/{subject}", func() {
 		rr := httptest.NewRecorder()
 		early.ServeHTTP(rr, httptest.NewRequest("POST", "/renew/early-node", nil))
 		Expect(rr.Code).To(Equal(http.StatusServiceUnavailable), rr.Body.String())
-		Expect(rr.Body.String()).To(ContainSubstring("openvox-ca not ready"))
+		Expect(rr.Body.String()).To(ContainSubstring("vx-cadno not ready"))
 	})
 
 	It("reissues a pp_cli_auth certificate over its own key", func() {
@@ -226,7 +226,7 @@ var _ = Describe("POST /renew/{subject}", func() {
 			issue("managed-node")
 			myCA.ManagedCerts = []ca.ManagedCert{{Spec: ca.CertSpec{Subject: "managed-node"}}}
 			return "/renew/managed-node", nil, "managed-node"
-		}, http.StatusConflict, "managed by openvox-ca"),
+		}, http.StatusConflict, "managed by vx-cadno"),
 		Entry("a revoked certificate", func() (string, []byte, string) {
 			issue("revoked-node")
 			Expect(myCA.Revoke(ctx, "revoked-node")).To(Succeed())

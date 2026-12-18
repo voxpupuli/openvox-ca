@@ -227,7 +227,7 @@ var _ = Describe("ImportCAWithOptions: the CA key at rest", func() {
 			err := ca.ImportCAWithOptions(ctx, store, cachedCrtPEM, foreign, nil,
 				ca.ImportCAOptions{KeyPassphrase: pp})
 
-			Expect(err).To(MatchError(ContainSubstring("not in openvox-ca's own encrypted form")))
+			Expect(err).To(MatchError(ContainSubstring("not in vx-cadno's own encrypted form")))
 			Expect(err).To(MatchError(ContainSubstring("decrypt it with `openssl pkey`")),
 				"the remedy docs/ca-key-security.md gives, in the error itself")
 			Expect(err).To(MatchError(ContainSubstring("--encrypt-ca-key")))

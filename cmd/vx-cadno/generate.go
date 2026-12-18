@@ -92,7 +92,7 @@ func newGenerateCmd() *cobra.Command {
 		Long: `Mint a certificate directly against the configured storage backend and CA key
 provider. No running server, no API, and no admin client certificate.
 
-The certificate is issued through openvox-ca's own signing path, so it takes a
+The certificate is issued through vx-cadno's own signing path, so it takes a
 serial from its generator, is written to the inventory, appears in
 "vx-cadno-ctl list --all", is swept by the expiry job, and can be revoked by
 name -- unlike one signed out of band with openssl.
@@ -159,7 +159,7 @@ before a server exists.`,
 				return fmt.Errorf("--certname: %w", err)
 			}
 			if ppCliAuth && cfg.NoPpCliAuth {
-				return fmt.Errorf("openvox-ca is configured with no_pp_cli_auth, so a pp_cli_auth " +
+				return fmt.Errorf("vx-cadno is configured with no_pp_cli_auth, so a pp_cli_auth " +
 					"certificate would grant nothing. Add the certname to the admin allow list " +
 					"with --puppet-server instead, or unset no_pp_cli_auth")
 			}
@@ -319,7 +319,7 @@ before a server exists.`,
 	f.StringVar(&caDir, "cadir", "", "CA storage directory (overrides the config file)")
 	f.StringVar(&certname, "certname", "", "Subject name for the certificate")
 	f.StringSliceVar(&dnsNames, "dns", nil, "DNS alt names (repeatable, or comma-separated)")
-	f.BoolVar(&ppCliAuth, "pp-cli-auth", false, "Grant openvox-ca administrator access via the pp_cli_auth extension")
+	f.BoolVar(&ppCliAuth, "pp-cli-auth", false, "Grant vx-cadno administrator access via the pp_cli_auth extension")
 	f.StringVar(&keyOut, "key-out", "", "Write the private key here (default: the cadir's private directory)")
 	f.StringVar(&certOut, "cert-out", "", "Write the certificate here instead of stdout")
 	f.DurationVar(&ttl, "ttl", 0, "Certificate lifetime, e.g. 8760h for one year")
@@ -554,13 +554,13 @@ func probeBackendCapabilities(ctx context.Context, store *storage.StorageService
 // each replica does within crl_sync_interval_sec unless its sync is failing.
 func warnAdminCredential(w io.Writer, certname, keyPath string) {
 	_, _ = fmt.Fprintf(w, `
-WARNING: --pp-cli-auth mints a full openvox-ca administrator credential.
+WARNING: --pp-cli-auth mints a full vx-cadno administrator credential.
 
   Whoever holds the private key
     %s
   will be able to sign any pending request, sign all of them, generate a
   certificate for any name, revoke and clean any certificate, import
-  certificates, and re-sign the CRL -- on openvox-ca, without being listed
+  certificates, and re-sign the CRL -- on vx-cadno, without being listed
   in the admin allow list.
 
   Withdrawing it is not one step:
@@ -647,12 +647,12 @@ func reportSuccess(w io.Writer, store *storage.StorageService, result *ca.Genera
 		_, _ = fmt.Fprintf(w, "The previous certificate for %s was revoked. A running server honours it "+
 			"until it reloads the CRL.\n", certname)
 		if cfg.Hostname != "" && certname == cfg.Hostname {
-			_, _ = fmt.Fprintf(w, "  That name is openvox-ca's own hostname: if it is serving with that "+
+			_, _ = fmt.Fprintf(w, "  That name is vx-cadno's own hostname: if it is serving with that "+
 				"certificate, restart it with the new pair now.\n")
 		}
 	}
 	if ppCliAuth {
-		_, _ = fmt.Fprintf(w, "This certificate is an openvox-ca administrator credential. Treat the private key "+
+		_, _ = fmt.Fprintf(w, "This certificate is a vx-cadno administrator credential. Treat the private key "+
 			"accordingly.\n")
 	}
 }

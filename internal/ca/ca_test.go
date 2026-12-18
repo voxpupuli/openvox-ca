@@ -906,7 +906,7 @@ var _ = Describe("CA Revocation", func() {
 
 		Expect(localCA.Revoke(bounded, "samehost-node")).To(SatisfyAll(
 			MatchError(context.DeadlineExceeded),
-			MatchError(ContainSubstring("another process on this host holds the openvox-ca lock")),
+			MatchError(ContainSubstring("another process on this host holds the vx-cadno lock")),
 		), "the refusal must come from the same-host acquisition")
 		Expect(localCA.IsRevoked(context.Background(), "samehost-node")).To(BeFalse(),
 			"a refused acquisition must leave the CRL untouched")

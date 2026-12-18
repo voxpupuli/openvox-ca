@@ -592,7 +592,7 @@ func (c *CA) planUpstreamMerge(issuers []*x509.Certificate, published []*x509.Re
 			plan.removed = append(plan.removed, mergeEvent{slog.LevelError,
 				"No crl_chain.urls entry serves an ancestor whose CRL is published; dropping it. " +
 					"Every entry was fetched over an authenticated channel, so the list is authoritative " +
-					"-- but this cannot be undone here, because openvox-ca cannot re-sign another CA's list",
+					"-- but this cannot be undone here, because vx-cadno cannot re-sign another CA's list",
 				[]any{"issuer", crl.Issuer.String()}})
 			continue
 		}

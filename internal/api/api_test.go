@@ -876,6 +876,8 @@ var _ = Describe("API Workflow", func() {
 			Expect(rr.Code).To(Equal(http.StatusServiceUnavailable))
 			// The backend's own message names a path; it must not reach the client.
 			Expect(rr.Body.String()).NotTo(ContainSubstring("backend unavailable"))
+			// What does reach it names the program whose log holds the cause.
+			Expect(rr.Body.String()).To(ContainSubstring("vx-cadno could not service this request"))
 			// And the CSR the operator was not told about is still there.
 			Expect(faultStore.HasCSR(ctx, subject)).To(BeTrue())
 		})

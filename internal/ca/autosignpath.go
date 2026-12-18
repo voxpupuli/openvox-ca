@@ -145,7 +145,7 @@ func ResolveAutosignExecutable(path string) (string, []AutosignPathFinding, erro
 		case !ok:
 			add(p, fi, "owned by a user this platform cannot report")
 		case owner != 0 && owner != uid:
-			add(p, fi, fmt.Sprintf("owned by uid %d, not by root or openvox-ca's uid %d", owner, uid))
+			add(p, fi, fmt.Sprintf("owned by uid %d, not by root or vx-cadno's uid %d", owner, uid))
 		}
 	}
 	judgeWritable := func(p string, fi os.FileInfo) {

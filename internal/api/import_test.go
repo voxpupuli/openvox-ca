@@ -269,5 +269,6 @@ var _ = Describe("PUT /certificate/{subject} (import)", func() {
 		rr := httptest.NewRecorder()
 		rawMux.ServeHTTP(rr, req)
 		Expect(rr.Code).To(Equal(http.StatusServiceUnavailable))
+		Expect(rr.Body.String()).To(ContainSubstring("vx-cadno not ready"))
 	})
 })

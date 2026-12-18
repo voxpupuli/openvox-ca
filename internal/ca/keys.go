@@ -134,7 +134,7 @@ func checkCAKeyType(pub crypto.PublicKey) error {
 	case *rsa.PublicKey, *ecdsa.PublicKey:
 		return nil
 	default:
-		return fmt.Errorf("%w: the CA key is %T, and openvox-ca signs only with RSA or ECDSA keys", ErrCAKeyType, pub)
+		return fmt.Errorf("%w: the CA key is %T, and vx-cadno signs only with RSA or ECDSA keys", ErrCAKeyType, pub)
 	}
 }
 

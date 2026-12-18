@@ -366,7 +366,7 @@ func (c *CA) monotonicUpstream(storedBlob []byte, issuers []*x509.Certificate,
 		c.crlChainRemoved.Add(1)
 		slog.Error("crl_chain.file no longer lists an ancestor whose CRL is published; "+
 			"dropping it. The file is authoritative, so this is honoured -- but it "+
-			"cannot be undone here, because openvox-ca cannot re-sign another CA's list",
+			"cannot be undone here, because vx-cadno cannot re-sign another CA's list",
 			"path", c.CRLChainFile, "issuer", crl.Issuer.String())
 	}
 	return out, true, nil

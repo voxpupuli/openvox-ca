@@ -249,7 +249,9 @@ var _ = Describe("PUT certificate_status_by_serial", func() {
 		Expect(rec.Code).To(Equal(http.StatusServiceUnavailable))
 		Expect(rec.Body.String()).NotTo(ContainSubstring(tmpDir),
 			"a CA-side message may name storage paths; it must stay in the log")
-		Expect(rec.Body.String()).To(ContainSubstring("server log"))
+		// The same body as the DELETE path's, naming the program whose log
+		// holds the cause.
+		Expect(rec.Body.String()).To(ContainSubstring("vx-cadno could not service this request; see the server log"))
 	})
 
 	It("answers 404 for a serial this CA never issued", func() {

@@ -66,7 +66,7 @@ func newCSRCmdWith(resolve runtimeResolver) *cobra.Command {
 		Long: `Emit a PKCS#10 certificate signing request for the CA key, for an external
 parent CA to sign.
 
-The request carries the same subject openvox-ca would otherwise self-sign, so
+The request carries the same subject vx-cadno would otherwise self-sign, so
 the certificate that comes back is a drop-in replacement. Sign it with the
 parent, then load the resulting chain with "vx-cadno import-ca-cert".
 
@@ -137,7 +137,7 @@ identically whether the key is a local PEM file or lives in OpenBao Transit.`,
 				// one Init refuses to start from.
 				if createKey && !hadCert {
 					if nowHasKey, keyErr := myCA.HasCAKey(cmd.Context()); keyErr == nil && nowHasKey {
-						return fmt.Errorf("%w\n\nA CA key now exists with no certificate, so openvox-ca "+
+						return fmt.Errorf("%w\n\nA CA key now exists with no certificate, so vx-cadno "+
 							"will refuse to start. Fix the cause and re-run 'vx-cadno csr' (without "+
 							"--create-key, which is no longer needed), then install the signed chain "+
 							"with 'vx-cadno import-ca-cert'", err)
@@ -148,7 +148,7 @@ identically whether the key is a local PEM file or lives in OpenBao Transit.`,
 
 			if !hadCert {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
-					"The CA key has no certificate, so openvox-ca will refuse to start until "+
+					"The CA key has no certificate, so vx-cadno will refuse to start until "+
 						"'vx-cadno import-ca-cert' installs the chain the parent signs.\n")
 			}
 

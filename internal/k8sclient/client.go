@@ -80,7 +80,7 @@ const namespaceFile = "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
 // ServiceAccount credentials (token, CA, and KUBERNETES_SERVICE_HOST/PORT).
 //
 // feature names whatever asked for the client, as a noun phrase completing
-// "openvox-ca must run inside a pod for ...". It may be a configuration block
+// "vx-cadno must run inside a pod for ...". It may be a configuration block
 // (`kubernetes_export`) or a description of the feature ("a managed
 // certificate's Kubernetes Secret store"), whichever tells an operator where to
 // look -- the point is that the error names the thing they enabled rather than
@@ -89,7 +89,7 @@ func InClusterClientset(feature string) (kubernetes.Interface, error) {
 	cfg, err := rest.InClusterConfig()
 	if err != nil {
 		return nil, fmt.Errorf("loading in-cluster Kubernetes config "+
-			"(openvox-ca must run inside a pod for %s): %w", feature, err)
+			"(vx-cadno must run inside a pod for %s): %w", feature, err)
 	}
 	cs, err := kubernetes.NewForConfig(cfg)
 	if err != nil {

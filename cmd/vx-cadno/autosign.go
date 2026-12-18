@@ -73,8 +73,8 @@ func checkAutosignExecutable(asCfg ca.AutosignConfig) (resolved string, findings
 	}
 	if len(findings) > 0 && !asCfg.AllowUnsafePath {
 		return resolved, findings, fmt.Errorf("refusing to start: autosign executable %s could be replaced by "+
-			"someone other than root or openvox-ca's own user: %s. Make every entry named owned by root or by "+
-			"openvox-ca's user, and not group- or world-writable (chmod go-w), or set "+
+			"someone other than root or vx-cadno's own user: %s. Make every entry named owned by root or by "+
+			"vx-cadno's user, and not group- or world-writable (chmod go-w), or set "+
 			"insecure_allow_unsafe_autosign_path to start anyway",
 			asCfg.FileOrPath, ca.FormatAutosignPathFindings(findings))
 	}
@@ -104,7 +104,7 @@ func autosignInsecureNotice(findings []ca.AutosignPathFinding) string {
 		return ""
 	}
 	return "INSECURE: insecure_allow_unsafe_autosign_path is set, so the autosign executable runs although " +
-		"someone other than root or openvox-ca's own user could replace it: " + ca.FormatAutosignPathFindings(findings)
+		"someone other than root or vx-cadno's own user could replace it: " + ca.FormatAutosignPathFindings(findings)
 }
 
 // logAutosignExecutable logs the executable the server will run, with a
@@ -115,7 +115,7 @@ func autosignInsecureNotice(findings []ca.AutosignPathFinding) string {
 func logAutosignExecutable(path, resolved string, findings []ca.AutosignPathFinding) {
 	for _, f := range findings {
 		slog.Warn("INSECURE: insecure_allow_unsafe_autosign_path is set; the autosign executable could be replaced "+
-			"by someone other than root or openvox-ca's own user",
+			"by someone other than root or vx-cadno's own user",
 			"path", f.Path, "mode", f.Mode.String(), "problem", f.Reason)
 	}
 	attrs := []any{"path", path, "realpath", resolved}

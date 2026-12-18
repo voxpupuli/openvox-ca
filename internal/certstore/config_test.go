@@ -1350,8 +1350,8 @@ managed_certs:
 `).ValidateIn(certstore.Block{Name: "component_certs"})
 
 			Expect(err).To(MatchError(ContainSubstring("is already the store for component_certs[0]")))
-			Expect(err).To(MatchError(ContainSubstring("<the openvox-ca pod's namespace>/shared")))
-			Expect(err).To(MatchError(ContainSubstring("An omitted namespace resolves to the openvox-ca pod's own")))
+			Expect(err).To(MatchError(ContainSubstring("<the vx-cadno pod's namespace>/shared")))
+			Expect(err).To(MatchError(ContainSubstring("An omitted namespace resolves to the vx-cadno pod's own")))
 			Expect(err).NotTo(MatchError(ContainSubstring("managed_certs")))
 		})
 
