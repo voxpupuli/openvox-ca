@@ -42,7 +42,7 @@ services:
 
   # -- k6 load runner --------------------------------------------------------
   k6:
-    image: grafana/k6:2.1.0@sha256:65c920dc067d5e2e00befbf982af6ad6ad0117034e8b1c65817c7975c52d4669
+    image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
     tty: true       # allocate a PTY so k6 uses its live updating progress display
     command:
       - run
