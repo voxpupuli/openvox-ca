@@ -1,13 +1,13 @@
 # OpenBao Transit-engine CA key
 
-By default `openvox-ca` holds the CA private key itself: as a local PEM file
+By default `vx-cadno` holds the CA private key itself: as a local PEM file
 (optionally encrypted at rest, see [CA key security](ca-key-security.md#ca-key-encryption-at-rest)),
-or — in the isolated-signer deployment — inside a separate, isolated `openvox-ca
+or — in the isolated-signer deployment — inside a separate, isolated `vx-cadno
 [signer]` child process.
 
 Setting `--ca-key-provider openbao` changes where the key itself lives: it
-never exists inside any `openvox-ca` process at all. Instead it lives in an
-[OpenBao](https://openbao.org/) **Transit secrets engine**, and `openvox-ca`
+never exists inside any `vx-cadno` process at all. Instead it lives in an
+[OpenBao](https://openbao.org/) **Transit secrets engine**, and `vx-cadno`
 only ever sends OpenBao a digest to sign, getting a signature back. It plugs
 into the same key-custody seam the isolated signer uses and the
 [PKCS#11/HSM plans](ca-key-security.md#planned-pkcs11--hsm-support) target;
@@ -34,7 +34,7 @@ verified. Compatibility bug reports (and fixes) for Vault are welcome.
 ## Provisioning the Transit key
 
 **Recommended:** create (or import) the Transit key directly in OpenBao, out
-of band, before pointing `openvox-ca` at it, and scope a dedicated policy to
+of band, before pointing `vx-cadno` at it, and scope a dedicated policy to
 just that key rather than granting broader Transit access.
 
 ### Create the key
@@ -82,7 +82,7 @@ path "transit/keys/openvox-ca" {
 EOF
 ```
 
-This is the minimum `openvox-ca` needs at steady state: sign with the key,
+This is the minimum `vx-cadno` needs at steady state: sign with the key,
 and read its public component. It works alongside OpenBao's built-in `default`
 policy, which lets the token renew and revoke itself; see
 [token lifecycle](#token-lifecycle). It deliberately excludes `create`, so this
@@ -106,7 +106,7 @@ bao write auth/kubernetes/role/openvox-ca \
 ```
 
 Change `bound_service_account_names` and `bound_service_account_namespaces`
-to match the ServiceAccount name and namespace `openvox-ca` actually runs as.
+to match the ServiceAccount name and namespace `vx-cadno` actually runs as.
 
 ### Bind the policy to an AppRole role
 
@@ -126,7 +126,7 @@ bao write -f auth/approle/role/openvox-ca/secret-id
 Write the `secret_id` value from that last command into the file
 `openbao.approle_secret_id_file` points at (and the `role_id` into
 `openbao.approle_role_id_file`, if you use the file form rather than the
-inline `openbao.approle_role_id`), owned by the user `openvox-ca` runs as and
+inline `openbao.approle_role_id`), owned by the user `vx-cadno` runs as and
 mode `0600`:
 
 ```bash
@@ -135,7 +135,7 @@ bao write -f -field=secret_id auth/approle/role/openvox-ca/secret-id \
   > /etc/openvox-ca/openbao-secret-id
 ```
 
-`openvox-ca` re-reads this file on every login, so rotating the `secret_id`
+`vx-cadno` re-reads this file on every login, so rotating the `secret_id`
 is just a matter of rewriting the file — no restart needed.
 
 Set `secret_id_ttl` and `secret_id_num_uses` on the role to match your own
@@ -144,7 +144,7 @@ every environment, so they're left unset (unlimited) above rather than
 copied blindly.
 
 Then configure `openvox-ca` with `openbao.key_name: openvox-ca` (and the
-matching `ca_key_algo`/`ca_key_size` if you want `openvox-ca-ctl setup`'s
+matching `ca_key_algo`/`ca_key_size` if you want `vx-cadno-ctl setup`'s
 offline bootstrap to describe the same algorithm — the key's actual type is
 whatever you created in OpenBao). This keeps the running server's OpenBao
 policy scoped to `sign` and `read` on that one key — it never needs
@@ -158,7 +158,7 @@ PEM`. It could not use one anyway: an Ed25519 key signs with no hash, and
 openvox-ca only ever asks for SHA-256, SHA-384 or SHA-512; see
 [CA key security](ca-key-security.md#process-isolation).
 
-**Convenience:** if the named key does not exist yet, `openvox-ca` creates
+**Convenience:** if the named key does not exist yet, `vx-cadno` creates
 it itself on first boot (mirroring today's local-key bootstrap behaviour),
 using `ca_key_algo`/`ca_key_size` to pick the Transit key type. This requires
 the server's OpenBao policy to also grant key creation — a stronger
@@ -215,12 +215,12 @@ openbao:
 
 This file holds a bearer credential that can sign arbitrary certificates with
 the CA key, so — like the AppRole `secret_id` file and the encryption passphrase
-file — it must be owned by the user `openvox-ca` runs as and mode `0600`.
+file — it must be owned by the user `vx-cadno` runs as and mode `0600`.
 
 Simplest to set up, at the cost of needing something else to keep that
 token's underlying credential rotated/renewed at the source (a periodic
 `bao token create` against a role, a secrets-management pipeline, etc.).
-`openvox-ca` itself still renews the token's lease proactively and re-reads
+`vx-cadno` itself still renews the token's lease proactively and re-reads
 the file if it ever needs to fully re-authenticate — see
 [token lifecycle](#token-lifecycle) below — but it cannot mint a *new*
 underlying credential out of thin air if the one in the file is permanently
@@ -245,12 +245,12 @@ openbao:
 
 No Vault/OpenBao Agent sidecar, injector, or init container is required — the
 pod only needs its own ServiceAccount bound to an OpenBao Kubernetes auth
-role; `openvox-ca` logs in and maintains its own token for as long as the
+role; `vx-cadno` logs in and maintains its own token for as long as the
 process runs.
 
 ### OpenBao client environment variables
 
-The OpenBao client that `openvox-ca` uses reads the standard OpenBao
+The OpenBao client that `vx-cadno` uses reads the standard OpenBao
 environment variables, the same ones the `bao` CLI reads, in whichever process
 holds the OpenBao client (see [process isolation](#process-isolation)). Each
 `BAO_*` variable falls back to its `VAULT_*` spelling when the `BAO_*` one is
@@ -258,36 +258,36 @@ absent: `VAULT_SKIP_VERIFY` acts exactly like `BAO_SKIP_VERIFY`. A `BAO_*`
 variable that is present but empty still takes precedence, so it hides the
 `VAULT_*` one, and an empty value has no effect.
 
-`openvox-ca` deliberately keeps honouring them, so an administrator can still
+`vx-cadno` deliberately keeps honouring them, so an administrator can still
 use them, but some override the `openbao` settings above. The table lists
 every variable the client reads and which side wins; a test fails if an
 upgrade of the OpenBao client library starts reading one it does not list.
 
 | Variable | What it controls | Which wins |
 | --- | --- | --- |
-| `BAO_ADDR` | OpenBao server address | `openvox-ca`: `openbao.addr` is required and always replaces it |
+| `BAO_ADDR` | OpenBao server address | `vx-cadno`: `openbao.addr` is required and always replaces it |
 | `BAO_AGENT_ADDR` | Address of a local OpenBao Agent; the client sends every request there | **Environment**: replaces `openbao.addr` |
-| `BAO_CLIENT_TIMEOUT` | Per-request timeout | `openvox-ca`: the signer always sets its own 10-second timeout |
+| `BAO_CLIENT_TIMEOUT` | Per-request timeout | `vx-cadno`: the signer always sets its own 10-second timeout |
 | `BAO_CACERT`, `BAO_CACERT_BYTES`, `BAO_CAPATH` | CA certificates added to the system trust store to verify the OpenBao server | Environment, unless `openbao.tls_ca_file` is set. The trust store is then rebuilt from the system store and that file, and these are discarded |
 | `BAO_CLIENT_CERT`, `BAO_CLIENT_KEY`, `BAO_CLIENT_CERT_BYTES`, `BAO_CLIENT_KEY_BYTES` | Client certificate presented to OpenBao | Environment, unless `openbao.tls_cert_file` and `openbao.tls_key_file` are set. `openbao.tls_ca_file` on its own leaves the environment's client certificate in place |
-| `BAO_SKIP_VERIFY` | Turns off verification of the OpenBao server's certificate | **Environment, always.** No `openvox-ca` setting turns verification back on, so this wins even when `openbao.tls_ca_file` is set |
-| `BAO_TLS_SERVER_NAME` | Server name sent in TLS SNI and checked against the OpenBao certificate | Environment; no `openvox-ca` setting |
-| `BAO_HTTP_PROXY`, `BAO_PROXY_ADDR` | Proxy every request goes through; `BAO_PROXY_ADDR` takes precedence if both are set | Environment; no `openvox-ca` setting |
-| `BAO_MAX_RETRIES` | Retries after a 5xx response (default 2) | Environment; no `openvox-ca` setting |
-| `BAO_RATE_LIMIT` | Client-side request rate limit | Environment; no `openvox-ca` setting |
-| `BAO_SRV_LOOKUP` | Resolves the server through DNS SRV records when `openbao.addr` has no port | Environment; no `openvox-ca` setting |
-| `BAO_DISABLE_REDIRECTS` | Stops the client following a redirect from OpenBao | Environment; no `openvox-ca` setting |
-| `BAO_NAMESPACE` | Namespace sent with every request, so the auth mount, the Transit mount and the key are all looked up inside it | Environment; no `openvox-ca` setting |
-| `BAO_TOKEN` | The client's initial token | AppRole and Kubernetes auth: the environment, until the first login. The token is sent as the `X-Vault-Token` header of that login request, then replaced by the token the login returns. Token auth: `openvox-ca`, because `openbao.token_file` is loaded before the first request, so this is never sent |
+| `BAO_SKIP_VERIFY` | Turns off verification of the OpenBao server's certificate | **Environment, always.** No `vx-cadno` setting turns verification back on, so this wins even when `openbao.tls_ca_file` is set |
+| `BAO_TLS_SERVER_NAME` | Server name sent in TLS SNI and checked against the OpenBao certificate | Environment; no `vx-cadno` setting |
+| `BAO_HTTP_PROXY`, `BAO_PROXY_ADDR` | Proxy every request goes through; `BAO_PROXY_ADDR` takes precedence if both are set | Environment; no `vx-cadno` setting |
+| `BAO_MAX_RETRIES` | Retries after a 5xx response (default 2) | Environment; no `vx-cadno` setting |
+| `BAO_RATE_LIMIT` | Client-side request rate limit | Environment; no `vx-cadno` setting |
+| `BAO_SRV_LOOKUP` | Resolves the server through DNS SRV records when `openbao.addr` has no port | Environment; no `vx-cadno` setting |
+| `BAO_DISABLE_REDIRECTS` | Stops the client following a redirect from OpenBao | Environment; no `vx-cadno` setting |
+| `BAO_NAMESPACE` | Namespace sent with every request, so the auth mount, the Transit mount and the key are all looked up inside it | Environment; no `vx-cadno` setting |
+| `BAO_TOKEN` | The client's initial token | AppRole and Kubernetes auth: the environment, until the first login. The token is sent as the `X-Vault-Token` header of that login request, then replaced by the token the login returns. Token auth: `vx-cadno`, because `openbao.token_file` is loaded before the first request, so this is never sent |
 | `BAO_WRAP_TTL` | Asks OpenBao to response-wrap every response; read on every request | Environment. The signer does not unwrap responses, so expect login or signing to fail while it is set |
 
 The client library also declares `BAO_MFA` and `BAO_TOKEN_PATH`, but the
-client `openvox-ca` builds does not read them. Below the client library, Go's
+client `vx-cadno` builds does not read them. Below the client library, Go's
 standard `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` apply when no
 `BAO_*` proxy is set, and `SSL_CERT_FILE` and `SSL_CERT_DIR` change the system
 trust store.
 
-At startup, when it builds the client, `openvox-ca` logs which of these
+At startup, when it builds the client, `vx-cadno` logs which of these
 variables are in effect, by name only, because `BAO_TOKEN` and the
 certificate variables can hold secrets:
 
@@ -297,10 +297,10 @@ certificate variables can hold secrets:
   the login credentials and the token that signs with the CA key;
 - a `WARN` line for each other variable in effect, saying what it changes and
   which `openbao` setting, if any, it overrides. A variable with no
-  `openvox-ca` equivalent, such as `BAO_NAMESPACE`, still warns: it changes
+  `vx-cadno` equivalent, such as `BAO_NAMESPACE`, still warns: it changes
   where the signer's requests go or how they are trusted, and nothing in
-  `openvox-ca`'s own configuration shows it;
-- an `INFO` line for each variable that is set but superseded by `openvox-ca`'s
+  `vx-cadno`'s own configuration shows it;
+- an `INFO` line for each variable that is set but superseded by `vx-cadno`'s
   configuration, so a variable that seems to be ignored can be explained.
 
 A clean environment logs none of these. The lines appear once each time the
@@ -318,18 +318,18 @@ everything from it. Its CA certificate can instead be an *intermediate*, signed
 by an external root — an OpenBao PKI mount, an offline root, or any other CA —
 while its private key stays in Transit and is never exportable.
 
-Two subcommands on the `openvox-ca` binary do this. They read the server's own
+Two subcommands on the `vx-cadno` binary do this. They read the server's own
 configuration, so they reach the Transit key and the configured storage backend
 exactly as the running server does.
 
 ### 1. Create the key and request a certificate
 
 ```console
-$ openvox-ca csr --hostname puppet.example.com --create-key --out ca-request.pem
+$ vx-cadno csr --hostname puppet.example.com --create-key --out ca-request.pem
 Using config file: /etc/openvox-ca/config.yaml
 Storage backend: postgres; CA key provider: openbao; cadir: /etc/puppetlabs/puppet/ssl/ca
 The CA key has no certificate, so openvox-ca will refuse to start until
-'openvox-ca import-ca-cert' installs the chain the parent signs.
+'vx-cadno import-ca-cert' installs the chain the parent signs.
 Certificate signing request written to ca-request.pem
 ```
 
@@ -364,7 +364,7 @@ full-chain revocation checking.
 ### 3. Install the chain
 
 ```console
-$ openvox-ca import-ca-cert --cert-bundle signed-chain.pem
+$ vx-cadno import-ca-cert --cert-bundle signed-chain.pem
 Imported CA certificate "Puppet CA: puppet.example.com" (2 certificates in chain)
 ```
 
@@ -468,7 +468,7 @@ spec:
           # create on transit/keys. Add the flag only if you must create the
           # key here, and grant create for the duration of the Job alone --
           # leaving it on the steady-state policy widens the credential the
-          # running openvox-ca holds to key creation for good.
+          # running vx-cadno holds to key creation for good.
           args: ["csr"]
           volumeMounts:
             - { name: config, mountPath: /etc/openvox-ca }
@@ -529,22 +529,22 @@ CRL and every replica caches the CA certificate for its process lifetime.
    the only rollback you will have. A bundle that passes every check can still
    be the wrong one — wrong parent, wrong validity — and rolling back is then
    `import-ca-cert --cert-bundle ca-bundle.backup.pem --force` plus a restart.
-2. `openvox-ca csr --out ca-request.pem`, and have the parent sign it.
-3. `openvox-ca import-ca-cert --cert-bundle signed-chain.pem --force`.
+2. `vx-cadno csr --out ca-request.pem`, and have the parent sign it.
+3. `vx-cadno import-ca-cert --cert-bundle signed-chain.pem --force`.
 4. Restart every replica. The CA certificate is read once at startup, so an
    unrestarted replica will keep using the old one.
 
 When `ca_cert_file` mounts the certificate read-only — a Kubernetes Secret, for
 example — storage cannot be written directly. Use `--out` to validate the bundle
 and write it to a file, load that into the Secret, restart, then run
-`openvox-ca-ctl reissue-crl` to bring the CRL under the new certificate.
+`vx-cadno-ctl reissue-crl` to bring the CRL under the new certificate.
 `--out` and `--force` are mutually exclusive for that reason: `--out` writes no
 CRL, and moving the CRL to a certificate that is not yet installed would leave
 openvox-ca serving a CRL that does not match its CA certificate.
 
 ## Token lifecycle
 
-`openvox-ca` proactively renews its OpenBao token before it expires, and
+`vx-cadno` proactively renews its OpenBao token before it expires, and
 re-authenticates from source credentials — re-reading the AppRole
 `secret_id` file, the token file, or the projected ServiceAccount JWT —
 whenever renewal itself fails (the token hit its `max_ttl`, was revoked
@@ -561,14 +561,14 @@ cure, such as a policy that no longer grants Transit access, from turning every
 signing attempt into a login against OpenBao and an entry in its audit log.
 Concurrent requests refused with the same token cause one login between them.
 
-On shutdown, `openvox-ca` revokes the token it currently holds, if it logged in
+On shutdown, `vx-cadno` revokes the token it currently holds, if it logged in
 for it with AppRole or Kubernetes auth, so a stopped or replaced process does
 not leave that token usable for the rest of its TTL. Tokens replaced earlier by
 a re-login are not revoked; they expire with their own TTL. Revocation uses
 `auth/token/revoke-self`, and renewal uses `auth/token/renew-self`, both of
 which OpenBao's built-in `default` policy grants. If your role sets
 `token_no_default_policy`, grant `update` on both paths in the role's policy.
-Without `renew-self` the token is never renewed, and `openvox-ca` logs in again
+Without `renew-self` the token is never renewed, and `vx-cadno` logs in again
 about once per token TTL; without `revoke-self` the token stays valid until it
 expires. A revocation that fails or takes more
 than 2 seconds is logged as a warning and does not delay shutdown further. A
@@ -591,7 +591,7 @@ availability directly on openvox-ca's critical path. This changes openvox-ca's
 failure and throughput profile; plan for it:
 
 - **OpenBao must be reachable at startup.** If OpenBao is down when
-  `openvox-ca` boots, the initial login fails and the process exits rather
+  `vx-cadno` boots, the initial login fails and the process exits rather
   than starting without a key it can sign with. In the isolated-signer
   deployment this is the signer child failing to come up.
 - **Signing fails while OpenBao is unreachable.** An in-flight issuance whose
@@ -674,11 +674,11 @@ all.
   `key_name`, or reissue the CA certificate to match by following
   [Re-issuing the CA certificate later](#re-issuing-the-ca-certificate-later).
 - **Issuance intermittently fails with `403`.** The token was revoked or hit
-  its `max_ttl`; `openvox-ca` re-authenticates and retries automatically, so
+  its `max_ttl`; `vx-cadno` re-authenticates and retries automatically, so
   transient `403`s that recover are expected. Persistent `403`s point at a
   policy/role problem or a `secret_id`/token that can no longer be renewed at
   the source. While one persists, most issuance errors say re-authentication
-  was throttled: `openvox-ca` logs in again at most once every 30 seconds for
+  was throttled: `vx-cadno` logs in again at most once every 30 seconds for
   a `403`. See [token lifecycle](#token-lifecycle).
 - **What to monitor.** Because OpenBao availability is now on openvox-ca's
   critical path, alert on OpenBao reachability/health from the openvox-ca hosts
@@ -698,7 +698,7 @@ all.
   minutes: the signer's most recent login failed, so the source credential can
   no longer authenticate, and it needs operator attention before the current
   token lease runs out. The signer's `OpenBao re-authentication failed` error
-  in the `openvox-ca` logs carries the cause. A signer that has stopped
+  in the `vx-cadno` logs carries the cause. A signer that has stopped
   answering leaves the gauge absent rather than `0`;
   `VxCadnoSignerUnresponsive` is the alert for that.
 
@@ -706,17 +706,17 @@ all.
 
 The CA certificate's public key and the Transit key's public key have to
 match — if they diverge, certificates signed going forward will not verify
-against the CA certificate clients already trust. `openvox-ca` checks for
+against the CA certificate clients already trust. `vx-cadno` checks for
 this in two places:
 
 - **At startup**, when the CA certificate and the Transit key are both
-  loaded: if they don't match, `openvox-ca` refuses to start rather than
+  loaded: if they don't match, `vx-cadno` refuses to start rather than
   silently signing with a key that doesn't correspond to the trusted CA
   certificate.
 - **On every certificate issuance**, signing re-verifies the signature the
   Transit key returned against the CA certificate's public key before the
   certificate is persisted or returned. If someone rotates the key directly
-  at OpenBao (`bao write -f transit/keys/<name>/rotate`) while `openvox-ca`
+  at OpenBao (`bao write -f transit/keys/<name>/rotate`) while `vx-cadno`
   is already running, the next issuance signs with the new key, that
   signature no longer verifies against the trusted CA certificate, and the
   request fails with an error instead of returning a certificate that would
@@ -730,9 +730,9 @@ certificate is assembled from the Transit signature.
 If you do intend to rotate the Transit key, reissue the CA certificate to match
 afterwards — see [Re-issuing the CA certificate
 later](#re-issuing-the-ca-certificate-later) — rather than rotating it in place
-underneath a running openvox-ca. Note that `openvox-ca-ctl import` cannot do
+underneath a running openvox-ca. Note that `vx-cadno-ctl import` cannot do
 this job under Transit: it requires a `--private-key` a Transit-held key can
-never yield, and refuses with a message naming `openvox-ca import-ca-cert`
+never yield, and refuses with a message naming `vx-cadno import-ca-cert`
 instead.
 
 ## Process isolation

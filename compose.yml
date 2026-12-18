@@ -53,7 +53,7 @@ services:
     # so without this podman-compose would report no health at all. See
     # "Health check" in docs/container-images.md.
     healthcheck:
-      test: ["CMD", "/usr/local/bin/openvox-ca", "healthcheck"]
+      test: ["CMD", "/usr/local/bin/vx-cadno", "healthcheck"]
       interval: 30s
       timeout: 5s
       start_period: 120s

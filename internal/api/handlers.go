@@ -600,7 +600,7 @@ func (s *Server) handlePutStatusBySerial(w http.ResponseWriter, r *http.Request)
 	// caller. So this is tidiness rather than containment — and containment is
 	// not needed, because slog's Text and JSON handlers are the only two this
 	// project installs and both escape, so a newline cannot forge an entry.
-	// That escaping is pinned by cmd/openvox-ca/main_test.go ("control
+	// That escaping is pinned by cmd/vx-cadno/main_test.go ("control
 	// characters in logged data cannot forge a second entry") and is what the
 	// CodeQL go/log-injection exclusion in .github/codeql/codeql-config.yml
 	// rests on; AGENTS.md carries the convention that keeps it true.
@@ -934,7 +934,7 @@ func (s *Server) handlePutRequest(w http.ResponseWriter, r *http.Request) {
 			} else {
 				slog.Warn("SaveRequest refused: duplicate certificate request",
 					"subject", subject, "state", dup.State,
-					"remedy", "clean the subject (openvox-ca-ctl clean) to let it enrol again")
+					"remedy", "clean the subject (vx-cadno-ctl clean) to let it enrol again")
 			}
 			http.Error(w, dup.Error(), http.StatusBadRequest)
 		} else if errors.Is(err, ca.ErrSubjectFormat) {

@@ -300,16 +300,16 @@ SSL=/etc/puppetlabs/puppet/ssl
 # payload checks what a fresh install put on disk.
 payload() {
     check "both binaries are installed 0755 in /usr/bin" \
-        'test "$(stat -c %a /usr/bin/openvox-ca) $(stat -c %a /usr/bin/openvox-ca-ctl)" = "755 755"'
-    check "openvox-ca --version reports $VERSION" \
-        "/usr/bin/openvox-ca --version | grep -E '(^| )$VERSION( |\$)'"
-    check "openvox-ca-ctl --version reports $VERSION" \
-        "/usr/bin/openvox-ca-ctl --version | grep -E '(^| )$VERSION( |\$)'"
+        'test "$(stat -c %a /usr/bin/vx-cadno) $(stat -c %a /usr/bin/vx-cadno-ctl)" = "755 755"'
+    check "vx-cadno --version reports $VERSION" \
+        "/usr/bin/vx-cadno --version | grep -E '(^| )$VERSION( |\$)'"
+    check "vx-cadno-ctl --version reports $VERSION" \
+        "/usr/bin/vx-cadno-ctl --version | grep -E '(^| )$VERSION( |\$)'"
     check "the puppet account exists, with no login shell" \
         'getent group puppet && getent passwd puppet | grep -E ":/etc/puppetlabs/puppet:/usr/sbin/nologin$"'
     check "both units are installed, rendered for /usr/bin" \
         'test -f /usr/lib/systemd/system/openvox-ca-first-boot.service &&
-         grep -x "ExecStart=/usr/bin/openvox-ca" /usr/lib/systemd/system/openvox-ca.service &&
+         grep -x "ExecStart=/usr/bin/vx-cadno" /usr/lib/systemd/system/openvox-ca.service &&
          ! grep -n "@BINDIR@" /usr/lib/systemd/system/openvox-ca.service'
     check "first-boot and write-ctl-config are installed executable" \
         'test -x /usr/libexec/openvox-ca/first-boot && test -x /usr/libexec/openvox-ca/write-ctl-config'
@@ -356,7 +356,7 @@ serves() {
               \"\$(openssl x509 -in $SSL/ca/ca_crt.pem -noout -fingerprint -sha256)\""
 }
 
-# ctl_reaches NAME asserts that the packaged openvox-ca-ctl, run with no flags
+# ctl_reaches NAME asserts that the packaged vx-cadno-ctl, run with no flags
 # and no environment, reaches the packaged server (openvox-ca#639): that
 # provisioning wrote /etc/openvox-ca/ctl.yaml for NAME, root's own, and that
 # the CLI reading it authenticates as an admin -- list is admin-only -- and
@@ -365,8 +365,8 @@ ctl_reaches() {
     check "provisioning wrote /etc/openvox-ca/ctl.yaml 0644 root:root, for https://$1:8141" \
         "test \"\$(stat -c '%a %U:%G' /etc/openvox-ca/ctl.yaml)\" = '644 root:root' &&
          grep -x 'server_url: https://$1:8141' /etc/openvox-ca/ctl.yaml"
-    check "the packaged openvox-ca-ctl lists this CA's certificates with no flags" \
-        "env -i PATH=/usr/bin:/bin /usr/bin/openvox-ca-ctl list --all >/root/ctl-list.txt 2>&1 &&
+    check "the packaged vx-cadno-ctl lists this CA's certificates with no flags" \
+        "env -i PATH=/usr/bin:/bin /usr/bin/vx-cadno-ctl list --all >/root/ctl-list.txt 2>&1 &&
          grep -q '$1' /root/ctl-list.txt || { cat /root/ctl-list.txt; false; }"
 }
 
@@ -420,7 +420,7 @@ environment() {
             grep -x VX_CADNO_CERTNAME=$1"
 }
 
-# place_ca DIR mints a CA into DIR with the packaged openvox-ca-ctl, unpacked
+# place_ca DIR mints a CA into DIR with the packaged vx-cadno-ctl, unpacked
 # rather than installed, before the package is: the state of a host that ran
 # OpenVox Server's CA. The account is created first, as Server's own package
 # would have, and owns the tree, as Server leaves it.
@@ -437,7 +437,7 @@ place_ca() {
          { getent passwd puppet >/dev/null ||
              useradd --system -g puppet -d /etc/puppetlabs/puppet -s /usr/sbin/nologin puppet; } &&
          mkdir -p $1 &&
-         /root/unpacked/usr/bin/openvox-ca-ctl setup --cadir $1 --hostname foreign.example.test &&
+         /root/unpacked/usr/bin/vx-cadno-ctl setup --cadir $1 --hostname foreign.example.test &&
          chown -R puppet:puppet /etc/puppetlabs"
 }
 

@@ -32,14 +32,14 @@ runs:
           echo "::error::Could not parse the Version constant from internal/version/version.go"
           exit 1
         fi
-        tarball="dist/openvox-ca_${ver}_${VARIANT}.tar.gz"
+        tarball="dist/vx-cadno_${ver}_${VARIANT}.tar.gz"
         if [ ! -f "$tarball" ]; then
           echo "::error::Expected artefact $tarball is missing"
           exit 1
         fi
         tar xzf "$tarball" -C "$RUNNER_TEMP"
-        "$RUNNER_TEMP/openvox-ca" --version | grep -F "openvox-ca version $ver"
-        "$RUNNER_TEMP/openvox-ca-ctl" --version | grep -F "openvox-ca-ctl version $ver"
+        "$RUNNER_TEMP/vx-cadno" --version | grep -F "vx-cadno version $ver"
+        "$RUNNER_TEMP/vx-cadno-ctl" --version | grep -F "vx-cadno-ctl version $ver"
         # The _fips artefacts must really be boringcrypto builds: fipsEnv in
         # the magefile is the only thing setting GOEXPERIMENT for dist, so a
         # regression there would otherwise ship standard-crypto binaries
@@ -50,7 +50,7 @@ runs:
         # reading all input avoids a SIGPIPE race under pipefail.)
         case "$VARIANT" in
           *_fips)
-            for bin in openvox-ca openvox-ca-ctl; do
+            for bin in vx-cadno vx-cadno-ctl; do
               if ! go version -m "$RUNNER_TEMP/$bin" | grep boringcrypto > /dev/null; then
                 echo "::error::${VARIANT}/${bin} is not a boringcrypto build"
                 exit 1

@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Writes /etc/openvox-ca/ctl.yaml, so that the packaged openvox-ca-ctl reaches
+# Writes /etc/openvox-ca/ctl.yaml, so that the packaged vx-cadno-ctl reaches
 # the packaged server without flags (openvox-ca#639). Installed as
 # /usr/libexec/openvox-ca/write-ctl-config by both packages and run only by
 # openvox-ca-first-boot.service, as an ExecStartPost=+ -- as root and outside
@@ -218,7 +218,7 @@ tmp=$(mktemp "$ETCDIR/.ctl.yaml.XXXXXX") || {
 {
 	printf '%s\n' \
 		"# Written by openvox-ca's first-boot provisioning, on the run that linked this" \
-		"# host's serving certificate, so that openvox-ca-ctl reaches this host's" \
+		"# host's serving certificate, so that vx-cadno-ctl reaches this host's" \
 		"# openvox-ca without flags. It is not part of the package and is never" \
 		"# rewritten: it is yours to edit. Delete it and the next run that relinks the" \
 		"# serving certificate -- a re-mint -- writes a fresh one." \
@@ -226,7 +226,7 @@ tmp=$(mktemp "$ETCDIR/.ctl.yaml.XXXXXX") || {
 		"# The client certificate is this host's node certificate, which can sign," \
 		"# revoke and clean while openvox-ca's admin allow-list names it -- as" \
 		"# provisioning arranges on a default install. Its key is readable by root and" \
-		"# puppet only, so run openvox-ca-ctl as root." \
+		"# puppet only, so run vx-cadno-ctl as root." \
 		"#" \
 		"# See /usr/share/doc/openvox-ca/docs/systemd.md." \
 		"server_url: https://$name:$port" \
@@ -239,7 +239,7 @@ rm -f "$tmp"
 if [ "$written" -eq 0 ]; then
 	info "wrote $TARGET for https://$name:$port"
 else
-	warn "could not write $TARGET. openvox-ca serves without it; give openvox-ca-ctl" \
+	warn "could not write $TARGET. openvox-ca serves without it; give vx-cadno-ctl" \
 		"--server-url, --ca-cert, --client-cert and --client-key instead."
 fi
 exit 0

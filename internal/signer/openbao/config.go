@@ -44,7 +44,7 @@ const (
 // form consumed by NewTokenManager (and, transitively, NewKeyProvider); field
 // names mirror the storage-backend Spec types (EtcdSpec, RedisSpec) in
 // internal/storage/spec.go.
-// The server's own configuration (cmd/openvox-ca, internal/config) nests the
+// The server's own configuration (cmd/vx-cadno, internal/config) nests the
 // fields below under a top-level "openbao" YAML key / --openbao-* flags; see
 // docs/openbao-transit.md.
 type Config struct {

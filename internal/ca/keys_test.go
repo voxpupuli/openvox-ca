@@ -236,7 +236,7 @@ var _ = Describe("CA Bootstrap key algorithms", func() {
 		Expect(myCA.CACert.PublicKey.(*ecdsa.PublicKey).Curve).To(Equal(elliptic.P384()))
 	})
 
-	// The same default down `openvox-ca csr --create-key`'s path, which
+	// The same default down `vx-cadno csr --create-key`'s path, which
 	// resolves the CA key configuration for itself rather than through Init.
 	It("creates an ECDSA P-384 key for a CSR when the algorithm is set with no size", func() {
 		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA}

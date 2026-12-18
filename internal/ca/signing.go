@@ -66,7 +66,7 @@ const (
 	// span it was actually issued to serve -- as NotAfter - NotBefore - the
 	// backdate, and that arithmetic is what clamps the renew-before window.
 	//
-	// Exported because cmd/openvox-ca resolves leaf_backdate_sec before it
+	// Exported because cmd/vx-cadno resolves leaf_backdate_sec before it
 	// builds the CA, and must resolve an absent setting to the same value the
 	// CA would have chosen for itself. It used to hold its own copy of this
 	// literal, with a comment saying the two had to agree and nothing making

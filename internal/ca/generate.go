@@ -438,13 +438,13 @@ func (c *CA) storedCertSerialLocked(ctx context.Context, subject string) (string
 		// remedy is "pass --force" -- which is what the operator just did. Say
 		// something they can act on instead.
 		return "", fmt.Errorf("the stored certificate for %s cannot be decoded; remove it from the "+
-			"cadir (or with 'openvox-ca-ctl clean --certname %s', which needs a running server) "+
+			"cadir (or with 'vx-cadno-ctl clean --certname %s', which needs a running server) "+
 			"and retry", subject, subject)
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
 		return "", fmt.Errorf("the stored certificate for %s cannot be parsed (%v); remove it from "+
-			"the cadir (or with 'openvox-ca-ctl clean --certname %s', which needs a running server) "+
+			"the cadir (or with 'vx-cadno-ctl clean --certname %s', which needs a running server) "+
 			"and retry", subject, err, subject)
 	}
 	return serialHexStr(cert.SerialNumber), nil

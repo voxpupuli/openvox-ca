@@ -32,8 +32,8 @@ import (
 // released *after* the backend it protects is closed, never before. Releasing
 // first reopens the window the lock exists to close — another process may take
 // a store this one still holds an open handle to, which on SQLite is a pooled
-// connection to the database file itself. Both `openvox-ca` and
-// `openvox-ca-ctl` reach that invariant through their own helper
+// connection to the database file itself. Both `vx-cadno` and
+// `vx-cadno-ctl` reach that invariant through their own helper
 // (`holdInstanceLock` and `lockStore` respectively), so both need to assert it
 // and neither owns the other's.
 //
@@ -95,7 +95,7 @@ func (b *RecordingBackend) AcquireInstanceLock() (storage.Unlocker, error) {
 // deliberate non-feature can only fail when someone adds the forwarding on
 // purpose, and it cost a plain testing.T function in a package AGENTS.md wants
 // Ginkgo-only. The guard lives where the mistake would actually be made
-// instead -- cmd/openvox-ca/instancelock_test.go asserts `enforced` is true on
+// instead -- cmd/vx-cadno/instancelock_test.go asserts `enforced` is true on
 // a real FilesystemBackend, so a spec author who sees false here has a
 // sibling, on the same helper, showing what a backend that can answer looks
 // like. If the forwarding is ever added deliberately, update this note.

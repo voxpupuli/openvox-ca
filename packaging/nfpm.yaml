@@ -61,8 +61,8 @@ description: |
   existing CA directory.
 
 contents:
-  - src: ${PKG_STAGE}/openvox-ca
-    dst: /usr/bin/openvox-ca
+  - src: ${PKG_STAGE}/vx-cadno
+    dst: /usr/bin/vx-cadno
     # nfpm expands ${...} in a content entry's src and dst only when the entry
     # asks it to, and silently leaves the literal text in place when it does
     # not -- which fails later as "no matching files" against a path with a
@@ -72,8 +72,8 @@ contents:
     file_info:
       mode: 0755
 
-  - src: ${PKG_STAGE}/openvox-ca-ctl
-    dst: /usr/bin/openvox-ca-ctl
+  - src: ${PKG_STAGE}/vx-cadno-ctl
+    dst: /usr/bin/vx-cadno-ctl
     expand: true
     file_info:
       mode: 0755
@@ -131,7 +131,7 @@ contents:
       mode: 0755
 
   # Run as root by the oneshot's other ExecStartPost=+, on both formats, to
-  # write /etc/openvox-ca/ctl.yaml for the packaged openvox-ca-ctl
+  # write /etc/openvox-ca/ctl.yaml for the packaged vx-cadno-ctl
   # (openvox-ca#639). The deb's drop-in below re-adds it after clearing the
   # list.
   - src: packaging/scripts/write-ctl-config

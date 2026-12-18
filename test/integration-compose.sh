@@ -6,7 +6,7 @@
 # The test-runner is a *separate container*, demonstrating true cross-host
 # communication over the compose network.
 #
-# Both the direct HTTP API (curl + openssl) and the openvox-ca-ctl management
+# Both the direct HTTP API (curl + openssl) and the vx-cadno-ctl management
 # CLI are exercised.
 #
 # Usage (normally invoked by `mage integCompose`):
@@ -38,8 +38,8 @@ DO_LOAD="${DO_LOAD:-false}"
 WORK_DIR=$(mktemp -d /tmp/openvox-ca-compose-integ.XXXXXX)
 RUN_ID=$(date +%s%N | tail -c 8)   # 8-char unique suffix
 
-# openvox-ca-ctl shorthand: all HTTP subcommands get the server URL
-CTL="openvox-ca-ctl --server-url ${CA_URL}"
+# vx-cadno-ctl shorthand: all HTTP subcommands get the server URL
+CTL="vx-cadno-ctl --server-url ${CA_URL}"
 
 # -- TAP helpers --------------------------------------------------------------
 T=0
@@ -197,7 +197,7 @@ assert_json_field "$_exp_body" '"ca_crl"' \
 # Group 2 -- Full lifecycle: agent submits CSR, operator signs via ctl
 #   (autosign=false proves the multi-host operator workflow)
 # ═════════════════════════════════════════════════════════════════════════════
-printf '\n# Group 2 -- Full lifecycle with manual signing via openvox-ca-ctl\n'
+printf '\n# Group 2 -- Full lifecycle with manual signing via vx-cadno-ctl\n'
 
 _AGENT="agent-${RUN_ID}.example.com"
 make_csr "$_AGENT" "$WORK_DIR/agent.csr"
@@ -215,16 +215,16 @@ _pre_body=$(curl -s "${CA_URL}/puppet-ca/v1/certificate_status/${_AGENT}" 2>/dev
 assert_json_field "$_pre_body" '"state":"requested"' \
     "Agent cert status is 'requested' before signing"
 
-# openvox-ca-ctl list shows the pending CSR
+# vx-cadno-ctl list shows the pending CSR
 _list_out=$($CTL list 2>/dev/null) || true
 grep -qF "$_AGENT" <<< "$_list_out" \
-    && pass "openvox-ca-ctl list shows pending CSR" \
-    || fail "openvox-ca-ctl list shows pending CSR" "output: $_list_out"
+    && pass "vx-cadno-ctl list shows pending CSR" \
+    || fail "vx-cadno-ctl list shows pending CSR" "output: $_list_out"
 
 # Operator signs it
 $CTL sign --certname "$_AGENT" >/dev/null 2>&1 \
-    && pass "openvox-ca-ctl sign --certname succeeds" \
-    || fail "openvox-ca-ctl sign --certname succeeds"
+    && pass "vx-cadno-ctl sign --certname succeeds" \
+    || fail "vx-cadno-ctl sign --certname succeeds"
 
 # Status is now 'signed'
 _post_body=$(curl -s "${CA_URL}/puppet-ca/v1/certificate_status/${_AGENT}" 2>/dev/null) || true
@@ -298,8 +298,8 @@ assert_http 200 "CRL If-Modified-Since past → 200" \
 
 # Operator revokes
 $CTL revoke --certname "$_AGENT" >/dev/null 2>&1 \
-    && pass "openvox-ca-ctl revoke --certname succeeds" \
-    || fail "openvox-ca-ctl revoke --certname succeeds"
+    && pass "vx-cadno-ctl revoke --certname succeeds" \
+    || fail "vx-cadno-ctl revoke --certname succeeds"
 
 _rev_body=$(curl -s "${CA_URL}/puppet-ca/v1/certificate_status/${_AGENT}" 2>/dev/null) || true
 assert_json_field "$_rev_body" '"state":"revoked"' \
@@ -327,8 +327,8 @@ grep -qF "${_AGENT} already has a revoked certificate; ignoring certificate requ
     || fail "Re-registration refusal names the revoked certificate" "body: $_rereg_body"
 
 $CTL clean --certname "$_AGENT" >/dev/null 2>&1 \
-    && pass "openvox-ca-ctl clean of the revoked subject succeeds" \
-    || fail "openvox-ca-ctl clean of the revoked subject succeeds"
+    && pass "vx-cadno-ctl clean of the revoked subject succeeds" \
+    || fail "vx-cadno-ctl clean of the revoked subject succeeds"
 _rereg=$(curl -s -o /dev/null -w '%{http_code}' \
     -X PUT -H "Content-Type: text/plain" \
     --data-binary @"$WORK_DIR/agent2.csr" \
@@ -343,15 +343,15 @@ _CLEAN="clean-${RUN_ID}.example.com"
 submit_csr "$_CLEAN"
 $CTL sign --certname "$_CLEAN" >/dev/null 2>&1 || true
 $CTL clean --certname "$_CLEAN" >/dev/null 2>&1 \
-    && pass "openvox-ca-ctl clean --certname succeeds" \
-    || fail "openvox-ca-ctl clean --certname succeeds"
+    && pass "vx-cadno-ctl clean --certname succeeds" \
+    || fail "vx-cadno-ctl clean --certname succeeds"
 assert_http 404 "After ctl clean cert status returns 404" \
     "${CA_URL}/puppet-ca/v1/certificate_status/${_CLEAN}"
 
 # ═════════════════════════════════════════════════════════════════════════════
-# Group 3 -- openvox-ca-ctl sign --all (bulk signing)
+# Group 3 -- vx-cadno-ctl sign --all (bulk signing)
 # ═════════════════════════════════════════════════════════════════════════════
-printf '\n# Group 3 -- openvox-ca-ctl sign --all\n'
+printf '\n# Group 3 -- vx-cadno-ctl sign --all\n'
 
 _BULK_A="bulk-a-${RUN_ID}.example.com"
 _BULK_B="bulk-b-${RUN_ID}.example.com"
@@ -360,8 +360,8 @@ submit_csr "$_BULK_B"
 
 _signall_out=$($CTL sign --all 2>/dev/null) || true
 grep -qiE "signed|Signed" <<< "$_signall_out" \
-    && pass "openvox-ca-ctl sign --all reports signed certs" \
-    || fail "openvox-ca-ctl sign --all reports signed certs" "output: $_signall_out"
+    && pass "vx-cadno-ctl sign --all reports signed certs" \
+    || fail "vx-cadno-ctl sign --all reports signed certs" "output: $_signall_out"
 
 for _bulk_cn in "$_BULK_A" "$_BULK_B"; do
     _bs=$(curl -s "${CA_URL}/puppet-ca/v1/certificate_status/${_bulk_cn}" 2>/dev/null) || true
@@ -414,24 +414,24 @@ assert_http 409 "POST /generate/{existing-subject} returns 409" \
 assert_http 400 "POST /generate/{invalid-subject} returns 400" \
     -X POST "${CA_URL}/puppet-ca/v1/generate/INVALID..NODE"
 
-# openvox-ca-ctl generate subcommand
+# vx-cadno-ctl generate subcommand
 _GEN_CTL="gen-ctl-${RUN_ID}.example.com"
 _GEN_DIR="$WORK_DIR/genout"
 mkdir -p "$_GEN_DIR"
 _ctl_cert=$($CTL generate --certname "$_GEN_CTL" --out-dir "$_GEN_DIR" 2>/dev/null) || true
 [ -n "$_ctl_cert" ] \
-    && pass "openvox-ca-ctl generate outputs certificate to stdout" \
-    || fail "openvox-ca-ctl generate outputs certificate to stdout" "output was empty"
+    && pass "vx-cadno-ctl generate outputs certificate to stdout" \
+    || fail "vx-cadno-ctl generate outputs certificate to stdout" "output was empty"
 
 [ -f "$_GEN_DIR/${_GEN_CTL}_key.pem" ] \
-    && pass "openvox-ca-ctl generate saves private key to --out-dir" \
-    || fail "openvox-ca-ctl generate saves private key to --out-dir" \
+    && pass "vx-cadno-ctl generate saves private key to --out-dir" \
+    || fail "vx-cadno-ctl generate saves private key to --out-dir" \
            "key file missing: $_GEN_DIR/${_GEN_CTL}_key.pem"
 
 echo "$_ctl_cert" > "$WORK_DIR/ctl_gen.crt"
 openssl verify -CAfile "$WORK_DIR/ca.pem" "$WORK_DIR/ctl_gen.crt" >/dev/null 2>&1 \
-    && pass "openvox-ca-ctl generated cert verifies against CA" \
-    || fail "openvox-ca-ctl generated cert verifies against CA"
+    && pass "vx-cadno-ctl generated cert verifies against CA" \
+    || fail "vx-cadno-ctl generated cert verifies against CA"
 
 # ═════════════════════════════════════════════════════════════════════════════
 # Group 5 -- ?state= filter on GET /certificate_statuses
@@ -472,20 +472,20 @@ grep -qF "$_SIGNED" <<< "$_all_body" \
     && pass "No ?state= param includes signed" \
     || fail "No ?state= param includes signed" "body: $_all_body"
 
-# openvox-ca-ctl list (default: only requested)
+# vx-cadno-ctl list (default: only requested)
 _ctl_list_out=$($CTL list 2>/dev/null) || true
 grep -qF "$_PEND" <<< "$_ctl_list_out" \
-    && pass "openvox-ca-ctl list shows pending cert" \
-    || fail "openvox-ca-ctl list shows pending cert" "output: $_ctl_list_out"
+    && pass "vx-cadno-ctl list shows pending cert" \
+    || fail "vx-cadno-ctl list shows pending cert" "output: $_ctl_list_out"
 ! grep -qF "$_SIGNED" <<< "$_ctl_list_out" \
-    && pass "openvox-ca-ctl list (default) excludes signed cert" \
-    || fail "openvox-ca-ctl list (default) excludes signed cert" "output: $_ctl_list_out"
+    && pass "vx-cadno-ctl list (default) excludes signed cert" \
+    || fail "vx-cadno-ctl list (default) excludes signed cert" "output: $_ctl_list_out"
 
-# openvox-ca-ctl list --all: shows both
+# vx-cadno-ctl list --all: shows both
 _ctl_all_out=$($CTL list --all 2>/dev/null) || true
 grep -qF "$_SIGNED" <<< "$_ctl_all_out" \
-    && pass "openvox-ca-ctl list --all shows signed cert" \
-    || fail "openvox-ca-ctl list --all shows signed cert" "output: $_ctl_all_out"
+    && pass "vx-cadno-ctl list --all shows signed cert" \
+    || fail "vx-cadno-ctl list --all shows signed cert" "output: $_ctl_all_out"
 
 # ═════════════════════════════════════════════════════════════════════════════
 # Group 6 -- cert_ttl in PUT /certificate_status
@@ -746,43 +746,43 @@ assert_http 200 "GET /puppet-ca/v1/certificate_request/{pending} returns 200" \
     "${CA_URL}/puppet-ca/v1/certificate_request/${_PFX}"
 
 # ═════════════════════════════════════════════════════════════════════════════
-# Group 12 -- openvox-ca-ctl offline subcommands (run inside test-runner)
+# Group 12 -- vx-cadno-ctl offline subcommands (run inside test-runner)
 # ═════════════════════════════════════════════════════════════════════════════
-printf '\n# Group 12 -- openvox-ca-ctl offline: setup and import\n'
+printf '\n# Group 12 -- vx-cadno-ctl offline: setup and import\n'
 
 # --- 12a: setup ---
 _SETUP_DIR=$(mktemp -d)
-openvox-ca-ctl setup --cadir "$_SETUP_DIR" --hostname "setup-test-${RUN_ID}.example.com" \
+vx-cadno-ctl setup --cadir "$_SETUP_DIR" --hostname "setup-test-${RUN_ID}.example.com" \
     >/dev/null 2>&1 \
-    && pass "openvox-ca-ctl setup succeeds" \
-    || fail "openvox-ca-ctl setup succeeds"
+    && pass "vx-cadno-ctl setup succeeds" \
+    || fail "vx-cadno-ctl setup succeeds"
 
 [ -f "$_SETUP_DIR/ca_crt.pem" ] \
-    && pass "openvox-ca-ctl setup creates ca_crt.pem" \
-    || fail "openvox-ca-ctl setup creates ca_crt.pem"
+    && pass "vx-cadno-ctl setup creates ca_crt.pem" \
+    || fail "vx-cadno-ctl setup creates ca_crt.pem"
 
 [ -f "$_SETUP_DIR/ca_key.pem" ] \
-    && pass "openvox-ca-ctl setup creates ca_key.pem" \
-    || fail "openvox-ca-ctl setup creates ca_key.pem"
+    && pass "vx-cadno-ctl setup creates ca_key.pem" \
+    || fail "vx-cadno-ctl setup creates ca_key.pem"
 
 [ -f "$_SETUP_DIR/ca_crl.pem" ] \
-    && pass "openvox-ca-ctl setup creates ca_crl.pem" \
-    || fail "openvox-ca-ctl setup creates ca_crl.pem"
+    && pass "vx-cadno-ctl setup creates ca_crl.pem" \
+    || fail "vx-cadno-ctl setup creates ca_crl.pem"
 
 [ -f "$_SETUP_DIR/inventory.txt" ] \
-    && pass "openvox-ca-ctl setup creates inventory.txt" \
-    || fail "openvox-ca-ctl setup creates inventory.txt"
+    && pass "vx-cadno-ctl setup creates inventory.txt" \
+    || fail "vx-cadno-ctl setup creates inventory.txt"
 
 # CA cert CN must match hostname
 openssl x509 -noout -subject -in "$_SETUP_DIR/ca_crt.pem" 2>/dev/null \
     | grep -qF "setup-test-${RUN_ID}.example.com" \
-    && pass "openvox-ca-ctl setup CA cert CN matches --hostname" \
-    || fail "openvox-ca-ctl setup CA cert CN matches --hostname"
+    && pass "vx-cadno-ctl setup CA cert CN matches --hostname" \
+    || fail "vx-cadno-ctl setup CA cert CN matches --hostname"
 
 # CA cert must be self-signed
 openssl verify -CAfile "$_SETUP_DIR/ca_crt.pem" "$_SETUP_DIR/ca_crt.pem" >/dev/null 2>&1 \
-    && pass "openvox-ca-ctl setup CA cert is self-signed" \
-    || fail "openvox-ca-ctl setup CA cert is self-signed"
+    && pass "vx-cadno-ctl setup CA cert is self-signed" \
+    || fail "vx-cadno-ctl setup CA cert is self-signed"
 
 rm -rf "$_SETUP_DIR"
 
@@ -812,27 +812,27 @@ openssl req -x509 -newkey rsa:2048 -days 3650 -nodes \
     && pass "openssl generated import CA cert+key" \
     || fail "openssl generated import CA cert+key"
 
-openvox-ca-ctl import \
+vx-cadno-ctl import \
     --cadir "$_IMP_DEST" \
     --cert-bundle "$_IMP_DIR/ca.crt" \
     --private-key "$_IMP_DIR/ca.key" \
     >/dev/null 2>&1 \
-    && pass "openvox-ca-ctl import succeeds" \
-    || fail "openvox-ca-ctl import succeeds"
+    && pass "vx-cadno-ctl import succeeds" \
+    || fail "vx-cadno-ctl import succeeds"
 
 [ -f "$_IMP_DEST/ca_crt.pem" ] \
-    && pass "openvox-ca-ctl import creates ca_crt.pem" \
-    || fail "openvox-ca-ctl import creates ca_crt.pem"
+    && pass "vx-cadno-ctl import creates ca_crt.pem" \
+    || fail "vx-cadno-ctl import creates ca_crt.pem"
 
 [ -f "$_IMP_DEST/ca_key.pem" ] \
-    && pass "openvox-ca-ctl import creates ca_key.pem" \
-    || fail "openvox-ca-ctl import creates ca_key.pem"
+    && pass "vx-cadno-ctl import creates ca_key.pem" \
+    || fail "vx-cadno-ctl import creates ca_key.pem"
 
 # Verify the imported cert is identical to what we passed in. The comparison is
 # assert_files_identical, from test/fixture-commands.sh, which distinguishes
 # "the files differ" from "diff could not answer" -- see the note there, and
 # test/fixture-commands-test.sh, which exercises all three of its branches.
-assert_files_identical "openvox-ca-ctl import cert file matches source" \
+assert_files_identical "vx-cadno-ctl import cert file matches source" \
     "$_IMP_DIR/ca.crt" "$_IMP_DEST/ca_crt.pem" \
     "imported cert differs from the source passed to --cert-bundle"
 
@@ -843,21 +843,21 @@ assert_files_identical "openvox-ca-ctl import cert file matches source" \
 # both paths and so named a CA that existed nowhere. --hostname is deliberately
 # "existing", which is not the imported CA's CN, so echoing the flag would show
 # up as a mismatch rather than coinciding with the right answer.
-_IMP_SETUP_OUT=$(openvox-ca-ctl setup --cadir "$_IMP_DEST" --hostname "existing" 2>/dev/null) || true
+_IMP_SETUP_OUT=$(vx-cadno-ctl setup --cadir "$_IMP_DEST" --hostname "existing" 2>/dev/null) || true
 
 [ -f "$_IMP_DEST/ca_crt.pem" ] \
     && pass "CA directory usable after import (cert file still present)" \
     || fail "CA directory usable after import (cert file still present)"
 
 grep -qF "Existing CA certificate found" <<< "$_IMP_SETUP_OUT" \
-    && pass "openvox-ca-ctl setup reports an existing CA rather than claiming to initialise one" \
-    || fail "openvox-ca-ctl setup reports an existing CA rather than claiming to initialise one" \
+    && pass "vx-cadno-ctl setup reports an existing CA rather than claiming to initialise one" \
+    || fail "vx-cadno-ctl setup reports an existing CA rather than claiming to initialise one" \
            "output: $_IMP_SETUP_OUT"
 
 grep -qF "CA certificate and key created" <<< "$_IMP_SETUP_OUT" \
-    && fail "openvox-ca-ctl setup must not claim initialisation on the load path" \
+    && fail "vx-cadno-ctl setup must not claim initialisation on the load path" \
             "output: $_IMP_SETUP_OUT" \
-    || pass "openvox-ca-ctl setup must not claim initialisation on the load path"
+    || pass "vx-cadno-ctl setup must not claim initialisation on the load path"
 
 # The CN reported must be the one on the certificate that is actually there.
 # Asserted against the subject read back off the cert with openssl rather than
@@ -874,15 +874,15 @@ _IMP_CN=$(openssl x509 -in "$_IMP_DEST/ca_crt.pem" -noout -subject 2>/dev/null \
 # -- because the pattern is derived: a CN beginning with a dash would otherwise
 # be parsed as an option and the assertion would pass on grep's own failure.
 grep -qF -- "$_IMP_CN" <<< "$_IMP_SETUP_OUT" \
-    && pass "openvox-ca-ctl setup names the CA actually on disk" \
-    || fail "openvox-ca-ctl setup names the CA actually on disk" \
+    && pass "vx-cadno-ctl setup names the CA actually on disk" \
+    || fail "vx-cadno-ctl setup names the CA actually on disk" \
            "expected CN $_IMP_CN in: $_IMP_SETUP_OUT"
 
 # The exact string the pre-fix code produced from --hostname.
 grep -qF "Puppet CA: existing" <<< "$_IMP_SETUP_OUT" \
-    && fail "openvox-ca-ctl setup must not synthesise a CN from --hostname" \
+    && fail "vx-cadno-ctl setup must not synthesise a CN from --hostname" \
             "output: $_IMP_SETUP_OUT" \
-    || pass "openvox-ca-ctl setup must not synthesise a CN from --hostname"
+    || pass "vx-cadno-ctl setup must not synthesise a CN from --hostname"
 
 # Import with mismatched key must fail
 _BAD_DIR=$(mktemp -d)
@@ -892,13 +892,13 @@ openssl req -x509 -newkey rsa:2048 -days 3650 -nodes \
     -config "$_IMP_DIR/ca.cnf" \
     2>/dev/null || true
 
-openvox-ca-ctl import \
+vx-cadno-ctl import \
     --cadir "$_BAD_DIR" \
     --cert-bundle "$_IMP_DIR/ca.crt" \
     --private-key "$_IMP_DIR/other.key" \
     >/dev/null 2>&1 \
-    && fail "openvox-ca-ctl import with mismatched key must fail" \
-    || pass "openvox-ca-ctl import with mismatched key correctly fails"
+    && fail "vx-cadno-ctl import with mismatched key must fail" \
+    || pass "vx-cadno-ctl import with mismatched key correctly fails"
 
 rm -rf "$_IMP_DIR" "$_IMP_DEST" "$_BAD_DIR"
 
@@ -1002,7 +1002,7 @@ fi
 printf '\n# Group 15 -- OCSP endpoint\n'
 
 # Sign a fresh cert dedicated to OCSP testing.  The shared CA runs with
-# autosign=false, so we submit a CSR then sign it via openvox-ca-ctl.
+# autosign=false, so we submit a CSR then sign it via vx-cadno-ctl.
 _OCSP_HOST="ocsp-${RUN_ID}.example.com"
 make_csr "$_OCSP_HOST" "$WORK_DIR/ocsp.csr"
 
@@ -1083,7 +1083,7 @@ _wait_local_ca() {
 
 # -- 15a: autosign=true --------------------------------------------------------
 _AS_DIR_A=$(mktemp -d)
-openvox-ca --cadir="$_AS_DIR_A" \
+vx-cadno --cadir="$_AS_DIR_A" \
     --autosign-config=true \
     --host=127.0.0.1 --port="$_LOCAL_PORT" \
     >/dev/null 2>&1 &
@@ -1124,7 +1124,7 @@ _AS_DIR_B=$(mktemp -d)
 _AS_CONF_B="$WORK_DIR/autosign.conf"
 printf '# autosign pattern file\n*.allowed.example.com\n' > "$_AS_CONF_B"
 
-openvox-ca --cadir="$_AS_DIR_B" \
+vx-cadno --cadir="$_AS_DIR_B" \
     --autosign-config="$_AS_CONF_B" \
     --host=127.0.0.1 --port="$_LOCAL_PORT" \
     >/dev/null 2>&1 &
@@ -1193,7 +1193,7 @@ esac
 PLUGIN_EOF
 chmod 755 "$_AS_EXEC"
 
-openvox-ca --cadir="$_AS_DIR_C" \
+vx-cadno --cadir="$_AS_DIR_C" \
     --autosign-config="$_AS_EXEC" \
     --host=127.0.0.1 --port="$_LOCAL_PORT" \
     >/dev/null 2>&1 &
@@ -1254,7 +1254,7 @@ rm -rf "$_AS_DIR_C"
 #   CLI-flag configuration is already proven by Groups 1-13, which all run
 #   against the shared CA started with explicit CLI flags.
 #
-#   Also tests the openvox-ca-ctl env-var and config-file drivers against the
+#   Also tests the vx-cadno-ctl env-var and config-file drivers against the
 #   already-running shared CA service.
 # ═════════════════════════════════════════════════════════════════════════════
 printf '\n# Group 17 -- Config-driver loop (env vars, config file)\n'
@@ -1310,7 +1310,7 @@ VX_CADNO_HOST=127.0.0.1 \
 VX_CADNO_PORT="$_LOCAL_PORT" \
 VX_CADNO_AUTOSIGN_CONFIG=true \
 VX_CADNO_NO_TLS_REQUIRED=1 \
-    openvox-ca >/dev/null 2>&1 &
+    vx-cadno >/dev/null 2>&1 &
 _drv_pid_2=$!
 
 if _wait_local_ca; then
@@ -1334,7 +1334,7 @@ autosign_config: "true"
 no_tls_required: true
 CFGEOF
 
-openvox-ca --config="$_DRV_CFG" >/dev/null 2>&1 &
+vx-cadno --config="$_DRV_CFG" >/dev/null 2>&1 &
 _drv_pid_3=$!
 
 if _wait_local_ca; then
@@ -1347,16 +1347,16 @@ kill "$_drv_pid_3" 2>/dev/null || true
 wait "$_drv_pid_3" 2>/dev/null || true
 rm -rf "$_DRV_DIR_3"
 
-# -- openvox-ca-ctl drivers (shared CA service at $CA_URL) ----------------------
-VX_CADNO_CTL_SERVER_URL="${CA_URL}" openvox-ca-ctl list >/dev/null 2>&1 \
-    && pass "openvox-ca-ctl env-var driver: VX_CADNO_CTL_SERVER_URL accepted" \
-    || fail "openvox-ca-ctl env-var driver: VX_CADNO_CTL_SERVER_URL accepted"
+# -- vx-cadno-ctl drivers (shared CA service at $CA_URL) ----------------------
+VX_CADNO_CTL_SERVER_URL="${CA_URL}" vx-cadno-ctl list >/dev/null 2>&1 \
+    && pass "vx-cadno-ctl env-var driver: VX_CADNO_CTL_SERVER_URL accepted" \
+    || fail "vx-cadno-ctl env-var driver: VX_CADNO_CTL_SERVER_URL accepted"
 
 _CTL_CFG="$WORK_DIR/ctl.yaml"
 printf 'server_url: "%s"\n' "${CA_URL}" > "$_CTL_CFG"
-openvox-ca-ctl --config="$_CTL_CFG" list >/dev/null 2>&1 \
-    && pass "openvox-ca-ctl config-file driver: --config flag accepted" \
-    || fail "openvox-ca-ctl config-file driver: --config flag accepted"
+vx-cadno-ctl --config="$_CTL_CFG" list >/dev/null 2>&1 \
+    && pass "vx-cadno-ctl config-file driver: --config flag accepted" \
+    || fail "vx-cadno-ctl config-file driver: --config flag accepted"
 
 # ═════════════════════════════════════════════════════════════════════════════
 # Group 18 -- pp_cli_auth mTLS authorization
@@ -1365,7 +1365,7 @@ openvox-ca-ctl --config="$_CTL_CFG" list >/dev/null 2>&1 \
 #   container.  The shared openvox-ca service (port 8140) is untouched.
 #
 #   Setup: bootstrap the CA, then mint the admin client cert carrying the
-#   pp_cli_auth OID (1.3.6.1.4.1.34380.1.3.39) offline with `openvox-ca
+#   pp_cli_auth OID (1.3.6.1.4.1.34380.1.3.39) offline with `vx-cadno
 #   generate --pp-cli-auth`, before any server starts -- the API cannot issue
 #   that grant at all.
 #   Phase 1 (loopback HTTP, autosign=true): generate a TLS server cert and a
@@ -1394,7 +1394,7 @@ _wait_auth_ca() {
 
 # --- Setup: bootstrap the CA and mint the admin credential, no server ---------
 
-openvox-ca-ctl setup --cadir "$_AUTH_DIR" --hostname auth-test-ca \
+vx-cadno-ctl setup --cadir "$_AUTH_DIR" --hostname auth-test-ca \
     2>/dev/null
 
 # Admin client cert with pp_cli_auth, minted offline BEFORE any server starts.
@@ -1408,20 +1408,20 @@ openvox-ca-ctl setup --cadir "$_AUTH_DIR" --hostname auth-test-ca \
 # tailored reasons (no CA, wrong role, no_pp_cli_auth set, a path collision),
 # and each names its own remedy. Throwing them away leaves a bare "did not
 # produce a cert" for four downstream assertions to fail behind.
-_gen_err=$(openvox-ca generate --cadir "$_AUTH_DIR" --certname openvox-admin \
+_gen_err=$(vx-cadno generate --cadir "$_AUTH_DIR" --certname openvox-admin \
     --ttl 8760h --pp-cli-auth --key-out "$WORK_DIR/admin.key" \
     2>&1 > "$WORK_DIR/admin.crt")
 if [ -s "$WORK_DIR/admin.crt" ] && [ -s "$WORK_DIR/admin.key" ]; then
     pass "pp_cli_auth: admin cert minted offline, with no server running"
 else
     fail "pp_cli_auth: admin cert minted offline, with no server running" \
-        "openvox-ca generate --pp-cli-auth did not produce a cert and key: ${_gen_err}"
+        "vx-cadno generate --pp-cli-auth did not produce a cert and key: ${_gen_err}"
 fi
 
 # The extension must be present; a cert without it would sail through the Phase 2
 # checks below for the wrong reason. This is a presence check only -- `openssl
 # x509 -text` renders a PrintableString identically, so the UTF8String encoding
-# is pinned by the unit specs in internal/ca and cmd/openvox-ca instead.
+# is pinned by the unit specs in internal/ca and cmd/vx-cadno instead.
 _pp_oid_count=$(openssl x509 -text -noout -in "$WORK_DIR/admin.crt" 2>/dev/null \
     | grep -c "1.3.6.1.4.1.34380.1.3.39") || true
 [ "${_pp_oid_count:-0}" -gt 0 ] \
@@ -1438,7 +1438,7 @@ grep -q "openvox-admin" "$_AUTH_DIR/inventory.txt" 2>/dev/null \
 
 # --- Phase 1: loopback HTTP, autosign=true, TLS server + plain client certs ---
 
-openvox-ca --cadir "$_AUTH_DIR" \
+vx-cadno --cadir "$_AUTH_DIR" \
     --host 127.0.0.1 --port "$_AUTH_PORT" \
     --no-tls-required \
     --insecure-allow-plain-http-generate \
@@ -1450,12 +1450,12 @@ if _wait_auth_ca "$_AUTH_CA_URL"; then
     pass "pp_cli_auth: Phase 1 CA started (loopback HTTP, autosign=true)"
 
     # TLS server cert (key saved to _AUTH_DIR/auth-test-ca_key.pem)
-    openvox-ca-ctl --server-url "$_AUTH_CA_URL" \
+    vx-cadno-ctl --server-url "$_AUTH_CA_URL" \
         generate --certname auth-test-ca --out-dir "$_AUTH_DIR" \
         > "$_AUTH_DIR/tls-server.crt" 2>/dev/null
 
     # Plain client cert (no special extensions)
-    openvox-ca-ctl --server-url "$_AUTH_CA_URL" \
+    vx-cadno-ctl --server-url "$_AUTH_CA_URL" \
         generate --certname regular-client --out-dir "$WORK_DIR" \
         > "$WORK_DIR/regular-client.crt" 2>/dev/null
 else
@@ -1469,7 +1469,7 @@ _AUTH_PID=""
 
 # -- Phase 2: TLS, AllowPpCliAuth=true (default), no CN allow list ------------
 
-openvox-ca --cadir "$_AUTH_DIR" \
+vx-cadno --cadir "$_AUTH_DIR" \
     --host 127.0.0.1 --port "$_AUTH_PORT" \
     --tls-cert "$_AUTH_DIR/tls-server.crt" \
     --tls-key  "$_AUTH_DIR/auth-test-ca_key.pem" \
@@ -1509,21 +1509,21 @@ kill "$_AUTH_PID" 2>/dev/null; wait "$_AUTH_PID" 2>/dev/null || true
 rm -rf "$_AUTH_DIR"
 
 # ═════════════════════════════════════════════════════════════════════════════
-# Group 19 -- openvox-ca-ctl error paths and edge cases
+# Group 19 -- vx-cadno-ctl error paths and edge cases
 #
 #   Validates that the CLI propagates server errors correctly, exits non-zero
 #   on failures, and handles argument validation.
 # ═════════════════════════════════════════════════════════════════════════════
-printf '\n# Group 19 -- openvox-ca-ctl error paths and edge cases\n'
+printf '\n# Group 19 -- vx-cadno-ctl error paths and edge cases\n'
 
 # --- 19a: revoke non-existent cert must fail with non-zero exit ---
 _rv_out=$($CTL revoke --certname "ghost-revoke-${RUN_ID}" 2>&1) && _rv_rc=$? || _rv_rc=$?
 [ "$_rv_rc" -ne 0 ] \
-    && pass "openvox-ca-ctl revoke non-existent cert exits non-zero" \
-    || fail "openvox-ca-ctl revoke non-existent cert exits non-zero" "exit=$_rv_rc"
+    && pass "vx-cadno-ctl revoke non-existent cert exits non-zero" \
+    || fail "vx-cadno-ctl revoke non-existent cert exits non-zero" "exit=$_rv_rc"
 echo "$_rv_out" | grep -qiE 'error|fail|not found|HTTP [45]' \
-    && pass "openvox-ca-ctl revoke non-existent cert reports error message" \
-    || fail "openvox-ca-ctl revoke non-existent cert reports error message" "output: $_rv_out"
+    && pass "vx-cadno-ctl revoke non-existent cert reports error message" \
+    || fail "vx-cadno-ctl revoke non-existent cert reports error message" "output: $_rv_out"
 
 # --- 19a2: revoke of a subject holding only a pending CSR exits 24 ---
 # As puppetserver ca does. The CLI tells this 409 from a fatal one by reading
@@ -1532,53 +1532,53 @@ _RVP="pending-revoke-${RUN_ID}.example.com"
 submit_csr "$_RVP"
 _rvp_out=$($CTL revoke --certname "$_RVP" 2>&1) && _rvp_rc=$? || _rvp_rc=$?
 [ "$_rvp_rc" -eq 24 ] \
-    && pass "openvox-ca-ctl revoke of a pending-only subject exits 24" \
-    || fail "openvox-ca-ctl revoke of a pending-only subject exits 24" "exit=$_rvp_rc output: $_rvp_out"
+    && pass "vx-cadno-ctl revoke of a pending-only subject exits 24" \
+    || fail "vx-cadno-ctl revoke of a pending-only subject exits 24" "exit=$_rvp_rc output: $_rvp_out"
 # clean of the same subject deletes the request and exits 0, unlike
 # puppetserver ca's 24.
 _clp_out=$($CTL clean --certname "$_RVP" 2>&1) && _clp_rc=$? || _clp_rc=$?
 [ "$_clp_rc" -eq 0 ] \
-    && pass "openvox-ca-ctl clean of a pending-only subject exits 0" \
-    || fail "openvox-ca-ctl clean of a pending-only subject exits 0" "exit=$_clp_rc output: $_clp_out"
+    && pass "vx-cadno-ctl clean of a pending-only subject exits 0" \
+    || fail "vx-cadno-ctl clean of a pending-only subject exits 0" "exit=$_clp_rc output: $_clp_out"
 assert_http 404 "After ctl clean of a pending-only subject its status returns 404" \
     "${CA_URL}/puppet-ca/v1/certificate_status/${_RVP}"
 
 # --- 19b: clean non-existent subject must fail with non-zero exit ---
 _cl_out=$($CTL clean --certname "ghost-clean-${RUN_ID}" 2>&1) && _cl_rc=$? || _cl_rc=$?
 [ "$_cl_rc" -ne 0 ] \
-    && pass "openvox-ca-ctl clean non-existent subject exits non-zero" \
-    || fail "openvox-ca-ctl clean non-existent subject exits non-zero" "exit=$_cl_rc"
+    && pass "vx-cadno-ctl clean non-existent subject exits non-zero" \
+    || fail "vx-cadno-ctl clean non-existent subject exits non-zero" "exit=$_cl_rc"
 echo "$_cl_out" | grep -qiE 'error|fail|not found|HTTP [45]' \
-    && pass "openvox-ca-ctl clean non-existent subject reports error message" \
-    || fail "openvox-ca-ctl clean non-existent subject reports error message" "output: $_cl_out"
+    && pass "vx-cadno-ctl clean non-existent subject reports error message" \
+    || fail "vx-cadno-ctl clean non-existent subject reports error message" "output: $_cl_out"
 
 # --- 19c: sign --certname without a pending CSR must fail ---
 _sn_out=$($CTL sign --certname "ghost-sign-${RUN_ID}" 2>&1) && _sn_rc=$? || _sn_rc=$?
 [ "$_sn_rc" -ne 0 ] \
-    && pass "openvox-ca-ctl sign without pending CSR exits non-zero" \
-    || fail "openvox-ca-ctl sign without pending CSR exits non-zero" "exit=$_sn_rc"
+    && pass "vx-cadno-ctl sign without pending CSR exits non-zero" \
+    || fail "vx-cadno-ctl sign without pending CSR exits non-zero" "exit=$_sn_rc"
 echo "$_sn_out" | grep -qiE 'error|fail|not found|HTTP [45]' \
-    && pass "openvox-ca-ctl sign without pending CSR reports error message" \
-    || fail "openvox-ca-ctl sign without pending CSR reports error message" "output: $_sn_out"
+    && pass "vx-cadno-ctl sign without pending CSR reports error message" \
+    || fail "vx-cadno-ctl sign without pending CSR reports error message" "output: $_sn_out"
 
 # --- 19d: sign with neither --certname nor --all must fail ---
 _sna_out=$($CTL sign 2>&1) && _sna_rc=$? || _sna_rc=$?
 [ "$_sna_rc" -ne 0 ] \
-    && pass "openvox-ca-ctl sign with no args exits non-zero" \
-    || fail "openvox-ca-ctl sign with no args exits non-zero" "exit=$_sna_rc"
+    && pass "vx-cadno-ctl sign with no args exits non-zero" \
+    || fail "vx-cadno-ctl sign with no args exits non-zero" "exit=$_sna_rc"
 echo "$_sna_out" | grep -qiE 'certname.*required|--all' \
-    && pass "openvox-ca-ctl sign with no args mentions --certname or --all" \
-    || fail "openvox-ca-ctl sign with no args mentions --certname or --all" "output: $_sna_out"
+    && pass "vx-cadno-ctl sign with no args mentions --certname or --all" \
+    || fail "vx-cadno-ctl sign with no args mentions --certname or --all" "output: $_sna_out"
 
 # --- 19e: generate --certname when cert already exists must fail ---
 # Use _GEN_CTL which was generated in Group 4.
 _ge_out=$($CTL generate --certname "$_GEN_CTL" --out-dir "$WORK_DIR" 2>&1) && _ge_rc=$? || _ge_rc=$?
 [ "$_ge_rc" -ne 0 ] \
-    && pass "openvox-ca-ctl generate duplicate cert exits non-zero" \
-    || fail "openvox-ca-ctl generate duplicate cert exits non-zero" "exit=$_ge_rc"
+    && pass "vx-cadno-ctl generate duplicate cert exits non-zero" \
+    || fail "vx-cadno-ctl generate duplicate cert exits non-zero" "exit=$_ge_rc"
 echo "$_ge_out" | grep -qiE 'error|fail|exists|conflict|HTTP [45]' \
-    && pass "openvox-ca-ctl generate duplicate cert reports error message" \
-    || fail "openvox-ca-ctl generate duplicate cert reports error message" "output: $_ge_out"
+    && pass "vx-cadno-ctl generate duplicate cert reports error message" \
+    || fail "vx-cadno-ctl generate duplicate cert reports error message" "output: $_ge_out"
 
 # --- 19f: generate --dns delivers SANs in the resulting certificate ---
 _GEN_DNS="gen-dns-${RUN_ID}.example.com"
@@ -1589,21 +1589,21 @@ _dns_cert=$($CTL generate --certname "$_GEN_DNS" \
     --out-dir "$_GEN_DNS_DIR" 2>/dev/null) || true
 
 [ -n "$_dns_cert" ] \
-    && pass "openvox-ca-ctl generate --dns outputs certificate" \
-    || fail "openvox-ca-ctl generate --dns outputs certificate" "output was empty"
+    && pass "vx-cadno-ctl generate --dns outputs certificate" \
+    || fail "vx-cadno-ctl generate --dns outputs certificate" "output was empty"
 
 echo "$_dns_cert" > "$WORK_DIR/dns_gen.crt"
 _san_text=$(openssl x509 -noout -text -in "$WORK_DIR/dns_gen.crt" 2>/dev/null) || true
 echo "$_san_text" | grep -qF "alt1-${RUN_ID}.example.com" \
-    && pass "openvox-ca-ctl generate --dns: first SAN present in cert" \
-    || fail "openvox-ca-ctl generate --dns: first SAN present in cert" \
+    && pass "vx-cadno-ctl generate --dns: first SAN present in cert" \
+    || fail "vx-cadno-ctl generate --dns: first SAN present in cert" \
            "SAN not found in cert extensions"
 echo "$_san_text" | grep -qF "alt2-${RUN_ID}.example.com" \
-    && pass "openvox-ca-ctl generate --dns: second SAN present in cert" \
-    || fail "openvox-ca-ctl generate --dns: second SAN present in cert" \
+    && pass "vx-cadno-ctl generate --dns: second SAN present in cert" \
+    || fail "vx-cadno-ctl generate --dns: second SAN present in cert" \
            "SAN not found in cert extensions"
 
-# --- 19f2: a repeated --dns keeps every name, as `openvox-ca generate` does ---
+# --- 19f2: a repeated --dns keeps every name, as `vx-cadno generate` does ---
 # The comma form above always worked. A repeated flag was accepted and all but
 # the last value silently discarded, so the certificate came back well-formed
 # and wrong for the earlier names -- which only shows up when TLS fails for one
@@ -1620,32 +1620,32 @@ _rep_cert=$($CTL generate --certname "$_GEN_REP" \
 # failed outright would be reported as two missing names, which points at the
 # flag rather than at the command that never ran.
 [ -n "$_rep_cert" ] \
-    && pass "openvox-ca-ctl generate: repeated --dns outputs certificate" \
-    || fail "openvox-ca-ctl generate: repeated --dns outputs certificate" "output was empty"
+    && pass "vx-cadno-ctl generate: repeated --dns outputs certificate" \
+    || fail "vx-cadno-ctl generate: repeated --dns outputs certificate" "output was empty"
 
 echo "$_rep_cert" > "$WORK_DIR/dns_rep.crt"
 _rep_san=$(openssl x509 -noout -text -in "$WORK_DIR/dns_rep.crt" 2>/dev/null) || true
 echo "$_rep_san" | grep -qF "rep1-${RUN_ID}.example.com" \
-    && pass "openvox-ca-ctl generate: repeated --dns keeps the first name" \
-    || fail "openvox-ca-ctl generate: repeated --dns keeps the first name" \
+    && pass "vx-cadno-ctl generate: repeated --dns keeps the first name" \
+    || fail "vx-cadno-ctl generate: repeated --dns keeps the first name" \
            "an earlier --dns was discarded"
 echo "$_rep_san" | grep -qF "rep2-${RUN_ID}.example.com" \
-    && pass "openvox-ca-ctl generate: repeated --dns keeps the last name" \
-    || fail "openvox-ca-ctl generate: repeated --dns keeps the last name" \
+    && pass "vx-cadno-ctl generate: repeated --dns keeps the last name" \
+    || fail "vx-cadno-ctl generate: repeated --dns keeps the last name" \
            "SAN not found in cert extensions"
 
-# --- 19g: openvox-ca-ctl over mTLS (--ca-cert, --client-cert, --client-key) ---
+# --- 19g: vx-cadno-ctl over mTLS (--ca-cert, --client-cert, --client-key) ---
 # Reuses the Phase 1/Phase 2 pattern from Group 18 but drives the TLS
-# connection through openvox-ca-ctl itself rather than raw curl.
+# connection through vx-cadno-ctl itself rather than raw curl.
 _MTLS_PORT=8143
 _MTLS_DIR=$(mktemp -d)
 _MTLS_PID=""
 
-openvox-ca-ctl setup --cadir "$_MTLS_DIR" --hostname mtls-ctl-test \
+vx-cadno-ctl setup --cadir "$_MTLS_DIR" --hostname mtls-ctl-test \
     2>/dev/null
 
 # Phase 1: HTTP + autosign to bootstrap certs
-openvox-ca --cadir "$_MTLS_DIR" \
+vx-cadno --cadir "$_MTLS_DIR" \
     --host 127.0.0.1 --port "$_MTLS_PORT" \
     --no-tls-required \
     --insecure-allow-plain-http-generate \
@@ -1666,17 +1666,17 @@ if [ "$_mtls_ready" = "true" ]; then
     pass "mTLS CLI: Phase 1 CA started"
 
     # Generate a TLS server cert
-    openvox-ca-ctl --server-url "$_mtls_http_url" \
+    vx-cadno-ctl --server-url "$_mtls_http_url" \
         generate --certname mtls-ctl-test --out-dir "$_MTLS_DIR" \
         > "$_MTLS_DIR/tls-server.crt" 2>/dev/null
 
-    # Generate an admin client cert via openvox-ca-ctl
-    openvox-ca-ctl --server-url "$_mtls_http_url" \
+    # Generate an admin client cert via vx-cadno-ctl
+    vx-cadno-ctl --server-url "$_mtls_http_url" \
         generate --certname mtls-client --out-dir "$WORK_DIR" \
         > "$WORK_DIR/mtls-client.crt" 2>/dev/null
 
     # Generate a non-admin client cert (CN not in --puppet-server list)
-    openvox-ca-ctl --server-url "$_mtls_http_url" \
+    vx-cadno-ctl --server-url "$_mtls_http_url" \
         generate --certname mtls-nonadmin --out-dir "$WORK_DIR" \
         > "$WORK_DIR/mtls-nonadmin.crt" 2>/dev/null
 
@@ -1689,8 +1689,8 @@ if [ "$_mtls_ready" = "true" ]; then
     kill "$_MTLS_PID" 2>/dev/null; wait "$_MTLS_PID" 2>/dev/null || true
     _MTLS_PID=""
 
-    # Phase 2: TLS with client certs, use openvox-ca-ctl with --ca-cert etc.
-    openvox-ca --cadir "$_MTLS_DIR" \
+    # Phase 2: TLS with client certs, use vx-cadno-ctl with --ca-cert etc.
+    vx-cadno --cadir "$_MTLS_DIR" \
         --host 127.0.0.1 --port "$_MTLS_PORT" \
         --tls-cert "$_MTLS_DIR/tls-server.crt" \
         --tls-key  "$_MTLS_DIR/mtls-ctl-test_key.pem" \
@@ -1716,56 +1716,56 @@ if [ "$_mtls_ready" = "true" ]; then
             --data-binary @"$WORK_DIR/mtls-sign.csr" \
             "${_mtls_tls_url}/puppet-ca/v1/certificate_request/${_MTLS_SIGN}" 2>/dev/null || true
 
-        # openvox-ca-ctl list --all over mTLS
+        # vx-cadno-ctl list --all over mTLS
         # --insecure skips server cert hostname verification (the server cert
         # CN=mtls-ctl-test doesn't match 127.0.0.1). This test focuses on
         # *client* cert presentation, not server cert verification.
-        _mtls_list=$(openvox-ca-ctl \
+        _mtls_list=$(vx-cadno-ctl \
             --server-url "$_mtls_tls_url" \
             --insecure \
             --client-cert "$WORK_DIR/mtls-client.crt" \
             --client-key  "$WORK_DIR/mtls-client_key.pem" \
             list --all 2>/dev/null) && _mtls_list_rc=$? || _mtls_list_rc=$?
         [ "$_mtls_list_rc" -eq 0 ] \
-            && pass "openvox-ca-ctl list --all over mTLS succeeds" \
-            || fail "openvox-ca-ctl list --all over mTLS succeeds" "exit=$_mtls_list_rc"
+            && pass "vx-cadno-ctl list --all over mTLS succeeds" \
+            || fail "vx-cadno-ctl list --all over mTLS succeeds" "exit=$_mtls_list_rc"
 
-        # openvox-ca-ctl sign over mTLS
-        _mtls_sign_out=$(openvox-ca-ctl \
+        # vx-cadno-ctl sign over mTLS
+        _mtls_sign_out=$(vx-cadno-ctl \
             --server-url "$_mtls_tls_url" \
             --insecure \
             --client-cert "$WORK_DIR/mtls-client.crt" \
             --client-key  "$WORK_DIR/mtls-client_key.pem" \
             sign --certname "$_MTLS_SIGN" 2>/dev/null) && _mtls_sign_rc=$? || _mtls_sign_rc=$?
         [ "$_mtls_sign_rc" -eq 0 ] \
-            && pass "openvox-ca-ctl sign over mTLS succeeds" \
-            || fail "openvox-ca-ctl sign over mTLS succeeds" "exit=$_mtls_sign_rc output=$_mtls_sign_out"
+            && pass "vx-cadno-ctl sign over mTLS succeeds" \
+            || fail "vx-cadno-ctl sign over mTLS succeeds" "exit=$_mtls_sign_rc output=$_mtls_sign_out"
 
-        # openvox-ca-ctl revoke over mTLS
-        _mtls_rev_out=$(openvox-ca-ctl \
+        # vx-cadno-ctl revoke over mTLS
+        _mtls_rev_out=$(vx-cadno-ctl \
             --server-url "$_mtls_tls_url" \
             --insecure \
             --client-cert "$WORK_DIR/mtls-client.crt" \
             --client-key  "$WORK_DIR/mtls-client_key.pem" \
             revoke --certname "$_MTLS_SIGN" 2>/dev/null) && _mtls_rev_rc=$? || _mtls_rev_rc=$?
         [ "$_mtls_rev_rc" -eq 0 ] \
-            && pass "openvox-ca-ctl revoke over mTLS succeeds" \
-            || fail "openvox-ca-ctl revoke over mTLS succeeds" "exit=$_mtls_rev_rc output=$_mtls_rev_out"
+            && pass "vx-cadno-ctl revoke over mTLS succeeds" \
+            || fail "vx-cadno-ctl revoke over mTLS succeeds" "exit=$_mtls_rev_rc output=$_mtls_rev_out"
 
         # Non-admin cert must be denied on admin-only endpoint
-        _mtls_deny_out=$(openvox-ca-ctl \
+        _mtls_deny_out=$(vx-cadno-ctl \
             --server-url "$_mtls_tls_url" \
             --insecure \
             --client-cert "$WORK_DIR/mtls-nonadmin.crt" \
             --client-key  "$WORK_DIR/mtls-nonadmin_key.pem" \
             list --all 2>&1) && _mtls_deny_rc=$? || _mtls_deny_rc=$?
         [ "$_mtls_deny_rc" -ne 0 ] \
-            && pass "openvox-ca-ctl non-admin cert denied on admin endpoint (non-zero exit)" \
-            || fail "openvox-ca-ctl non-admin cert denied on admin endpoint (non-zero exit)" \
+            && pass "vx-cadno-ctl non-admin cert denied on admin endpoint (non-zero exit)" \
+            || fail "vx-cadno-ctl non-admin cert denied on admin endpoint (non-zero exit)" \
                    "exit=$_mtls_deny_rc"
         echo "$_mtls_deny_out" | grep -qiE '403|forbidden|denied|HTTP [45]' \
-            && pass "openvox-ca-ctl non-admin cert reports 403/forbidden" \
-            || fail "openvox-ca-ctl non-admin cert reports 403/forbidden" "output: $_mtls_deny_out"
+            && pass "vx-cadno-ctl non-admin cert reports 403/forbidden" \
+            || fail "vx-cadno-ctl non-admin cert reports 403/forbidden" "output: $_mtls_deny_out"
     else
         fail "mTLS CLI: Phase 2 CA started (TLS)" "timed out waiting for health"
     fi
@@ -1776,95 +1776,95 @@ fi
 kill "$_MTLS_PID" 2>/dev/null; wait "$_MTLS_PID" 2>/dev/null || true
 rm -rf "$_MTLS_DIR"
 
-# --- 19h: openvox-ca-ctl against unreachable server ---
-_dead_out=$(openvox-ca-ctl --server-url "http://127.0.0.1:19999" list 2>&1) \
+# --- 19h: vx-cadno-ctl against unreachable server ---
+_dead_out=$(vx-cadno-ctl --server-url "http://127.0.0.1:19999" list 2>&1) \
     && _dead_rc=$? || _dead_rc=$?
 [ "$_dead_rc" -ne 0 ] \
-    && pass "openvox-ca-ctl exits non-zero when server is unreachable" \
-    || fail "openvox-ca-ctl exits non-zero when server is unreachable" "exit=$_dead_rc"
+    && pass "vx-cadno-ctl exits non-zero when server is unreachable" \
+    || fail "vx-cadno-ctl exits non-zero when server is unreachable" "exit=$_dead_rc"
 echo "$_dead_out" | grep -qiE 'error|refused|connect|fail|dial' \
-    && pass "openvox-ca-ctl reports connection error when server is unreachable" \
-    || fail "openvox-ca-ctl reports connection error when server is unreachable" "output: $_dead_out"
+    && pass "vx-cadno-ctl reports connection error when server is unreachable" \
+    || fail "vx-cadno-ctl reports connection error when server is unreachable" "output: $_dead_out"
 
 # --- 19i: required flag validation (Cobra MarkFlagRequired) ---
 # Each subcommand that requires --certname (or other flags) must fail clearly.
-_rf_out=$(openvox-ca-ctl revoke 2>&1) && _rf_rc=$? || _rf_rc=$?
+_rf_out=$(vx-cadno-ctl revoke 2>&1) && _rf_rc=$? || _rf_rc=$?
 [ "$_rf_rc" -ne 0 ] \
-    && pass "openvox-ca-ctl revoke without --certname exits non-zero" \
-    || fail "openvox-ca-ctl revoke without --certname exits non-zero" "exit=$_rf_rc"
+    && pass "vx-cadno-ctl revoke without --certname exits non-zero" \
+    || fail "vx-cadno-ctl revoke without --certname exits non-zero" "exit=$_rf_rc"
 echo "$_rf_out" | grep -qiE 'required|certname' \
-    && pass "openvox-ca-ctl revoke without --certname mentions required flag" \
-    || fail "openvox-ca-ctl revoke without --certname mentions required flag" "output: $_rf_out"
+    && pass "vx-cadno-ctl revoke without --certname mentions required flag" \
+    || fail "vx-cadno-ctl revoke without --certname mentions required flag" "output: $_rf_out"
 
-_cf_out=$(openvox-ca-ctl clean 2>&1) && _cf_rc=$? || _cf_rc=$?
+_cf_out=$(vx-cadno-ctl clean 2>&1) && _cf_rc=$? || _cf_rc=$?
 [ "$_cf_rc" -ne 0 ] \
-    && pass "openvox-ca-ctl clean without --certname exits non-zero" \
-    || fail "openvox-ca-ctl clean without --certname exits non-zero" "exit=$_cf_rc"
+    && pass "vx-cadno-ctl clean without --certname exits non-zero" \
+    || fail "vx-cadno-ctl clean without --certname exits non-zero" "exit=$_cf_rc"
 
-_gf_out=$(openvox-ca-ctl generate 2>&1) && _gf_rc=$? || _gf_rc=$?
+_gf_out=$(vx-cadno-ctl generate 2>&1) && _gf_rc=$? || _gf_rc=$?
 [ "$_gf_rc" -ne 0 ] \
-    && pass "openvox-ca-ctl generate without --certname exits non-zero" \
-    || fail "openvox-ca-ctl generate without --certname exits non-zero" "exit=$_gf_rc"
+    && pass "vx-cadno-ctl generate without --certname exits non-zero" \
+    || fail "vx-cadno-ctl generate without --certname exits non-zero" "exit=$_gf_rc"
 
-_if_out=$(openvox-ca-ctl import --cadir /tmp 2>&1) && _if_rc=$? || _if_rc=$?
+_if_out=$(vx-cadno-ctl import --cadir /tmp 2>&1) && _if_rc=$? || _if_rc=$?
 [ "$_if_rc" -ne 0 ] \
-    && pass "openvox-ca-ctl import without --cert-bundle/--private-key exits non-zero" \
-    || fail "openvox-ca-ctl import without --cert-bundle/--private-key exits non-zero" "exit=$_if_rc"
+    && pass "vx-cadno-ctl import without --cert-bundle/--private-key exits non-zero" \
+    || fail "vx-cadno-ctl import without --cert-bundle/--private-key exits non-zero" "exit=$_if_rc"
 
 # --- 19j: import with non-existent file paths ---
-_inx_out=$(openvox-ca-ctl import \
+_inx_out=$(vx-cadno-ctl import \
     --cadir /tmp \
     --cert-bundle /no/such/cert.pem \
     --private-key /no/such/key.pem \
     2>&1) && _inx_rc=$? || _inx_rc=$?
 [ "$_inx_rc" -ne 0 ] \
-    && pass "openvox-ca-ctl import with non-existent files exits non-zero" \
-    || fail "openvox-ca-ctl import with non-existent files exits non-zero" "exit=$_inx_rc"
+    && pass "vx-cadno-ctl import with non-existent files exits non-zero" \
+    || fail "vx-cadno-ctl import with non-existent files exits non-zero" "exit=$_inx_rc"
 echo "$_inx_out" | grep -qiE 'no such file|not found|reading' \
-    && pass "openvox-ca-ctl import with non-existent files reports file error" \
-    || fail "openvox-ca-ctl import with non-existent files reports file error" "output: $_inx_out"
+    && pass "vx-cadno-ctl import with non-existent files reports file error" \
+    || fail "vx-cadno-ctl import with non-existent files reports file error" "output: $_inx_out"
 
 # --- 19k: import with garbage (non-PEM) content ---
 _IMP_GARBAGE_DIR=$(mktemp -d)
 echo "NOT A CERTIFICATE" > "$WORK_DIR/garbage-cert.pem"
 echo "NOT A PRIVATE KEY" > "$WORK_DIR/garbage-key.pem"
-_ig_out=$(openvox-ca-ctl import \
+_ig_out=$(vx-cadno-ctl import \
     --cadir "$_IMP_GARBAGE_DIR" \
     --cert-bundle "$WORK_DIR/garbage-cert.pem" \
     --private-key "$WORK_DIR/garbage-key.pem" \
     2>&1) && _ig_rc=$? || _ig_rc=$?
 [ "$_ig_rc" -ne 0 ] \
-    && pass "openvox-ca-ctl import with garbage PEM exits non-zero" \
-    || fail "openvox-ca-ctl import with garbage PEM exits non-zero" "exit=$_ig_rc"
+    && pass "vx-cadno-ctl import with garbage PEM exits non-zero" \
+    || fail "vx-cadno-ctl import with garbage PEM exits non-zero" "exit=$_ig_rc"
 echo "$_ig_out" | grep -qiE 'decode|parse|invalid|failed|PEM' \
-    && pass "openvox-ca-ctl import with garbage PEM reports parse error" \
-    || fail "openvox-ca-ctl import with garbage PEM reports parse error" "output: $_ig_out"
+    && pass "vx-cadno-ctl import with garbage PEM reports parse error" \
+    || fail "vx-cadno-ctl import with garbage PEM reports parse error" "output: $_ig_out"
 rm -rf "$_IMP_GARBAGE_DIR"
 
 # --- 19l: generate --out-dir to non-existent directory ---
 _go_out=$($CTL generate --certname "gen-baddir-${RUN_ID}" \
     --out-dir "/no/such/directory" 2>&1) && _go_rc=$? || _go_rc=$?
 [ "$_go_rc" -ne 0 ] \
-    && pass "openvox-ca-ctl generate with non-existent --out-dir exits non-zero" \
-    || fail "openvox-ca-ctl generate with non-existent --out-dir exits non-zero" "exit=$_go_rc"
+    && pass "vx-cadno-ctl generate with non-existent --out-dir exits non-zero" \
+    || fail "vx-cadno-ctl generate with non-existent --out-dir exits non-zero" "exit=$_go_rc"
 echo "$_go_out" | grep -qiE 'no such file|not found|failed|directory' \
-    && pass "openvox-ca-ctl generate with non-existent --out-dir reports file error" \
-    || fail "openvox-ca-ctl generate with non-existent --out-dir reports file error" "output: $_go_out"
+    && pass "vx-cadno-ctl generate with non-existent --out-dir reports file error" \
+    || fail "vx-cadno-ctl generate with non-existent --out-dir reports file error" "output: $_go_out"
 
 # --- 19m: setup on a read-only path ---
-_ro_out=$(openvox-ca-ctl setup --cadir /proc/fakedir 2>&1) && _ro_rc=$? || _ro_rc=$?
+_ro_out=$(vx-cadno-ctl setup --cadir /proc/fakedir 2>&1) && _ro_rc=$? || _ro_rc=$?
 [ "$_ro_rc" -ne 0 ] \
-    && pass "openvox-ca-ctl setup on unwritable path exits non-zero" \
-    || fail "openvox-ca-ctl setup on unwritable path exits non-zero" "exit=$_ro_rc"
+    && pass "vx-cadno-ctl setup on unwritable path exits non-zero" \
+    || fail "vx-cadno-ctl setup on unwritable path exits non-zero" "exit=$_ro_rc"
 echo "$_ro_out" | grep -qiE 'permission|denied|read.only|mkdir|failed' \
-    && pass "openvox-ca-ctl setup on unwritable path reports error" \
-    || fail "openvox-ca-ctl setup on unwritable path reports error" "output: $_ro_out"
+    && pass "vx-cadno-ctl setup on unwritable path reports error" \
+    || fail "vx-cadno-ctl setup on unwritable path reports error" "output: $_ro_out"
 
 # ═════════════════════════════════════════════════════════════════════════════
 # Group 20 -- Migration from Puppet Server CA (lightweight / synthetic)
 #
 # Simulates migrating an existing Puppet-style CA directory into openvox-ca
-# using `openvox-ca-ctl import`, then verifies the migrated CA can sign new
+# using `vx-cadno-ctl import`, then verifies the migrated CA can sign new
 # certs, serve existing ones, and revoke certificates.
 #
 # This is a lightweight smoke test using openssl-generated certs.  For a
@@ -1939,15 +1939,15 @@ openssl x509 -req \
     || fail "Migration: pre-existing node cert created with openssl"
 
 # --- 19b: Import the old CA into a new openvox-ca directory ---
-_mig_import_args=(openvox-ca-ctl import
+_mig_import_args=(vx-cadno-ctl import
     --cadir       "$_MIG_DIR"
     --cert-bundle "$_MIG_OLD/ca_crt.pem"
     --private-key "$_MIG_OLD/ca_key.pem")
 [ -s "$_MIG_OLD/ca_crl.pem" ] && _mig_import_args+=(--crl-chain "$_MIG_OLD/ca_crl.pem")
 _mig_import_out=$("${_mig_import_args[@]}" 2>&1) && _mig_import_rc=$? || _mig_import_rc=$?
 [ "$_mig_import_rc" -eq 0 ] \
-    && pass "Migration: openvox-ca-ctl import succeeds" \
-    || fail "Migration: openvox-ca-ctl import succeeds" "exit=$_mig_import_rc output=$_mig_import_out"
+    && pass "Migration: vx-cadno-ctl import succeeds" \
+    || fail "Migration: vx-cadno-ctl import succeeds" "exit=$_mig_import_rc output=$_mig_import_out"
 
 # Verify the imported files exist
 [ -f "$_MIG_DIR/ca_crt.pem" ] \
@@ -1983,7 +1983,7 @@ echo "$_mig_serial $_mig_nb $_mig_na /${_MIG_EXISTING}" >> "$_MIG_DIR/inventory.
     || fail "Migration: pre-existing cert copied to signed/"
 
 # --- 19d: Start openvox-ca with the migrated directory ---
-openvox-ca --cadir "$_MIG_DIR" \
+vx-cadno --cadir "$_MIG_DIR" \
     --host 127.0.0.1 --port "$_MIG_PORT" \
     --no-tls-required \
     --autosign-config=true \
@@ -2065,14 +2065,14 @@ if [ "$_mig_ready" = "true" ]; then
         && pass "Migration: revoked cert status shows 'revoked'" \
         || fail "Migration: revoked cert status shows 'revoked'" "status: $_mig_status"
 
-    # --- 19j: openvox-ca-ctl list against migrated CA shows both certs ---
-    _mig_list=$(openvox-ca-ctl --server-url "$_mig_url" list --all 2>/dev/null) || true
+    # --- 19j: vx-cadno-ctl list against migrated CA shows both certs ---
+    _mig_list=$(vx-cadno-ctl --server-url "$_mig_url" list --all 2>/dev/null) || true
     echo "$_mig_list" | grep -qF "${_MIG_EXISTING}" \
-        && pass "Migration: openvox-ca-ctl list shows pre-existing cert" \
-        || fail "Migration: openvox-ca-ctl list shows pre-existing cert" "output: $_mig_list"
+        && pass "Migration: vx-cadno-ctl list shows pre-existing cert" \
+        || fail "Migration: vx-cadno-ctl list shows pre-existing cert" "output: $_mig_list"
     echo "$_mig_list" | grep -qF "${_MIG_NEW}" \
-        && pass "Migration: openvox-ca-ctl list shows newly signed cert" \
-        || fail "Migration: openvox-ca-ctl list shows newly signed cert" "output: $_mig_list"
+        && pass "Migration: vx-cadno-ctl list shows newly signed cert" \
+        || fail "Migration: vx-cadno-ctl list shows newly signed cert" "output: $_mig_list"
 
 else
     fail "Migration: openvox-ca starts successfully with imported CA" \
@@ -2086,8 +2086,8 @@ else
         "Migration: revoke pre-existing cert returns 2xx" \
         "Migration: CRL contains revoked certificates after revocation" \
         "Migration: revoked cert status shows 'revoked'" \
-        "Migration: openvox-ca-ctl list shows pre-existing cert" \
-        "Migration: openvox-ca-ctl list shows newly signed cert"
+        "Migration: vx-cadno-ctl list shows pre-existing cert" \
+        "Migration: vx-cadno-ctl list shows newly signed cert"
     do
         fail "$_skip" "SKIP: CA did not start"
     done
@@ -2127,9 +2127,9 @@ _wait_ren_ca() {
 
 # --- Phase 1: loopback HTTP, autosign=true, generate all certs ---------------
 
-openvox-ca-ctl setup --cadir "$_REN_DIR" --hostname renewal-test-ca 2>/dev/null
+vx-cadno-ctl setup --cadir "$_REN_DIR" --hostname renewal-test-ca 2>/dev/null
 
-openvox-ca --cadir "$_REN_DIR" \
+vx-cadno --cadir "$_REN_DIR" \
     --host 127.0.0.1 --port "$_REN_PORT" \
     --no-tls-required \
     --insecure-allow-plain-http-generate \
@@ -2141,17 +2141,17 @@ if _wait_ren_ca "$_REN_CA_URL"; then
     pass "renewal: Phase 1 CA started (loopback HTTP, autosign=true)"
 
     # TLS server cert (key saved to $_REN_DIR/renewal-test-ca_key.pem)
-    openvox-ca-ctl --server-url "$_REN_CA_URL" \
+    vx-cadno-ctl --server-url "$_REN_CA_URL" \
         generate --certname renewal-test-ca --out-dir "$_REN_DIR" \
         > "$_REN_DIR/tls-server.crt" 2>/dev/null
 
     # Node client cert: key at $WORK_DIR/${_REN_NODE}_key.pem, cert to stdout
-    openvox-ca-ctl --server-url "$_REN_CA_URL" \
+    vx-cadno-ctl --server-url "$_REN_CA_URL" \
         generate --certname "$_REN_NODE" --out-dir "$WORK_DIR" \
         > "$WORK_DIR/ren-node.crt" 2>/dev/null
 
     # Second node cert for CN-mismatch testing
-    openvox-ca-ctl --server-url "$_REN_CA_URL" \
+    vx-cadno-ctl --server-url "$_REN_CA_URL" \
         generate --certname "$_REN_OTHER" --out-dir "$WORK_DIR" \
         > "$WORK_DIR/ren-other.crt" 2>/dev/null
 
@@ -2163,7 +2163,7 @@ if _wait_ren_ca "$_REN_CA_URL"; then
     # CRL — but the renewal paths refuse a superseded certificate outright, so
     # reusing ren-node would still fail, just with a different cause. Do not
     # "simplify" this away on noticing the CRL no longer lists it.
-    openvox-ca-ctl --server-url "$_REN_CA_URL" \
+    vx-cadno-ctl --server-url "$_REN_CA_URL" \
         generate --certname "$_REN_BARE" --out-dir "$WORK_DIR" \
         > "$WORK_DIR/ren-bare.crt" 2>/dev/null
 else
@@ -2176,7 +2176,7 @@ _REN_PID=""
 
 # --- Phase 2: TLS, exercise the renewal endpoint -----------------------------
 
-openvox-ca --cadir "$_REN_DIR" \
+vx-cadno --cadir "$_REN_DIR" \
     --host 127.0.0.1 --port "$_REN_PORT" \
     --tls-cert "$_REN_DIR/tls-server.crt" \
     --tls-key  "$_REN_DIR/renewal-test-ca_key.pem" \

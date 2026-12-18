@@ -1,13 +1,13 @@
 # Storage backends
 
-`openvox-ca` keeps its state — the CA certificate, private key, CRL,
+`vx-cadno` keeps its state — the CA certificate, private key, CRL,
 certificate inventory, pending CSRs and issued certificates — in a pluggable
-storage backend. Pick the one that matches how you want to run openvox-ca:
+storage backend. Pick the one that matches how you want to run vx-cadno:
 
 | Kind | Status | Best for |
 | --- | --- | --- |
 | `filesystem` | default | single-node installs; drop-in compatibility with the OpenVox/Puppet Server CA layout |
-| `etcd` | stable | HA clusters where multiple `openvox-ca` replicas share a single store |
+| `etcd` | stable | HA clusters where multiple `vx-cadno` replicas share a single store |
 | `redis` (incl. Valkey) | stable | clusters that already run Redis/Valkey (direct or Sentinel-managed) |
 | `sqlite` | stable | single-node installs that prefer a single database file over a cadir tree |
 | `postgres` | stable | HA clusters that already run PostgreSQL; shared state across replicas |
@@ -27,13 +27,13 @@ Two things are true regardless of backend:
   [CA cert/key as local files](#ca-certkey-as-local-files).
 
 Because those per-subject keys are local files, generating them on a platform
-that may start openvox-ca as a different uid from one run to the next needs a
+that may start vx-cadno as a different uid from one run to the next needs a
 stable uid or some preparation: see [Server-side key generation and the
 uid](#server-side-key-generation-and-the-uid).
 
 In the HA backends (`etcd`, `redis`, `postgres`, `mysql`), any replica can sign,
 revoke, or refresh the CRL, and everything it writes lands in shared storage and
-is immediately visible to the others; `openvox-ca` coordinates the replicas and
+is immediately visible to the others; `vx-cadno` coordinates the replicas and
 recovers automatically if one crashes. You don't need to configure any of that.
 The CRL an agent downloads is served straight from storage, so it is current on
 whichever replica answers.
@@ -59,7 +59,7 @@ replicas](configuration.md#ocsp-status-across-replicas).
 
 ## Running a second process against a live store
 
-**Running more than one `openvox-ca` against a `filesystem` or `sqlite` store is
+**Running more than one `vx-cadno` against a `filesystem` or `sqlite` store is
 not supported.** Those two have no distributed locking, and a backend without it
 permits exactly one running instance. Stop the server before running any command
 that reaches storage directly.
@@ -68,11 +68,11 @@ This is a property of the backend's locking rather than of its name. The HA
 backends — `etcd`, `redis`, `postgres` and `mysql` — coordinate writers across
 processes *and* hosts, so on those you may run as many instances as you like, on
 as many machines as you like, and the one-instance rule does not apply to them.
-Of the `openvox-ca-ctl` commands that reach storage directly, only `migrate` can
+Of the `vx-cadno-ctl` commands that reach storage directly, only `migrate` can
 reach these backends (`setup` and `import` take a filesystem cadir only), and it
 still needs every replica stopped, since nothing detects one that is running
 (see [migrating between backends](#migrating-between-backends)). Of the
-offline `openvox-ca` subcommands, `generate` is safe beside running replicas on
+offline `vx-cadno` subcommands, `generate` is safe beside running replicas on
 these backends (see [running alongside a live
 server](operator-cli.md#running-alongside-a-live-server)), and
 `rebuild-inventory-hmac --yes-re-bless` needs them stopped, which you confirm
@@ -99,16 +99,16 @@ At startup the server takes an exclusive `flock(2)` on the store and holds it
 until it exits — under `<cadir>/locks/` for `filesystem`, and in the hidden
 directory beside the database file for `sqlite`. So:
 
-- **A second `openvox-ca` fails to start**, naming the process that holds the
-  store: `another openvox-ca process is already running against this store:
-  openvox-ca (pid 1234) on ca1.example.com since …`. It is a refusal rather than
+- **A second `vx-cadno` fails to start**, naming the process that holds the
+  store: `another vx-cadno or vx-cadno-ctl process is already running against
+  this store: vx-cadno (pid 1234) on ca1.example.com since …`. It is a refusal rather than
   a wait, because waiting would only postpone the same answer.
-- **`openvox-ca-ctl setup`, `import` and `migrate` are refused the same way**,
-  as are the offline `openvox-ca` subcommands (`csr`, `generate`,
+- **`vx-cadno-ctl setup`, `import` and `migrate` are refused the same way**,
+  as are the offline `vx-cadno` subcommands (`csr`, `generate`,
   `import-ca-cert`, and `rebuild-inventory-hmac` on its `--yes-re-bless` path;
   reporting takes no store-wide instance lock). Those are the commands that
   reach storage directly.
-  Every other `openvox-ca-ctl` subcommand works through the admin API over HTTP
+  Every other `vx-cadno-ctl` subcommand works through the admin API over HTTP
   instead, never opens the store, and is unaffected — asking a running
   instance to sign, revoke or list remains an ordinary thing to do.
 - **`migrate` fails at once when both ends are the same store**, rather than
@@ -130,7 +130,7 @@ directory beside the database file for `sqlite`. So:
 
 Under the default isolated-process topology the lock is held by the supervisor
 process, once, on behalf of the signer and frontend children it starts. One
-instance means one `openvox-ca` service, not one operating-system process.
+instance means one `vx-cadno` service, not one operating-system process.
 
 ### What the lock cannot do, and why the rule matters more than it does
 
@@ -149,7 +149,7 @@ unsupported thing is attempted on one host. It cannot do more than that:
 - **A lock file that is not a plain file is refused.** The lock directory can
   be group-writable (see the SQLite section), so a symbolic link, a hard link or
   any other special file found at a lock file's name stops the acquisition with
-  an error naming it, and nothing is followed or changed. `openvox-ca` only
+  an error naming it, and nothing is followed or changed. `vx-cadno` only
   ever creates lock files as plain files, so remove it by hand and find out who
   put it there.
 - **Where the store cannot be locked at all** — a filesystem without `flock(2)`,
@@ -161,15 +161,15 @@ unsupported thing is attempted on one host. It cannot do more than that:
 So the rule is not "the lock will stop you". It is that these backends support
 one instance, and the lock catches the case it can.
 
-### Running `openvox-ca-ctl` as the service user
+### Running `vx-cadno-ctl` as the service user
 
-- **Run `openvox-ca-ctl` as the user the server runs as**, not under `sudo`.
+- **Run `vx-cadno-ctl` as the user the server runs as**, not under `sudo`.
   The lock files are group-accessible at most, but a command run as root still
   leaves a root-owned lock file the service account cannot open, and the
   server's next acquisition of that name fails — deliberately and loudly, with
   an error naming the file, its owner and `chown -R`, because the alternative is
   it quietly giving up on locking while the root process believes it holds an
-  exclusive one. Under systemd that means `sudo -u puppet openvox-ca-ctl …`
+  exclusive one. Under systemd that means `sudo -u puppet vx-cadno-ctl …`
   (or `runuser -u puppet --`), matching the `User=` in the unit. It applies
   even to commands that only read, such as `migrate` from a live source, since
   taking the lock is what creates the file.
@@ -215,8 +215,8 @@ moot.
 Server-side key generation keeps the key it generates in `<cadir>/private/`,
 whatever the backend. [`POST /generate/{subject}`](api.md#server-side-key-generation)
 always does; the offline
-[`openvox-ca generate`](operator-cli.md#generate-minting-a-certificate-offline)
-does unless `--key-out` names another file. `openvox-ca` creates that directory
+[`vx-cadno generate`](operator-cli.md#generate-minting-a-certificate-offline)
+does unless `--key-out` names another file. `vx-cadno` creates that directory
 `0750` and writes each key `0600`, and the umask cannot widen either, so only
 the uid that created `private/` can add a key to it.
 
@@ -241,7 +241,7 @@ own store, a Kubernetes Secret or files you name (see [managed
 certificates](configuration.md#managed-certificates)).
 
 Reading a key back has the same limit, since each key is `0600`: a later uid
-cannot read one an earlier uid wrote. `openvox-ca` reads none back of its own
+cannot read one an earlier uid wrote. `vx-cadno` reads none back of its own
 accord, but if `tls_key` names a key in `private/` — where [the
 serving-certificate bootstrap](configuration.md#serving-certificate) leaves the
 server's own — the server reads it at every start, and a later uid cannot. Pin
@@ -274,7 +274,7 @@ Where it does bite, you have three options:
    openvox-ca as root.
 2. **Create `private/` yourself before the first start**, with the mode your
    platform needs and no world access: `2770`, owned by the store's group, for
-   instance. `openvox-ca` never changes the mode of a directory that already
+   instance. `vx-cadno` never changes the mode of a directory that already
    exists, so it keeps that mode, but it does not check it either. A
    world-writable `private/` starts without a word and lets every local account
    add, replace or remove the files in it. A store that is already failing can
@@ -310,7 +310,7 @@ Where it does bite, you have three options:
 ## Filesystem backend (default)
 
 All state lives under `--cadir`. The on-disk layout matches the OpenVox/Puppet
-Server CA, so you can swap in `openvox-ca` without reorganising your SSL tree:
+Server CA, so you can swap in `vx-cadno` without reorganising your SSL tree:
 
 ```text
 <cadir>/
@@ -345,7 +345,7 @@ Server CA, so you can swap in `openvox-ca` without reorganising your SSL tree:
 > subjects and due times — of certificates that have been replaced but not yet
 > revoked. Deleting it does not revoke anything; it strands every certificate it
 > named, each of which stays valid until it expires. If you must remove it, take
-> the serials first and retire them with `openvox-ca-ctl revoke --serial <hex>`.
+> the serials first and retire them with `vx-cadno-ctl revoke --serial <hex>`.
 >
 > **`ca_crl.pem` may hold more than one CRL.** Once a chain has been imported
 > with `--crl-chain`, the blob is the CA certificate's own CRL followed
@@ -361,7 +361,7 @@ integrity files and `superseded.json`, and for anything under `private/`;
 `0660` for the lock files under `locks/`, and `0770` for `locks/` itself;
 `0644` for certificates, CSRs, `ca_crt.pem`, `ca_pub.pem`, `ca_crl.pem` and
 `serial`. Group access to the lock files lets a member of the cadir's group
-hold a lock, and so stop openvox-ca starting or stall signing and revocation;
+hold a lock, and so stop vx-cadno starting or stall signing and revocation;
 a umask of `0077` removes it (see the SQLite section for the detail, which
 applies here too). The CRL is world-readable because it is
 public: it is served without authentication, and OpenVox Server writes it
@@ -372,7 +372,7 @@ where it was `0640`. The blob modes are set on each file as it is created and
 your umask cannot widen them; the lock files and the directories are created at
 these modes and a tighter umask narrows them further.
 
-`openvox-ca` never changes the mode of a file it did not create, so anything
+`vx-cadno` never changes the mode of a file it did not create, so anything
 already on disk is left as you have it — but it does check its key material at
 startup. That is `ca_key.pem`, every file under `private/` — the per-subject
 `*_key.pem` keys and the inventory-integrity key alike, because that directory
@@ -381,7 +381,7 @@ A file readable by every local account
 makes it **refuse to start**, naming the file and the `chmod` that fixes it; one
 readable only by its group is reported at `Info` and does not stop openvox-ca.
 
-Group access here is not something `openvox-ca` created. Every key it writes on
+Group access here is not something `vx-cadno` created. Every key it writes on
 this backend is `0600`, so a group-readable key in a filesystem cadir came from
 outside it — a Kubernetes `fsGroup` ORing group access into the mounted volume
 at every mount, somebody's `chmod`, or the OpenVox Server that created the
@@ -409,7 +409,7 @@ against a live store](#running-a-second-process-against-a-live-store).
 Two things to expect of them. There is one per distinct lock name, and that
 **includes one per subject**, so on a large fleet the directory holds roughly as
 many files as `signed/` and never shrinks — retiring a node with
-`openvox-ca-ctl clean` removes its certificate, not its lock file.
+`vx-cadno-ctl clean` removes its certificate, not its lock file.
 
 And with one exception their contents tell you nothing: the per-name lock files
 are empty whether the lock is held or not, and whether one is held is visible
@@ -437,9 +437,9 @@ cadir: /etc/puppetlabs/puppet/ssl/ca
 The server refuses to start on the filesystem backend while any setting only
 another backend reads is set: an `etcd_*`, `redis_*` or `sql_*` key, or its
 environment variable or flag. That holds whether `storage_backend` is left out
-or set to `filesystem`. The offline `openvox-ca` subcommands (`csr`,
+or set to `filesystem`. The offline `vx-cadno` subcommands (`csr`,
 `generate`, `import-ca-cert` and `rebuild-inventory-hmac`) refuse the same
-configuration, and `openvox-ca-ctl migrate` refuses such a config file on
+configuration, and `vx-cadno-ctl migrate` refuses such a config file on
 either side. Without the refusal, a configuration that sets a DSN but has
 lost its `storage_backend` would start on whatever is under `cadir`. Where
 `cadir` is not persistent that is an empty store, and its empty CRL would accept
@@ -458,11 +458,11 @@ except to drop an expired one during cleanup.
 
 That covers a cadir either OpenVox Server or openvox-ca created.
 
-- **To start openvox-ca on OpenVox Server's cadir**, stop OpenVox Server's CA
+- **To start vx-cadno on OpenVox Server's cadir**, stop OpenVox Server's CA
   and point `cadir` at the directory. There is no import step. The first start
   logs `No inventory HMAC found on an established store` at `WARN`, once, as it
   establishes the integrity value over an inventory nothing has verified.
-- **To go back to OpenVox Server**, stop openvox-ca (and disable its unit, or
+- **To go back to OpenVox Server**, stop vx-cadno (and disable its unit, or
   it starts again at the next boot) and start OpenVox Server's CA on the same
   directory. Nothing in it needs changing first. Keep a copy of `inventory.txt`
   somewhere outside it if you may come back: it is what lets you check, before
@@ -473,7 +473,7 @@ That covers a cadir either OpenVox Server or openvox-ca created.
   `superseded_cert_revoke_after_sec` stays valid until it expires, or until
   openvox-ca takes the directory back and its sweep resumes. To have those
   revocations in force under OpenVox Server, retire them first with
-  `openvox-ca-ctl revoke --serial <hex>`, or let the sweep empty the file.
+  `vx-cadno-ctl revoke --serial <hex>`, or let the sweep empty the file.
 - **To return to openvox-ca after OpenVox Server has signed anything**, rebuild
   the inventory integrity value first. OpenVox Server appends to
   `inventory.txt` without updating `.inventory.hmac`, so openvox-ca will not
@@ -488,7 +488,7 @@ Two conditions apply, and neither is about the directory's contents.
    are private to its own user, so OpenVox Server could not read them otherwise.
    This is already satisfied: OpenVox Server runs as `puppet`, and so does the
    shipped systemd unit, so no drop-in and no group change is needed. The
-   configuration is `0640 root:puppet`, so `sudo -u puppet openvox-ca …` can
+   configuration is `0640 root:puppet`, so `sudo -u puppet vx-cadno …` can
    read it as well. The cost is the one [sharing the `puppet`
    account](systemd.md#why-puppet-and-not-a-private-account) describes: OpenVox
    Server can read openvox-ca's `private/` files, including the inventory
@@ -499,13 +499,13 @@ Two conditions apply, and neither is about the directory's contents.
    provider, the cadir does not hold a key OpenVox Server can sign with.
 
 The other backends do not share a format with OpenVox Server. Moving to one is a
-conversion, done by [`openvox-ca-ctl migrate`](#migrating-between-backends).
+conversion, done by [`vx-cadno-ctl migrate`](#migrating-between-backends).
 
 ---
 
 ## etcd backend
 
-Stores openvox-ca's state in an etcd v3 cluster. Multiple `openvox-ca` replicas
+Stores openvox-ca's state in an etcd v3 cluster. Multiple `vx-cadno` replicas
 can point at the same cluster (and the same `etcd_key_prefix`) to share one
 store. `cadir` is still required for per-subject generated keys and ancillary
 local state.
@@ -564,15 +564,15 @@ etcd_tls_key_file:  /etc/openvox-ca/etcd-client-key.pem
 
 - **The CA private key lives in etcd by default.** That lets a new replica join
   without copying the key out of band, but it makes the etcd cluster part of the
-  CA key's blast radius. Restrict etcd ACLs to the `openvox-ca` identity, enable
+  CA key's blast radius. Restrict etcd ACLs to the `vx-cadno` identity, enable
   [CA key encryption at rest](ca-key-security.md) (`encrypt_ca_key: true`), or
   pin the key to a local file with `ca_key_file` (see
   [CA cert/key as local files](#ca-certkey-as-local-files)).
-- **`openvox-ca-ctl setup` / `import` work on the local filesystem only.** To
+- **`vx-cadno-ctl setup` / `import` work on the local filesystem only.** To
   import a CA into an etcd-backed cluster, run them against a scratch
-  filesystem cadir first, then copy it into etcd with `openvox-ca-ctl migrate`
+  filesystem cadir first, then copy it into etcd with `vx-cadno-ctl migrate`
   (see [migrating between backends](#migrating-between-backends)). Pointing an
-  etcd-backed `openvox-ca` at the scratch cadir does not import it: the cadir
+  etcd-backed `vx-cadno` at the scratch cadir does not import it: the cadir
   holds only `private/` on this backend, so the server finds an empty store and
   bootstraps a new CA.
 - **The certificate inventory is stored as one etcd key per issued
@@ -617,13 +617,13 @@ etcd_tls_key_file:  /etc/openvox-ca/etcd-client-key.pem
 
 Stores openvox-ca's state in a Redis instance, a Valkey instance (a
 wire-compatible fork of Redis), or a Sentinel-managed primary. Multiple
-`openvox-ca` replicas can share one instance (and the same `redis_key_prefix`).
+`vx-cadno` replicas can share one instance (and the same `redis_key_prefix`).
 `redis` and `valkey` are accepted as aliases. `cadir` is still required for
 per-subject keys and ancillary local state.
 
 Redis replication under Sentinel is asynchronous, so an in-flight failover
 leaves a narrow window during which cross-replica coordination is weaker than
-etcd's. For `openvox-ca`'s workloads that window is small and self-healing;
+etcd's. For `vx-cadno`'s workloads that window is small and self-healing;
 operators who need the strictest cross-node consistency should prefer `etcd`.
 
 A replica logs `Redis lock was no longer held by this replica when released`
@@ -731,10 +731,10 @@ redis_tls_key_file:  /etc/openvox-ca/redis-client-key.pem
 - **The CA private key lives in Redis by default.** Restrict ACLs, enable
   `encrypt_ca_key`, or pin the key to a local file with `ca_key_file` (see
   [CA cert/key as local files](#ca-certkey-as-local-files)).
-- **`openvox-ca-ctl setup` / `import` work on the local filesystem only.**
+- **`vx-cadno-ctl setup` / `import` work on the local filesystem only.**
   Bootstrap or import against a scratch filesystem cadir, then copy it into
-  Redis with `openvox-ca-ctl migrate` (see [migrating between
-  backends](#migrating-between-backends)). Pointing a Redis-backed `openvox-ca`
+  Redis with `vx-cadno-ctl migrate` (see [migrating between
+  backends](#migrating-between-backends)). Pointing a Redis-backed `vx-cadno`
   at the scratch cadir does not import it: the server finds an empty keyspace
   and bootstraps a new CA.
 - **The certificate inventory is stored as one hash field per issued
@@ -811,7 +811,7 @@ sql_request_timeout_sec: 10              # per-operation timeout (default 10)
 sql_migration_timeout_sec: 600           # whole schema-migration run (default 600)
 ```
 
-`openvox-ca` adds safe SQLite defaults to the DSN (WAL journal, immediate write
+`vx-cadno` adds safe SQLite defaults to the DSN (WAL journal, immediate write
 locking, a busy timeout) unless you set them yourself, so writers wait rather
 than failing under contention.
 
@@ -839,7 +839,7 @@ its WAL sidecar) the way you would a cadir tree. The CA private key lives in the
 database by default; enable `encrypt_ca_key` or pin it to a local file with
 `ca_key_file`.
 
-Because the key is in there, `openvox-ca` creates the database without any
+Because the key is in there, `vx-cadno` creates the database without any
 access for users outside its owner and group, and the sidecars SQLite maintains
 beside it (`-wal`, `-shm`, `-journal`) inherit that: SQLite takes their mode from
 the database when it creates them. The sidecars matter as much as the database —
@@ -865,18 +865,18 @@ It is what lets a platform that assigns the pod a fresh uid per start, such as
 OpenShift, reach a SQLite database and its locks that a previous uid created,
 provided the uids share a group, the umask keeps group write, and the directory
 holding the database is group-writable too (SQLite creates its sidecars there,
-and `openvox-ca` creates the lock directory there). The same
+and `vx-cadno` creates the lock directory there). The same
 restart has to reacquire the same-host locks, so those are created
 group-accessible too: the files in `.<database>.locks/` at `0660` and the
 directory at `0770`, narrowed by the umask the same way. The directory needs
 group write because each subject's lock is a file of its own, created the first
 time that subject is signed. Under the usual `0022` the database comes out
 `0640` and the locks `0640` in a `0750` directory, which a second uid can
-neither write nor create in, so on such a platform run `openvox-ca` under a
+neither write nor create in, so on such a platform run `vx-cadno` under a
 umask of `0002` or `0007` from the first start.
 
 That covers the database and its locks, and nothing else. Every private key
-`openvox-ca` writes as a file is created `0600` whatever the umask, in
+`vx-cadno` writes as a file is created `0600` whatever the umask, in
 directories without group write, so a second uid can neither read one an earlier
 uid wrote nor add its own. On such a platform that rules out a CA key kept in a
 file through `ca_key_file`, server-side key generation (`/generate`, which
@@ -895,7 +895,7 @@ it, so when openvox-ca refuses to start because another instance holds the
 store, the error says the process it names may not be the real holder: check it
 before stopping it.
 
-**`openvox-ca` never changes the mode of a file it did not create.** Not the
+**`vx-cadno` never changes the mode of a file it did not create.** Not the
 database, not the sidecars, not the directory holding them. A store whose
 permissions are wrong is yours to fix, and the server tells you rather than
 quietly narrowing it.
@@ -944,17 +944,17 @@ be writable by untrusted users: whoever can plant a symlink there chooses where
 the database is created. That is the same precondition the sidecars need, for
 the same reason.
 
-The directory holding the database is yours, and `openvox-ca` never changes its
+The directory holding the database is yours, and `vx-cadno` never changes its
 mode. Anything that copies the database — a backup, a volume snapshot, a restored
 tarball — has to preserve the modes, sidecars included.
 
-`openvox-ca-ctl setup` / `import` work on the local filesystem only: bootstrap
+`vx-cadno-ctl setup` / `import` work on the local filesystem only: bootstrap
 or import against a scratch filesystem cadir, then copy it into the database
-with `openvox-ca-ctl migrate` (see [migrating between
-backends](#migrating-between-backends)). A SQLite-backed `openvox-ca` started on
+with `vx-cadno-ctl migrate` (see [migrating between
+backends](#migrating-between-backends)). A SQLite-backed `vx-cadno` started on
 a fresh database finds no CA in it and bootstraps a new one.
 
-Alongside the database, `openvox-ca` keeps a hidden `.<database>.locks/`
+Alongside the database, `vx-cadno` keeps a hidden `.<database>.locks/`
 directory — `.ca.db.locks/` for the DSN above — holding the lock files that stop
 a second process on the host writing behind a running server's back, and the
 store-wide lock that refuses a second instance outright. They are empty but for
@@ -966,7 +966,7 @@ store](#running-a-second-process-against-a-live-store).
 
 ### PostgreSQL backend
 
-Stores all of openvox-ca's state in a PostgreSQL database; multiple `openvox-ca`
+Stores all of openvox-ca's state in a PostgreSQL database; multiple `vx-cadno`
 replicas can share it. `postgres`, `postgresql` and `pg` are accepted as
 aliases.
 
@@ -1005,7 +1005,7 @@ and `sslkey`, and `sslmode` means the same with either:
 the host name, exactly as `sslrootcert` with `sslmode=require` does. Without
 `sql_tls_ca_file`, `verify-ca` and `verify-full` check the server against the
 system's trusted CAs, and `require` checks nothing.
-`openvox-ca` refuses to open the database when the two ways conflict or the
+`vx-cadno` refuses to open the database when the two ways conflict or the
 files would go unused:
 
 1. The DSN sets `sslrootcert`, `sslcert` or `sslkey` as well as an
@@ -1016,9 +1016,9 @@ files would go unused:
    over TLS, or names several hosts.
 
 Both `sslrootcert` and the `sql_tls_*_file` options are read once, when
-`openvox-ca` opens the database. Connections already open keep working after the
+`vx-cadno` opens the database. Connections already open keep working after the
 database's CA is rotated, but new ones fail, so the connection pool runs down
-gradually rather than all at once. Restart `openvox-ca` whenever the CA
+gradually rather than all at once. Restart `vx-cadno` whenever the CA
 changes; some operators issue database CAs that last only weeks or months.
 
 On the command line, keep the password out of the arguments by putting the DSN
@@ -1034,12 +1034,12 @@ The CA private key lives in the database by default; enable `encrypt_ca_key` or
 pin it to a local file with `ca_key_file`. The configured role creates the
 tables on first run and changes them on later upgrades; see [database rights
 for schema migrations](#database-rights-for-schema-migrations).
-`openvox-ca-ctl setup` / `import` work on the local filesystem only.
+`vx-cadno-ctl setup` / `import` work on the local filesystem only.
 
 ### MySQL / MariaDB backend
 
 Stores all of openvox-ca's state in a MySQL or MariaDB database; multiple
-`openvox-ca` replicas can share it. `mysql` and `mariadb` are accepted as
+`vx-cadno` replicas can share it. `mysql` and `mariadb` are accepted as
 aliases.
 
 ```yaml
@@ -1073,9 +1073,9 @@ enable `encrypt_ca_key` or pin it to a local file with `ca_key_file`. The
 configured user creates the tables on first run and changes them on later
 upgrades; see [database rights for schema
 migrations](#database-rights-for-schema-migrations).
-`openvox-ca-ctl setup` / `import` work on the local filesystem only.
+`vx-cadno-ctl setup` / `import` work on the local filesystem only.
 
-Do not point two independent `openvox-ca` deployments at one MySQL server, even
+Do not point two independent `vx-cadno` deployments at one MySQL server, even
 with separate databases. `GET_LOCK` names are scoped to the server instance
 rather than to a schema, so both deployments take the same lock names and
 serialise against each other. (Multiple replicas of *one* deployment sharing a
@@ -1085,7 +1085,7 @@ share a *database* with another application that uses `pg_advisory_lock`.
 
 ### Database rights for schema migrations
 
-`openvox-ca` creates its tables on first run, and every later start runs any
+`vx-cadno` creates its tables on first run, and every later start runs any
 schema migrations a release adds before it serves, one replica at a time. So
 the role it connects as needs more than the rights to read and write rows:
 
@@ -1158,7 +1158,7 @@ A PostgreSQL or MySQL DSN usually carries the database password, and that
 password fronts the store holding the CA key. Do not pass it with
 `--sql-dsn`. Every local user can read a process's command line (`ps`,
 `/proc/<pid>/cmdline`), and in Kubernetes anyone who can `get pods` can read it
-too. In the default topology `openvox-ca` also re-executes itself for the
+too. In the default topology `vx-cadno` also re-executes itself for the
 signer and the frontend with the same arguments, so the password is on show in
 three processes. It logs a warning at startup when `--sql-dsn` carries one.
 
@@ -1166,11 +1166,11 @@ Use one of these instead:
 
 - **`sql_dsn_file` / `--sql-dsn-file` / `VX_CADNO_SQL_DSN_FILE`**: the path to
   a file whose first line is the DSN. Surrounding whitespace is trimmed. Make
-  it readable by the account `openvox-ca` runs as and nobody else: under the
+  it readable by the account `vx-cadno` runs as and nobody else: under the
   shipped systemd unit that is `root:puppet` with mode `0640`, as
   [running under systemd](systemd.md) sets up the config file. In
-  Kubernetes, mount the Secret as a file. The file is read when `openvox-ca`
-  opens the database, not for each connection, so restart `openvox-ca` after
+  Kubernetes, mount the Secret as a file. The file is read when `vx-cadno`
+  opens the database, not for each connection, so restart `vx-cadno` after
   changing the password.
 - **`sql_dsn`** in the config file, which should then be readable by the
   same account only, as above.
@@ -1181,7 +1181,7 @@ Use one of these instead:
 file, environment or command line each comes from. Setting both is refused at
 startup rather than one silently overriding the other.
 
-`openvox-ca-ctl migrate` reads `sql_dsn_file` from its `--source-config` and
+`vx-cadno-ctl migrate` reads `sql_dsn_file` from its `--source-config` and
 `--dest-config` files in the same way.
 
 ### SQL environment variables
@@ -1277,26 +1277,26 @@ ca_key_file:  /etc/openvox-ca/secrets/ca_key.pem
 
 ### Behaviour
 
-- On **first start** with no existing CA, `openvox-ca` bootstraps a new CA
+- On **first start** with no existing CA, `vx-cadno` bootstraps a new CA
   and writes the cert/key to the configured local paths (not the backend).
 - A populated `ca_key_file` with **no** CA certificate is refused rather than
-  bootstrapped over. That state is what `openvox-ca csr --create-key` leaves
+  bootstrapped over. That state is what `vx-cadno csr --create-key` leaves
   behind while a parent signs the request, and also what a partial restore or an
   interrupted bootstrap looks like; overwriting the key would orphan every
   certificate issued under it, and would destroy the key an outstanding signing
   request is bound to. The startup error names the three ways out: install the
-  signed chain with `openvox-ca import-ca-cert`, restore the certificate, or
+  signed chain with `vx-cadno import-ca-cert`, restore the certificate, or
   remove the orphaned key. See
   [offline subcommands on the server binary](operator-cli.md#offline-subcommands-on-the-server-binary),
   and [removing an orphaned CA key](#removing-an-orphaned-ca-key) below for how
   to do the last of those on each backend.
 - On subsequent starts, the cert and key are loaded from the local paths.
-- `openvox-ca` writes the cert at mode `0644` and the key at mode `0600`
+- `vx-cadno` writes the cert at mode `0644` and the key at mode `0600`
   atomically (temp-file + rename). If you supply pre-existing files, they are
   read as-is, and overwritten only when you replace the CA certificate or key
-  through this configuration: `openvox-ca import-ca-cert --force` (the
-  certificate only) or an `openvox-ca-ctl migrate` into it.
-  `openvox-ca-ctl import` writes into its own `--cadir` and never reaches these
+  through this configuration: `vx-cadno import-ca-cert --force` (the
+  certificate only) or a `vx-cadno-ctl migrate` into it.
+  `vx-cadno-ctl import` writes into its own `--cadir` and never reaches these
   paths.
 - A supplied `ca_key_file` is checked at startup on **every** backend, like any
   other file holding key material: world access refuses startup, group access is
@@ -1321,8 +1321,8 @@ see [Behaviour](#behaviour) above. If the key really is orphaned (no signing
 request is outstanding and no certificate is coming), removing it lets
 openvox-ca bootstrap a new CA. **This retires the CA:** every certificate
 already issued stops verifying, and every agent must be re-enrolled. There is no
-`openvox-ca-ctl` command for it precisely because it is not an operation to
-perform casually. Take a backup and stop openvox-ca first.
+`vx-cadno-ctl` command for it precisely because it is not an operation to
+perform casually. Take a backup and stop vx-cadno first.
 
 Where the key lives depends on the backend. Note the physical names differ from
 the logical key `ca_key`:
@@ -1350,16 +1350,16 @@ Transit slot counts as present however empty the backend is. Three routes exist
 for abandoning a half-finished sub-CA, and only the first two are cheap:
 
 1. **Finish the round trip.** Have the parent sign the outstanding request and
-   install it with `openvox-ca import-ca-cert`. This is the intended path and
+   install it with `vx-cadno import-ca-cert`. This is the intended path and
    costs nothing.
-2. **Have any CA you control sign the outstanding request.** `openvox-ca csr`
+2. **Have any CA you control sign the outstanding request.** `vx-cadno csr`
    emits a PKCS#10 request bound to the Transit key; a throwaway root made with
    `openssl` or `bao pki` can sign it, and `import-ca-cert` accepts the result
    (a lone self-signed CA is a valid bundle). This satisfies the startup check
    without touching the key. Note that *self*-signing a certificate for a
    non-exportable Transit key is not one of the options: it would mean signing a
    TBSCertificate with the Transit key and assembling the DER by hand, and
-   neither `openvox-ca` nor `openvox-ca-ctl` will do that.
+   neither `vx-cadno` nor `vx-cadno-ctl` will do that.
 3. **Delete the Transit key**, which requires `deletion_allowed` on it, and let
    openvox-ca bootstrap a new CA. Irreversible, and it retires the CA as above.
 
@@ -1370,7 +1370,7 @@ working CA certificate.
 
 ## Migrating between backends
 
-`openvox-ca-ctl migrate` copies an entire store from one backend to another. Any
+`vx-cadno-ctl migrate` copies an entire store from one backend to another. Any
 pair can be combined:
 
 - import an existing filesystem store into a database
@@ -1380,19 +1380,19 @@ pair can be combined:
 - export a database back to a plain directory of files (`postgres` →
   `filesystem`), e.g. for an offline backup or to revert to a single-node setup.
 
-Both ends are described by ordinary `openvox-ca` config files — the same YAML the
+Both ends are described by ordinary `vx-cadno` config files — the same YAML the
 server reads, checked the same way: `migrate` accepts every server setting, and
 refuses a key the server would refuse, naming the file and the key.
 `--source-config` is read from; `--dest-config` is written to.
 
 ```bash
 # Import a filesystem store into PostgreSQL.
-openvox-ca-ctl migrate \
+vx-cadno-ctl migrate \
   --source-config /etc/openvox-ca/filesystem.yaml \
   --dest-config   /etc/openvox-ca/postgres.yaml
 
 # Export it back out to a directory of files.
-openvox-ca-ctl migrate \
+vx-cadno-ctl migrate \
   --source-config /etc/openvox-ca/postgres.yaml \
   --dest-config   /etc/openvox-ca/filesystem.yaml
 ```
@@ -1424,7 +1424,7 @@ remote backend they stay put across a migration. The `ca_cert_file` /
 
 Notes:
 
-- **Stop the server first**, on both ends. Run `migrate` while no `openvox-ca`
+- **Stop the server first**, on both ends. Run `migrate` while no `vx-cadno`
   is serving either backend, so the copy sees a consistent snapshot. On a
   backend that supports a single running instance it does not race one that
   is, and does not wait for one either: it is refused at once, naming the
@@ -1447,7 +1447,7 @@ Notes:
   its own stored value before touching the destination. It refuses a source
   that does not verify: one whose inventory does not match the value, one with
   an HMAC key but no value or a value but no key, and one whose key is the
-  wrong length. Run [`openvox-ca
+  wrong length. Run [`vx-cadno
   rebuild-inventory-hmac`](operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity)
   with the source's configuration to see its state, or pass
   `--allow-unverified-source` to migrate it as it stands, which makes the
@@ -1490,7 +1490,7 @@ Notes:
 | Second instance, same store | refused (`flock`) | refused (`flock`) | supported | supported | supported |
 | Drop-in for OpenVox/Puppet Server CA | yes | no (key paths change) | no (key paths change) | no (key paths change) | no (key paths change) |
 
-> **If you publish an upstream CRL chain**, note that `openvox-ca-ctl import`
+> **If you publish an upstream CRL chain**, note that `vx-cadno-ctl import`
 > writes to a local filesystem directory only, and on `filesystem` too it takes
 > the instance lock, so it refuses to run beside a server. On every backend,
 > then — and on any backend under `ca_key_provider: openbao` — the
@@ -1506,7 +1506,7 @@ Notes:
 Use `filesystem` for single-node installs or migrating from an OpenVox/Puppet
 Server CA. Use `sqlite` for a single-node install that prefers one database file
 over a cadir tree (e.g. simpler backups). Use `postgres` or `mysql` when you
-want multiple `openvox-ca` replicas backed by a database you already operate.
+want multiple `vx-cadno` replicas backed by a database you already operate.
 Use `etcd` when you need multiple replicas and want the strongest cross-node
 guarantees. Use `redis`/`valkey` when you already run Redis/Valkey and are
 willing to accept the narrower failover window in exchange for reusing existing

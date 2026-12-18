@@ -346,7 +346,7 @@ var ErrSerialStateUnknown = errors.New("cannot determine whether the serial is t
 // "deliberately not withCRLLockCounted" and justify it on exactly that
 // distinction -- they are best-effort revocations inside an operation that has
 // already succeeded, so a contended lock there is not a revocation that did not
-// happen. This one is: it is the openvox-ca-ctl revoke --serial path, and the
+// happen. This one is: it is the vx-cadno-ctl revoke --serial path, and the
 // only way to retire a superseded certificate, which docs/api.md sends the
 // operator here to do. A lock it could not take must move crl_update_failures
 // rather than reaching a log line and nothing else.
@@ -407,7 +407,7 @@ func (c *CA) revokeSerialCheckedLocked(ctx context.Context, serial string, force
 				return fmt.Errorf("%w: the certificate stored for %s could not be read, so it cannot be "+
 					"shown that serial %s is not the one in use; retry once storage is healthy, or repeat "+
 					"the request with force set to revoke it without that check "+
-					"(openvox-ca-ctl: --force). See the server log for the cause",
+					"(vx-cadno-ctl: --force). See the server log for the cause",
 					ErrSerialStateUnknown, subject, serial)
 			}
 			slog.Warn("Revoking by serial without confirming the stored certificate",
@@ -418,7 +418,7 @@ func (c *CA) revokeSerialCheckedLocked(ctx context.Context, serial string, force
 		// printed by the CLI, so the remedy is named as an operation first.
 		return fmt.Errorf("%w: %s is the certificate stored for %s; revoke that subject by name "+
 			"instead, or repeat the request with force set to revoke it by serial anyway "+
-			"(openvox-ca-ctl: --certname %s, or --force)",
+			"(vx-cadno-ctl: --certname %s, or --force)",
 			ErrSerialIsCurrent, serial, subject, subject)
 	case live == serial:
 		slog.Warn("Revoking the certificate currently stored for a subject, by serial and forced",

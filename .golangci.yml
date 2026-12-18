@@ -33,7 +33,7 @@ linters:
         # the attribute key, the attribute value, group attributes and slice
         # elements alike. Escaping is why a newline in a certname cannot forge a
         # second log entry here, and it is a property of the *logger*, not of
-        # the call sites. cmd/openvox-ca/main_test.go pins that slog escapes;
+        # the call sites. cmd/vx-cadno/main_test.go pins that slog escapes;
         # this rule is about what else might end up doing the logging.
         #
         # What it enforces, precisely: no *enumerated* logging library may be

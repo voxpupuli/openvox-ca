@@ -1,11 +1,11 @@
 # Running under systemd
 
-`openvox-ca` speaks the systemd notification protocol ([`sd_notify(3)`](https://www.freedesktop.org/software/systemd/man/sd_notify.html)), so a unit can be `Type=notify` rather than `Type=simple`. That gives you four things:
+`vx-cadno` speaks the systemd notification protocol ([`sd_notify(3)`](https://www.freedesktop.org/software/systemd/man/sd_notify.html)), so a unit can be `Type=notify` rather than `Type=simple`. That gives you four things:
 
 - **`systemctl start` blocks until openvox-ca is actually serving** — storage reachable, CA certificate and key loaded (bootstrapped on a first run), listener accepting. Units ordered `After=openvox-ca.service` no longer race a cold start.
 - **`systemctl status` says what openvox-ca is doing**, both during startup and while it runs.
 - **`systemctl reload` re-reads the TLS keypair and the admin allow list** without dropping connections.
-- **An optional watchdog** restarts openvox-ca if it has stopped making progress.
+- **An optional watchdog** restarts vx-cadno if it has stopped making progress.
 
 None of it needs configuration. The protocol is driven entirely by `$NOTIFY_SOCKET`, which systemd sets; without it every notification is a no-op, so the same binary behaves normally under a shell, another supervisor, or in a container.
 
@@ -20,7 +20,7 @@ Download, verify and extract a tarball as the README describes, then, from the e
 ```console
 $ getent group puppet >/dev/null || sudo groupadd --system puppet
 $ getent passwd puppet >/dev/null || sudo useradd --system --gid puppet --home-dir /etc/puppetlabs/puppet --shell /usr/sbin/nologin puppet
-$ sudo install -m 0755 openvox-ca openvox-ca-ctl /usr/local/bin/
+$ sudo install -m 0755 vx-cadno vx-cadno-ctl /usr/local/bin/
 $ sudo install -m 0644 openvox-ca.service /etc/systemd/system/
 $ sudo install -d -m 0755 /etc/openvox-ca
 $ sudoedit /etc/openvox-ca/config.yaml   # your own file; see configuration.md
@@ -34,7 +34,7 @@ The first two lines create the `puppet` account only where it does not exist yet
 
 The configuration file is yours to write — it is not in the tarball — and [configuring the server](configuration.md#config-file) has a worked example. Make it **0640 root:puppet**, because it can hold credentials — `etcd_password`, `redis_password`, `redis_sentinel_password`, or a `sql_dsn` with a password in it — and the service only needs to read it. The server auto-detects that path, so the unit passes no `--config` and `VX_CADNO_CONFIG` still works in a drop-in.
 
-The unit as rendered for a tarball expects the binary at `/usr/local/bin/openvox-ca` (the packages' copy names `/usr/bin`) and its configuration at `/etc/openvox-ca/config.yaml`. See [configuring the server](configuration.md). It also reads `/etc/sysconfig/openvox-ca` if that exists; nothing creates it on a tarball install, but a variable set there outranks the same variable set with `Environment=` in a drop-in (see [the environment file on EL](#the-environment-file-on-el)).
+The unit as rendered for a tarball expects the binary at `/usr/local/bin/vx-cadno` (the packages' copy names `/usr/bin`) and its configuration at `/etc/openvox-ca/config.yaml`. See [configuring the server](configuration.md). It also reads `/etc/sysconfig/openvox-ca` if that exists; nothing creates it on a tarball install, but a variable set there outranks the same variable set with `Environment=` in a drop-in (see [the environment file on EL](#the-environment-file-on-el)).
 
 **Set `cadir` to `/etc/puppetlabs/puppet/ssl/ca`**, which is the one writable path the unit grants (`ReadWritePaths=`), or openvox-ca will not be able to write: `ProtectSystem=strict` makes the rest of the filesystem read-only, and on the filesystem backend openvox-ca has to write a signed certificate, a serial and a CRL. It is also the Clojure CA's own layout, so a CA directory migrated from OpenVox/Puppet Server is already there. To use a different directory, make it writable too — see [using a different CA directory](#using-a-different-ca-directory). If OpenVox Server's CA may take that directory back, openvox-ca must run as OpenVox Server's user, which the shipped unit already does (`User=puppet`); see [sharing the cadir with OpenVox Server](storage-backends.md#sharing-the-cadir-with-openvox-server).
 
@@ -54,7 +54,7 @@ and in each, add:
 ReadWritePaths=/srv/openvox-ca
 ```
 
-A drop-in survives an upgrade; an edit does not. The packages install their units under `/usr/lib/systemd/system`, and every package upgrade replaces those files — so an edited `ReadWritePaths=` is reverted, the upgrade restarts the running openvox-ca, and it comes back unable to write its own store, with the upgrade itself reporting success. The same applies to a tarball's unit the next time you install a newer one over it. `ReadWritePaths=` in a drop-in adds to the unit's own rather than replacing it, so nothing else needs restating.
+A drop-in survives an upgrade; an edit does not. The packages install their units under `/usr/lib/systemd/system`, and every package upgrade replaces those files — so an edited `ReadWritePaths=` is reverted, the upgrade restarts the running vx-cadno, and it comes back unable to write its own store, with the upgrade itself reporting success. The same applies to a tarball's unit the next time you install a newer one over it. `ReadWritePaths=` in a drop-in adds to the unit's own rather than replacing it, so nothing else needs restating.
 
 On a packaged install it is **both** units: the provisioning oneshot writes into `cadir` as well, under its own `ProtectSystem=strict`.
 
@@ -89,7 +89,7 @@ Type=notify
 NotifyAccess=all
 ```
 
-`NotifyAccess=all` is required, not optional hardening slack. In the default deployment `openvox-ca` runs as three processes — a launcher supervising an isolated signer that holds the CA key, and a frontend that serves the API (`--single-process` collapses them; see [CA key security](ca-key-security.md#process-isolation)) — and readiness is reported by the **frontend child**, because only it knows when the listener is accepting. systemd's default (`NotifyAccess=main`) accepts notifications only from the launcher, silently discards the frontend's, and the start job then fails on `TimeoutStartSec`.
+`NotifyAccess=all` is required, not optional hardening slack. In the default deployment `vx-cadno` runs as three processes — a launcher supervising an isolated signer that holds the CA key, and a frontend that serves the API (`--single-process` collapses them; see [CA key security](ca-key-security.md#process-isolation)) — and readiness is reported by the **frontend child**, because only it knows when the listener is accepting. systemd's default (`NotifyAccess=main`) accepts notifications only from the launcher, silently discards the frontend's, and the start job then fails on `TimeoutStartSec`.
 
 The notification socket is withheld from the signer process, so it never notifies in normal operation. Treat that as hygiene rather than as an access control: `NotifyAccess=all` authorises every process in the unit's cgroup, and the socket path is well known, so the isolation is defence in depth — the residual cost of the multi-process design.
 
@@ -195,7 +195,7 @@ Status: "Shutting down: draining connections (up to 25s)"
 
 ## Memory budget
 
-`openvox-ca` runs as three processes under this unit, and `GOMEMLIMIT` is a
+`vx-cadno` runs as three processes under this unit, and `GOMEMLIMIT` is a
 per-process knob, so the launcher treats one budget as belonging to the **whole
 tree** and divides it between itself, the isolated signer and the frontend. A
 `GOMEMLIMIT` set in the unit environment therefore caps the tree, not each
@@ -228,11 +228,11 @@ See [configuration](configuration.md#memory-budget).
 
 ## Hardening
 
-The shipped unit runs openvox-ca as the `puppet` user with `ProtectSystem=strict`, an empty capability set (the API port — 8140 by default, 8141 in the packages — and the exporter's 9140 are all unprivileged), and a `@system-service` syscall filter. `RestrictAddressFamilies` includes `AF_UNIX`, which is needed for both the notification socket and the launcher's socketpair to the isolated signer.
+The shipped unit runs vx-cadno as the `puppet` user with `ProtectSystem=strict`, an empty capability set (the API port — 8140 by default, 8141 in the packages — and the exporter's 9140 are all unprivileged), and a `@system-service` syscall filter. `RestrictAddressFamilies` includes `AF_UNIX`, which is needed for both the notification socket and the launcher's socketpair to the isolated signer.
 
 `LimitCORE=0` is deliberate and worth keeping: the signer holds the decrypted CA private key in memory for its whole life, so a core dump would write that key to `/var/lib/systemd/coredump` — undoing [key encryption at rest](ca-key-security.md) for anything that ships crash dumps off the host.
 
-The service also sets `MemoryDenyWriteExecute=yes` and `UMask=0077`, and on a packaged install so does the first-boot oneshot. The first changes nothing you can observe, because Go needs no memory that is both writable and executable. The second masks group and world bits from the mode anything is created with. Apart from the lock files, the files in [file permissions](configuration.md#file-permissions) keep their modes, because most get theirs set after creation, where a umask does not reach, and the rest are `0600` already. What changes is the directories `openvox-ca` creates under the CA directory, `0700` rather than `0750`, and an SQLite database with its sidecars and the lock files under `locks/` (or, on SQLite, `.<database>.locks/`), `0600` rather than the `0640` systemd's default umask gives. The CA directory itself exists before the service starts — the package or you created it — and keeps its mode. `openvox-ca-ctl` and the offline subcommands you run yourself are outside the unit, under your shell's umask; the oneshot's own `openvox-ca-ctl setup` and `openvox-ca generate` run under its `UMask=0077`.
+The service also sets `MemoryDenyWriteExecute=yes` and `UMask=0077`, and on a packaged install so does the first-boot oneshot. The first changes nothing you can observe, because Go needs no memory that is both writable and executable. The second masks group and world bits from the mode anything is created with. Apart from the lock files, the files in [file permissions](configuration.md#file-permissions) keep their modes, because most get theirs set after creation, where a umask does not reach, and the rest are `0600` already. What changes is the directories `vx-cadno` creates under the CA directory, `0700` rather than `0750`, and an SQLite database with its sidecars and the lock files under `locks/` (or, on SQLite, `.<database>.locks/`), `0600` rather than the `0640` systemd's default umask gives. The CA directory itself exists before the service starts — the package or you created it — and keeps its mode. `vx-cadno-ctl` and the offline subcommands you run yourself are outside the unit, under your shell's umask; the oneshot's own `vx-cadno-ctl setup` and `vx-cadno generate` run under its `UMask=0077`.
 
 `ProcSubset=pid` is left off; it is in the unit, commented out. Hiding the system-wide part of `/proc` would cost two things. Go sizes a listener's backlog from `/proc/sys/net/core/somaxconn`, and without it the API and exporter sockets get 128 rather than the host's setting (4096 by default). And the exporter's `process_start_time_seconds` needs the boot time from `/proc/stat`, so that series would disappear without an error.
 
@@ -302,7 +302,7 @@ Every step it takes is guarded on absence, so it **adopts rather than replaces**
 
 Step 5 is what makes the service able to start at all: it binds `0.0.0.0` and refuses plain HTTP on a non-loopback address, so it needs `tls_cert` and `tls_key`. Those name fixed paths because a file shipped in a package cannot know this host's certificate name, and provisioning points them at the credential it just adopted or minted. Re-minting under a corrected name is then a matter of replacing those two links rather than editing configuration — except where an environment file records the name, `/etc/sysconfig/openvox-ca` on [EL](#the-environment-file-on-el) or `/etc/default/openvox-ca` on [Debian](#the-debconf-question-and-etcdefault-on-debian), where it has to change too. `/etc/openvox-ca/ctl.yaml` names it as well: delete it with the old links and provisioning writes a fresh one. Like every other step it is guarded on absence, so pointing `tls_cert` at your own certificate keeps it.
 
-Step 3 is the one that can stop rather than warn, and it does so in three cases. If **one half of a credential** is present — a certificate with no key, or the reverse — it refuses to guess and says which file to move aside. If the binary has **no `generate` subcommand** it stops too, because a build that cannot mint leaves the service with no certificate to serve and `openvox-ca` refuses to start without TLS on a non-loopback address; failing here names the cause, where failing at the service would only report that TLS is not configured.
+Step 3 is the one that can stop rather than warn, and it does so in three cases. If **one half of a credential** is present — a certificate with no key, or the reverse — it refuses to guess and says which file to move aside. If the binary has **no `generate` subcommand** it stops too, because a build that cannot mint leaves the service with no certificate to serve and `vx-cadno` refuses to start without TLS on a non-loopback address; failing here names the cause, where failing at the service would only report that TLS is not configured.
 
 The third is the one that bites a host you are adding openvox-ca to rather than building from nothing: **a complete credential for `$NAME` already exists, but this run created the CA**. That is the ordinary state of a machine already enrolled with an estate's CA — an agent certificate under `certs/`, signed by a CA elsewhere, and no local CA directory. Serving it from a CA that did not issue it would fail verification for every client, so provisioning stops and offers the choice it cannot make for you: point `cadir` at the estate's existing CA (and [grant that directory to both units](#using-a-different-ca-directory)), or move the credential aside and let openvox-ca mint one from the new CA.
 
@@ -318,7 +318,7 @@ It re-runs after the CA directory is wiped **on the next boot, or on an explicit
 
 **That `Requires=` edge runs both ways.** Stopping or restarting the oneshot stops or restarts `openvox-ca` with it, so `systemctl stop openvox-ca-first-boot` on a unit that has visibly finished its job takes openvox-ca down.
 
-**The mint step prints a warning, and on a first boot it is expected.** `openvox-ca generate` reports that the `filesystem` backend coordinates no writes across processes and says to stop the server before running it. That is the right warning in general and it is why this unit is ordered `Before=openvox-ca.service`: at the moment it runs there is no server to stop. Seeing it in `journalctl -u openvox-ca-first-boot` after a first boot is not a fault. Seeing it after starting the oneshot by hand while openvox-ca is **running** is — stop the service first.
+**The mint step prints a warning, and on a first boot it is expected.** `vx-cadno generate` reports that the `filesystem` backend coordinates no writes across processes and says to stop the server before running it. That is the right warning in general and it is why this unit is ordered `Before=openvox-ca.service`: at the moment it runs there is no server to stop. Seeing it in `journalctl -u openvox-ca-first-boot` after a first boot is not a fault. Seeing it after starting the oneshot by hand while openvox-ca is **running** is — stop the service first.
 
 **Installing takes ownership of the CA directory, and of the ssl root only when nothing else lives there.** The postinstall always gives `puppet:puppet` the CA directory `ssl/ca`. It gives it the ssl root `/etc/puppetlabs/puppet/ssl` only when every entry already in it is owned by `puppet` — and otherwise leaves the root as it is and prints a warning naming what it found. Never recursively, and never following symlinks.
 
@@ -340,7 +340,7 @@ It is set in the configuration file rather than as `--port` in the unit or `VX_C
 
 ### The CLI's configuration, ctl.yaml
 
-Provisioning also writes `/etc/openvox-ca/ctl.yaml`, so that `openvox-ca-ctl` on this host reaches the local openvox-ca with no flags:
+Provisioning also writes `/etc/openvox-ca/ctl.yaml`, so that `vx-cadno-ctl` on this host reaches the local openvox-ca with no flags:
 
 ```yaml
 server_url: https://ca.example.com:8141
@@ -351,7 +351,7 @@ client_key: /etc/puppetlabs/puppet/ssl/private_keys/openvox-ca-server.pem
 
 Without it the CLI uses its built-in `https://localhost:8140`, which is wrong three ways on a packaged host: the packages listen on 8141, the serving certificate is issued for this host's name rather than `localhost`, and the CA that issued it is in no system trust store.
 
-The name is the one the serving certificate was issued for, so it has to resolve to this host. The port is the one the service will listen on, resolved as the server resolves it: `VX_CADNO_PORT` from the environment file, then `VX_CADNO_PORT` from an `Environment=` line in a drop-in for `openvox-ca.service`, which it asks systemd for, then `port` from `config.yaml`, and `8140` if none of them sets one. Where it cannot know the port it writes no file at all, with a warning, rather than guess: a `port` it cannot read as a plain number, a drop-in that points the service at another configuration file with `VX_CADNO_CONFIG`, or a host where systemd cannot be asked. Two routes are not seen, as for [the environment file on EL](#the-environment-file-on-el): a drop-in's own `EnvironmentFile=`, and an `ExecStart=` override passing `--port` or `--config`. If you set the port either way, write `ctl.yaml` yourself. The client certificate is this host's node certificate, through the same serving-credential links the server uses, so it can sign, revoke and clean for as long as the admin allow-list names it — which provisioning arranges on a default install, on [EL](#the-environment-file-on-el) and on [Debian](#the-debconf-question-and-etcdefault-on-debian). Its key is readable by `puppet` and root only, so run the CLI as root: `sudo openvox-ca-ctl list`.
+The name is the one the serving certificate was issued for, so it has to resolve to this host. The port is the one the service will listen on, resolved as the server resolves it: `VX_CADNO_PORT` from the environment file, then `VX_CADNO_PORT` from an `Environment=` line in a drop-in for `openvox-ca.service`, which it asks systemd for, then `port` from `config.yaml`, and `8140` if none of them sets one. Where it cannot know the port it writes no file at all, with a warning, rather than guess: a `port` it cannot read as a plain number, a drop-in that points the service at another configuration file with `VX_CADNO_CONFIG`, or a host where systemd cannot be asked. Two routes are not seen, as for [the environment file on EL](#the-environment-file-on-el): a drop-in's own `EnvironmentFile=`, and an `ExecStart=` override passing `--port` or `--config`. If you set the port either way, write `ctl.yaml` yourself. The client certificate is this host's node certificate, through the same serving-credential links the server uses, so it can sign, revoke and clean for as long as the admin allow-list names it — which provisioning arranges on a default install, on [EL](#the-environment-file-on-el) and on [Debian](#the-debconf-question-and-etcdefault-on-debian). Its key is readable by `puppet` and root only, so run the CLI as root: `sudo vx-cadno-ctl list`.
 
 **It is written on the run that links the serving credential, by the same rule as the environment file:** not for a fallback name, and not when something else already occupies `certs/openvox-ca-server.pem`. A file already at the path is left alone, so one you write before the first start is yours. It is never rewritten. Delete it, and the next run that relinks the serving credential — a re-mint — writes a fresh one, which is what a re-mint under a different name needs. Flags and `VX_CADNO_CTL_*` variables outrank it, as they outrank any configuration file the CLI reads.
 
@@ -416,7 +416,7 @@ The consequence worth knowing is the other one: **removing the package does not 
 
 **On Debian, `apt purge` asks whether to delete the CA key, certificate and issuance records**, at high priority and defaulting to no: `openvox-ca/purge_ca_data`, the shape `mariadb-server` uses for its databases. The data is irreplaceable and the package cannot know whether you mean it, so a purge nobody answers — non-interactive, or with nothing preseeded — keeps it. Answer yes, or preseed `openvox-ca openvox-ca/purge_ca_data boolean true`, and the purge removes `/etc/puppetlabs/puppet/ssl/ca` and the links provisioning made to it — `certs/ca.pem`, `crl.pem` and the two `openvox-ca-server.pem` serving-credential links, each only if it is still the link provisioning would have made — and the unresolved-certname marker. It removes nothing else from the ssl tree, which may belong to openvox-agent or OpenVox Server, and it removes the default CA directory only: by the time a purge asks, dpkg has already removed the `config.yaml` that could have named another. Either way a purge removes `/etc/default/openvox-ca`, `/etc/openvox-ca/ctl.yaml` and the debconf answers. Because it also makes dpkg forget the package, a later install onto a CA the purge kept is [treated as a takeover](#installing-from-a-package) and needs `systemctl enable --now openvox-ca`. The EL package never offers this; on EL, removing a CA is always the command above.
 
-**An upgrade restarts a running openvox-ca**, so the new binary is the one
+**An upgrade restarts a running vx-cadno**, so the new binary is the one
 serving rather than the old process continuing on the superseded image — an
 upgrade that silently does not take effect is the wrong default for a service
 whose fixes are certificate-handling ones. On EL the postinstall issues
@@ -430,26 +430,26 @@ The one file an upgrade will not overwrite is `/etc/openvox-ca/config.yaml`: it 
 
 ### One instance per CA directory
 
-The packages configure the `filesystem` storage backend, and first-boot provisioning **supports that backend only** — see [configuring another backend](#configuring-another-backend) below. It coordinates no writes between hosts and cannot append to its inventory atomically. **Exactly one `openvox-ca` may run against a given CA directory.** Running two — on one host or two — can leave an integrity record covering a state that never existed, after which the server refuses to start.
+The packages configure the `filesystem` storage backend, and first-boot provisioning **supports that backend only** — see [configuring another backend](#configuring-another-backend) below. It coordinates no writes between hosts and cannot append to its inventory atomically. **Exactly one `vx-cadno` may run against a given CA directory.** Running two — on one host or two — can leave an integrity record covering a state that never existed, after which the server refuses to start.
 
 That is also why provisioning is ordered before the service rather than beside it: the oneshot writes to storage directly, and doing so while a server is running would make it the second writer. Only a backend that reports distributed locking may run more than one instance; see [configuring the server](configuration.md).
 
 ### Configuring another backend
 
-[The storage backends](storage-backends.md) are configured in the same `/etc/openvox-ca/config.yaml` the packages ship, so its examples apply to a packaged install — **except that provisioning refuses to run against any of them.** `openvox-ca-ctl setup` is filesystem-only, while `openvox-ca generate` mints through whatever backend the configuration names, so bootstrapping here would write one CA to disk while the service reads another from the store, and then point `certs/ca.pem` — where every agent on this host reads the CA certificate — at the wrong one.
+[The storage backends](storage-backends.md) are configured in the same `/etc/openvox-ca/config.yaml` the packages ship, so its examples apply to a packaged install — **except that provisioning refuses to run against any of them.** `vx-cadno-ctl setup` is filesystem-only, while `vx-cadno generate` mints through whatever backend the configuration names, so bootstrapping here would write one CA to disk while the service reads another from the store, and then point `certs/ca.pem` — where every agent on this host reads the CA certificate — at the wrong one.
 
 Because `openvox-ca-first-boot.service` is `RequiredBy=openvox-ca.service`, that refusal stops the service as well. Moving a packaged install to another backend therefore means provisioning it yourself:
 
 ```console
 $ sudo systemctl disable --now openvox-ca-first-boot
-$ sudo openvox-ca-ctl setup       # against your configured backend
+$ sudo vx-cadno-ctl setup       # against your configured backend
 ```
 
 and supplying the credential the shipped configuration names — `certs/openvox-ca-server.pem` and `private_keys/openvox-ca-server.pem` — or pointing `tls_cert` and `tls_key` at your own. Leaving the oneshot enabled blocks the service at the next boot.
 
 On the filesystem backend the oneshot links `certs/ca.pem` and `crl.pem` into the CA directory; on another backend the CA certificate and CRL live in the store, so there is nothing there to link to. To keep those two paths current, configure a [file export](file-export.md) to them: it writes each as a regular file, replacing any link already there, and rewrites it whenever storage changes. It needs a `ReadWritePaths=` drop-in for `/etc/puppetlabs/puppet/ssl`, best paired with `ReadOnlyPaths=-/etc/puppetlabs/puppet/ssl/private_keys` so the keys under it stay read-only; [file export](file-export.md#under-systemd) has the drop-in and the one case where the second line must go.
 
-Every spelling of the filesystem backend that `openvox-ca` itself accepts — `filesystem`, `file`, `fs`, `disk`, `local` — is accepted here too, in any case. Write `storage_backend` the way [provisioning reads it](#using-a-different-ca-directory): at the start of a line, with its value on that line.
+Every spelling of the filesystem backend that `vx-cadno` itself accepts — `filesystem`, `file`, `fs`, `disk`, `local` — is accepted here too, in any case. Write `storage_backend` the way [provisioning reads it](#using-a-different-ca-directory): at the start of a line, with its value on that line.
 
 ### The first-boot enable, and making a disable stick
 

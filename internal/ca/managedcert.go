@@ -1112,7 +1112,7 @@ func (c *CA) reconcileManagedCert(ctx context.Context, m ManagedCert, now time.T
 //
 // So the CA revokes nothing it cannot prove is its to revoke, and the operator
 // gets the serial and the remedy instead. The certificate is not lost: it keeps
-// its inventory row, and `openvox-ca-ctl revoke --serial` addresses it.
+// its inventory row, and `vx-cadno-ctl revoke --serial` addresses it.
 //
 // The check is one-directional, and deliberately so. Renew and AutoRenew also
 // end in issueLeafLocked's unconditional SaveCert, so the holder of a displaced
@@ -1184,7 +1184,7 @@ func (c *CA) warnIfDisplacingUnderSubjectLock(ctx context.Context, subject strin
 	// NIST 800-53: AU-2 (Event Logging), AC-6 (Least Privilege)
 	slog.Warn("A managed certificate is replacing a different certificate stored for its name; "+
 		"the replaced certificate stays valid and is no longer reachable by certname. "+
-		"Retire it with 'openvox-ca-ctl revoke --serial <hex>' if it must go, or give the "+
+		"Retire it with 'vx-cadno-ctl revoke --serial <hex>' if it must go, or give the "+
 		"managed certificate a name of its own",
 		"subject", subject, "displaced_serial", serialHexStr(stored.SerialNumber),
 		"displaced_not_after", stored.NotAfter.UTC().Format(time.RFC3339))
@@ -1399,7 +1399,7 @@ func (c *CA) issueManagedUnderSubjectLock(ctx context.Context, m ManagedCert, re
 		case current != nil:
 			slog.Warn("A managed certificate could not be stored; the predecessor remains in "+
 				"service and by-name revocation will not reach it. Retire it with "+
-				"'openvox-ca-ctl revoke --serial <hex>' if it must go",
+				"'vx-cadno-ctl revoke --serial <hex>' if it must go",
 				"subject", subject, "predecessor_serial", serialHexStr(current.SerialNumber))
 		}
 		return false, fmt.Errorf("writing the material for %s to its store: %w", subject, err)

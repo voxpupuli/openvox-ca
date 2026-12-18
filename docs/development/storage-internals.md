@@ -359,9 +359,9 @@ Lock names, holders, and ordering are documented in
 
 Two properties vary by backend and are not visible from the `Backend` interface
 alone. `StorageService` answers both, because callers that need to know cannot
-determine them for themselves. `openvox-ca generate` uses them to decide
+determine them for themselves. `vx-cadno generate` uses them to decide
 whether it is safe to write to storage a live server is also using, and
-`openvox-ca rebuild-inventory-hmac` uses them to decide whether it can refuse
+`vx-cadno rebuild-inventory-hmac` uses them to decide whether it can refuse
 at all — on a backend that coordinates across hosts the single-instance rule
 does not apply, so it requires an explicit `--replicas-stopped` assertion
 instead. See the `capability-probe` row in
@@ -453,10 +453,10 @@ it in
 [internal/storage/spec.go](../../internal/storage/spec.go)'s
 `NewServiceFromSpec`, and add any backend-specific config fields to
 [internal/config/storage.go](../../internal/config/storage.go)'s `StorageConfig`
-(shared by the server and `openvox-ca-ctl migrate`, and mapped to a
+(shared by the server and `vx-cadno-ctl migrate`, and mapped to a
 `BackendSpec` by `ToBackendSpec`). The `OverlayBackend` wrapper (overlay.go)
 shows how to compose a backend with local-file overrides. A new backend is
-automatically migratable — `openvox-ca-ctl migrate` works against any `Backend`
+automatically migratable — `vx-cadno-ctl migrate` works against any `Backend`
 implementation with no extra code.
 
 ## Tests

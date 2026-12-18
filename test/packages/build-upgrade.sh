@@ -79,14 +79,14 @@ fi
 
 mkdir -p "$src/dist"
 found=0
-for tarball in dist/openvox-ca_"${ver}"_*.tar.gz; do
+for tarball in dist/vx-cadno_"${ver}"_*.tar.gz; do
     [[ -e $tarball ]] || continue
-    variant=${tarball#dist/openvox-ca_"${ver}"_}
-    cp "$tarball" "$src/dist/openvox-ca_${next}_${variant}"
+    variant=${tarball#dist/vx-cadno_"${ver}"_}
+    cp "$tarball" "$src/dist/vx-cadno_${next}_${variant}"
     found=$((found + 1))
 done
 if [[ $found -eq 0 ]]; then
-    printf 'no dist/openvox-ca_%s_*.tar.gz; run mage build:distVariant first\n' "$ver" >&2
+    printf 'no dist/vx-cadno_%s_*.tar.gz; run mage build:distVariant first\n' "$ver" >&2
     exit 1
 fi
 

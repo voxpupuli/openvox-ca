@@ -27,7 +27,7 @@ import (
 )
 
 // StorageConfig is the storage-backend portion of a openvox-ca configuration,
-// shared by the server (cmd/openvox-ca) and the operator CLI (cmd/openvox-ca-ctl)
+// shared by the server (cmd/vx-cadno) and the operator CLI (cmd/vx-cadno-ctl)
 // so that both interpret the same YAML keys identically. The server embeds it
 // inline into its larger config; the migrate command parses two of them, one
 // per backend.

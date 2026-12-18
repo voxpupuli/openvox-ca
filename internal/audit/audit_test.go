@@ -40,7 +40,7 @@ import (
 // the places that name the set to one another: the constants audit.go
 // declares, the table, and every call that emits one. That each emission site
 // carries its event is pinned beside the site: internal/ca's renewal specs,
-// cmd/openvox-ca's generate specs and internal/signer's refusal spec.
+// cmd/vx-cadno's generate specs and internal/signer's refusal spec.
 var _ = Describe("the audit event set", func() {
 	// event is one declared event constant: its identifier and its value.
 	type event struct{ name, value string }

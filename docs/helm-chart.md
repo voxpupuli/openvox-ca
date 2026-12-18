@@ -1124,7 +1124,7 @@ post-install notes say so, and say what to create by hand.
 ## Running under an external root
 
 openvox-ca can sign with an intermediate CA certificate under a parent root,
-using the offline `openvox-ca csr` and `openvox-ca import-ca-cert` subcommands.
+using the offline `vx-cadno csr` and `vx-cadno import-ca-cert` subcommands.
 No chart value enables it.
 
 **Follow [running under an external root CA](openbao-transit.md#running-under-an-external-root-ca).**
@@ -1165,7 +1165,7 @@ section is only that:
   store](storage-backends.md#running-a-second-process-against-a-live-store).
 - **With `ca.existingSecret` the CA certificate is mounted read-only**, so the
   import cannot write it back. That is the `--out` route in the procedure, which
-  cannot be combined with `--force`, and which ends in `openvox-ca-ctl
+  cannot be combined with `--force`, and which ends in `vx-cadno-ctl
   reissue-crl` — an admin API call needing a client certificate whose CN is in
   `puppetServers`. The chart neither mounts one nor documents obtaining one, so
   plan that credential before you start.

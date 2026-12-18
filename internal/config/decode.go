@@ -39,7 +39,7 @@ import (
 // added as a struct field is accepted with no second list to update. Maps
 // (labels, annotations) still take any key, because their keys are data.
 //
-// program names what the keys belong to ("openvox-ca", "openvox-ca-ctl") in
+// program names what the keys belong to ("vx-cadno", "vx-cadno-ctl") in
 // the refusal. The error does not name the file; callers wrap it with the path.
 //
 // An empty or comment-only document is valid and leaves out untouched. A

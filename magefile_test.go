@@ -304,12 +304,12 @@ var _ = Describe("release archive contents", func() {
 	// properties it checked are properties of the manifest and of the archive
 	// writer, neither of which needs a release build to exercise.
 	Describe("distArchiveFiles", func() {
-		files := distArchiveFiles([]string{"openvox-ca", "openvox-ca-ctl"})
+		files := distArchiveFiles([]string{"vx-cadno", "vx-cadno-ctl"})
 
 		It("ships both binaries executable and the unit not", func() {
 			Expect(files).To(Equal([]archiveEntry{
-				{name: "openvox-ca", mode: 0755},
-				{name: "openvox-ca-ctl", mode: 0755},
+				{name: "vx-cadno", mode: 0755},
+				{name: "vx-cadno-ctl", mode: 0755},
 				{name: "openvox-ca.service", mode: 0644},
 			}))
 		})
@@ -327,18 +327,18 @@ var _ = Describe("release archive contents", func() {
 			// Not the mode of the staged file: the release must extract the
 			// same way whatever umask it was built under.
 			srcDir := GinkgoT().TempDir()
-			for _, name := range []string{"openvox-ca", "openvox-ca.service"} {
+			for _, name := range []string{"vx-cadno", "openvox-ca.service"} {
 				Expect(os.WriteFile(filepath.Join(srcDir, name), []byte(name), 0600)).To(Succeed())
 			}
 			archive := filepath.Join(GinkgoT().TempDir(), "out.tar.gz")
 
 			Expect(createTarGz(archive, srcDir, []archiveEntry{
-				{name: "openvox-ca", mode: 0755},
+				{name: "vx-cadno", mode: 0755},
 				{name: "openvox-ca.service", mode: 0644},
 			})).To(Succeed())
 
 			Expect(tarEntries(archive)).To(Equal(map[string]tarEntry{
-				"openvox-ca":         {mode: 0755, body: "openvox-ca"},
+				"vx-cadno":           {mode: 0755, body: "vx-cadno"},
 				"openvox-ca.service": {mode: 0644, body: "openvox-ca.service"},
 			}))
 		})
@@ -1699,9 +1699,9 @@ jobs:
     steps:
       - run: |
           for variant in linux_amd64 linux_arm64 linux_amd64_fips linux_arm64_fips; do
-            ls -- openvox-ca_*_"$variant".tar.gz > /dev/null
-            ls -- openvox-ca_*_"$variant".spdx.json > /dev/null
-            ls -- openvox-ca_*_"$variant".cdx.json > /dev/null
+            ls -- vx-cadno_*_"$variant".tar.gz > /dev/null
+            ls -- vx-cadno_*_"$variant".spdx.json > /dev/null
+            ls -- vx-cadno_*_"$variant".cdx.json > /dev/null
           done
           if [ "$tarballs" -ne 4 ]; then
             exit 1
@@ -2366,11 +2366,11 @@ var _ = Describe("renderUnit", func() {
 	It("renders the repository's own template for both channels", func() {
 		tarball, err := renderUnit(tarballUnitBindir)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(string(tarball)).To(ContainSubstring("ExecStart=" + tarballUnitBindir + "/openvox-ca"))
+		Expect(string(tarball)).To(ContainSubstring("ExecStart=" + tarballUnitBindir + "/vx-cadno"))
 
 		pkg, err := renderUnit(packageUnitBindir)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(string(pkg)).To(ContainSubstring("ExecStart=" + packageUnitBindir + "/openvox-ca"))
+		Expect(string(pkg)).To(ContainSubstring("ExecStart=" + packageUnitBindir + "/vx-cadno"))
 	})
 
 	It("leaves no placeholder behind in either rendering", func() {
@@ -3333,15 +3333,15 @@ var _ = Describe("packaging helpers", func() {
 				Expect(f.Close()).To(Succeed())
 
 				dest := GinkgoT().TempDir()
-				err = extractTarGz(archive, dest, []string{"openvox-ca"})
+				err = extractTarGz(archive, dest, []string{"vx-cadno"})
 				Expect(err).To(MatchError(ContainSubstring("is not a plain filename")))
 
 				// And nothing was written outside the destination.
-				Expect(filepath.Join(filepath.Dir(dest), "openvox-ca")).NotTo(BeAnExistingFile())
+				Expect(filepath.Join(filepath.Dir(dest), "vx-cadno")).NotTo(BeAnExistingFile())
 			},
-			Entry("a traversing name", "../../openvox-ca"),
-			Entry("an absolute name", "/openvox-ca"),
-			Entry("a name in a subdirectory", "sub/openvox-ca"),
+			Entry("a traversing name", "../../vx-cadno"),
+			Entry("an absolute name", "/vx-cadno"),
+			Entry("a name in a subdirectory", "sub/vx-cadno"),
 		)
 		var archive string
 
@@ -3349,20 +3349,20 @@ var _ = Describe("packaging helpers", func() {
 			dir := GinkgoT().TempDir()
 			src := filepath.Join(dir, "src")
 			Expect(os.MkdirAll(src, 0o755)).To(Succeed())
-			for _, name := range []string{"openvox-ca", "openvox-ca-ctl", "openvox-ca.service"} {
+			for _, name := range []string{"vx-cadno", "vx-cadno-ctl", "openvox-ca.service"} {
 				Expect(os.WriteFile(filepath.Join(src, name), []byte(name), 0o644)).To(Succeed())
 			}
 			archive = filepath.Join(dir, "a.tar.gz")
 			Expect(createTarGz(archive, src, []archiveEntry{
-				{name: "openvox-ca", mode: 0o755},
-				{name: "openvox-ca-ctl", mode: 0o755},
+				{name: "vx-cadno", mode: 0o755},
+				{name: "vx-cadno-ctl", mode: 0o755},
 				{name: "openvox-ca.service", mode: 0o644},
 			})).To(Succeed())
 		})
 
 		It("extracts only the entries asked for", func() {
 			dest := GinkgoT().TempDir()
-			Expect(extractTarGz(archive, dest, []string{"openvox-ca", "openvox-ca-ctl"})).To(Succeed())
+			Expect(extractTarGz(archive, dest, []string{"vx-cadno", "vx-cadno-ctl"})).To(Succeed())
 
 			entries, err := os.ReadDir(dest)
 			Expect(err).NotTo(HaveOccurred())
@@ -3370,7 +3370,7 @@ var _ = Describe("packaging helpers", func() {
 			for _, e := range entries {
 				names = append(names, e.Name())
 			}
-			Expect(names).To(ConsistOf("openvox-ca", "openvox-ca-ctl"))
+			Expect(names).To(ConsistOf("vx-cadno", "vx-cadno-ctl"))
 		})
 
 		// The guard whose whole purpose is that a package cannot ship a
@@ -3390,7 +3390,7 @@ var _ = Describe("packaging helpers", func() {
 				// Under one of the names the caller asks for: the guard has to
 				// fire on a wanted entry, not merely on some entry.
 				Expect(tw.WriteHeader(&tar.Header{
-					Name:     "openvox-ca",
+					Name:     "vx-cadno",
 					Typeflag: flag,
 					Linkname: linkname,
 					Mode:     0o755,
@@ -3400,14 +3400,14 @@ var _ = Describe("packaging helpers", func() {
 				Expect(f.Close()).To(Succeed())
 
 				dest := GinkgoT().TempDir()
-				err = extractTarGz(archive, dest, []string{"openvox-ca"})
+				err = extractTarGz(archive, dest, []string{"vx-cadno"})
 				Expect(err).To(MatchError(ContainSubstring("is not a regular file")))
 				// And nothing was written under the wanted name -- the failure
 				// must not leave the empty file it was refusing to create.
-				Expect(filepath.Join(dest, "openvox-ca")).NotTo(BeAnExistingFile())
+				Expect(filepath.Join(dest, "vx-cadno")).NotTo(BeAnExistingFile())
 			},
-			Entry("a symlink", byte(tar.TypeSymlink), "openvox-ca-ctl"),
-			Entry("a hardlink", byte(tar.TypeLink), "openvox-ca-ctl"),
+			Entry("a symlink", byte(tar.TypeSymlink), "vx-cadno-ctl"),
+			Entry("a hardlink", byte(tar.TypeLink), "vx-cadno-ctl"),
 			Entry("a directory", byte(tar.TypeDir), ""),
 		)
 
@@ -3428,7 +3428,7 @@ var _ = Describe("packaging helpers", func() {
 				DeferCleanup(func() { maxExtractedFileBytes = restore })
 			})
 
-			// archiveOfSize writes a tarball holding one regular openvox-ca
+			// archiveOfSize writes a tarball holding one regular vx-cadno
 			// entry of exactly size bytes, declared and delivered.
 			archiveOfSize := func(size int64) string {
 				archive := filepath.Join(GinkgoT().TempDir(), "big.tar.gz")
@@ -3437,7 +3437,7 @@ var _ = Describe("packaging helpers", func() {
 				gz := gzip.NewWriter(f)
 				tw := tar.NewWriter(gz)
 				Expect(tw.WriteHeader(&tar.Header{
-					Name: "openvox-ca", Typeflag: tar.TypeReg, Mode: 0o755, Size: size,
+					Name: "vx-cadno", Typeflag: tar.TypeReg, Mode: 0o755, Size: size,
 				})).To(Succeed())
 				// Written in chunks so the fixture costs memory, not 2GB of it.
 				chunk := make([]byte, 1<<20)
@@ -3458,7 +3458,7 @@ var _ = Describe("packaging helpers", func() {
 
 			It("refuses an entry one byte larger than the bound", func() {
 				dest := GinkgoT().TempDir()
-				err := extractTarGz(archiveOfSize(maxExtractedFileBytes+1), dest, []string{"openvox-ca"})
+				err := extractTarGz(archiveOfSize(maxExtractedFileBytes+1), dest, []string{"vx-cadno"})
 				Expect(err).To(MatchError(And(
 					ContainSubstring("larger than"),
 					ContainSubstring("truncated"),
@@ -3471,8 +3471,8 @@ var _ = Describe("packaging helpers", func() {
 			// promises to accept, and it must arrive whole.
 			It("accepts an entry of exactly the bound, in full", func() {
 				dest := GinkgoT().TempDir()
-				Expect(extractTarGz(archiveOfSize(maxExtractedFileBytes), dest, []string{"openvox-ca"})).To(Succeed())
-				info, err := os.Stat(filepath.Join(dest, "openvox-ca"))
+				Expect(extractTarGz(archiveOfSize(maxExtractedFileBytes), dest, []string{"vx-cadno"})).To(Succeed())
+				info, err := os.Stat(filepath.Join(dest, "vx-cadno"))
 				Expect(err).NotTo(HaveOccurred())
 				Expect(info.Size()).To(Equal(maxExtractedFileBytes))
 			})
@@ -3482,8 +3482,8 @@ var _ = Describe("packaging helpers", func() {
 		// is well formed and installs a service with nothing to run.
 		It("refuses an archive missing one of them, naming it", func() {
 			dest := GinkgoT().TempDir()
-			err := extractTarGz(archive, dest, []string{"openvox-ca", "openvox-ca-agent"})
-			Expect(err).To(MatchError(ContainSubstring(`holds no "openvox-ca-agent"`)))
+			err := extractTarGz(archive, dest, []string{"vx-cadno", "vx-cadno-agent"})
+			Expect(err).To(MatchError(ContainSubstring(`holds no "vx-cadno-agent"`)))
 		})
 	})
 })
@@ -3553,7 +3553,7 @@ func debMember(path, name string) ([]byte, error) {
 }
 
 // debTarGz walks a gzipped tar member of a .deb and calls fn for each entry.
-// The tar records paths relative to the archive root ("./usr/bin/openvox-ca"),
+// The tar records paths relative to the archive root ("./usr/bin/vx-cadno"),
 // so they are rewritten to the absolute path dpkg installs, and a directory's
 // trailing slash is stripped: a caller names a directory the way it names a
 // file.
@@ -3701,11 +3701,11 @@ var _ = Describe("the tarball contract build:dist writes and build:packages read
 	// it is meant to unpack.
 	It("names the archive the same way wherever it is built", func() {
 		Expect(distArchiveName("1.2.3", "linux_amd64")).
-			To(Equal("openvox-ca_1.2.3_linux_amd64.tar.gz"))
+			To(Equal("vx-cadno_1.2.3_linux_amd64.tar.gz"))
 	})
 
 	It("puts both binaries in every tarball", func() {
-		Expect(distBinaries()).To(ConsistOf("openvox-ca", "openvox-ca-ctl"))
+		Expect(distBinaries()).To(ConsistOf("vx-cadno", "vx-cadno-ctl"))
 	})
 
 	// The file list is derived from the binary list rather than restated, the
@@ -3997,8 +3997,8 @@ var _ = Describe("buildVariantPackages", func() {
 				Expect(modes).To(HaveKey(path))
 				Expect(modes[path]).To(Equal(mode), "mode of %s", path)
 			},
-			Entry("the server binary", "/usr/bin/openvox-ca", int64(0o755)),
-			Entry("the operator CLI", "/usr/bin/openvox-ca-ctl", int64(0o755)),
+			Entry("the server binary", "/usr/bin/vx-cadno", int64(0o755)),
+			Entry("the operator CLI", "/usr/bin/vx-cadno-ctl", int64(0o755)),
 			Entry("the service unit", "/usr/lib/systemd/system/openvox-ca.service", int64(0o644)),
 			Entry("the provisioning oneshot", "/usr/lib/systemd/system/openvox-ca-first-boot.service", int64(0o644)),
 			Entry("the provisioning script", "/usr/libexec/openvox-ca/first-boot", int64(0o755)),
@@ -4019,8 +4019,8 @@ var _ = Describe("buildVariantPackages", func() {
 				Expect(contents[path]).To(Equal(distBinaryBody(name)),
 					"%s does not hold %s", path, name)
 			},
-			Entry("the server binary", "/usr/bin/openvox-ca", "openvox-ca"),
-			Entry("the operator CLI", "/usr/bin/openvox-ca-ctl", "openvox-ca-ctl"),
+			Entry("the server binary", "/usr/bin/vx-cadno", "vx-cadno"),
+			Entry("the operator CLI", "/usr/bin/vx-cadno-ctl", "vx-cadno-ctl"),
 		)
 
 		// The format split for install-time values: the deb renders them from
@@ -4049,8 +4049,8 @@ var _ = Describe("buildVariantPackages", func() {
 		// package does not own -- and nothing else would say so.
 		It("ships the unit rendered for /usr/bin, not the tarball's copy", func() {
 			unit := contents["/usr/lib/systemd/system/openvox-ca.service"]
-			Expect(unit).To(ContainSubstring("ExecStart=" + packageUnitBindir + "/openvox-ca"))
-			Expect(unit).NotTo(ContainSubstring("ExecStart=" + tarballUnitBindir + "/openvox-ca"))
+			Expect(unit).To(ContainSubstring("ExecStart=" + packageUnitBindir + "/vx-cadno"))
+			Expect(unit).NotTo(ContainSubstring("ExecStart=" + tarballUnitBindir + "/vx-cadno"))
 			Expect(unit).NotTo(ContainSubstring(unitBindirPlaceholder))
 		})
 
@@ -4112,7 +4112,7 @@ var _ = Describe("buildVariantPackages", func() {
 
 		// The file says it sets four keys and only four, and there is a second
 		// reason to hold it to that. Provisioning bootstraps the CA with
-		// `openvox-ca-ctl setup --cadir --hostname`, which reads no
+		// `vx-cadno-ctl setup --cadir --hostname`, which reads no
 		// configuration file, so a bootstrap-only setting shipped here
 		// (ca_key_algo, ca_subject_*, ca_validity_days -- "apply only when
 		// bootstrapping" in internal/config/server.go) would promise a CA the
@@ -4130,7 +4130,7 @@ var _ = Describe("buildVariantPackages", func() {
 			}
 			Expect(keys).To(ConsistOf("cadir", "port", "tls_cert", "tls_key"),
 				"a key added to packaging/config/config.yaml must not be one applied only at CA bootstrap "+
-					"(internal/config/server.go), because first-boot bootstraps with openvox-ca-ctl setup, "+
+					"(internal/config/server.go), because first-boot bootstraps with vx-cadno-ctl setup, "+
 					"which reads no configuration file; if it is not, add it here and correct the count in "+
 					"the file's header")
 		})
@@ -4382,10 +4382,10 @@ var _ = Describe("buildVariantPackages", func() {
 		It("ships no configuration file at all", func() {
 			// distArchiveFiles is the tarball's whole manifest.
 			var names []string
-			for _, e := range distArchiveFiles([]string{"openvox-ca", "openvox-ca-ctl"}) {
+			for _, e := range distArchiveFiles([]string{"vx-cadno", "vx-cadno-ctl"}) {
 				names = append(names, e.name)
 			}
-			Expect(names).To(ConsistOf("openvox-ca", "openvox-ca-ctl", distUnitFile))
+			Expect(names).To(ConsistOf("vx-cadno", "vx-cadno-ctl", distUnitFile))
 		})
 	})
 
@@ -4735,7 +4735,7 @@ var _ = Describe("renderUnitFrom", func() {
 	// "successfully" and ship a unit naming the wrong prefix. Reaching it
 	// needs a template without one, which is why renderUnit was split.
 	It("refuses a template with no placeholder, rather than rendering it unchanged", func() {
-		_, err := renderUnitFrom([]byte("[Service]\nExecStart=/usr/bin/openvox-ca\n"), packageUnitBindir)
+		_, err := renderUnitFrom([]byte("[Service]\nExecStart=/usr/bin/vx-cadno\n"), packageUnitBindir)
 		Expect(err).To(MatchError(And(
 			ContainSubstring("contains no "+unitBindirPlaceholder),
 			ContainSubstring("hard-coded"))))
@@ -4768,15 +4768,15 @@ var _ = Describe("Build.Unit", func() {
 		// THE TRAILING SLASH IS THE TEST. With "/opt/openvox/bin" the fixed and
 		// the unfixed code print the identical line, so a fixture without it
 		// asserts nothing and would pass against the bug. With it, the fixed
-		// code prints ".../bin/openvox-ca" and the unfixed ".../bin//openvox-ca".
+		// code prints ".../bin/vx-cadno" and the unfixed ".../bin//vx-cadno".
 		It("prints the trimmed bindir, not the argument it was given", func() {
 			var out bytes.Buffer
 			dir := GinkgoT().TempDir()
 
 			Expect(buildUnitInto(&out, dir, "/opt/openvox/bin/")).To(Succeed())
 
-			Expect(out.String()).To(ContainSubstring("ExecStart=/opt/openvox/bin/openvox-ca"))
-			Expect(out.String()).NotTo(ContainSubstring("//openvox-ca"),
+			Expect(out.String()).To(ContainSubstring("ExecStart=/opt/openvox/bin/vx-cadno"))
+			Expect(out.String()).NotTo(ContainSubstring("//vx-cadno"),
 				"the message was built from the raw argument rather than the rendered value")
 			// And it names the file it wrote, which is the other half of a
 			// message whose whole job is to tell the operator what happened.
@@ -4794,8 +4794,8 @@ var _ = Describe("Build.Unit", func() {
 
 			body, err := os.ReadFile(filepath.Join(dir, distUnitFile))
 			Expect(err).NotTo(HaveOccurred())
-			Expect(string(body)).To(ContainSubstring("ExecStart=/opt/openvox/bin/openvox-ca"))
-			Expect(string(body)).NotTo(ContainSubstring("//openvox-ca"))
+			Expect(string(body)).To(ContainSubstring("ExecStart=/opt/openvox/bin/vx-cadno"))
+			Expect(string(body)).NotTo(ContainSubstring("//vx-cadno"))
 		})
 
 		// The refusal reaches the seam too, and prints nothing when it fires:
@@ -4823,7 +4823,7 @@ var _ = Describe("Build.Unit", func() {
 
 			body, err := os.ReadFile(out)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(string(body)).To(ContainSubstring("ExecStart=/opt/openvox/bin/openvox-ca"))
+			Expect(string(body)).To(ContainSubstring("ExecStart=/opt/openvox/bin/vx-cadno"))
 			Expect(string(body)).NotTo(ContainSubstring(unitBindirPlaceholder))
 		})
 
@@ -4834,8 +4834,8 @@ var _ = Describe("Build.Unit", func() {
 
 			body, err := os.ReadFile(out)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(string(body)).To(ContainSubstring("ExecStart=/opt/openvox/bin/openvox-ca"))
-			Expect(string(body)).NotTo(ContainSubstring("//openvox-ca"))
+			Expect(string(body)).To(ContainSubstring("ExecStart=/opt/openvox/bin/vx-cadno"))
+			Expect(string(body)).NotTo(ContainSubstring("//vx-cadno"))
 
 			// The rendered unit was never the half that was wrong. Build.Unit
 			// trimmed the raw argument a SECOND time for the line it prints,
@@ -5129,8 +5129,8 @@ var _ = Describe("the rpm's payload", func() {
 			Expect(files).To(HaveKey(path))
 			Expect(files[path].mode).To(Equal(mode), "mode of %s", path)
 		},
-		Entry("the server binary", "/usr/bin/openvox-ca", 0o755),
-		Entry("the operator CLI", "/usr/bin/openvox-ca-ctl", 0o755),
+		Entry("the server binary", "/usr/bin/vx-cadno", 0o755),
+		Entry("the operator CLI", "/usr/bin/vx-cadno-ctl", 0o755),
 		Entry("the service unit", "/usr/lib/systemd/system/openvox-ca.service", 0o644),
 		Entry("the provisioning oneshot", "/usr/lib/systemd/system/openvox-ca-first-boot.service", 0o644),
 		Entry("the provisioning script", "/usr/libexec/openvox-ca/first-boot", 0o755),
@@ -5155,8 +5155,8 @@ var _ = Describe("the rpm's payload", func() {
 	// makes this block's opening claim true. See rpmContents.
 	It("ships the unit rendered for /usr/bin, not the tarball's copy", func() {
 		unit := contents["/usr/lib/systemd/system/openvox-ca.service"]
-		Expect(unit).To(ContainSubstring("ExecStart=" + packageUnitBindir + "/openvox-ca"))
-		Expect(unit).NotTo(ContainSubstring("ExecStart=" + tarballUnitBindir + "/openvox-ca"))
+		Expect(unit).To(ContainSubstring("ExecStart=" + packageUnitBindir + "/vx-cadno"))
+		Expect(unit).NotTo(ContainSubstring("ExecStart=" + tarballUnitBindir + "/vx-cadno"))
 		Expect(unit).NotTo(ContainSubstring(unitBindirPlaceholder))
 	})
 
@@ -5166,8 +5166,8 @@ var _ = Describe("the rpm's payload", func() {
 			Expect(contents[path]).To(Equal(distBinaryBody(name)),
 				"%s does not hold %s", path, name)
 		},
-		Entry("the server binary", "/usr/bin/openvox-ca", "openvox-ca"),
-		Entry("the operator CLI", "/usr/bin/openvox-ca-ctl", "openvox-ca-ctl"),
+		Entry("the server binary", "/usr/bin/vx-cadno", "vx-cadno"),
+		Entry("the operator CLI", "/usr/bin/vx-cadno-ctl", "vx-cadno-ctl"),
 	)
 
 	// The deb's assertions, not weaker ones. `ContainSubstring("port:")` passes
@@ -5436,7 +5436,7 @@ func runFirstBootIn(sslDir, binDir, expr string, extraEnv ...string) (firstBootR
 	return firstBootResult{ok: true, output: string(out)}, nil
 }
 
-// stubHelpListing is the `openvox-ca --help` command listing both stubs answer
+// stubHelpListing is the `vx-cadno --help` command listing both stubs answer
 // with, with or without a `generate` line. It is the only thing
 // has_generate_subcommand reads, so it lives in one place: a change to the
 // shape that function parses is then one edit, not one per stub.
@@ -5448,13 +5448,13 @@ func stubHelpListing(withGenerate bool) string {
 	return listing + "  help           Help about any command\n"
 }
 
-// stubOpenvoxCA writes a fake openvox-ca whose --help output does or does not
+// stubOpenvoxCA writes a fake vx-cadno whose --help output does or does not
 // list a `generate` subcommand, and which does nothing else.
 func stubOpenvoxCA(binDir string, withGenerate bool) {
 	script := "#!/bin/sh\ncase \"${1:-}\" in\n--help) printf '%s' " +
 		shellQuote(stubHelpListing(withGenerate)) + "; exit 0 ;;\nesac\nexit 0\n"
-	Expect(os.WriteFile(filepath.Join(binDir, "openvox-ca"), []byte(script), 0o755)).To(Succeed())
-	Expect(os.WriteFile(filepath.Join(binDir, "openvox-ca-ctl"), []byte("#!/bin/sh\nexit 0\n"), 0o755)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(binDir, "vx-cadno"), []byte(script), 0o755)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(binDir, "vx-cadno-ctl"), []byte("#!/bin/sh\nexit 0\n"), 0o755)).To(Succeed())
 }
 
 func shellQuote(s string) string {
@@ -6143,7 +6143,7 @@ var _ = Describe("record-environment", func() {
 var _ = Describe("write-ctl-config", func() {
 	// The second packaged script that runs as root outside the sandbox,
 	// reading a tree `puppet` can write (openvox-ca#639). What matters is what
-	// it writes -- the four settings that let the packaged openvox-ca-ctl
+	// it writes -- the four settings that let the packaged vx-cadno-ctl
 	// reach this CA -- and what it refuses: a file it would overwrite, a link
 	// it would follow, a name or port it cannot vouch for. Every case exits
 	// zero, because a non-zero ExecStartPost= fails the oneshot and takes the
@@ -6762,7 +6762,7 @@ var _ = Describe("first-boot's node-certificate step", func() {
 			Expect(r.ok).To(BeFalse())
 			Expect(r.output).To(And(
 				ContainSubstring("no 'generate' subcommand"),
-				ContainSubstring(filepath.Join(binDir, "openvox-ca")),
+				ContainSubstring(filepath.Join(binDir, "vx-cadno")),
 			))
 		})
 	})
@@ -8952,7 +8952,7 @@ var _ = Describe("Build.Packages", func() {
 // runFirstBootScript runs the whole provisioning script -- not one function --
 // against a scratch ssl tree with stub binaries, and returns what it did.
 //
-// The stubs stand in for the CA, not for the script: openvox-ca-ctl `setup`
+// The stubs stand in for the CA, not for the script: vx-cadno-ctl `setup`
 // creates the files a bootstrapped cadir has, and `generate` writes the
 // credential it is asked for. What is under test is the script's own
 // behaviour, branch by branch, which the Packages legs (#254) cannot reach:
@@ -9022,11 +9022,11 @@ func stageDistTarball(distDir, ver string, variant distVariantSpec) {
 // can assert what provisioning actually passed them.
 func stubCALog(binDir string) string { return filepath.Join(binDir, "ca-calls.log") }
 
-// stubCA writes an openvox-ca-ctl whose `setup` bootstraps a cadir, and an
+// stubCA writes a vx-cadno-ctl whose `setup` bootstraps a cadir, and an
 // openvox-ca whose `generate` writes the cert and key it is told to.
 func stubCA(binDir string) {
 	ctl := `#!/bin/sh
-echo "openvox-ca-ctl $*" >> "$(dirname "$0")/ca-calls.log"
+echo "vx-cadno-ctl $*" >> "$(dirname "$0")/ca-calls.log"
 cadir=""
 prev=""
 for a in "$@"; do
@@ -9040,7 +9040,7 @@ printf 'CA-CRL\n'  > "$cadir/ca_crl.pem"
 exit 0
 `
 	ca := `#!/bin/sh
-echo "openvox-ca $*" >> "$(dirname "$0")/ca-calls.log"
+echo "vx-cadno $*" >> "$(dirname "$0")/ca-calls.log"
 case "${1:-}" in
 --help) printf '%s' ` + shellQuote(stubHelpListing(true)) + `; exit 0 ;;
 generate) ;;
@@ -9072,8 +9072,8 @@ if [ -n "$cadir" ] && [ -n "$certname" ] && [ -n "$certout" ]; then
 fi
 exit 0
 `
-	Expect(os.WriteFile(filepath.Join(binDir, "openvox-ca-ctl"), []byte(ctl), 0o755)).To(Succeed())
-	Expect(os.WriteFile(filepath.Join(binDir, "openvox-ca"), []byte(ca), 0o755)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(binDir, "vx-cadno-ctl"), []byte(ctl), 0o755)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(binDir, "vx-cadno"), []byte(ca), 0o755)).To(Succeed())
 }
 
 var _ = Describe("first-boot's provisioning steps", func() {
@@ -9088,8 +9088,8 @@ var _ = Describe("first-boot's provisioning steps", func() {
 	})
 
 	Describe("a variable under the prefix v1.0.0-beta2 retired", func() {
-		// The server refuses one, but only once `openvox-ca generate` runs,
-		// and by then openvox-ca-ctl setup has bootstrapped a CA wherever the
+		// The server refuses one, but only once `vx-cadno generate` runs,
+		// and by then vx-cadno-ctl setup has bootstrapped a CA wherever the
 		// variables provisioning does read pointed. So the script refuses
 		// first.
 		It("refuses before provisioning anything, naming the variable and its new name", func() {
@@ -9124,7 +9124,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 				Expect(res.output).NotTo(ContainSubstring("no longer read"))
 			},
 			Entry("an empty one, which counts as unset", oldEnvPrefix+"CADIR="),
-			Entry("openvox-ca-ctl's old prefix, which the server leaves to it", oldEnvPrefix+"CTL_SERVER_URL=https://x"),
+			Entry("vx-cadno-ctl's old prefix, which the server leaves to it", oldEnvPrefix+"CTL_SERVER_URL=https://x"),
 			Entry("one only a value's second line names", "OTHER=x\n"+oldEnvPrefix+"CADIR=/elsewhere"),
 		)
 	})
@@ -9399,7 +9399,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 			Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).To(BeAnExistingFile())
 		})
 
-		// `openvox-ca-ctl setup` is filesystem-only while `openvox-ca
+		// `vx-cadno-ctl setup` is filesystem-only while `vx-cadno
 		// generate` mints through the configured backend, so on any other
 		// backend the two address different stores. Refuse rather than leave
 		// two CA certificates and keys and nothing to say which one agents
@@ -10014,7 +10014,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 		calls, err := os.ReadFile(stubCALog(binDir))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(calls)).To(And(
-			ContainSubstring("openvox-ca-ctl setup --cadir "+filepath.Join(sslDir, "ca")+
+			ContainSubstring("vx-cadno-ctl setup --cadir "+filepath.Join(sslDir, "ca")+
 				" --hostname resolved.example.com"),
 			ContainSubstring("--certname resolved.example.com"),
 			ContainSubstring("--cadir "+filepath.Join(sslDir, "ca")),
@@ -10164,10 +10164,10 @@ var _ = Describe("first-boot's provisioning steps", func() {
 				// And it must stop before provisioning does anything.
 				Expect(filepath.Join(sslDir, "certs")).NotTo(BeADirectory())
 			},
-			Entry("the server binary is absent", "openvox-ca", true),
-			Entry("the operator CLI is absent", "openvox-ca-ctl", true),
-			Entry("the server binary is not executable", "openvox-ca", false),
-			Entry("the operator CLI is not executable", "openvox-ca-ctl", false),
+			Entry("the server binary is absent", "vx-cadno", true),
+			Entry("the operator CLI is absent", "vx-cadno-ctl", true),
+			Entry("the server binary is not executable", "vx-cadno", false),
+			Entry("the operator CLI is not executable", "vx-cadno-ctl", false),
 		)
 
 		// The packages ship this directory precisely so systemd can bind-mount
@@ -11810,7 +11810,7 @@ jobs:
 })
 
 // The packaged service finds its configuration only because four things name
-// the same file: the server's built-in default (cmd/openvox-ca's
+// the same file: the server's built-in default (cmd/vx-cadno's
 // defaultConfigFile, used by every subcommand that resolves a config), the
 // path the packages install config.yaml to, and the default first-boot and
 // postinstall fall back to. The unit passes no --config, so a disagreement
@@ -11823,10 +11823,10 @@ var _ = Describe("the packaged configuration path", func() {
 	var want string
 
 	BeforeEach(func() {
-		src, err := os.ReadFile(filepath.Join("cmd", "openvox-ca", "config.go"))
+		src, err := os.ReadFile(filepath.Join("cmd", "vx-cadno", "config.go"))
 		Expect(err).NotTo(HaveOccurred())
 		m := regexp.MustCompile(`(?m)^const defaultConfigFile = "([^"]+)"$`).FindAllStringSubmatch(string(src), -1)
-		Expect(m).To(HaveLen(1), "cmd/openvox-ca/config.go must declare defaultConfigFile exactly once")
+		Expect(m).To(HaveLen(1), "cmd/vx-cadno/config.go must declare defaultConfigFile exactly once")
 		want = m[0][1]
 		Expect(want).To(HavePrefix("/"), "defaultConfigFile is not an absolute path")
 	})
@@ -11834,7 +11834,7 @@ var _ = Describe("the packaged configuration path", func() {
 	// A floor as well as an equality: a new subcommand that spelt the path out
 	// again would agree today and drift tomorrow, unseen by the checks below.
 	It("is spelt out once in the server's source, as defaultConfigFile", func() {
-		files, err := filepath.Glob(filepath.Join("cmd", "openvox-ca", "*.go"))
+		files, err := filepath.Glob(filepath.Join("cmd", "vx-cadno", "*.go"))
 		Expect(err).NotTo(HaveOccurred())
 		// The bare path, not the quoted literal: a help string that spelt it out
 		// again inside longer text would otherwise not count.
@@ -11848,7 +11848,7 @@ var _ = Describe("the packaged configuration path", func() {
 			Expect(err).NotTo(HaveOccurred())
 			count += strings.Count(string(src), literal)
 		}
-		Expect(count).To(Equal(1), "%s appears %d times in cmd/openvox-ca; every other use should name defaultConfigFile", literal, count)
+		Expect(count).To(Equal(1), "%s appears %d times in cmd/vx-cadno; every other use should name defaultConfigFile", literal, count)
 	})
 
 	// The same floor for the variable that overrides it. Specs pin and clear
@@ -11856,12 +11856,12 @@ var _ = Describe("the packaged configuration path", func() {
 	// again would survive a rename of it with every such pin left guarding a
 	// name the server no longer reads.
 	It("names its environment variable once in the server's source, as configEnvVar", func() {
-		src, err := os.ReadFile(filepath.Join("cmd", "openvox-ca", "config.go"))
+		src, err := os.ReadFile(filepath.Join("cmd", "vx-cadno", "config.go"))
 		Expect(err).NotTo(HaveOccurred())
 		m := regexp.MustCompile(`(?m)^const configEnvVar = ("[A-Z0-9_]+")$`).FindAllStringSubmatch(string(src), -1)
-		Expect(m).To(HaveLen(1), "cmd/openvox-ca/config.go must declare configEnvVar exactly once")
+		Expect(m).To(HaveLen(1), "cmd/vx-cadno/config.go must declare configEnvVar exactly once")
 		literal := m[0][1]
-		files, err := filepath.Glob(filepath.Join("cmd", "openvox-ca", "*.go"))
+		files, err := filepath.Glob(filepath.Join("cmd", "vx-cadno", "*.go"))
 		Expect(err).NotTo(HaveOccurred())
 		count := 0
 		for _, f := range files {
@@ -11872,21 +11872,21 @@ var _ = Describe("the packaged configuration path", func() {
 			Expect(err).NotTo(HaveOccurred())
 			count += strings.Count(string(src), literal)
 		}
-		Expect(count).To(Equal(1), "%s appears %d times in cmd/openvox-ca; every other use should name configEnvVar", literal, count)
+		Expect(count).To(Equal(1), "%s appears %d times in cmd/vx-cadno; every other use should name configEnvVar", literal, count)
 	})
 
-	// openvox-ca-ctl's own default is not installed by the packages, so nothing
+	// vx-cadno-ctl's own default is not installed by the packages, so nothing
 	// has to agree with it byte for byte, but it lives beside the server's and
 	// was spelt out twice in the CLI's source. Pinning the directory against
 	// the server's catches the half-renamed state the two literals allowed.
 	It("has the CLI's default beside it, spelt out once as defaultCtlConfigFile", func() {
-		src, err := os.ReadFile(filepath.Join("cmd", "openvox-ca-ctl", "config.go"))
+		src, err := os.ReadFile(filepath.Join("cmd", "vx-cadno-ctl", "config.go"))
 		Expect(err).NotTo(HaveOccurred())
 		m := regexp.MustCompile(`(?m)^const defaultCtlConfigFile = "([^"]+)"$`).FindAllStringSubmatch(string(src), -1)
-		Expect(m).To(HaveLen(1), "cmd/openvox-ca-ctl/config.go must declare defaultCtlConfigFile exactly once")
+		Expect(m).To(HaveLen(1), "cmd/vx-cadno-ctl/config.go must declare defaultCtlConfigFile exactly once")
 		ctl := m[0][1]
 		Expect(filepath.Dir(ctl)).To(Equal(filepath.Dir(want)), "the CLI's default config is not beside the server's")
-		files, err := filepath.Glob(filepath.Join("cmd", "openvox-ca-ctl", "*.go"))
+		files, err := filepath.Glob(filepath.Join("cmd", "vx-cadno-ctl", "*.go"))
 		Expect(err).NotTo(HaveOccurred())
 		literal := ctl
 		count := 0
@@ -11898,7 +11898,7 @@ var _ = Describe("the packaged configuration path", func() {
 			Expect(err).NotTo(HaveOccurred())
 			count += strings.Count(string(src), literal)
 		}
-		Expect(count).To(Equal(1), "%s appears %d times in cmd/openvox-ca-ctl; every other use should name defaultCtlConfigFile", literal, count)
+		Expect(count).To(Equal(1), "%s appears %d times in cmd/vx-cadno-ctl; every other use should name defaultCtlConfigFile", literal, count)
 	})
 
 	It("is where the packages install config.yaml", func() {
@@ -12126,6 +12126,66 @@ func withoutOldEnvPrefix(environ []string) []string {
 		return strings.HasPrefix(kv, oldEnvPrefix)
 	})
 }
+
+// oldPackage is the package, and the server binary, v1.0.0-beta1 shipped,
+// spelt once for the same reason as oldEnvPrefix.
+const oldPackage = "openvox-ca" // the old package
+
+var _ = Describe("the retired command names", func() {
+	// v1.0.0-beta2 renamed the commands with no links under the old names, so
+	// a page or script that still runs one fails with "command not found".
+	// The rename's own sweep missed a code span wrapped across a line, a
+	// command after an environment assignment and a bare name ending a line,
+	// and a branch written before the rename can bring any of them back. The
+	// upgrade guide names the old commands on purpose and is the one exception.
+	// Bare "openvox-ca" in prose is the project's name, not a command, so it is
+	// looked for only where it would run: a shell script, or a fenced block.
+	oldCtl := oldPackage + "-ctl"
+	anywhere := regexp.MustCompile(regexp.QuoteMeta(oldCtl) + `\b|cmd/` + regexp.QuoteMeta(oldPackage) + `\b|` +
+		// A code span that starts with the old binary and goes on to a
+		// subcommand, or wraps at the line end. A subcommand is a whole word,
+		// so a debconf preseed (`openvox-ca openvox-ca/purge_ca_data ...`),
+		// which names the package, is not one.
+		"`" + regexp.QuoteMeta(oldPackage) + "( [a-z][a-z-]*([ `]|$)|$)")
+	runs := regexp.MustCompile(`^\s*(\$\s+)?(sudo\s+)?([A-Z_][A-Z0-9_]*=\S*\s+)*` + regexp.QuoteMeta(oldPackage) + `(\s|$)`)
+	exempt := map[string]bool{"docs/upgrading.md": true}
+
+	isScript := func(path string) bool {
+		return strings.HasSuffix(path, ".sh") || strings.HasPrefix(path, "packaging/scripts/") ||
+			strings.HasPrefix(filepath.Base(path), "Dockerfile")
+	}
+
+	It("are run nowhere but the upgrade guide", func() {
+		out, err := gitListFiles([]string{"ls-files"})
+		Expect(err).NotTo(HaveOccurred())
+		var hits []string
+		scanned := 0
+		for _, path := range strings.Split(out, "\n") {
+			if path == "" || exempt[path] || strings.HasPrefix(path, ".claude/") {
+				continue
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				continue // a tracked symlink to a directory, or a file deleted in the worktree
+			}
+			scanned++
+			md, script := strings.HasSuffix(path, ".md"), isScript(path)
+			fenced := false
+			for i, line := range strings.Split(string(data), "\n") {
+				if md && strings.HasPrefix(strings.TrimSpace(line), "```") {
+					fenced = !fenced
+				}
+				if anywhere.MatchString(line) ||
+					((script || (md && fenced)) && !strings.HasPrefix(strings.TrimSpace(line), "#") && runs.MatchString(line)) {
+					hits = append(hits, fmt.Sprintf("%s:%d: %s", path, i+1, strings.TrimSpace(line)))
+				}
+			}
+		}
+		// A listing that came back short would pass this vacuously.
+		Expect(scanned).To(BeNumerically(">", 300))
+		Expect(hits).To(BeEmpty(), "the old commands are gone; run vx-cadno or vx-cadno-ctl instead")
+	})
+})
 
 var _ = Describe("postinstall's rename of the environment file", func() {
 	// v1.0.0-beta2 renamed the environment prefix, and the server refuses to

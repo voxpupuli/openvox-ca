@@ -32,10 +32,10 @@
 .claude/
 
 # Build and test output, mirroring .gitignore -- except bin/, which stays in:
-# test/Dockerfile.run copies bin/openvox-ca and bin/openvox-ca-ctl from it.
+# test/Dockerfile.run copies bin/vx-cadno and bin/vx-cadno-ctl from it.
 dist/
-/openvox-ca
-/openvox-ca-ctl
+/vx-cadno
+/vx-cadno-ctl
 **/*.exe
 **/*.test
 **/*.out

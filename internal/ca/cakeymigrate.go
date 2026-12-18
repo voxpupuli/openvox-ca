@@ -22,7 +22,7 @@ import (
 	"fmt"
 )
 
-// MigrateCAKey says how openvox-ca-ctl migrate writes the CA key into its
+// MigrateCAKey says how vx-cadno-ctl migrate writes the CA key into its
 // destination (#516): what each end's configuration says about encryption and
 // where each finds its passphrase.
 type MigrateCAKey struct {

@@ -479,7 +479,7 @@ if [ -d "$SYSTEMD_RUNTIME" ]; then
 	# And restart a RUNNING CA on an upgrade, so the new binary is the one
 	# serving.
 	#
-	# Without this, `apt upgrade` replaces /usr/bin/openvox-ca and both units,
+	# Without this, `apt upgrade` replaces /usr/bin/vx-cadno and both units,
 	# reports success, and leaves the old process running the superseded image
 	# indefinitely -- with nothing in the package-manager output or the journal
 	# to say a restart is outstanding. preremove deliberately does not stop the

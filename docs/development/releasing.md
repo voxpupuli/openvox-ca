@@ -50,8 +50,8 @@ rule wins.
    documents them. Widening who may reach a route is a breaking change, not an
    addition.
 2. **Both command lines.** The subcommands, flags and exit statuses of
-   `openvox-ca` and `openvox-ca-ctl`, and which stream carries what where a
-   command's output is data: `openvox-ca-ctl generate` writes the certificate
+   `vx-cadno` and `vx-cadno-ctl`, and which stream carries what where a
+   command's output is data: `vx-cadno-ctl generate` writes the certificate
    to standard output and its message to standard error, so `> cert.pem` yields
    a usable file.
 3. **Configuration.** Every key in `config.yaml` and `ctl.yaml`, every
@@ -169,11 +169,11 @@ are a subset of what this covers: the names that must not be rebranded.
 
 | Artefact | Produced by | Where it lands |
 | --- | --- | --- |
-| `openvox-ca_X.Y.Z_linux_amd64.tar.gz` | `mage build:distVariant` (Release workflow) | GitHub release assets |
-| `openvox-ca_X.Y.Z_linux_arm64.tar.gz` | `mage build:distVariant` (Release workflow) | GitHub release assets |
-| `openvox-ca_X.Y.Z_linux_amd64_fips.tar.gz` | `mage build:distVariant` (`GOEXPERIMENT=boringcrypto`) | GitHub release assets |
-| `openvox-ca_X.Y.Z_linux_arm64_fips.tar.gz` | `mage build:distVariant` (`GOEXPERIMENT=boringcrypto`) | GitHub release assets |
-| `openvox-ca_X.Y.Z_<variant>.spdx.json` / `.cdx.json` | Syft, via [`generate-sbom`](../../.github/actions/generate-sbom/action.yml) (one pair per variant) | GitHub release assets |
+| `vx-cadno_X.Y.Z_linux_amd64.tar.gz` | `mage build:distVariant` (Release workflow) | GitHub release assets |
+| `vx-cadno_X.Y.Z_linux_arm64.tar.gz` | `mage build:distVariant` (Release workflow) | GitHub release assets |
+| `vx-cadno_X.Y.Z_linux_amd64_fips.tar.gz` | `mage build:distVariant` (`GOEXPERIMENT=boringcrypto`) | GitHub release assets |
+| `vx-cadno_X.Y.Z_linux_arm64_fips.tar.gz` | `mage build:distVariant` (`GOEXPERIMENT=boringcrypto`) | GitHub release assets |
+| `vx-cadno_X.Y.Z_<variant>.spdx.json` / `.cdx.json` | Syft, via [`generate-sbom`](../../.github/actions/generate-sbom/action.yml) (one pair per variant) | GitHub release assets |
 | `openvox-ca_X.Y.Z-1_<arch>.deb` (one per non-FIPS variant; a pre-release's name differs, see [packages](#packages)) | `mage build:packages` (Release workflow, packaging job) | GitHub release assets |
 | `openvox-ca-X.Y.Z-<release>.<arch>.rpm` (one per non-FIPS variant; likewise) | `mage build:packages` (Release workflow, packaging job) | GitHub release assets |
 | `checksums.txt` (SHA-256, covers the tarballs, the SBOMs and the packages) | Release workflow (`sha256sum` aggregate step) | GitHub release assets |
@@ -192,7 +192,7 @@ authenticated by the bundle rather than alongside it — and
 `provenance.sigstore.json` is that bundle. See [verifying a
 release](#verifying-a-release).
 
-Each tarball contains both binaries, `openvox-ca` and `openvox-ca-ctl` (mode
+Each tarball contains both binaries, `vx-cadno` and `vx-cadno-ctl` (mode
 0755), and the systemd unit `openvox-ca.service` (mode 0644) — see [running
 under systemd](../systemd.md). Only Linux is built: there are no macOS or
 Windows release artefacts. To build the same four tarballs (plus a
@@ -206,13 +206,13 @@ produced by the release workflow only.
 
 The `.deb` and `.rpm` are built from the tarballs, not from a separate compile:
 the binaries inside `openvox-ca_X.Y.Z-1_amd64.deb` are byte-for-byte the ones
-inside `openvox-ca_X.Y.Z_linux_amd64.tar.gz`. What follows from that:
+inside `vx-cadno_X.Y.Z_linux_amd64.tar.gz`. What follows from that:
 
 - **No package-specific SBOM.** The variant's existing SPDX and CycloneDX pair
   already describes the package's contents. The cost is a mapping step: a
   consumer holding only `openvox-ca-X.Y.Z-1.x86_64.rpm` has to know that
   `x86_64` is the `linux_amd64` variant before it can find the matching
-  `openvox-ca_X.Y.Z_linux_amd64.spdx.json`. The rpm and deb architecture
+  `vx-cadno_X.Y.Z_linux_amd64.spdx.json`. The rpm and deb architecture
   spellings are the ones each format uses natively — `x86_64`/`aarch64` for
   rpm, `amd64`/`arm64` for deb — and neither is the variant name.
 - **A pre-release's package has two filenames.** nfpm writes `1.0.0-beta1` as
@@ -677,7 +677,7 @@ Then verify the results end to end:
 $ gh release view v0.9.0-test1 --repo <you>/<fork>
 $ gh release download v0.9.0-test1 --repo <you>/<fork> --dir /tmp/rehearsal
 $ cd /tmp/rehearsal && sha256sum -c checksums.txt
-$ tar tzf openvox-ca_0.9.0-test1_linux_amd64.tar.gz
+$ tar tzf vx-cadno_0.9.0-test1_linux_amd64.tar.gz
 $ docker run --rm ghcr.io/<you>/<fork>:0.9.0-test1 --version
 ```
 
@@ -721,7 +721,7 @@ Worth checking specifically:
   $ rpm -qp --qf '%{VERSION}-%{RELEASE}\n' openvox-ca-*.x86_64.rpm
   ```
 
-- Each tarball contains both `openvox-ca` and `openvox-ca-ctl`, and both
+- Each tarball contains both `vx-cadno` and `vx-cadno-ctl`, and both
   report the rehearsal version (with commit metadata) via `--version`.
 - Each tarball also contains `openvox-ca.service`, and `tar tvzf` shows it as
   `-rw-r--r--` while the two binaries are `-rwxr-xr-x`.
@@ -744,17 +744,17 @@ Worth checking specifically:
   $ ls *.spdx.json *.cdx.json | wc -l          # expect 8
   $ jq '[.packages[].externalRefs[]?.referenceLocator
          | select(startswith("pkg:golang/"))] | length' \
-      openvox-ca_0.9.0-test1_linux_amd64.spdx.json
+      vx-cadno_0.9.0-test1_linux_amd64.spdx.json
   ```
 
 - Provenance verifies, both ways — through GitHub and offline through the
   published bundle:
 
   ```console
-  $ gh attestation verify openvox-ca_0.9.0-test1_linux_amd64.tar.gz --repo <you>/<fork> \
+  $ gh attestation verify vx-cadno_0.9.0-test1_linux_amd64.tar.gz --repo <you>/<fork> \
       --signer-workflow <you>/<fork>/.github/workflows/release.yml \
       --source-ref refs/tags/v0.9.0-test1
-  $ cosign verify-blob-attestation openvox-ca_0.9.0-test1_linux_amd64.tar.gz \
+  $ cosign verify-blob-attestation vx-cadno_0.9.0-test1_linux_amd64.tar.gz \
       --bundle provenance.sigstore.json --type slsaprovenance1 \
       --certificate-identity https://github.com/<you>/<fork>/.github/workflows/release.yml@refs/tags/v0.9.0-test1 \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com
@@ -766,7 +766,7 @@ Worth checking specifically:
   artefact against the *same* bundle to confirm that:
 
   ```console
-  $ cosign verify-blob-attestation openvox-ca_0.9.0-test1_linux_arm64_fips.tar.gz \
+  $ cosign verify-blob-attestation vx-cadno_0.9.0-test1_linux_arm64_fips.tar.gz \
       --bundle provenance.sigstore.json --type slsaprovenance1 \
       --certificate-identity https://github.com/<you>/<fork>/.github/workflows/release.yml@refs/tags/v0.9.0-test1 \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com

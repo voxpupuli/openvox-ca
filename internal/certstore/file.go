@@ -57,7 +57,7 @@ const (
 // reason rather than as a fallback: the bootstrap deadlock described in #189
 // applies to a systemd unit as much as to a pod. A CA using an external signer
 // or `ca_key_provider: openbao` cannot mint its own serving certificate,
-// because `openvox-ca-ctl generate` needs an admin certificate that does not
+// because `vx-cadno-ctl generate` needs an admin certificate that does not
 // exist until the CA is already serving.
 //
 // # Where it differs from a Secret store, and why

@@ -31,19 +31,17 @@ fail() { echo "openvox-ca first-boot: ERROR: $*" >&2; exit 1; }
 # variable under the prefix v1.0.0-beta2 retired. openvox-ca refuses one, and
 # provisioning has to as well, and first: a step that ignored
 # OPENVOX_CA_CADIR or OPENVOX_CA_CERTNAME would bootstrap a CA in a directory,
-# or under a name, the operator did not choose, before `openvox-ca generate`
+# or under a name, the operator did not choose, before `vx-cadno generate`
 # got the chance to refuse.
 #
 # The server's rule, less what cannot reach this unit: OPENVOX_CA_CTL_* is
-# openvox-ca-ctl's, and an empty variable counts as unset; Kubernetes service
+# vx-cadno-ctl's, and an empty variable counts as unset; Kubernetes service
 # links never reach a systemd unit. Each name is read back through the shell
 # rather than trusted from env's output, where a value holding a newline could
 # have put it, and the names are checked as identifiers before eval sees them.
 #
-# The prefix is spelt once, here. This file also holds the shell variables
-# OPENVOX_CA and OPENVOX_CA_CTL, which name binaries rather than a prefix, and
-# a sweep that renamed those by substring would otherwise reach the patterns
-# below as well.
+# The prefix is spelt once, here, so that a sweep of this file for the old
+# program names by substring cannot reach the patterns below.
 OLD_ENV_PREFIX=OPENVOX_CA_ # the old prefix; VX_CADNO_ replaced it
 refuse_retired_env() {
 	retired=
@@ -83,8 +81,8 @@ SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
 
 # The configuration file the SERVER reads. Provisioning has to resolve the same
 # one, because everything it creates is only useful where openvox-ca will look
-# for it -- so it resolves it the way the binary does. `openvox-ca` reads
-# VX_CADNO_CONFIG (resolveConfigFile in cmd/openvox-ca/main.go, and generate's
+# for it -- so it resolves it the way the binary does. `vx-cadno` reads
+# VX_CADNO_CONFIG (resolveConfigFile in cmd/vx-cadno/main.go, and generate's
 # own call), the packaged unit deliberately passes no --config so that a drop-in
 # setting VX_CADNO_CONFIG still works, and packaging/config/config.yaml
 # advertises exactly that. The same variable is this script's test seam, so
@@ -278,7 +276,7 @@ credentials and this goes to the journal):
 
     sed -n '${structure_line%%:*}p' $CONFIG
 
-openvox-ca reads it perfectly well, so the two would disagree about cadir and storage_backend --
+vx-cadno reads it perfectly well, so the two would disagree about cadir and storage_backend --
 and provisioning guesses the shipped defaults when it cannot tell, so it refuses any file that
 has one, whatever else the file says. Rewrite that flow mapping or merge key as plain top-level
 entries, cadir and storage_backend among them, then start both units again:
@@ -346,12 +344,12 @@ fi
 
 # The package's own binaries, by absolute path rather than through PATH. An
 # operator who tried the release tarball before installing the package has
-# /usr/local/bin/openvox-ca ahead of /usr/bin on the default systemd PATH, and
+# /usr/local/bin/vx-cadno ahead of /usr/bin on the default systemd PATH, and
 # provisioning must use the build it ships with, not the one that happens to
 # sort first.
 BINDIR="${VX_CADNO_BINDIR:-/usr/bin}"
-OPENVOX_CA="$BINDIR/openvox-ca"
-OPENVOX_CA_CTL="$BINDIR/openvox-ca-ctl"
+SERVICE_BIN="$BINDIR/vx-cadno"
+CTL_BIN="$BINDIR/vx-cadno-ctl"
 
 # The built-in leaf default, matched deliberately: a node certificate minted
 # here should expire when one issued by the running CA would.
@@ -633,8 +631,8 @@ not own. Two ways forward:
   own, which is what docs/systemd.md recommends."
 }
 
-# The bootstrap in ensure_ca is filesystem-only: `openvox-ca-ctl setup` builds
-# storage.New(<cadir>) and reads no configuration, while `openvox-ca generate`
+# The bootstrap in ensure_ca is filesystem-only: `vx-cadno-ctl setup` builds
+# storage.New(<cadir>) and reads no configuration, while `vx-cadno generate`
 # in step 3 resolves $CONFIG and mints through whatever backend it names. On a
 # host configured for etcd, redis or SQL those two address different stores:
 # step 2 would write a second CA onto the filesystem, step 3 would mint from
@@ -653,7 +651,7 @@ FILESYSTEM_BACKEND_ALIASES="filesystem file fs disk local"
 
 require_filesystem_backend() {
 	# VX_CADNO_STORAGE_BACKEND overrides the file for the server
-	# (cmd/openvox-ca/config.go), so it overrides it here. A guard that read
+	# (cmd/vx-cadno/config.go), so it overrides it here. A guard that read
 	# only the file would pass on a host whose service runs against etcd.
 	backend="${VX_CADNO_STORAGE_BACKEND:-$(read_config_key storage_backend)}"
 	if [ -z "$backend" ] && config_key_set storage_backend; then
@@ -691,7 +689,7 @@ which one agents should trust.
 Create the CA certificate and key in that store yourself, then start the service:
 
   systemctl disable --now openvox-ca-first-boot
-  openvox-ca-ctl setup   # against your configured backend, per
+  vx-cadno-ctl setup   # against your configured backend, per
                          # /usr/share/doc/openvox-ca/docs/storage-backends.md, which this
                          # package installs
 
@@ -710,13 +708,13 @@ ensure_ca() {
 	fi
 
 	info "creating the CA certificate and key in $CADIR as \"$NAME\""
-	"$OPENVOX_CA_CTL" setup --cadir "$CADIR" --hostname "$NAME"
+	"$CTL_BIN" setup --cadir "$CADIR" --hostname "$NAME"
 }
 
 # has_generate_subcommand reports whether this build can mint offline.
 #
 # It reads the command listing, and the obvious probes do not work. Both
-# `openvox-ca generate --help` and `openvox-ca help generate` exit 0 on a build
+# `vx-cadno generate --help` and `vx-cadno help generate` exit 0 on a build
 # with no such subcommand -- cobra answers --help from the root command before
 # it validates arguments, and an unknown help topic is not an error to it. A
 # probe on either would report every build as capable and turn the check below
@@ -727,7 +725,7 @@ ensure_ca() {
 # the help output of a build without the subcommand, and finds it in the
 # listing of one with it.
 has_generate_subcommand() {
-	"$OPENVOX_CA" --help 2>&1 | grep -qE '^[[:space:]]+generate([[:space:]]|$)'
+	"$SERVICE_BIN" --help 2>&1 | grep -qE '^[[:space:]]+generate([[:space:]]|$)'
 }
 
 # ca_issued_this_credential reports whether the CA now in $CADIR issued the
@@ -759,7 +757,7 @@ ca_issued_this_credential() {
 # 3. This host's node certificate: adopt one if it is already here, mint one if
 #    it is not.
 #
-#    The mint path needs `openvox-ca generate`. It is probed rather than
+#    The mint path needs `vx-cadno generate`. It is probed rather than
 #    assumed, and its absence is a hard failure with the reason named: a build
 #    that cannot mint leaves the service with no certificate to serve, and
 #    openvox-ca refuses to start without TLS on a non-loopback address. Failing
@@ -842,7 +840,7 @@ other does not. Refusing to guess -- move the odd one aside and re-run."
 	fi
 
 	if ! has_generate_subcommand; then
-		fail "$OPENVOX_CA has no 'generate' subcommand, so it cannot mint this host's certificate
+		fail "$SERVICE_BIN has no 'generate' subcommand, so it cannot mint this host's certificate
 offline. Every openvox-ca that ships this script has one, so the likely cause is a mismatched
 pair -- an older binary left on PATH by a tarball install, or a partial upgrade -- rather than
 a missing feature. The CA in $CADIR is bootstrapped and intact; what is missing is only the
@@ -851,7 +849,7 @@ openvox-ca-first-boot', or supply the credential out of band as $cert and $key."
 	fi
 
 	info "minting a node certificate for \"$NAME\""
-	"$OPENVOX_CA" generate \
+	"$SERVICE_BIN" generate \
 		--cadir "$CADIR" \
 		--certname "$NAME" \
 		--ttl "$NODE_TTL" \
@@ -1019,7 +1017,7 @@ refuse_retired_env
 # operator is sent after a missing FEATURE when the real fault is a package
 # that is simply incomplete. The two have different remedies, which is why
 # this check exists rather than letting the later one speak.
-for bin in "$OPENVOX_CA" "$OPENVOX_CA_CTL"; do
+for bin in "$SERVICE_BIN" "$CTL_BIN"; do
 	[ -x "$bin" ] || fail "$bin is missing or not executable; the openvox-ca package is incomplete."
 done
 

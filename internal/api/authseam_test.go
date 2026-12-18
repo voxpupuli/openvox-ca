@@ -112,14 +112,14 @@ var exemptPackages = map[string]string{
 	// because it reaches no grant constructor at all. An exemption is only as
 	// good as the fact it rests on, so each states its own.
 	mintingExemption: "the server binary, and the ONE caller that mints an admin " +
-		"credential: `openvox-ca generate --pp-cli-auth` reaches ca.PpCliAuth() and " +
-		"ca.GenerateOptions in cmd/openvox-ca/generate.go. That is exactly the " +
+		"credential: `vx-cadno generate --pp-cli-auth` reaches ca.PpCliAuth() and " +
+		"ca.GenerateOptions in cmd/vx-cadno/generate.go. That is exactly the " +
 		"operator-at-a-terminal case the gate exists to confine minting to -- an " +
 		"offline subcommand run by a person, not a path any request can reach -- so " +
 		"it is exempt on that ground rather than on reaching nothing. It is also the " +
 		"composition root, where a rule about the package would be a rule about the " +
 		"whole binary",
-	"../../cmd/openvox-ca-ctl": "the operator CLI, which reaches no grant constructor " +
+	"../../cmd/vx-cadno-ctl": "the operator CLI, which reaches no grant constructor " +
 		"at all: it imports internal/ca for its types and talks to a running CA over " +
 		"HTTP. It is exempt because there is nothing here to confine",
 }
@@ -134,7 +134,7 @@ var exemptPackages = map[string]string{
 // the table quietly stop stepping around the right one -- and the failure
 // shape, a table that skips a package it should assert, is not visible in a
 // green run.
-const mintingExemption = "../../cmd/openvox-ca"
+const mintingExemption = "../../cmd/vx-cadno"
 
 // caImporters returns every package directory in the module whose non-test
 // source imports internal/ca, at any depth, relative to this directory.

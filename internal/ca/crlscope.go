@@ -40,7 +40,7 @@ var (
 // One definition for the three places a CRL from a configured source is taken
 // on trust as an issuer's whole list -- client_ca, and the upstream chain from
 // crl_chain.file and crl_chain.urls -- so they cannot drift apart on what
-// "partial" means. openvox-ca-ctl import --crl-chain does not call it: an
+// "partial" means. vx-cadno-ctl import --crl-chain does not call it: an
 // import stores what the operator hands it, and the crl_chain.urls merge then
 // takes the stored CRLs as its baseline like any other.
 func PartialScope(crl *x509.RevocationList) (string, bool) {

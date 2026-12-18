@@ -1,8 +1,8 @@
 # Compiled binaries
 bin/
 dist/
-/openvox-ca
-/openvox-ca-ctl
+/vx-cadno
+/vx-cadno-ctl
 *.exe
 
 # Test binaries and output

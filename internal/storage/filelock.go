@@ -235,7 +235,7 @@ func (l *fileLocks) acquire(ctx context.Context, name string) (Unlocker, error) 
 		}
 
 		if !waiting {
-			// Say so on the first refusal, once. An `openvox-ca-ctl migrate`
+			// Say so on the first refusal, once. A `vx-cadno-ctl migrate`
 			// inherits a context with no deadline at all, so without this an
 			// operator who forgot to stop the server watches a command that
 			// prints nothing and never returns, with no way to tell a lock wait
@@ -267,7 +267,7 @@ func (l *fileLocks) acquire(ctx context.Context, name string) (Unlocker, error) 
 //
 // A store this process cannot write to has no writer for a lock to exclude, so
 // refusing to proceed would break a real and read-only-safe operation for no
-// gain: `openvox-ca-ctl migrate` takes the "bootstrap" lock on its *source*
+// gain: `vx-cadno-ctl migrate` takes the "bootstrap" lock on its *source*
 // store, which it then only reads, and a source may legitimately be a read-only
 // snapshot or a backup mount. Every path that would actually mutate the store
 // fails on its own writes moments later, with a clearer error than this one.
@@ -294,7 +294,7 @@ func (l *fileLocks) unwritableStore(err error, what string) error {
 // whether it can be written, so EACCES at this point does not mean "the store is
 // read-only" — it means this lock directory or lock file belongs to another
 // user. That is a reachable configuration, not a hypothetical: the server runs
-// as `puppet-ca` under systemd, and an operator running `openvox-ca-ctl` under
+// as `puppet-ca` under systemd, and an operator running `vx-cadno-ctl` under
 // sudo against the same cadir creates the lock directory as root. Treating that
 // as "no locking needed" would silently return the server to its pre-#187
 // behaviour for the rest of its life (warnOnce says it once and never again)

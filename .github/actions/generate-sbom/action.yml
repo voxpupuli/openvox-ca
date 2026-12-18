@@ -37,7 +37,7 @@ runs:
           echo "::error::Could not parse the Version constant from internal/version/version.go"
           exit 1
         fi
-        base="openvox-ca_${ver}_${VARIANT}"
+        base="vx-cadno_${ver}_${VARIANT}"
         tarball="dist/${base}.tar.gz"
         if [ ! -f "$tarball" ]; then
           echo "::error::Expected artefact $tarball is missing"
@@ -65,7 +65,7 @@ runs:
         # One scan, both formats: -o may be repeated, so the two documents
         # describe the same walk rather than two separate ones.
         "$SYFT" scan "dir:$scan" \
-          --source-name openvox-ca \
+          --source-name vx-cadno \
           --source-version "$ver" \
           -o "spdx-json=dist/${base}.spdx.json" \
           -o "cyclonedx-json=dist/${base}.cdx.json"

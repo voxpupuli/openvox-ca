@@ -118,6 +118,9 @@ var _ = Describe("Store instance lock", func() {
 
 			// And the reason, so an operator is not left to infer it.
 			Expect(locked.Error()).To(ContainSubstring("exactly one instance"))
+			// Named by the commands that can hold it, which are what an
+			// operator looks for in a process list.
+			Expect(locked.Error()).To(HavePrefix("another vx-cadno or vx-cadno-ctl process is already running"))
 
 			helper.stop()
 
@@ -434,7 +437,7 @@ var _ = Describe("Store instance lock", func() {
 	Describe("a caller that already knows the capability", func() {
 		It("skips the probe when told, and probes when not", func() {
 			// The probe acquires and releases a real lock, so on a cluster
-			// backend it is a round trip. `openvox-ca generate` was paying for
+			// backend it is a round trip. `vx-cadno generate` was paying for
 			// two: one for the capability report it prints and one for this.
 			cadir := GinkgoT().TempDir()
 

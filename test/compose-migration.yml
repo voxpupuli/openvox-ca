@@ -5,9 +5,9 @@
 #   old-puppet   - OpenVox Server (JVM, drop-in puppetserver) with its own
 #                  built-in CA.  Bootstraps a genuine Puppet-compatible CA
 #                  and autosigns agent CSRs.
-#   test-runner  - openvox-ca + openvox-ca-ctl image.  Waits for old-puppet to
+#   test-runner  - vx-cadno + vx-cadno-ctl image.  Waits for old-puppet to
 #                  become healthy, submits CSRs, then imports the CA material
-#                  into openvox-ca and verifies everything still works.
+#                  into vx-cadno and verifies everything still works.
 #
 # The test exercises the real migration path documented in
 # docs/migrating-from-puppet-server.md.  OpenVox Server is wire-compatible

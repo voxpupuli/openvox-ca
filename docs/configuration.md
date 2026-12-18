@@ -1,8 +1,8 @@
 # Configuring the server
 
-This is the full configuration reference for the `openvox-ca` server. For the
-operator CLI, see [operator CLI (`openvox-ca-ctl`)](operator-cli.md), which also
-covers the offline subcommands that run on the `openvox-ca` binary itself
+This is the full configuration reference for the `vx-cadno` server. For the
+operator CLI, see [operator CLI (`vx-cadno-ctl`)](operator-cli.md), which also
+covers the offline subcommands that run on the `vx-cadno` binary itself
 against this configuration — `csr` and `import-ca-cert`, for running under an
 external root CA with any `ca_key_provider`, `generate`, for minting a
 certificate with no running server, and `rebuild-inventory-hmac`, for
@@ -174,7 +174,7 @@ promote_cn_to_san: true # add the CN as a DNS SAN when a CSR carries no DNS SAN 
 allow_subject_alt_names: false # let a CSR request SANs of its own; see "Subject alternative names requested by a CSR"
 allow_duplicate_certs: false # let a CSR replace a pending one or queue beside a certificate; see "Duplicate certificate requests"
 crl_validity_days: 0  # 0 = built-in default (30 days); positive integer overrides
-                      # (openvox-ca-ctl import cannot read this file: pass it --crl-validity-days)
+                      # (vx-cadno-ctl import cannot read this file: pass it --crl-validity-days)
 csr_rate_limit: 60    # max CSR submissions per IP per minute; 0 = disable rate limiting; see "Rate limit"
 ocsp_rate_limit: 300  # max OCSP requests per IP per minute while enable_ocsp is set; 0 = disable
 rate_limit_ipv6_prefix_length: 128  # IPv6 bits counted as one client by both limits; 64 = one budget per /64; no effect behind a proxy, see "Rate limit"
@@ -427,17 +427,17 @@ which the refusal below skips for link variables.
 ### Variables under the old prefix
 
 Before v1.0.0-beta2 the variables began `OPENVOX_CA_`, the old prefix, and
-openvox-ca-ctl's began `OPENVOX_CA_CTL_`. Neither binary reads the old prefix
+vx-cadno-ctl's began `OPENVOX_CA_CTL_`. Neither binary reads the old prefix
 any more, and each refuses to start while a non-empty variable it would have
 read is set, naming every such variable with its new name: an old variable
 ignored without a word could leave a setting you meant at its default, such as
 the storage backend. The values are never printed.
 
-- openvox-ca refuses every `OPENVOX_CA_*` variable but openvox-ca-ctl's
+- openvox-ca refuses every `OPENVOX_CA_*` variable but vx-cadno-ctl's
   `OPENVOX_CA_CTL_*`, and skips the variables Kubernetes sets for service
   links (`*_SERVICE_HOST`, `*_SERVICE_PORT*`, `*_PORT_<port>_<protocol>*`, and
   `*_PORT` when it holds a `tcp://`, `udp://` or `sctp://` URL).
-- openvox-ca-ctl refuses its own `OPENVOX_CA_CTL_*` variables, and
+- vx-cadno-ctl refuses its own `OPENVOX_CA_CTL_*` variables, and
   `OPENVOX_CA_KEY_PASSPHRASE`, the one server variable it reads.
 - The packages' first-boot provisioning refuses what openvox-ca does, before it
   creates anything.
@@ -448,7 +448,7 @@ the storage backend. The values are never printed.
 > bootstrap below entirely — see [openvox-ca's own serving
 > certificate](#openvox-cas-own-serving-certificate). Once the CA key is held at a
 > provider that is the only way to get this certificate renewed unattended —
-> the offline [`openvox-ca generate`](operator-cli.md#generate-minting-a-certificate-offline) can still mint one by
+> the offline [`vx-cadno generate`](operator-cli.md#generate-minting-a-certificate-offline) can still mint one by
 > hand, but nothing then renews it — and it is mutually exclusive with the pair
 > described here.
 
@@ -486,10 +486,10 @@ first; see [running a container](container-images.md#running). What follows is
 for a release tarball, a container whose baked configuration you have replaced,
 or a packaged install whose certificate you are replacing by hand.
 
-`openvox-ca-ctl generate` needs a running server, so the procedure below issues
+`vx-cadno-ctl generate` needs a running server, so the procedure below issues
 the first serving certificate against openvox-ca started temporarily on loopback
-with TLS switched off. Once the store holds a CA (from `openvox-ca-ctl setup`,
-or one earlier start), the offline `openvox-ca generate` issues it with no server
+with TLS switched off. Once the store holds a CA (from `vx-cadno-ctl setup`,
+or one earlier start), the offline `vx-cadno generate` issues it with no server
 running instead; it refuses on a store that holds no CA. A serving certificate
 takes `--dns` and never `--pp-cli-auth`; see [`generate`: minting a certificate
 offline](operator-cli.md#generate-minting-a-certificate-offline). **Stop
@@ -508,7 +508,7 @@ says where it does not hold. Stop the service rather than rely on it. Then:
 # also what the unit expects cadir to be.
 CADIR=/etc/puppetlabs/puppet/ssl/ca
 
-openvox-ca --tls-cert= --tls-key= --insecure-allow-plain-http-generate \
+vx-cadno --tls-cert= --tls-key= --insecure-allow-plain-http-generate \
   --host 127.0.0.1 --port 8140 &
 PCA_PID=$!
 
@@ -522,7 +522,7 @@ done
 curl -sf http://127.0.0.1:8140/puppet-ca/v1/certificate/ca >/dev/null || {
   echo "openvox-ca did not become ready" >&2; kill $PCA_PID; exit 1; }
 
-openvox-ca-ctl generate \
+vx-cadno-ctl generate \
   --server-url http://127.0.0.1:8140 \
   --certname   puppet.example.com \
   --dns        puppet.example.com \
@@ -563,11 +563,11 @@ on **every** backend: server-generated per-subject keys always go to local disk
 and never to the configured store (see [storage
 backends](storage-backends.md)), so openvox-ca on Postgres or etcd still keeps a copy
 of its serving key on its own filesystem — worth knowing when deciding what to
-back up and what to protect. `openvox-ca-ctl` saves its own copy into
+back up and what to protect. `vx-cadno-ctl` saves its own copy into
 `--out-dir`, which is why the command above points that at the same directory:
 it lands on the file openvox-ca just wrote, with the same contents, instead of
 leaving a second private key somewhere else. That is also why `CADIR` has to
-match the `cadir` the server is actually using — `openvox-ca-ctl` does not
+match the `cadir` the server is actually using — `vx-cadno-ctl` does not
 create the directory. It checks that the directory exists before it asks for a
 certificate, so a missing one fails without issuing anything. A directory it
 cannot write to is found only afterwards: the certificate has then been issued,
@@ -586,7 +586,7 @@ and point `tls_cert` at that before starting.
 > redirection creates the file before the request is made, openvox-ca reads that
 > as a certificate already issued for the name, and `generate` fails with
 > `certificate already exists` — which is also what a second run for the same
-> name gets. Use `openvox-ca-ctl clean --certname` first to reissue.
+> name gets. Use `vx-cadno-ctl clean --certname` first to reissue.
 
 While TLS is off, the whole admin API is unauthenticated: the authorisation
 middleware is only installed when TLS is configured — `tls_cert` and `tls_key`,
@@ -614,11 +614,11 @@ two production deployments in these docs work:
   serves — 8140 from a release tarball, 8141 from a package — so stop it
   first; on `filesystem` or `sqlite` it also holds the store's lock, and the
   temporary instance is refused while it runs. It also runs as a dedicated user, so run both commands as that user
-  rather than under plain `sudo` — `sudo -u puppet openvox-ca --tls-cert=
+  rather than under plain `sudo` — `sudo -u puppet vx-cadno --tls-cert=
   ...`. Anything created as `root` is left behind for a service that is not
   root: directories most of all, since they are created `0750` and the service
   then cannot write in them at all, and the private key, which is written
-  directly at `0600` and would simply be unreadable. Note that running openvox-ca
+  directly at `0600` and would simply be unreadable. Note that running vx-cadno
   by hand this way gets none of the unit's hardening — including the `LimitCORE=0`
   that keeps a crash from writing the decrypted CA key into a core dump — so
   keep it to the length of this procedure.
@@ -634,7 +634,7 @@ than refusing — an openvox-ca that will not start is worse than one agents dis
 since the CRL and the public endpoints keep working either way:
 
 ```text
-level=WARN msg="The TLS certificate just loaded cannot serve TLS to a client that verifies it; issue a serving certificate with `openvox-ca-ctl generate` and point tls_cert/tls_key at that" role=frontend cert=/etc/puppetlabs/puppet/ssl/ca/ca_crt.pem subject="Puppet CA: puppet.example.com" problems="it has no subjectAltName, and clients match the hostname against SANs only; its keyUsage allows neither digitalSignature nor keyEncipherment"
+level=WARN msg="The TLS certificate just loaded cannot serve TLS to a client that verifies it; issue a serving certificate with `vx-cadno-ctl generate` and point tls_cert/tls_key at that" role=frontend cert=/etc/puppetlabs/puppet/ssl/ca/ca_crt.pem subject="Puppet CA: puppet.example.com" problems="it has no subjectAltName, and clients match the hostname against SANs only; its keyUsage allows neither digitalSignature nor keyEncipherment"
 ```
 
 A second, separate line covers a certificate that *can* serve TLS but should
@@ -642,7 +642,7 @@ not be the one doing it — a CA certificate has a signing key attached, and
 serving from it puts that key on the network-facing listener:
 
 ```text
-level=WARN msg="The TLS certificate just loaded is a CA certificate; serving from it puts a signing key on the network-facing listener. Issue an end-entity certificate with `openvox-ca-ctl generate` and point tls_cert/tls_key at that" role=frontend cert=/etc/puppetlabs/puppet/ssl/ca/ca_crt.pem subject="Puppet CA: puppet.example.com"
+level=WARN msg="The TLS certificate just loaded is a CA certificate; serving from it puts a signing key on the network-facing listener. Issue an end-entity certificate with `vx-cadno-ctl generate` and point tls_cert/tls_key at that" role=frontend cert=/etc/puppetlabs/puppet/ssl/ca/ca_crt.pem subject="Puppet CA: puppet.example.com"
 ```
 
 Pointing `tls_cert` at `ca_crt.pem` produces both. Two ways of being rejected
@@ -677,7 +677,7 @@ set the server warns at startup: an `INSECURE:` warning when TLS is off and the
 setting is live, and a warning that it has no effect when TLS is on, so that an
 opt-in left behind is noticed before TLS is ever turned off. Where the key need
 not come from a running server, the offline
-[`openvox-ca generate`](operator-cli.md#generate-minting-a-certificate-offline)
+[`vx-cadno generate`](operator-cli.md#generate-minting-a-certificate-offline)
 needs neither TLS nor this setting.
 
 ## Revocation across replicas
@@ -715,8 +715,8 @@ Three things the window does not cover, all worth knowing before you rely on it:
   on a replica that has not synced — but if you are locking out a compromised
   node rather than retiring one certificate, check the inventory for other live
   serials for that subject and retire each one with
-  `openvox-ca-ctl revoke --serial <hex>` — see
-  [revocation by serial](api.md#revocation-by-serial). `openvox-ca-ctl clean` is
+  `vx-cadno-ctl revoke --serial <hex>` — see
+  [revocation by serial](api.md#revocation-by-serial). `vx-cadno-ctl clean` is
   not a substitute: it revokes the most recently issued serial for the subject
   and removes the stored certificate, leaving the subject's other serials valid.
 - **A renewal that coincides with a storage read failure.** That re-read is
@@ -947,7 +947,7 @@ Keep the CA bundle to the ancestors the list serves, and watch
 A published ancestor that no entry in an authoritative round served is then
 dropped, and counted by `vx_cadno_crl_chain_removed_total`: removing an entry
 from the list is how you stop publishing an ancestor. That includes ancestors
-brought in by `openvox-ca-ctl import --crl-chain`, since once `urls` is set the
+brought in by `vx-cadno-ctl import --crl-chain`, since once `urls` is set the
 list says which ancestors to publish. Any other round only updates: an upstream
 that is down, a URL serving an error page, or a list with an `http://` entry in
 it can never shrink the chain. To retire an ancestor from such a list, remove
@@ -955,7 +955,7 @@ its entry and then make one round authoritative: for one rollout, replace each
 remaining `http://` entry with a `file:///` entry holding a copy of the same CRL
 (downloaded once, by hand), then put the `http://` entries back once a round has
 run — the first runs at startup. Re-importing the chain without the ancestor
-(`openvox-ca-ctl import --crl-chain`) does the same, but only where that command
+(`vx-cadno-ctl import --crl-chain`) does the same, but only where that command
 works: the filesystem backend, a CA key on disk, and openvox-ca stopped. While a
 rolling update adds or removes an entry, replicas on the old and new lists can
 disagree for a round or two.
@@ -1076,7 +1076,7 @@ look:
 > `vx_cadno_crl_chain_refresh_failures_total`: the warning names the serial, and
 > revoking by subject will not reach it — the replacement is what makes it a
 > renewal, so `revoke --certname` retires that instead. Retire it with
-> `openvox-ca-ctl revoke --serial <hex>` if the window mattered.
+> `vx-cadno-ctl revoke --serial <hex>` if the window mattered.
 >
 > Under the default 24-hour window the renewal only records the predecessor and
 > touches neither the CRL nor the chain file. The revocation comes later, from
@@ -1165,8 +1165,8 @@ This content goes to every agent, so an unverified file would be a way to inject
 arbitrary bytes into every agent's CRL store. Whether the check can succeed for
 a given CRL depends on the stored bundle holding that issuer's certificate:
 importing the *complete* chain, up to and including the root, is what makes the
-root's own CRL publishable. `openvox-ca-ctl import` and
-`openvox-ca import-ca-cert` both refuse a bundle that stops short of a
+root's own CRL publishable. `vx-cadno-ctl import` and
+`vx-cadno import-ca-cert` both refuse a bundle that stops short of a
 self-signed root, but a bundle placed another way (`ca_cert_file`, an adopted
 cadir) is not checked, and the CRLs whose issuers are missing from it are then
 discarded on every refresh. That is visible rather than silent:
@@ -1527,7 +1527,7 @@ cannot be read at all counts under `reason="read_error"` instead. Neither stops
 openvox-ca. What a mismatch means is in
 [the inventory store's design notes](development/inventory-store.md), and once
 the cause is established,
-[`openvox-ca rebuild-inventory-hmac`](operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity)
+[`vx-cadno rebuild-inventory-hmac`](operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity)
 is the supported way back.
 
 The cost is one read of the whole inventory per replica per interval, so like
@@ -1698,7 +1698,7 @@ Two things bound that, and they are why the default is defensible:
 
 If you are replacing a certificate *because* it was compromised, still do not
 rely on the window: revoke the serial directly with
-`openvox-ca-ctl revoke --serial <hex>`, or set the window to 0 for that
+`vx-cadno-ctl revoke --serial <hex>`, or set the window to 0 for that
 deployment.
 
 Two settings, two questions:
@@ -2099,7 +2099,7 @@ Kubernetes.
 
 This exists for a reason rather than as a fallback. When openvox-ca uses an external
 signer or `ca_key_provider: openbao`, it cannot mint its own serving certificate
-*through `openvox-ca-ctl generate`*, which needs an admin certificate that does
+*through `vx-cadno-ctl generate`*, which needs an admin certificate that does
 not exist until openvox-ca is already serving — and that applies to a systemd unit
 as much as to a pod. [openvox-ca's own serving
 certificate](#openvox-cas-own-serving-certificate) is the route that does work
@@ -2226,7 +2226,7 @@ connection outright.
 `openbao.kubernetes_jwt_file` is excluded for a different reason again: the
 kubelet projects it, so it is not openvox-ca's to protect and replacing it is a pod
 restart.
-That list is not prose: `cmd/openvox-ca/reserved_paths_test.go` walks the
+That list is not prose: `cmd/vx-cadno/reserved_paths_test.go` walks the
 configuration and fails if a path-shaped setting is neither reserved nor
 exempted there with a reason. It checks the other two directions as well — an
 exemption naming a setting the sweep never reaches, and a setting reserved in a
@@ -2315,7 +2315,7 @@ that retires it, and the certificate keeps its own inventory row, so an operator
 who missed that line finds it as a second row under one certname:
 
 ```bash
-openvox-ca-ctl revoke --serial <hex>
+vx-cadno-ctl revoke --serial <hex>
 ```
 
 <a id="the-cas-own-serving-certificate"></a>
@@ -2328,7 +2328,7 @@ presents, instead of being handed one through `tls_cert` / `tls_key`.
 It exists because openvox-ca cannot otherwise issue that certificate at all. That is
 fine when cert-manager or an operator supplies one, and impossible when the CA
 key is held at a provider: cert-manager cannot act as a CA issuer without the
-key, and `openvox-ca-ctl generate` needs an admin certificate that does not
+key, and `vx-cadno-ctl generate` needs an admin certificate that does not
 exist until openvox-ca is already serving. A deployment with `ca_key_provider:
 openbao` or an external signer has that deadlock, whether it runs as a systemd
 unit or in a pod.
@@ -2374,7 +2374,7 @@ The second needs no downtime and is the safer choice on a deployment that is alr
 issuing.
 
 > **Three rules decide where the pair can go, and here breaking any of them
-> stops openvox-ca starting rather than being retried.**
+> stops vx-cadno starting rather than being retried.**
 >
 > 1. **Writable by openvox-ca.** The shipped systemd unit sets
 >    `ProtectSystem=strict` and makes only the CA directory writable, so the
@@ -2469,9 +2469,9 @@ certificate openvox-ca issues — and an operator who knows they do not need the
 second can set `usages: [serverAuth]`.
 
 That is the opposite of the least-privilege instinct, and deliberate. Running
-`openvox-ca` and OpenVox Server on one host sharing one serving certificate is a
+`vx-cadno` and OpenVox Server on one host sharing one serving certificate is a
 normal deployment: openvox-ca needs `serverAuth`, the Server needs `clientAuth`
-because it talks to OpenVoxDB, and `openvox-ca-ctl` and the `puppetserver` CLI
+because it talks to OpenVoxDB, and `vx-cadno-ctl` and the `puppetserver` CLI
 authenticate with it. A `serverAuth`-only default would break that setup in a
 way that is hard to read — the listener works, and something else fails later.
 
@@ -3001,7 +3001,7 @@ is saved but not signed, the agent gets a `500`, and openvox-ca logs an `ERROR`
 naming the entries. Fixing the path does not sign those requests: while one is
 pending, the agent's resubmission is refused as a
 [duplicate](#duplicate-certificate-requests) before autosigning is reached.
-Review them with `openvox-ca-ctl list` and sign or clean each one by certname.
+Review them with `vx-cadno-ctl list` and sign or clean each one by certname.
 Do not reach for `sign --all`, which would also sign requests the plugin would
 have denied. The executable that runs is the file that was checked, so
 repointing a symlink — including the `..data` swap the kubelet makes when a
@@ -3057,7 +3057,7 @@ Server's `allow-subject-alt-names`.
 > the refused request stays queued, and with
 > [`allow_duplicate_certs`](#duplicate-certificate-requests) off it refuses the
 > node's resubmissions, so after changing the setting sign that request (`sign
-> --certname`, or `sign --all`) or reject it (`openvox-ca-ctl clean
+> --certname`, or `sign --all`) or reject it (`vx-cadno-ctl clean
 > --certname`, or `DELETE /certificate_request/{subject}`) so the node can
 > submit afresh. Renewal is unaffected: a renewal, re-key included, keeps the
 > names of the certificate it renews, so only new registrations are.
@@ -3098,7 +3098,7 @@ the address as plain IPv4 are unaffected.
 
 Before signing a request by hand, know that neither review view shows every
 name it will be issued with. `GET /certificate_status/{subject}` lists only its
-DNS and IP SANs, as OpenVox Server's does, and `openvox-ca-ctl list` shows no
+DNS and IP SANs, as OpenVox Server's does, and `vx-cadno-ctl list` shows no
 SANs at all. To see email and URI entries too, fetch the request itself with
 `GET /certificate_request/{subject}` and read it with `openssl req -noout
 -text`.
@@ -3124,7 +3124,7 @@ differently, all deliberately:
   off, and a re-key asking for a new name is renewed without it — not refused
   with the setting off, and not granted with it on. To add a name, clean the
   certificate and sign a new request.
-- **`openvox-ca generate --dns`** mints offline from names an operator typed on
+- **`vx-cadno generate --dns`** mints offline from names an operator typed on
   the openvox-ca host, and is not filtered.
 - **`POST /generate/{subject}?dns=`** is the same minting path reached over HTTP,
   and is likewise not filtered. It *is* a request, but an admin-only one —
@@ -3145,7 +3145,7 @@ With it off, `PUT /certificate_request/{subject}` refuses such a CSR with `400`
 and OpenVox Server's message — see [duplicate certificate
 requests](api.md#duplicate-certificate-requests) for the response, and for why
 agents keep waiting rather than failing. The subject has to be cleaned
-(`openvox-ca-ctl clean`, as `puppetserver ca clean` upstream) before it can
+(`vx-cadno-ctl clean`, as `puppetserver ca clean` upstream) before it can
 enrol again. That includes a node whose certificate was revoked, a node that
 lost its private key while its certificate was still valid, and a node whose
 certificate has expired: expiry is not checked, so an expired certificate is
@@ -3188,10 +3188,10 @@ certificate request (allow_duplicate_certs)`, with `subject`, `state` and the
 
   While the certificate is there, the request queued beside it does not show:
   `GET /certificate_status/{subject}`, `GET /certificate_statuses` and every
-  form of `openvox-ca-ctl list` report the certificate and its fingerprint, not
+  form of `vx-cadno-ctl list` report the certificate and its fingerprint, not
   the request's, and `vx_cadno_leaf_certificate_info{state="requested"}` does
   not count it, so the `VxCadnoCertificateRequestPending` alert does not fire
-  for it. `openvox-ca-ctl sign --all` (`POST /sign/all`) signs it all the
+  for it. `vx-cadno-ctl sign --all` (`POST /sign/all`) signs it all the
   same. Read the request itself with `GET /certificate_request/{subject}` and
   check it before signing it by name.
 
@@ -3317,10 +3317,10 @@ cannot widen them. The inventory is `0600` because it names every certificate
 signed by the CA certificate.
 Directories and the lock files under `locks/` are created at the modes above and
 a tighter umask narrows them further. The shipped systemd unit sets `UMask=0077`,
-so under it the directories `openvox-ca` creates are `0700`; see
+so under it the directories `vx-cadno` creates are `0700`; see
 [systemd](systemd.md#hardening).
 
-`openvox-ca` never changes the mode of a file it did not create, so anything
+`vx-cadno` never changes the mode of a file it did not create, so anything
 already on disk stays as you have it — but a private key readable by every local
 account makes the server refuse to start. See [storage
 backends](storage-backends.md#filesystem-backend-default).
@@ -3334,9 +3334,9 @@ same-host lock files sit in `.<database>.locks/` beside it. The database and its
 `-journal` sidecars are created without world access and otherwise follow your
 umask — see [storage backends](storage-backends.md#sqlite-backend).
 
-The user running `openvox-ca` must own (or have write access to) `--cadir` —
-and so must anything else that touches the store. `openvox-ca-ctl` and the
-offline `openvox-ca` subcommands take the same locks the openvox-ca server
+The user running `vx-cadno` must own (or have write access to) `--cadir` —
+and so must anything else that touches the store. `vx-cadno-ctl` and the
+offline `vx-cadno` subcommands take the same locks the openvox-ca server
 does, so run them as that user rather than under `sudo`: a root-owned lock file
 left in `locks/` will fail the openvox-ca server's next acquisition of that
 name. They also require the openvox-ca server to be stopped before they write,
@@ -3348,7 +3348,7 @@ store](storage-backends.md#running-a-second-process-against-a-live-store).
 
 ## Memory budget
 
-In the default deployment `openvox-ca` runs as **three processes** — a launcher
+In the default deployment `vx-cadno` runs as **three processes** — a launcher
 supervising an isolated signer that holds the CA key, and a frontend that serves
 the API (see [CA key security](ca-key-security.md#process-isolation)).
 `GOMEMLIMIT` is a per-process knob, so left to inherit it all three would apply
@@ -3475,7 +3475,7 @@ Output that does not go through the logger carries no `role`:
   logfile at shutdown. When a child exits, the launcher's own
   `msg="Child process exited unexpectedly" role=launcher process=...` line
   names it.
-- Everything `openvox-ca-ctl` logs. It is a separate program, not one of the
+- Everything `vx-cadno-ctl` logs. It is a separate program, not one of the
   server's processes, and its records have no `role`.
 - Records from the offline `csr` and `import-ca-cert`, which install no logger
   and write to stderr through Go's default logger.
@@ -3493,7 +3493,7 @@ log record, whatever it says.
 
 | `event` | Written by (`role`) | Attributes | What happened |
 | --- | --- | --- | --- |
-| `certificate.auth_grant_issued` | `generate`, `frontend`, `single-process` | `subject`; `grant`, such as `pp_cli_auth=true`; and on a renewal, `renewal`: `same key` or `re-key` | A certificate was issued carrying a Puppet authorisation extension: an openvox-ca administrator credential minted by [`openvox-ca generate --pp-cli-auth`](operator-cli.md#administrator-credentials), or one a renewal carried forward. One record per grant |
+| `certificate.auth_grant_issued` | `generate`, `frontend`, `single-process` | `subject`; `grant`, such as `pp_cli_auth=true`; and on a renewal, `renewal`: `same key` or `re-key` | A certificate was issued carrying a Puppet authorisation extension: an openvox-ca administrator credential minted by [`vx-cadno generate --pp-cli-auth`](operator-cli.md#administrator-credentials), or one a renewal carried forward. One record per grant |
 | `signer.request_refused` | `signer` | `error` | The isolated signer refused to sign a request for a signature openvox-ca never makes. The frontend never builds one, so it means a frontend that is broken or no longer ours: see [process isolation](ca-key-security.md#process-isolation) |
 
 ```text
@@ -3506,7 +3506,7 @@ time=2026-11-17T10:00:00.000Z level=WARN msg="Issued certificate carrying a Pupp
 
 Alert on these records directly, for example with a Loki
 `| logfmt | event="signer.request_refused"`. Neither has a metric, by design:
-`openvox-ca generate` runs offline with no `/metrics`, and the signer has no
+`vx-cadno generate` runs offline with no `/metrics`, and the signer has no
 listener and is the process that judges the frontend, so the frontend cannot
 be trusted to count its refusals. The other conditions the documentation tells
 you to watch for have a [metric](metrics.md). A future audit event follows the
@@ -3554,4 +3554,4 @@ A reload that fails (an unreadable keypair, a missing allow-list file) is logged
 
 In the default isolated-process deployment, send `SIGHUP` to the supervisor (the process you started); it forwards the signal to the frontend. Under systemd this is `systemctl reload openvox-ca` — see [running under systemd](systemd.md#reloading).
 
-Under `--daemon` the process you started has already forked and exited, so there is nothing left to signal by job control; find the supervisor with `pgrep -f openvox-ca` (the parent of the two child processes) and send `SIGHUP` to that. Running in the foreground under a service manager avoids the question entirely.
+Under `--daemon` the process you started has already forked and exited, so there is nothing left to signal by job control; find the supervisor with `pgrep -f vx-cadno` (the parent of the two child processes) and send `SIGHUP` to that. Running in the foreground under a service manager avoids the question entirely.

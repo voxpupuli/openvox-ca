@@ -68,7 +68,7 @@ type MigrateOptions struct {
 	AllowUnverifiedSource bool
 
 	// CAKey, when non-nil, turns the source's stored CA key into the one the
-	// destination stores; openvox-ca-ctl migrate uses it to encrypt or
+	// destination stores; vx-cadno-ctl migrate uses it to encrypt or
 	// re-encrypt the key for the destination's configuration. It is a hook
 	// because this package cannot import internal/ca, which holds the encoder.
 	// Migrate calls it before it touches the destination at all, so a refusal
@@ -108,7 +108,7 @@ var ErrDestinationNotEmpty = errors.New("destination backend already contains a 
 // MigrateOptions.AllowUnverifiedSource is false.
 var ErrSourceUnverified = errors.New("refusing to migrate a source inventory that does not verify")
 
-// AllowUnverifiedSourceFlag is the openvox-ca-ctl migrate flag that sets
+// AllowUnverifiedSourceFlag is the vx-cadno-ctl migrate flag that sets
 // MigrateOptions.AllowUnverifiedSource. Defined here because the refusal names
 // it, and consumed by the command rather than spelled twice, for the same
 // reason as RebuildConfirmFlag.
@@ -221,7 +221,7 @@ func verifyMigrationSource(ctx context.Context, src *StorageService, allow bool)
 	if allow {
 		return reason, nil
 	}
-	return "", fmt.Errorf("%w: %s. Run 'openvox-ca rebuild-inventory-hmac' against the source's "+
+	return "", fmt.Errorf("%w: %s. Run 'vx-cadno rebuild-inventory-hmac' against the source's "+
 		"configuration to see its state and what to do about it, or pass --%s to migrate it as it "+
 		"stands, which makes the destination vouch for it", ErrSourceUnverified, reason,
 		AllowUnverifiedSourceFlag)
@@ -312,7 +312,7 @@ func Migrate(ctx context.Context, src, dst Backend, opts MigrateOptions) (Migrat
 			return false, fmt.Errorf("writing %q to destination: %w", key, err)
 		}
 		// %q, not %s: Logf is operator-facing and its only implementation
-		// (cmd/openvox-ca-ctl/migrate.go) writes the line to stderr with no
+		// (cmd/vx-cadno-ctl/migrate.go) writes the line to stderr with no
 		// escaping. Keys are built from source directory entry names
 		// (filesystem.go's listing trims ".pem" off e.Name()), and migrating a
 		// foreign or legacy CA directory is exactly the case where a filename

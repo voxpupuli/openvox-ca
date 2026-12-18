@@ -520,7 +520,7 @@ var _ = Describe("the integrity-mismatch warning", func() {
 			out := buf.String()
 			Expect(out).To(ContainSubstring(`"repair":`),
 				"%s must name the supported repair", what)
-			Expect(out).To(ContainSubstring("openvox-ca rebuild-inventory-hmac"), what)
+			Expect(out).To(ContainSubstring("vx-cadno rebuild-inventory-hmac"), what)
 			Expect(out).To(ContainSubstring("--yes-re-bless"), what)
 		}
 

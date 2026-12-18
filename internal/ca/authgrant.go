@@ -58,7 +58,7 @@ type AuthGrant struct {
 // PpCliAuth grants CA administrator access: pp_cli_auth with the UTF8String
 // value "true". A certificate carrying it is admin on this CA unless
 // no_pp_cli_auth is set, which is a great deal of authority for one boolean —
-// see the caller-side warnings in cmd/openvox-ca/generate.go.
+// see the caller-side warnings in cmd/vx-cadno/generate.go.
 func PpCliAuth() AuthGrant {
 	return AuthGrant{oid: OIDPpCliAuth, value: "true"}
 }

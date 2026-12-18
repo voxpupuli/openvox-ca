@@ -158,7 +158,7 @@ jobs:
           for flavour in alpine distroless; do
             builder="openvox-ca-builder-${flavour}"
             dockerfile="Dockerfile.${flavour}"
-            for bin in /openvox-ca /openvox-ca-ctl; do
+            for bin in /vx-cadno /vx-cadno-ctl; do
               info="$(docker run --rm "$builder" go version -m "$bin")"
               if ! grep -qx "[[:space:]]*build[[:space:]]*vcs.revision=${want}" <<< "$info"; then
                 echo "::error::$dockerfile: $bin is not stamped with vcs.revision=${want}; is .git excluded from the build context?"
@@ -176,7 +176,7 @@ jobs:
           if [ "$failed" -ne 0 ]; then
             for flavour in alpine distroless; do
               echo "--- build info ($flavour)"
-              docker run --rm "openvox-ca-builder-${flavour}" go version -m /openvox-ca | grep -E 'vcs\.|trimpath|^/'
+              docker run --rm "openvox-ca-builder-${flavour}" go version -m /vx-cadno | grep -E 'vcs\.|trimpath|^/'
               echo "--- git status in the builder ($flavour)"
               docker run --rm "openvox-ca-builder-${flavour}" git -C /src status --porcelain || true
             done

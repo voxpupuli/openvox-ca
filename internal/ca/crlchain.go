@@ -85,7 +85,7 @@ func decodeCRLChain(blob []byte) ([]*x509.RevocationList, error) {
 	// Unbounded. Mostly this reads the chain this CA published, whose upstream
 	// part the two running sources bound on the way in at
 	// boundedfile.MaxCRLBytes -- crl_chain.file by its read, the crl_chain.urls
-	// merge by the merged total. The third, `openvox-ca-ctl import
+	// merge by the merged total. The third, `vx-cadno-ctl import
 	// --crl-chain`, is not bounded at that size, and this also decodes its
 	// input directly (caImport.go): it is the operator's own file, read once by
 	// an offline command they ran, not a mount the server polls.

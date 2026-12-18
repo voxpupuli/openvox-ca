@@ -157,7 +157,7 @@ func (c *CA) RenewStored(ctx context.Context, subject string, csrPEM []byte) ([]
 			// NIST 800-53: AC-6 (Least Privilege)
 			if slices.ContainsFunc(stored.Extensions, func(e pkix.Extension) bool { return IsAuthOID(e.Id) }) {
 				return fmt.Errorf("%w: %s carries one; reissue it over its own key, or mint a new credential "+
-					"with the offline openvox-ca generate", ErrRekeyAuthorised, subject)
+					"with the offline vx-cadno generate", ErrRekeyAuthorised, subject)
 			}
 			pubKey = csr.PublicKey
 		}

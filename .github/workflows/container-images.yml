@@ -231,7 +231,7 @@ jobs:
       # here, so moving it there without moving the directory fails. The
       # version label must carry the variant's tag suffix. Then it checks
       # that openvox-ca starts at all (a cgo build has no libc to load in
-      # distroless, and builds without complaint), has openvox-ca-ctl
+      # distroless, and builds without complaint), has vx-cadno-ctl
       # initialise a CA in each of those directories as the image's own user
       # (an owner in a listing is not a write), and runs the image with no
       # arguments at all. The default CMD and the configuration baked in at
@@ -311,8 +311,8 @@ jobs:
             exit 1
           fi
           for dir in "$cadir" /data; do
-            if ! docker run --rm --entrypoint /usr/local/bin/openvox-ca-ctl "$ref" setup --cadir "$dir"; then
-              echo "::error::openvox-ca-ctl setup could not initialise a CA in $dir as $uid:$gid"
+            if ! docker run --rm --entrypoint /usr/local/bin/vx-cadno-ctl "$ref" setup --cadir "$dir"; then
+              echo "::error::vx-cadno-ctl setup could not initialise a CA in $dir as $uid:$gid"
               exit 1
             fi
             echo "ok: a CA was initialised in $dir as $uid:$gid"

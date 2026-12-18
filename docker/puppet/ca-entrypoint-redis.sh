@@ -4,7 +4,7 @@
 # Differs from ca-entrypoint.sh in two ways:
 #   1. Waits for the Redis service before starting the CA, so Phase 1 does
 #      not race the redis container's healthcheck.
-#   2. Captures the TLS service certificate from `openvox-ca-ctl generate`
+#   2. Captures the TLS service certificate from `vx-cadno-ctl generate`
 #      stdout (filesystem backend stores it under <cadir>/signed/<name>.pem
 #      where the original entrypoint reads it; with the Redis backend that
 #      blob lives in Redis, not on disk).
@@ -73,7 +73,7 @@ exec 3>&- 2>/dev/null || true
 # The CA blobs in Redis survive across restarts independently.
 if [ -s "${TLS_CERT}" ] && [ -s "${TLS_KEY}" ]; then
     echo "TLS cert already exists -- starting CA with TLS."
-    exec /usr/local/bin/openvox-ca \
+    exec /usr/local/bin/vx-cadno \
         --cadir="${CA_DIR}" \
         --hostname="${HOSTNAME_FOR_TLS}" \
         --autosign-config=true \
@@ -87,7 +87,7 @@ fi
 # Without TLS, POST /generate refuses to return a private key unless
 # --insecure-allow-plain-http-generate is set. Phase 2 serves TLS and drops it.
 echo "Phase 1: bootstrapping CA on loopback to generate TLS cert..."
-/usr/local/bin/openvox-ca \
+/usr/local/bin/vx-cadno \
     --cadir="${CA_DIR}" \
     --insecure-allow-plain-http-generate \
     --hostname="${HOSTNAME_FOR_TLS}" \
@@ -113,11 +113,11 @@ echo "Loopback CA is ready."
 
 # Generate an RSA key + certificate for the "openvox-ca" service hostname.
 # Unlike the filesystem-backend entrypoint, we capture the certificate from
-# openvox-ca-ctl's stdout: with the Redis backend the cert is stored in Redis,
+# vx-cadno-ctl's stdout: with the Redis backend the cert is stored in Redis,
 # not under <cadir>/signed/. The private key is still written locally to
 # --out-dir because per-subject private keys remain on the local disk.
 echo "Generating TLS cert for ${HOSTNAME_FOR_TLS} service hostname..."
-/usr/local/bin/openvox-ca-ctl \
+/usr/local/bin/vx-cadno-ctl \
     --server-url http://127.0.0.1:8140 \
     generate \
     --certname "${HOSTNAME_FOR_TLS}" \
@@ -141,7 +141,7 @@ wait "${PHASE1_PID}" 2>/dev/null || true
 
 # -- Phase 2: start CA with TLS on all interfaces ----------------------------
 echo "Phase 2: starting CA with TLS on all interfaces (storage backend = redis)..."
-exec /usr/local/bin/openvox-ca \
+exec /usr/local/bin/vx-cadno \
     --cadir="${CA_DIR}" \
     --hostname="${HOSTNAME_FOR_TLS}" \
     --autosign-config=true \

@@ -1551,7 +1551,7 @@ var _ = Describe("Reconciling a managed certificate", func() {
 
 		It("revokes it inline when no window is configured", func() {
 			// SupersedeAfter's zero value. A CA constructed anywhere but
-			// `openvox-ca serve` has it, so this is the behaviour a managed
+			// the `vx-cadno` server has it, so this is the behaviour a managed
 			// certificate gets by default rather than an exotic setting.
 			_, err := reconcile()
 			Expect(err).NotTo(HaveOccurred())

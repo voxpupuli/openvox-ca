@@ -584,7 +584,7 @@ type Locker interface {
 }
 
 // SameHostLocker is an optional Backend capability that provides a mutex
-// excluding other *processes on this host* — an `openvox-ca-ctl` command, or a
+// excluding other *processes on this host* — a `vx-cadno-ctl` command, or a
 // second server — from the same named lock. It is a strictly weaker promise
 // than Locker and a deliberately separate capability, not a second way to
 // spell it.

@@ -50,8 +50,8 @@ cd openvox-ca
 mage build:all
 
 # Or with plain Go
-go build -o bin/openvox-ca     ./cmd/openvox-ca
-go build -o bin/openvox-ca-ctl ./cmd/openvox-ca-ctl
+go build -o bin/vx-cadno     ./cmd/vx-cadno
+go build -o bin/vx-cadno-ctl ./cmd/vx-cadno-ctl
 
 # Render the systemd unit template for a prefix, into dist/
 mage build:unit /usr/local/bin
@@ -76,7 +76,7 @@ The core CA uses the Go standard library only and builds with `CGO_ENABLED=0`
 by default. A FIPS-mode build links BoringCrypto:
 
 ```bash
-mage build:fips   # → bin/openvox-ca + bin/openvox-ca-ctl  (GOEXPERIMENT=boringcrypto, CGO_ENABLED=1)
+mage build:fips   # → bin/vx-cadno + bin/vx-cadno-ctl  (GOEXPERIMENT=boringcrypto, CGO_ENABLED=1)
 ```
 
 ## Testing

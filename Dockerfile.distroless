@@ -18,8 +18,8 @@ ENV CGO_ENABLED=0 GOOS=linux
 # -trimpath, as the release tarballs are built (buildDistVariant in
 # magefile.go): it keeps the builder's paths -- /src, and the toolchain's own
 # location, which differs between the images -- out of the binaries.
-RUN go build -trimpath -ldflags="-s -w" -o /openvox-ca     ./cmd/openvox-ca/ && \
-    go build -trimpath -ldflags="-s -w" -o /openvox-ca-ctl ./cmd/openvox-ca-ctl/
+RUN go build -trimpath -ldflags="-s -w" -o /vx-cadno     ./cmd/vx-cadno/ && \
+    go build -trimpath -ldflags="-s -w" -o /vx-cadno-ctl ./cmd/vx-cadno-ctl/
 
 # The default configuration, staged with its mode for the runtime stage's COPY.
 RUN install -D -m 0644 packaging/container/config.yaml /container-config/config.yaml
@@ -48,7 +48,7 @@ RUN mkdir -p /rootfs/etc/puppetlabs/puppet/ssl/ca /rootfs/data && \
 # No shell and no package manager: the image holds the two statically linked
 # binaries and what the base provides, which includes the system trust store
 # (/etc/ssl/certs/ca-certificates.crt, named by SSL_CERT_FILE) that
-# openvox-ca-ctl's HTTPS client needs when invoked without --ca-cert against a
+# vx-cadno-ctl's HTTPS client needs when invoked without --ca-cert against a
 # publicly-trusted server. The :nonroot variant is used although USER below
 # overrides its user, so that losing that line leaves the image unprivileged
 # rather than root.
@@ -62,8 +62,8 @@ ARG CA_UID
 # directories' owners and leaves /etc/puppetlabs root-owned, as in the other
 # images.
 COPY --from=builder /rootfs/ /
-COPY --from=builder /openvox-ca     /usr/local/bin/openvox-ca
-COPY --from=builder /openvox-ca-ctl /usr/local/bin/openvox-ca-ctl
+COPY --from=builder /vx-cadno     /usr/local/bin/vx-cadno
+COPY --from=builder /vx-cadno-ctl /usr/local/bin/vx-cadno-ctl
 
 # The configuration the default CMD below runs with: it has the CA issue its own
 # serving certificate, so a bare `docker run` starts and serves TLS that agents
@@ -89,11 +89,11 @@ EXPOSE 8140
 # --start-period is generous because the first start generates the CA key; a
 # check that passes ends it early.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
-    CMD ["/usr/local/bin/openvox-ca", "healthcheck"]
+    CMD ["/usr/local/bin/vx-cadno", "healthcheck"]
 
 # NOTE: autosign is OFF by default. Set --autosign-config=true only in
 # dev/test environments. Autosign lets any CSR submitter obtain a signed
 # certificate without operator review.
-ENTRYPOINT ["/usr/local/bin/openvox-ca"]
+ENTRYPOINT ["/usr/local/bin/vx-cadno"]
 CMD ["--cadir=/etc/puppetlabs/puppet/ssl/ca", \
      "--verbosity=1"]

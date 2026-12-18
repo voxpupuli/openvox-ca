@@ -63,12 +63,12 @@ services:
     image: openvox-ca-integ:latest
     hostname: openvox-ca
     # Redis-aware bootstrap entrypoint. Differs from the filesystem variant
-    # in that it captures the TLS cert from openvox-ca-ctl stdout instead of
+    # in that it captures the TLS cert from vx-cadno-ctl stdout instead of
     # reading <cadir>/signed/openvox-ca.pem (which only exists for the
     # filesystem backend).
     entrypoint: ["/bin/bash", "/etc/openvox-ca/entrypoint.sh"]
     environment:
-      # Storage backend selection (consumed by cmd/openvox-ca/config.go).
+      # Storage backend selection (consumed by cmd/vx-cadno/config.go).
       - VX_CADNO_STORAGE_BACKEND=redis
       - VX_CADNO_REDIS_ADDRS=redis:6379
       # Both CA replicas share this prefix -- that's the whole point of the

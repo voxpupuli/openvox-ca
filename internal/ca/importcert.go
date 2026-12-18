@@ -120,7 +120,7 @@ func (c *CA) ImportCertificate(ctx context.Context, subject string, certPEM []by
 	}
 
 	if cert.IsCA {
-		return nil, fmt.Errorf("%w: refusing to import a CA certificate (use openvox-ca-ctl import for CA bundles)", ErrImportInvalid)
+		return nil, fmt.Errorf("%w: refusing to import a CA certificate (use vx-cadno-ctl import for CA bundles)", ErrImportInvalid)
 	}
 
 	if !certMatchesSubject(cert, subject) {

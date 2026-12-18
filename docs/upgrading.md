@@ -67,7 +67,7 @@ names do not carry the project's name.
 ### Environment variables
 
 - The server's environment variables are renamed from `OPENVOX_CA_*` to
-  `VX_CADNO_*`, and openvox-ca-ctl's from `OPENVOX_CA_CTL_*` to
+  `VX_CADNO_*`, and vx-cadno-ctl's from `OPENVOX_CA_CTL_*` to
   `VX_CADNO_CTL_*`. The rest of each name is unchanged: `OPENVOX_CA_SQL_DSN`
   is now `VX_CADNO_SQL_DSN`.
 - Each binary, and the packages' first-boot provisioning, [refuses to

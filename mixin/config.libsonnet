@@ -119,7 +119,7 @@
     // until a tenth of a CRL's life remains, so against a freshly fetched
     // 30-day upstream CRL it stays silent for up to 27 days after fetching
     // stops.
-    crlChainFetchStaleSeconds: 10800,  // 3 hours; a literal, which cmd/openvox-ca's specs read
+    crlChainFetchStaleSeconds: 10800,  // 3 hours; a literal, which cmd/vx-cadno's specs read
 
     // How many failed rounds of one crl_chain.urls entry within
     // crlChainFetchWindow fire VxCadnoUpstreamCRLFetchFailing. Two, not one:

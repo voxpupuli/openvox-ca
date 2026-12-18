@@ -52,7 +52,7 @@ var _ = Describe("CA Init with NoBootstrap", func() {
 
 		// And the limit of the flag, which is load-bearing for callers: Init
 		// reaches EnsureDirs and InitHMAC before it decides, so NoBootstrap is
-		// not a read-only mode. cmd/openvox-ca's generate therefore runs its own
+		// not a read-only mode. cmd/vx-cadno's generate therefore runs its own
 		// guard *before* Init rather than relying on this one, and the spec
 		// asserting the cadir is byte-identical after that refusal is only
 		// meaningful because this side effect is real. If Init ever does become

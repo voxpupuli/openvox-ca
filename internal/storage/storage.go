@@ -74,7 +74,7 @@ type StorageService struct {
 //     (etcd, Redis, PostgreSQL, MySQL).
 //  2. SameHostLocker — coordinated across every process on this host, an
 //     flock(2) on the single-node backends (filesystem, SQLite). Enough to
-//     stop an `openvox-ca-ctl` command corrupting a running server's state;
+//     stop a `vx-cadno-ctl` command corrupting a running server's state;
 //     no promise at all across hosts, which is what those backends are
 //     scoped to.
 //  3. A process-local named mutex, for a backend offering neither.
@@ -1831,7 +1831,7 @@ func (s *StorageService) UpdateInventoryHMAC(ctx context.Context, hmacKey []byte
 // integrity scheme (whole-blob HMAC vs. the structured backends' hash chain)
 // may differ from the source's, so the copied inventory_hmac value is not
 // meaningful for the destination and must be recomputed. And from the offline
-// "openvox-ca rebuild-inventory-hmac", as the supported repair for a CA whose
+// "vx-cadno rebuild-inventory-hmac", as the supported repair for a CA whose
 // stored value has stopped verifying — there it re-asserts integrity over the
 // inventory as it stands rather than verifying anything, which is why that
 // command gates it behind an explicit confirmation.
@@ -2131,7 +2131,7 @@ func (s *StorageService) storedAndComputedInventoryHMAC(ctx context.Context, hma
 // whose inventory stays empty because the CA's own certificate is never
 // recorded in it. Any other missing value logs at Warn: either it was removed,
 // or this store was produced by something that never wrote one (a cadir
-// adopted from OpenVox Server, one written by openvox-ca-ctl import, or a
+// adopted from OpenVox Server, one written by vx-cadno-ctl import, or a
 // migration from such a store), and the new value vouches for an inventory
 // nothing verified.
 //
@@ -2171,7 +2171,7 @@ func (s *StorageService) baselineInventoryHMACLocked(ctx context.Context, hmacKe
 			"the inventory as it stands, without verifying it",
 			"scheme", s.inventoryScheme(), "inventory_empty", len(entries) == 0 && len(blob) == 0,
 			"crl_present", hasCRL,
-			"expected_once_after", "adopting a cadir from OpenVox Server, importing a CA certificate and key with openvox-ca-ctl "+
+			"expected_once_after", "adopting a cadir from OpenVox Server, importing a CA certificate and key with vx-cadno-ctl "+
 				"import, or migrating from a store with no integrity value; otherwise the value was removed "+
 				"and the inventory may have been altered")
 	}
@@ -2179,7 +2179,7 @@ func (s *StorageService) baselineInventoryHMACLocked(ctx context.Context, hmacKe
 }
 
 // RebuildConfirmFlag is the flag name the offline rebuild requires before it
-// will act. Exported and consumed by cmd/openvox-ca rather than spelled twice:
+// will act. Exported and consumed by cmd/vx-cadno rather than spelled twice:
 // this package names it in the hint an operator reads out of a log line, and
 // the command defines the flag itself, so a rename in one place would otherwise
 // leave the other pointing at a flag that does not exist.
@@ -2190,7 +2190,7 @@ const RebuildConfirmFlag = "yes-re-bless"
 // two copies: it names a flag defined in another package, and a rename that
 // updated only one site would leave the other pointing at a flag that no longer
 // exists — the same reason wholeBlobInventoryMAC is defined once.
-const inventoryRepairHint = "openvox-ca rebuild-inventory-hmac reports the state and, with " +
+const inventoryRepairHint = "vx-cadno rebuild-inventory-hmac reports the state and, with " +
 	"--" + RebuildConfirmFlag + ", re-asserts integrity over the inventory as it stands"
 
 // ErrInventoryTampered is returned when the inventory HMAC verification fails.

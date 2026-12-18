@@ -90,7 +90,7 @@ tls_key: /etc/puppetlabs/puppet/ssl/private_keys/openvox-ca-server.pem
 # It is set HERE, in a configuration file, rather than as `--port` in the unit
 # or VX_CADNO_PORT in the environment, and that is not a stylistic choice.
 # The server resolves the port as config file, then environment, then flag
-# (cmd/openvox-ca/config.go applyServerEnv, then the Changed("port") override
+# (cmd/vx-cadno/config.go applyServerEnv, then the Changed("port") override
 # in main.go), so a value in the unit or the environment would beat this file
 # and silently ignore an operator who edited it. A default has to sit at the
 # layer an operator can override, and that is this one.
