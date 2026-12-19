@@ -52,7 +52,7 @@ var ErrInternal = errors.New("internal OCSP responder error")
 //
 // It is not ErrInternal and not a malformed request. The request was well
 // formed and nothing failed here; it was simply addressed to someone else.
-var ErrNotAuthoritative = errors.New("OCSP request names an issuer openvox-ca is not authoritative for")
+var ErrNotAuthoritative = errors.New("OCSP request names an issuer vx-cadno is not authoritative for")
 
 // OCSPValidity is the NextUpdate window written into a definite OCSP response —
 // a good or a revoked. Those are pre-signed and cached for this duration, and a

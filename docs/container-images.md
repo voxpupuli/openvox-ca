@@ -47,7 +47,7 @@ names the commit it was built from. Verify the digest before you pin it.
 ```console
 $ cosign verify ghcr.io/voxpupuli/vx-cadno@sha256:… \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-    --certificate-identity https://github.com/voxpupuli/openvox-ca/.github/workflows/container-images.yml@refs/heads/main
+    --certificate-identity https://github.com/voxpupuli/vx-cadno/.github/workflows/container-images.yml@refs/heads/main
 ```
 
 ## Available tags
@@ -72,8 +72,13 @@ pull-request builds are signed too:
 ```console
 $ cosign verify ghcr.io/voxpupuli/vx-cadno:1.2.3 \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-    --certificate-identity-regexp '^https://github\.com/voxpupuli/openvox-ca/\.github/workflows/container-images\.yml@refs/tags/v'
+    --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/container-images\.yml@refs/tags/v'
 ```
+
+Images up to 1.0.0-beta1 were published and signed under the old name, so
+verify those as `ghcr.io/voxpupuli/openvox-ca:X.Y.Z`, with `voxpupuli/openvox-ca`
+in place of `voxpupuli/vx-cadno` in the identity. See
+[upgrading](upgrading.md#repository-and-signing-identities).
 
 Each per-architecture image also carries an SBOM in both SPDX-JSON and
 CycloneDX-JSON, catalogued from the image itself so the base-layer packages are
@@ -91,25 +96,29 @@ are appended to the entrypoint, exactly like running the binary, and replace
 that command entirely, so restate `--cadir` in them. While the default command
 runs, its `--cadir` also outranks a `cadir` set in a configuration file.
 
-Mount a volume at `/etc/puppetlabs/puppet/ssl` so openvox-ca's state survives
+Mount a volume at `/etc/puppetlabs/puppet/ssl` so vx-cadno's state survives
 container restarts, and publish port 8140:
 
 ```console
-$ docker run -d --name openvox-ca \
+$ docker run -d --name vx-cadno \
     -p 8140:8140 \
-    -v openvox-ca-ssl:/etc/puppetlabs/puppet/ssl \
+    -v vx-cadno-ssl:/etc/puppetlabs/puppet/ssl \
     ghcr.io/voxpupuli/vx-cadno:latest
 ```
 
+A deployment started from an earlier version of this example keeps its CA in a
+volume named `openvox-ca-ssl`, so keep that name: a new one starts a new, empty
+CA. See [upgrading](upgrading.md#container-images-renamed-to-vx-cadno).
+
 On first run this bootstraps a new CA under `/etc/puppetlabs/puppet/ssl/ca`, and
-openvox-ca issues its own serving certificate, for the names `puppet` and
+vx-cadno issues its own serving certificate, for the names `puppet` and
 `localhost`, into `/etc/puppetlabs/puppet/ssl` beside it. Its certname, the
 inventory slot it occupies, is `vx-cadno` rather than `puppet`, so on a CA
 directory carried over from Puppet it does not displace an existing `puppet`
-certificate. The volume keeps both, and openvox-ca renews the certificate before
+certificate. The volume keeps both, and vx-cadno renews the certificate before
 it expires. A volume mounted somewhere else, with `--cadir` pointed into it,
 keeps the CA directory but not the certificate, which the baked configuration
-always writes to `/etc/puppetlabs/puppet/ssl`: openvox-ca issues a new one
+always writes to `/etc/puppetlabs/puppet/ssl`: vx-cadno issues a new one
 whenever the container is recreated. Give such a deployment its own
 configuration, with the `store` paths on that volume. An agent left at its
 default server name, `puppet`, verifies that certificate as it stands, and the
@@ -118,8 +127,8 @@ CA's private key stays in the signer process rather than on the listener (see
 
 That comes from the configuration baked into the image at
 `/etc/vx-cadno/config.yaml`
-([its source](https://github.com/voxpupuli/openvox-ca/blob/main/packaging/container/config.yaml)),
-which sets [`serving_cert`](configuration.md#openvox-cas-own-serving-certificate)
+([its source](https://github.com/voxpupuli/vx-cadno/blob/main/packaging/container/config.yaml)),
+which sets [`serving_cert`](configuration.md#vx-cadnos-own-serving-certificate)
 and nothing else. To serve another name, or to configure anything else (mTLS,
 a storage backend, autosigning), mount your own file over it, or set
 `VX_CADNO_CONFIG` to where you mounted it. The [health check](#health-check)
@@ -151,8 +160,8 @@ run the server with no configuration file at all and pass the flags, restating
 `--cadir` with them:
 
 ```console
-$ docker run -d --name openvox-ca -p 8140:8140 \
-    -v openvox-ca-ssl:/etc/puppetlabs/puppet/ssl \
+$ docker run -d --name vx-cadno -p 8140:8140 \
+    -v vx-cadno-ssl:/etc/puppetlabs/puppet/ssl \
     -e VX_CADNO_CONFIG=/dev/null \
     ghcr.io/voxpupuli/vx-cadno:latest \
     --cadir=/etc/puppetlabs/puppet/ssl/ca \
@@ -198,7 +207,7 @@ kubelet cannot verify that a name is non-root, and the container stops at
 
 A named volume like the one above is created with the right ownership
 automatically. A bind mount is not, so `chown` the host directory to
-`65532:65532` before starting the container, or openvox-ca cannot write its state. Under rootless Podman
+`65532:65532` before starting the container, or vx-cadno cannot write its state. Under rootless Podman
 the container's uid maps to a subordinate uid on the host, so a plain `chown`
 leaves the directory unwritable — use `podman unshare chown <uid>:<gid> <dir>`,
 or mount with the `:U` suffix. Under Kubernetes, `fsGroup` on the pod covers
@@ -207,9 +216,9 @@ PersistentVolumeClaims and `emptyDir`, but the kubelet does not apply it to a
 
 **Data written by a container that ran as another uid** does not follow by
 itself. The private keys are written `0600`, readable by their owner alone, and
-openvox-ca never changes the owner or mode of an existing file. Re-own a Docker
+vx-cadno never changes the owner or mode of an existing file. Re-own a Docker
 or Podman volume or bind mount to `65532:65532` before starting the container,
-and do it for every volume openvox-ca reads, not only its `--cadir`: a
+and do it for every volume vx-cadno reads, not only its `--cadir`: a
 `crl_chain.file` kept on another volume and left unreadable fails every chain
 refresh. Under Kubernetes the Helm chart runs the pod as `65532:65532` through
 `podSecurityContext`. Where the kubelet applies `fsGroup` to the volume, as it
@@ -255,7 +264,7 @@ are published in that format, so `podman ps` shows no health until you pass
 the same check yourself:
 
 ```console
-$ podman run -d --name openvox-ca \
+$ podman run -d --name vx-cadno \
     --health-cmd '["/usr/local/bin/vx-cadno", "healthcheck"]' \
     --health-interval 30s --health-timeout 5s \
     --health-start-period 120s --health-retries 3 \
@@ -286,16 +295,16 @@ server's config file, but not the arguments the server was started with:
   server answers in plain HTTP, so TLS enabled anywhere the check cannot see,
   such as `--tls-cert` on the command line under `VX_CADNO_CONFIG=/dev/null`,
   needs nothing repeated.
-- **Certificate.** It does not verify the certificate openvox-ca serves. It
+- **Certificate.** It does not verify the certificate vx-cadno serves. It
   sends no credentials, and reads only the status code and, on a failure, the
   `not_ready` reason, which it prints quoted and which cannot change its
   result. It also has no way to know which name or CA a deployment's
-  certificate should verify against: openvox-ca serving its CA certificate as
+  certificate should verify against: vx-cadno serving its CA certificate as
   its TLS certificate, which no verifying client accepts, is still reported
   healthy.
 
 It exits 0 when the endpoint answers 200, and 1 otherwise with a one-line
-reason, which `docker inspect --format '{{json .State.Health}}' openvox-ca`
+reason, which `docker inspect --format '{{json .State.Health}}' vx-cadno`
 shows. To change what it checks, override it with the exec form, which works in
 an image without a shell:
 
@@ -318,7 +327,7 @@ cost the pod nothing between checks.
 
 ### Compose
 
-The [`compose.yml`](https://github.com/voxpupuli/openvox-ca/blob/main/compose.yml) at the repository root is the equivalent
+The [`compose.yml`](https://github.com/voxpupuli/vx-cadno/blob/main/compose.yml) at the repository root is the equivalent
 Docker/Podman Compose deployment: `docker compose up -d` (or `podman-compose
 up -d`). It restates the image's [health check](#health-check) as its own, so
 the service reports its health under Podman as well as Docker. The

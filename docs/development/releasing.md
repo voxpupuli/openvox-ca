@@ -1,7 +1,7 @@
 # Cutting a release
 
 > This is a maintainer reference. It describes how to publish a tagged release
-> of openvox-ca, what the automation does, and how to rehearse the whole thing
+> of vx-cadno, what the automation does, and how to rehearse the whole thing
 > on a personal fork before touching the upstream repository. It also declares
 > [what the version number promises](#what-the-version-number-promises): the
 > public API that semantic versioning covers from v1.0.0-beta2.
@@ -20,7 +20,7 @@ fails the gate instead of shipping mislabelled artefacts.
 
 ## What the version number promises
 
-From v1.0.0-beta2, openvox-ca follows [semantic versioning](https://semver.org/).
+From v1.0.0-beta2, vx-cadno follows [semantic versioning](https://semver.org/).
 Semver measures every release against a declared public API: a change that
 breaks it needs a new major version, a backwards-compatible addition a new
 minor, and a fix that does neither a new patch. The betas and release
@@ -32,7 +32,7 @@ meantime.
 
 v1.0.0-alpha1 promised nothing. v1.0.0-beta1 made this promise, and it was
 withdrawn so that the project could be renamed
-([#738](https://github.com/voxpupuli/openvox-ca/issues/738)), which changes
+([#738](https://github.com/voxpupuli/vx-cadno/issues/738)), which changes
 names beta1 published. It is made again from beta2, whose release notes list
 every name that changed.
 
@@ -438,7 +438,7 @@ commit `main` never built, and the gate refuses it.
 
 ```console
 $ git fetch origin
-$ git tag -a v0.9.0 <commit-sha> -m "openvox-ca 0.9.0"
+$ git tag -a v0.9.0 <commit-sha> -m "vx-cadno 0.9.0"
 $ git show v0.9.0                      # sanity-check the target and signature
 $ git push origin v0.9.0
 ```
@@ -450,7 +450,7 @@ Notes:
   date, and message, and are what `git describe` prefers.
 - Tags are signed automatically if you have `tag.gpgsign = true` set (this
   repository's maintainers do).
-- Push the tag to **`origin` (`voxpupuli/openvox-ca`)**, not to a fork, when
+- Push the tag to **`origin` (`voxpupuli/vx-cadno`)**, not to a fork, when
   making a real release.
 - `<commit-sha>` is optional; without it you tag `HEAD`, which is only correct
   if your local `main` is exactly `origin/main`. Being explicit is safer.
@@ -530,14 +530,14 @@ Three things worth knowing that belong here rather than there:
   signature check at all. Index verification starts applying only once these
   packages are served from a signed apt repository, which does not exist yet —
   publishing them anywhere is
-  [#257](https://github.com/voxpupuli/openvox-ca/issues/257), and signing an
+  [#257](https://github.com/voxpupuli/vx-cadno/issues/257), and signing an
   index is not in its scope.
 
   What both carry instead is the Sigstore bundle over `checksums.txt`, and
   neither package manager can read it, so **verifying the bundle is the only
   provenance check available for a downloaded package** — do it before
   installing either format. Signing rpm headers is
-  [#256](https://github.com/voxpupuli/openvox-ca/issues/256), deferred on the
+  [#256](https://github.com/voxpupuli/vx-cadno/issues/256), deferred on the
   question of whose key: an rpm signed with a key nobody publishes is
   verification theatre.
 
@@ -571,7 +571,7 @@ auto-generated list into a collapsed `<details>` block beneath it.
 To see what GitHub *would* generate before you tag, ask for it directly:
 
 ```console
-$ gh api repos/voxpupuli/openvox-ca/releases/generate-notes \
+$ gh api repos/voxpupuli/vx-cadno/releases/generate-notes \
     -f tag_name=v0.9.0 -f target_commitish=main --jq .body
 ```
 
@@ -728,7 +728,7 @@ Worth checking specifically:
 - The FIPS binaries are genuinely boringcrypto builds:
 
   ```console
-  $ go version -m openvox-ca | grep -E 'boringcrypto|GOEXPERIMENT'
+  $ go version -m vx-cadno | grep -E 'boringcrypto|GOEXPERIMENT'
   ```
 
 - The published manifest really is multi-arch:
@@ -873,8 +873,8 @@ means a later `git fetch --tags` from the fork pollutes your local tag list.
 
 These are current limitations of the release machinery rather than things you
 can work around at release time. Some are tracked for a later release
-([#256](https://github.com/voxpupuli/openvox-ca/issues/256),
-[#257](https://github.com/voxpupuli/openvox-ca/issues/257)); others are
+([#256](https://github.com/voxpupuli/vx-cadno/issues/256),
+[#257](https://github.com/voxpupuli/vx-cadno/issues/257)); others are
 accepted trade-offs, recorded here so that the limitation is not a surprise
 rather than because anyone intends to fix them. (Two entries that stood here
 previously — unsigned artefacts, and tag builds restoring Go caches saved on
@@ -892,5 +892,5 @@ cache today.)
 | Gap | Impact |
 | --- | --- |
 | **`helm verify` has nothing to check.** | The chart is signed with cosign and carries SLSA provenance like everything else, but it is packaged without `helm package --sign`, so there is no `.prov` file for `helm push` to upload. Helm's own provenance mechanism is PGP: it wants a long-lived keyring, which is the thing Sigstore's short-lived certificates exist to avoid. Anyone whose tooling asserts specifically on `helm verify`, rather than on a cosign signature, is not served. |
-| **No package manager checks a signature on either format.** | The same gap in a second ecosystem, and it covers both packages rather than only the `.rpm`. The `.rpm` carries no rpm header signature, so a `gpgcheck=1` repository rejects it. The `.deb` is unverified too, for a different reason: `apt` checks a repository's `InRelease` index, and a release asset is not served from a repository — `apt install ./file.deb` and `dpkg -i` check nothing. Both carry the Sigstore bundle over `checksums.txt`, which neither tool can read, so that bundle is the only provenance check a downloader has. Signing rpm headers is [#256](https://github.com/voxpupuli/openvox-ca/issues/256). Nothing tracks a signed apt repository; [#257](https://github.com/voxpupuli/openvox-ca/issues/257) publishes the packages to a bucket but does not sign an index. See [verifying a release](#verifying-a-release). |
-| **Nothing installs the packages a release publishes.** | Tarballs are unpacked and their binaries executed by `verify-dist-artifact` before they are attested. The release's packages have no counterpart: they are built again from the tag and checksummed, attested and published without being installed. CI's *Packages* legs install packages built by the same `mage build:packages` from the same commit, on every pull request and on the push to `main` whose *CI success* the tag gate requires, so a packaging defect fails there before a tag. What they cannot see is the published bytes themselves, which is why the [rehearsal checklist](#rehearsing-on-your-own-fork) still asks a maintainer to open one by hand. Running the legs in the release workflow was left out of [#254](https://github.com/voxpupuli/openvox-ca/issues/254) deliberately. |
+| **No package manager checks a signature on either format.** | The same gap in a second ecosystem, and it covers both packages rather than only the `.rpm`. The `.rpm` carries no rpm header signature, so a `gpgcheck=1` repository rejects it. The `.deb` is unverified too, for a different reason: `apt` checks a repository's `InRelease` index, and a release asset is not served from a repository — `apt install ./file.deb` and `dpkg -i` check nothing. Both carry the Sigstore bundle over `checksums.txt`, which neither tool can read, so that bundle is the only provenance check a downloader has. Signing rpm headers is [#256](https://github.com/voxpupuli/vx-cadno/issues/256). Nothing tracks a signed apt repository; [#257](https://github.com/voxpupuli/vx-cadno/issues/257) publishes the packages to a bucket but does not sign an index. See [verifying a release](#verifying-a-release). |
+| **Nothing installs the packages a release publishes.** | Tarballs are unpacked and their binaries executed by `verify-dist-artifact` before they are attested. The release's packages have no counterpart: they are built again from the tag and checksummed, attested and published without being installed. CI's *Packages* legs install packages built by the same `mage build:packages` from the same commit, on every pull request and on the push to `main` whose *CI success* the tag gate requires, so a packaging defect fails there before a tag. What they cannot see is the published bytes themselves, which is why the [rehearsal checklist](#rehearsing-on-your-own-fork) still asks a maintainer to open one by hand. Running the legs in the release workflow was left out of [#254](https://github.com/voxpupuli/vx-cadno/issues/254) deliberately. |

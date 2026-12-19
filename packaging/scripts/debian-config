@@ -3,7 +3,7 @@
 # The deb's debconf config script: asks vx-cadno/ca-name, the name this
 # host's node certificate is issued under. Shipped in the deb's control archive
 # (nfpm's deb.scripts.config); the rpm has no equivalent, because rpm
-# scriptlets cannot ask anything (openvox-ca#252).
+# scriptlets cannot ask anything (vx-cadno#252).
 #
 # Debian Policy's shape: prompt only where there is no sane default. The
 # default is the answer first-boot's own chain would reach -- certname from

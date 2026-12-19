@@ -1,7 +1,7 @@
 # Locking and concurrency
 
 Reference for contributors (human or AI) touching any code path that reads or
-mutates shared CA state. Deploying `openvox-ca` needs none of this. Companion
+mutates shared CA state. Deploying `vx-cadno` needs none of this. Companion
 documents: [storage internals](storage-internals.md) for the backend contract
 and [the inventory store](inventory-store.md) for inventory integrity.
 
@@ -42,12 +42,12 @@ filesystem backend implements `SameHostLocker` and still implements no
 that probes for cross-node coordination changed its answer when same-host
 locking landed.
 
-What sub-tier 2 buys is the case an operator actually meets: an
-`vx-cadno-ctl` command, or a second server, run against the same store on the
+What sub-tier 2 buys is the case an operator actually meets: a
+`vx-cadno-ctl` command, or a second vx-cadno server, run against the same store on the
 same host as a live one. Before it, both wrote with no coordination at all —
 two issuers could each pass `evictRevokedLocked` and produce two certificates
 for one subject. Now the second process waits, and then fails with "another
-process on this host holds the openvox-ca lock" if it waits past its deadline.
+process on this host holds the vx-cadno lock" if it waits past its deadline.
 
 Read that as scoped to the lock names, because it is. Two processes contending
 for the *same* name — the same subject, the CRL, bootstrap, a migration — now
@@ -60,8 +60,8 @@ leave an HMAC covering a blob that never existed, which fails `InitHMAC` at the
 *next* start. SQLite never had that gap, because its append and chain head
 commit in one transaction. On filesystem it is closed by scope rather than by
 this tier: the store-wide instance lock
-([#275](https://github.com/voxpupuli/openvox-ca/issues/275)) refuses a second
-process; see [#204](https://github.com/voxpupuli/openvox-ca/issues/204) in the
+([#275](https://github.com/voxpupuli/vx-cadno/issues/275)) refuses a second
+process; see [#204](https://github.com/voxpupuli/vx-cadno/issues/204) in the
 known gaps below.
 
 What it does not buy is clustering. `flock(2)` is not a sound basis for
@@ -132,7 +132,7 @@ service operators restart and kill. Consequences worth knowing:
   trade. Where the umask leaves the directory group-writable, a member of the
   store's group can do this too; group write is there so a process running as
   another uid in that group can create a lock it has never taken
-  ([#493](https://github.com/voxpupuli/openvox-ca/issues/493)). For the same
+  ([#493](https://github.com/voxpupuli/vx-cadno/issues/493)). For the same
   reason a lock file is opened with `O_NOFOLLOW` and refused unless it is a
   plain file with one link, so nothing planted at its name can redirect the
   open. Group read is a capability of its own: `flock(2)` needs no write access,
@@ -156,7 +156,7 @@ service operators restart and kill. Consequences worth knowing:
   directories will not, and neither will one store reached through two
   different symlinks. Configure absolute paths.
 - **A wait announces itself once.** The first refused attempt logs `Waiting for
-  the openvox-ca lock`, naming the lock and the file. Without it a `vx-cadno-ctl
+  the vx-cadno lock`, naming the lock and the file. Without it a `vx-cadno-ctl
   migrate` — which inherits a context with no deadline — would print nothing and
   never return, and a lock wait would be indistinguishable from a hang.
 - **A store nobody can write disables the tier; a lock path this process
@@ -208,7 +208,7 @@ that creates it is only its first user, and its context must bound the lease
 grant and nothing else. Passing it to `concurrency.WithContext`, as the session
 once did, stops the keepalive when that request returns, and every other lock
 on the session lapses one TTL later, part-way through its read-modify-write
-([#442](https://github.com/voxpupuli/openvox-ca/issues/442)).
+([#442](https://github.com/voxpupuli/vx-cadno/issues/442)).
 
 Two rules follow from a lease that outlives requests, and
 [storage internals](storage-internals.md#cross-node-coordination) describes the
@@ -263,7 +263,7 @@ so is not counted — the one place where the split moved.
 #### Revocations go before background work
 
 A revocation always wins over a background job on the CRL lock
-([#347](https://github.com/voxpupuli/openvox-ca/issues/347)). Two mechanisms
+([#347](https://github.com/voxpupuli/vx-cadno/issues/347)). Two mechanisms
 make that hold, and it needs both of them.
 
 **Priority by default, in this process.** `StorageService.WithLock` registers
@@ -376,7 +376,7 @@ answer — the generating path takes the Tier 1 `hmac-key` lock and reads the ke
 again after winning it. The read-only path — a key already present *and* of the
 expected length, which is every start after the first — takes no lock at all; a
 present-but-wrong-length blob regenerates, and so locks. That was
-[#202](https://github.com/voxpupuli/openvox-ca/issues/202); how far the
+[#202](https://github.com/voxpupuli/vx-cadno/issues/202); how far the
 guarantee reaches is `WithLock`'s tiers and nothing more, so see the known gaps
 below for the one configuration where two processes can still fork it.
 
@@ -415,7 +415,7 @@ of the slot wait below). It releases it while the autosign policy decides. An ex
 for its whole timeout, and holding `c.mu` across it stalled every reader below
 — the revocation check on each authenticated request, the readiness probe,
 `certificate_statuses`, every metrics scrape and OCSP — behind any agent that
-submitted a CSR ([#664](https://github.com/voxpupuli/openvox-ca/issues/664)).
+submitted a CSR ([#664](https://github.com/voxpupuli/vx-cadno/issues/664)).
 The decision does not need `c.mu`: it is about one subject's request, and the
 subject lock that every write or delete of that request takes is held
 throughout. The signature still checks that the pending CSR is byte for byte
@@ -561,7 +561,7 @@ written separately.
   caller that has gone away stops waiting rather than holding `c.mu` on nobody's
   behalf. Let the OCSP path queue here, or drop the `ctx`, and an
   unauthenticated flood stalls every `c.mu` reader — the same process-wide stall
-  [#197](https://github.com/voxpupuli/openvox-ca/issues/197) removed, reached
+  [#197](https://github.com/voxpupuli/vx-cadno/issues/197) removed, reached
   by a different queue.
 - The **autosign slot** (`autosignSlots`, see
   [autosign.go](../../internal/ca/autosign.go)) is the other bound, and its
@@ -570,7 +570,7 @@ written separately.
   the subject lock, takes and releases `c.mu` for the save while holding it,
   and gives it back before it takes `c.mu` again to sign. A full set of slots
   is a queue, and a queue under `c.mu` is the stall
-  [#664](https://github.com/voxpupuli/openvox-ca/issues/664) removed; its wait
+  [#664](https://github.com/voxpupuli/vx-cadno/issues/664) removed; its wait
   honours the request's context for the same reason the signing slot's does.
   See Tier 3.
 - `CA.Init` inverts the order (it holds `c.mu` while acquiring **two**
@@ -581,7 +581,7 @@ written separately.
   while waiting on `c.mu`; do not copy this pattern into anything that runs
   while serving. Init also *had* a separate hazard on the same lock — its slow
   path re-entered `bootstrap` and deadlocked startup
-  ([#201](https://github.com/voxpupuli/openvox-ca/issues/201)). Fixed; the rule
+  ([#201](https://github.com/voxpupuli/vx-cadno/issues/201)). Fixed; the rule
   that produced it is not, because `WithLock` is still not reentrant at any
   tier. See known gaps.
 - `bootstrap` → `hmac-key` is the first nesting in which a name owned by
@@ -671,10 +671,10 @@ The costs of this choice are deliberate and documented:
 
 - A replica's in-memory caches learn about other replicas' activity only when
   this process next writes them: `cachedCRL` staleness for authentication is
-  [#171](https://github.com/voxpupuli/openvox-ca/issues/171) (fixed by
+  [#171](https://github.com/voxpupuli/vx-cadno/issues/171) (fixed by
   `SyncCRLCache`, a background poll on `crl_sync_interval_sec`), and
   `serialIndex`/`ocspCache` staleness for OCSP was
-  [#183](https://github.com/voxpupuli/openvox-ca/issues/183), now reconciled by
+  [#183](https://github.com/voxpupuli/vx-cadno/issues/183), now reconciled by
   `SyncSerialIndex` on `ocsp_index_sync_interval_sec` — see the entry below for
   the lock discipline that pass uses, which is not this section's.
 - A read racing a mutation sees either the old or the new state, never a torn
@@ -700,8 +700,8 @@ path — still provides no cross-replica guarantee anyway.
    `SaveRequest` (check-then-save-then-autosign under one subject lock) are
    the patterns to copy. The rule is about the named lock: `SaveRequest`
    releases `c.mu` while its autosign policy decides (see Tier 3), which is
-   sound because nothing its decision rests on is guarded by `c.mu`. [#173](https://github.com/voxpupuli/openvox-ca/issues/173)
-   / [PR #186](https://github.com/voxpupuli/openvox-ca/pull/186) exist because
+   sound because nothing its decision rests on is guarded by `c.mu`. [#173](https://github.com/voxpupuli/vx-cadno/issues/173)
+   / [PR #186](https://github.com/voxpupuli/vx-cadno/pull/186) exist because
    a renewal once did such a re-check outside the lock.
 3. **Keep expensive, shared-state-free work outside the lock.** Key
    generation in `Generate` runs before any lock is taken (it no longer
@@ -742,7 +742,7 @@ path — still provides no cross-replica guarantee anyway.
    process-local `inventoryMu` only (the doc comment on `ErrDuplicateSerial`
    in [storage.go](../../internal/storage/storage.go) spells this out, and
    the remaining gap is closed by the single-instance rule rather than a lock:
-   see the [#204](https://github.com/voxpupuli/openvox-ca/issues/204) entry
+   see the [#204](https://github.com/voxpupuli/vx-cadno/issues/204) entry
    under Known gaps).
 7. **New lock names are protocol.** There are three homes, one per layer that
    takes a lock. Define CA-layer names as constants in
@@ -813,7 +813,7 @@ path — still provides no cross-replica guarantee anyway.
     tolerable between two subject locks — they cost each other contention — and
     was not tolerable between a subject lock and `crl` or `bootstrap`, where it
     is a repeatable denial of revocation
-    ([#203](https://github.com/voxpupuli/openvox-ca/issues/203)). So
+    ([#203](https://github.com/voxpupuli/vx-cadno/issues/203)). So
     `advisoryLockKey` splits the key space on bit 63 instead of hashing every
     name alike: a name in `reservedLockOrdinals` gets a namespaced base plus its
     hand-assigned ordinal, with bit 63 clear, and every other name gets the
@@ -961,7 +961,7 @@ state when the document was last updated and is not guaranteed exhaustive.
   the wait the step bounds; the ceiling is the price of that bound, and
   `docs/configuration.md` gives operators measured figures for it.
 
-- ~~[#197](https://github.com/voxpupuli/openvox-ca/issues/197) — OCSP's slow
+- ~~[#197](https://github.com/voxpupuli/vx-cadno/issues/197) — OCSP's slow
   path signs responses while holding `c.mu` exclusively, so nonced requests
   (which always miss the cache) serialise process-wide behind the signing
   round trip.~~ Fixed. `AnswerOCSP` now snapshots the decision inputs under
@@ -1009,7 +1009,7 @@ state when the document was last updated and is not guaranteed exhaustive.
   shape, and the #183 entry below says why the index sync has to use it —
   that path cannot re-check its own predicate, and this one can.
 
-- ~~[#274](https://github.com/voxpupuli/openvox-ca/issues/274) — unbounded
+- ~~[#274](https://github.com/voxpupuli/vx-cadno/issues/274) — unbounded
   concurrent signing on `/ocsp`, opened by the #197 fix above. Recorded here
   because closing one gap opened another, and a known-gaps list that only
   records what was closed is misleading.~~ Fixed: `ca_signing_concurrency` caps
@@ -1033,7 +1033,7 @@ state when the document was last updated and is not guaranteed exhaustive.
   its only job is to make the number finite. The reasoning below for why #197
   declined to pick one still holds: the right size is a property of the
   deployment's signer, so an operator with a remote signer is told to lower it
-  to that signer's capacity, which openvox-ca cannot discover.
+  to that signer's capacity, which vx-cadno cannot discover.
 
   The metric gap named below is closed with it: `vx_cadno_ca_signing_in_flight`,
   `vx_cadno_ca_signing_limit` and `vx_cadno_ca_signing_shed_total`.
@@ -1073,7 +1073,7 @@ state when the document was last updated and is not guaranteed exhaustive.
   as many concurrent CA-key signatures as it can open connections.
 
   **This relocates a denial of service rather than creating one.** The same
-  flood previously stalled openvox-ca itself by queueing on the mutex, which is
+  flood previously stalled vx-cadno itself by queueing on the mutex, which is
   the bug #197 exists to fix. What is new is where it lands: against
   `ca_key_provider: openbao` or an isolated signer, N in-flight requests are N
   concurrent operations on the CA key with no aggregate cap, and that signer is
@@ -1123,7 +1123,7 @@ state when the document was last updated and is not guaranteed exhaustive.
     is reported as RFC 6960 `internalError` rather than `malformedRequest` —
     the latter tells a verifier not to retry and logs an outage as a client
     error.
-- ~~[#201](https://github.com/voxpupuli/openvox-ca/issues/201) — `CA.Init`'s slow
+- ~~[#201](https://github.com/voxpupuli/vx-cadno/issues/201) — `CA.Init`'s slow
   path can re-enter the `bootstrap` lock (via `finishLoadExisting` →
   `seedSupportingState`) and deadlock startup, because `WithLock` is not
   reentrant and its process-local gate ignores the context. Reachable when a
@@ -1147,7 +1147,7 @@ state when the document was last updated and is not guaranteed exhaustive.
   section does describe, and it is there because moving *both* call sites onto
   the `...Locked` variant would cure the hang and leave two replicas racing to
   seed — which the first spec alone cannot tell from a fix.
-- ~~[#202](https://github.com/voxpupuli/openvox-ca/issues/202) — `hmac_key`
+- ~~[#202](https://github.com/voxpupuli/vx-cadno/issues/202) — `hmac_key`
   initialisation (`EnsureHMACKey`, called by `InitHMAC` *before* the
   `bootstrap` lock) is an unlocked read-modify-write, so two replicas
   cold-starting against a fresh shared backend can generate divergent keys and
@@ -1161,7 +1161,7 @@ state when the document was last updated and is not guaranteed exhaustive.
   distributed lock. Moving it inside `bootstrap` would make every replica's
   every start contend for that lock, and would enlarge the `bootstrap` critical
   section that
-  [#201](https://github.com/voxpupuli/openvox-ca/issues/201)'s re-entrancy was
+  [#201](https://github.com/voxpupuli/vx-cadno/issues/201)'s re-entrancy was
   found inside. That gap is fixed above; the contention argument stands on its
   own. A separate reason, and a separate claim, is why
   the new name is not *called* `bootstrap`: `MigrateService` reaches
@@ -1172,12 +1172,12 @@ state when the document was last updated and is not guaranteed exhaustive.
   etcd, Redis and the server SQL dialects; cross-process on filesystem and
   SQLite; process-local for an in-memory SQLite database or a platform without
   `flock(2)`. Read that last tier as single-*process*, not single-node: an
-  in-memory database is private to its process, but two `openvox-ca` processes
+  in-memory database is private to its process, but two `vx-cadno` processes
   over one `cadir` on a platform with no `flock(2)` (Windows, AIX, Solaris,
   js/wasm) can still fork the key. That is the residue. Across hosts the
   question does not arise, since shared storage is unsupported for those
   backends for the reason `flock(2)` gives above.
-- ~~[#203](https://github.com/voxpupuli/openvox-ca/issues/203) — on the SQL
+- ~~[#203](https://github.com/voxpupuli/vx-cadno/issues/203) — on the SQL
   backends the distributed-lock identity is a 64-bit FNV-1a hash of the name,
   so distinct names can alias; a crafted subject that passes `ValidateSubject`
   could collide with the `crl`/`bootstrap` key and deny revocation.~~ Fixed:
@@ -1191,7 +1191,7 @@ state when the document was last updated and is not guaranteed exhaustive.
   SHA-256 rather than against FNV-1a, whose invertible per-byte step made a
   chosen target reachable by meet-in-the-middle. MySQL has no such floor: its
   `GET_LOCK` name carries a 128-bit digest.
-- ~~[#187](https://github.com/voxpupuli/openvox-ca/issues/187) — filesystem and
+- ~~[#187](https://github.com/voxpupuli/vx-cadno/issues/187) — filesystem and
   SQLite backends have no same-host, cross-**process** locking.~~ Fixed: both
   now implement `SameHostLocker`, so every name taken through `WithLock`
   excludes another process on the host. What that does *not* reach is the
@@ -1201,14 +1201,14 @@ state when the document was last updated and is not guaranteed exhaustive.
   That is the gap the #204 entry below describes; its fix covered etcd and
   Redis, and on filesystem the store-wide instance lock refuses the second
   process instead.
-- ~~[#204](https://github.com/voxpupuli/openvox-ca/issues/204) — nothing wraps
+- ~~[#204](https://github.com/voxpupuli/vx-cadno/issues/204) — nothing wraps
   `AppendInventory` in a cluster lock, so on a blob backend its
   duplicate-serial check is not cross-writer and the whole-blob HMAC rewrite
   can cover a blob that never existed.~~ Fixed: #204's scope is the
   *distributed* blob backends, and both halves are closed by their decomposed
   inventories' atomic `by-serial` guards
-  ([#138](https://github.com/voxpupuli/openvox-ca/issues/138) for etcd,
-  [#139](https://github.com/voxpupuli/openvox-ca/issues/139) for Redis); the
+  ([#138](https://github.com/voxpupuli/vx-cadno/issues/138) for etcd,
+  [#139](https://github.com/voxpupuli/vx-cadno/issues/139) for Redis); the
   Redis half also removed the read-compute-write whole-blob HMAC update that
   made it a live CI flake rather than a theoretical gap. The filesystem backend
   still takes no cluster lock around the append — `SameHostLocker` excludes per
@@ -1216,7 +1216,7 @@ state when the document was last updated and is not guaranteed exhaustive.
   `subject:<name>` locks — but that is outside #204's scope and is not a
   tracked defect: two processes writing one filesystem store is an unsupported
   configuration. That is now **enforced** rather than merely stated:
-  [#275](https://github.com/voxpupuli/openvox-ca/issues/275) added the
+  [#275](https://github.com/voxpupuli/vx-cadno/issues/275) added the
   store-wide `store-instance` lock, held for the life of the process, so a
   second instance is refused at startup and a `vx-cadno-ctl` or offline
   command run beside a live server is told which process holds the store. The
@@ -1228,12 +1228,12 @@ state when the document was last updated and is not guaranteed exhaustive.
   `SupportsDistributedLocking`/`SupportsAtomicInventory`, and still tells the
   operator to stop the server: neither is made true by the same-host tier, and
   the inventory append above is why.
-- ~~[#171](https://github.com/voxpupuli/openvox-ca/issues/171) — `cachedCRL` is
+- ~~[#171](https://github.com/voxpupuli/vx-cadno/issues/171) — `cachedCRL` is
   per-replica, so authentication and renewal keep accepting a certificate
   revoked elsewhere until this process re-signs the CRL.~~ Fixed:
   `SyncCRLCache` re-reads the stored CRL every `crl_sync_interval_sec`,
   monotonic in the CRL number and taking no distributed lock.
-- ~~[#183](https://github.com/voxpupuli/openvox-ca/issues/183) — OCSP's
+- ~~[#183](https://github.com/voxpupuli/vx-cadno/issues/183) — OCSP's
   `serialIndex` is built once at startup, so certificates issued on another
   replica answer `unknown`; the `ocspCache` half can even keep serving a
   pre-signed `good` for a certificate revoked elsewhere.~~ Fixed, in two
@@ -1277,7 +1277,7 @@ state when the document was last updated and is not guaranteed exhaustive.
   of band takes a serial out of the index, and an index miss downgrades the
   responder's answer for that serial from `revoked` to `unknown` before the CRL
   is consulted. Tampering has to fail closed here.
-- ~~[#196](https://github.com/voxpupuli/openvox-ca/issues/196) —
+- ~~[#196](https://github.com/voxpupuli/vx-cadno/issues/196) —
   `DELETE /certificate_request/{subject}` deleted the CSR directly through
   `StorageService`, bypassing the subject lock.~~ Fixed: the handler now goes
   through `CA.DeleteRequest`, which takes `subject:<name>` for the delete, so a
@@ -1285,7 +1285,7 @@ state when the document was last updated and is not guaranteed exhaustive.
   layer also stopped reporting a failed deletion as `404`, which had told the
   operator the request was gone at the moment it was still queued; it answers
   `503` now.
-- ~~[#173](https://github.com/voxpupuli/openvox-ca/issues/173) — renewal
+- ~~[#173](https://github.com/voxpupuli/vx-cadno/issues/173) — renewal
   re-checked revocation before acquiring the subject lock.~~ Fixed: both
   renewal paths now call `refuseIfRevoked` again as the first statement inside
   the subject lock, and `Revoke` takes `subject:<name>` → `crl` so nothing can

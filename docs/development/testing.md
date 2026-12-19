@@ -102,7 +102,7 @@ wall clock than the same run without it.
 
 A test runtime image (`test/Dockerfile.run`) and `test/compose.yml` are provided for development and integration testing.
 That image is the *fixture* image, separate from the published ones: it carries the packages the suites
-invoke rather than the ones `openvox-ca` needs to run. Its command contract is described under
+invoke rather than the ones `vx-cadno` needs to run. Its command contract is described under
 [Fixture image command contract](#fixture-image-command-contract).
 
 ```bash
@@ -149,9 +149,9 @@ mage test:puppet
 
 `test:puppet` uses `test/compose-puppet.yml`, a five-service stack that validates end-to-end catalog compilation, PuppetDB reporting, exported resources, CRL revocation, and an agent waiting through a duplicate-request refusal (`400`) until its subject is free, using a real OpenVox 8 agent and WEBrick puppet master. The CA runs with genuine TLS (a cert with CN=openvox-ca signed by the CA itself); all inter-service traffic verifies it.
 
-`test:migration` uses `test/compose-migration.yml`, which starts a real OpenVox Server (the pinned `ghcr.io/openvoxproject/openvoxserver` image the compose file names) to create a genuine Puppet CA, then imports its CA material into openvox-ca using `vx-cadno-ctl import` and verifies the full migration path: old certs are fetchable, new certs can be signed, migrated certs can be revoked and cleaned.
+`test:migration` uses `test/compose-migration.yml`, which starts a real OpenVox Server (the pinned `ghcr.io/openvoxproject/openvoxserver` image the compose file names) to create a genuine Puppet CA, then imports its CA material into vx-cadno using `vx-cadno-ctl import` and verifies the full migration path: old certs are fetchable, new certs can be signed, migrated certs can be revoked and cleaned.
 
-It then runs a second suite, `test/roundtrip/roundtrip.sh` on `test/compose-roundtrip.yml`, even when the first fails, and reports both. That one hands a single cadir between OpenVox Server's CA and openvox-ca four times, from the host: OpenVox Server creates the CA, openvox-ca starts on it with no import, OpenVox Server starts on what openvox-ca left, and openvox-ca returns after `rebuild-inventory-hmac --yes-re-bless`, which it must refuse to start without. Each phase issues certificates and revokes and cleans by name ones the other issued, and checks that `inventory.txt` only grew, in OpenVox Server's format. openvox-ca runs as OpenVox Server's uid, as [sharing the cadir](../storage-backends.md#sharing-the-cadir-with-openvox-server) requires. Each phase's inventory snapshot is kept under `.test-output/roundtrip/`.
+It then runs a second suite, `test/roundtrip/roundtrip.sh` on `test/compose-roundtrip.yml`, even when the first fails, and reports both. That one hands a single cadir between OpenVox Server's CA and vx-cadno four times, from the host: OpenVox Server creates the CA, vx-cadno starts on it with no import, OpenVox Server starts on what vx-cadno left, and vx-cadno returns after `rebuild-inventory-hmac --yes-re-bless`, which it must refuse to start without. Each phase issues certificates and revokes and cleans by name ones the other issued, and checks that `inventory.txt` only grew, in OpenVox Server's format. vx-cadno runs as OpenVox Server's uid, as [sharing the cadir](../storage-backends.md#sharing-the-cadir-with-openvox-server) requires. Each phase's inventory snapshot is kept under `.test-output/roundtrip/`.
 
 Every assertion in the import-path suite (`test/migration/migration-test.sh`)
 reports why it failed, and every HTTP request
@@ -170,7 +170,7 @@ server is fixture rather than the behaviour under test — and because a
 response from it that arrived unusable once failed a run that a re-run of the
 same commit passed. Truncation is the likeliest explanation, not a confirmed
 one: the assertion discarded the evidence that would have settled it, which is
-what the rest of this change is about. Assertions from Phase 5 onwards are about openvox-ca's own conduct and
+what the rest of this change is about. Assertions from Phase 5 onwards are about vx-cadno's own conduct and
 deliberately do not retry: retrying there would convert exactly the
 intermittent fault worth reporting into a green run. Phase 4 is the one
 deliberate exception on that side of the line, and it is not an assertion
@@ -340,7 +340,7 @@ sed 's|^USER ${CA_UID}:${CA_UID}$|USER nonroot|' Dockerfile.distroless > /tmp/mu
 # 10. Copy nothing. -- expect "/etc/puppetlabs/puppet/ssl/ca is not in the image"
 sed '/^COPY --from=builder \/rootfs\/ \/$/d' Dockerfile.distroless > /tmp/mut
 # 11. Link against libc, which distroless does not have.
-#    -- expect "openvox-ca does not run in this image", after docker's
+#    -- expect "vx-cadno does not run in this image", after docker's
 #    "exec /usr/local/bin/vx-cadno: no such file or directory"
 sed 's/^ENV CGO_ENABLED=0 GOOS=linux$/ENV CGO_ENABLED=1 GOOS=linux/' Dockerfile.distroless > /tmp/mut
 # 12. Own a directory without being able to write it.
@@ -437,9 +437,9 @@ is a file pointing outside the build context. Then run the job's two steps in
 the clone, or build the stage and read the settings by hand:
 
 ```bash
-docker build --target builder -f Dockerfile.alpine -t openvox-ca-builder-alpine .
-docker build --target builder -f Dockerfile.distroless -t openvox-ca-builder-distroless .
-docker run --rm openvox-ca-builder-alpine go version -m /vx-cadno | grep -E 'vcs\.|trimpath'
+docker build --target builder -f Dockerfile.alpine -t vx-cadno-builder-alpine .
+docker build --target builder -f Dockerfile.distroless -t vx-cadno-builder-distroless .
+docker run --rm vx-cadno-builder-alpine go version -m /vx-cadno | grep -E 'vcs\.|trimpath'
 
 # 1. Exclude a tracked path: append `docs/` to .dockerignore and commit.
 #    -- expect "is not stamped vcs.modified=false; .dockerignore excludes a tracked file"
@@ -455,7 +455,7 @@ docker run --rm openvox-ca-builder-alpine go version -m /vx-cadno | grep -E 'vcs
 
 `test/Dockerfile.run` builds the image the integration suites run *inside*. It is
 not one of the published images, and its package list exists for the suites rather
-than for `openvox-ca` — which needs none of it, being statically linked.
+than for `vx-cadno` — which needs none of it, being statically linked.
 
 The contract is split across two files on purpose, and they have to move
 together — three declarations in all:
@@ -625,7 +625,7 @@ suite prints when it fails.
 
 `test:migration`'s import-path suite dumps on failure too, but what it dumps is
 not a container log. Its old Puppet Server is a compose service whose output already reaches
-CI by stream interleaving; the openvox-ca *under test* is a background process
+CI by stream interleaving; the vx-cadno *under test* is a background process
 inside the test-runner container, so nothing streams it. Its stdout and stderr
 go to a file, and the suite replays the tail to stderr from its `EXIT` trap
 whenever the run exits non-zero or any assertion failed — including the early
@@ -640,7 +640,7 @@ the code that dumps it happens to call `tail`.
 
 ## The Puppet CA API contract
 
-`internal/api/contract_test.go` checks openvox-ca's `/puppet-ca/v1` responses
+`internal/api/contract_test.go` checks vx-cadno's `/puppet-ca/v1` responses
 against responses recorded from a real OpenVox Server, kept under
 `internal/api/testdata/contract/`. It runs in `mage test:unit` and reads only
 committed files: it never starts OpenVox Server itself (only re-recording does).
@@ -659,7 +659,7 @@ OpenVox Server source it came from, and how much of the response is binding:
 
 `cadir/` is the store that server held when it answered, its CA bundle, key,
 CRL chain, certificates and CSRs, and each spec loads it into a fresh
-openvox-ca, so values derived from a certificate can be compared exactly.
+vx-cadno, so values derived from a certificate can be compared exactly.
 Each spec can start from that one snapshot because every recorded answer is
 to the snapshot state, which holds for two reasons: the recorder records every
 read before any mutation, and no subject is touched by two mutations that
@@ -679,7 +679,7 @@ recorder writes beside the fixtures, and the replay reads that file as its own
 autosign policy. Every other subject's CSR waits for manual signing on both
 sides.
 
-An exception names a difference that openvox-ca still has, exactly as the
+An exception names a difference that vx-cadno still has, exactly as the
 checker reports it, and why: an issue, or a ruling to keep its own behaviour.
 A difference without one fails the spec, and so does an exception that no
 longer matches anything, so fixing a difference fails until its exception is
@@ -723,7 +723,7 @@ release, `citedTag` in the recorder, which refuses an image built from any
 other. Moving to a new release therefore means rechecking each line range in
 `cases()` against its tag, then moving `citedTag`, then re-recording.
 
-The recording's CA and certificates expire, and openvox-ca refuses to issue
+The recording's CA and certificates expire, and vx-cadno refuses to issue
 from a CA past its expiry. So each spec pins the CA's issuance clock
 (`ca.CA.IssueClock`) to the moment the snapshot's CRL was issued, and the
 replay answers the same whatever today's date. Nothing else on the replay

@@ -193,7 +193,7 @@ var _ = Describe("--sql-dsn and --sql-dsn-file", func() {
 
 				logged, readErr := os.ReadFile(logFile)
 				Expect(readErr).NotTo(HaveOccurred())
-				Expect(string(logged)).To(ContainSubstring("Starting openvox-ca"),
+				Expect(string(logged)).To(ContainSubstring("Starting vx-cadno"),
 					"the frontend must have reached its logger for its silence to mean anything")
 				Expect(string(logged)).NotTo(ContainSubstring(warning))
 				Expect(buf.String()).NotTo(ContainSubstring(warning), "nor before its logger existed")

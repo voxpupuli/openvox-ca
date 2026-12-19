@@ -3,14 +3,14 @@
 `vx-cadno` implements the same HTTP API that OpenVox and Puppet agents, and
 the `puppetserver ca` / `puppet ssl` tooling, already use — the Puppet CA API.
 
-All endpoints are served under both the bare path and `/puppet-ca/v1/<path>`, so openvox-ca can be used directly by agents or placed behind a proxy that strips the prefix.
+All endpoints are served under both the bare path and `/puppet-ca/v1/<path>`, so vx-cadno can be used directly by agents or placed behind a proxy that strips the prefix.
 
 ## Certificate status
 
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/certificate_status/{subject}` | Get status: `signed`, `requested`, or `revoked` |
-| `PUT` | `/certificate_status/{subject}` | Change state (`signed` or `revoked`); supports `cert_ttl` (seconds). `revoked` returns `404 Not Found`, with a body naming the subject, when the inventory has no entry for it and no request is queued for it; `409 Conflict` when the subject has only an unsigned CSR, matching Puppet Server, which decides this on whether a request exists; `503 Service Unavailable` when it cannot read whether one is queued, since neither other answer would be measured; and `409 Conflict` when the stored CRL was not signed by the CA certificate this process loaded — see the note below. `signed` returns `409 Conflict` when the queued CSR requests subject alternative names policy refuses ([`allow_subject_alt_names`](configuration.md#subject-alternative-names-requested-by-a-csr)) or extensions that disallow signing; both carry a body naming the cause. It also returns `409 Conflict` for a CSR queued under a subject ending in `.` or `-` before openvox-ca refused such names: the body begins `Subject hostname format is invalid`, as OpenVox Server's does, and says to clean the request, since nothing will make it signable. With no pending CSR, `signed` decides as OpenVox Server does, on whether the subject was ever issued: `409 Conflict` with the body `Cannot sign certificate for host <subject> without a certificate request` when it holds a certificate or an inventory entry (so a revoked or cleaned one too), `404 Not Found` when it has neither, and `503 Service Unavailable`, with the cause in the openvox-ca log, when storage could not say which |
+| `PUT` | `/certificate_status/{subject}` | Change state (`signed` or `revoked`); supports `cert_ttl` (seconds). `revoked` returns `404 Not Found`, with a body naming the subject, when the inventory has no entry for it and no request is queued for it; `409 Conflict` when the subject has only an unsigned CSR, matching Puppet Server, which decides this on whether a request exists; `503 Service Unavailable` when it cannot read whether one is queued, since neither other answer would be measured; and `409 Conflict` when the stored CRL was not signed by the CA certificate this process loaded — see the note below. `signed` returns `409 Conflict` when the queued CSR requests subject alternative names policy refuses ([`allow_subject_alt_names`](configuration.md#subject-alternative-names-requested-by-a-csr)) or extensions that disallow signing; both carry a body naming the cause. It also returns `409 Conflict` for a CSR queued under a subject ending in `.` or `-` before vx-cadno refused such names: the body begins `Subject hostname format is invalid`, as OpenVox Server's does, and says to clean the request, since nothing will make it signable. With no pending CSR, `signed` decides as OpenVox Server does, on whether the subject was ever issued: `409 Conflict` with the body `Cannot sign certificate for host <subject> without a certificate request` when it holds a certificate or an inventory entry (so a revoked or cleaned one too), `404 Not Found` when it has neither, and `503 Service Unavailable`, with the cause in the vx-cadno log, when storage could not say which |
 | `DELETE` | `/certificate_status/{subject}` | Revoke + delete cert and CSR (`puppet cert clean`). The delete happens even if the revocation fails, as does the deletion of any pending request — see the note below and [Authorization tiers](#authorization-tiers) |
 | `PUT` | `/certificate_status_by_serial/{serial}` | Revoke one specific serial, rather than whatever is newest for a subject — see [Revocation by serial](#revocation-by-serial); admin-only |
 
@@ -20,13 +20,13 @@ All endpoints are served under both the bare path and `/puppet-ca/v1/<path>`, so
 { "desired_state": "signed", "cert_ttl": 86400 }
 ```
 
-A revocation takes the per-subject lock that signing and [renewal](#certificate-renewal) take, so it waits for an issuance already under way for that subject instead of overlapping it. That leaves two orderings, and both are answers rather than races: the revocation commits first and the renewal's under-lock re-check refuses it, or the renewal completes and the revocation then retires the serial it has just issued. Note what the second ordering does *not* promise. A revocation retires the subject's latest serial and no other, so it leaves the agent nothing usable only where the renewal retired the certificate it replaced — the default, but not a guarantee: `revoke_on_auto_renew: false` keeps the predecessor deliberately, and on both paths that revoke is best-effort and only warns when it fails. [`superseded_cert_revoke_after_sec`](configuration.md#delayed-supersession) does *not* belong on that list, and the difference matters when you are containing an agent: a predecessor inside its overlap window is recorded, so revoking the subject retires it too, in the same call. What the setting does change is the failure mode above — a predecessor whose supersession was never recorded is not on the pending list either, so nothing but `revoke --serial` reaches it, and `vx_cadno_supersede_failures_total` is what tells you one exists. A predecessor left behind stays valid for its own key, and still authenticates, because admission tests the serial presented rather than whatever certificate is on disk. Three further consequences worth knowing. The wait is not short, and it is not bounded the way you would expect. A renewal holds that lock across its own wait for the CRL lock, so a busy deployment can keep a revocation queued; and openvox-ca's 60-second `lockTimeout` bounds only a wait for *another replica*, because every backend serialises callers within one process on a lock that ignores the deadline. A revocation queued behind an issuance on the same replica therefore waits as long as that issuance takes — `SaveRequest` holds the subject lock across an autosign signature, which has no bound of its own. Once that wait passes 60 seconds the revocation fails on every backend — never as a late success — but it fails in two different places, and the difference is visible in your monitoring. On PostgreSQL, MySQL, etcd and Redis it reaches its cross-node acquisition with the deadline already spent and is rejected there, before any CRL work: nothing is written and no counter moves. On SQLite and the filesystem — the default — there is no *cross-node* acquisition to reject it, so a wait behind another goroutine in this same process proceeds into the CRL work still carrying the spent deadline and fails on its first storage read instead. Nothing is written there either, but that failure *is* counted into `vx_cadno_crl_update_failures_total`, so on a single-node deployment a revocation that merely queued too long counts towards `VxCadnoCRLUpdateFailing`, which fires on a second failure within its window (see [storage-retry alerts](metrics.md#storage-retry-alerts)). The one exception is a wait for a *different process on the same host* — a `vx-cadno-ctl` command, a second openvox-ca server — which SQLite and the filesystem reject at acquisition like the others, uncounted, with an error naming the lock; see [running a second process against a live store](storage-backends.md#running-a-second-process-against-a-live-store). `vx-cadno-ctl` gives up after 30 seconds regardless, so treat a client-side timeout as *unknown* rather than failed. To settle it, ask the replica that served the request — `GET /certificate_status/{subject}` answers from the CRL the revocation would have amended — or simply repeat the revocation, which is a no-op if the first one landed. The logs settle only the failure direction (`Revoke failed`, a warning); a revocation that commits is logged at debug level, so it is silent at the default verbosity. Either way the answer is a bare `409 Conflict` with body `conflict`, which is **not** the CRL-provenance `409` described below and carries none of its remedy; retrying is always safe, because revoking a serial already on the CRL is a no-op. `POST /generate/{subject}` takes that same per-subject lock, so a revocation waits for a server-side key generation exactly as it waits for a signature, on every replica rather than only within one process. Close off issuance before revoking when you are containing an agent.
+A revocation takes the per-subject lock that signing and [renewal](#certificate-renewal) take, so it waits for an issuance already under way for that subject instead of overlapping it. That leaves two orderings, and both are answers rather than races: the revocation commits first and the renewal's under-lock re-check refuses it, or the renewal completes and the revocation then retires the serial it has just issued. Note what the second ordering does *not* promise. A revocation retires the subject's latest serial and no other, so it leaves the agent nothing usable only where the renewal retired the certificate it replaced — the default, but not a guarantee: `revoke_on_auto_renew: false` keeps the predecessor deliberately, and on both paths that revoke is best-effort and only warns when it fails. [`superseded_cert_revoke_after_sec`](configuration.md#delayed-supersession) does *not* belong on that list, and the difference matters when you are containing an agent: a predecessor inside its overlap window is recorded, so revoking the subject retires it too, in the same call. What the setting does change is the failure mode above — a predecessor whose supersession was never recorded is not on the pending list either, so nothing but `revoke --serial` reaches it, and `vx_cadno_supersede_failures_total` is what tells you one exists. A predecessor left behind stays valid for its own key, and still authenticates, because admission tests the serial presented rather than whatever certificate is on disk. Three further consequences worth knowing. The wait is not short, and it is not bounded the way you would expect. A renewal holds that lock across its own wait for the CRL lock, so a busy deployment can keep a revocation queued; and vx-cadno's 60-second `lockTimeout` bounds only a wait for *another replica*, because every backend serialises callers within one process on a lock that ignores the deadline. A revocation queued behind an issuance on the same replica therefore waits as long as that issuance takes — `SaveRequest` holds the subject lock across an autosign signature, which has no bound of its own. Once that wait passes 60 seconds the revocation fails on every backend — never as a late success — but it fails in two different places, and the difference is visible in your monitoring. On PostgreSQL, MySQL, etcd and Redis it reaches its cross-node acquisition with the deadline already spent and is rejected there, before any CRL work: nothing is written and no counter moves. On SQLite and the filesystem — the default — there is no *cross-node* acquisition to reject it, so a wait behind another goroutine in this same process proceeds into the CRL work still carrying the spent deadline and fails on its first storage read instead. Nothing is written there either, but that failure *is* counted into `vx_cadno_crl_update_failures_total`, so on a single-node deployment a revocation that merely queued too long counts towards `VxCadnoCRLUpdateFailing`, which fires on a second failure within its window (see [storage-retry alerts](metrics.md#storage-retry-alerts)). The one exception is a wait for a *different process on the same host* — a `vx-cadno-ctl` command, a second vx-cadno server — which SQLite and the filesystem reject at acquisition like the others, uncounted, with an error naming the lock; see [running a second process against a live store](storage-backends.md#running-a-second-process-against-a-live-store). `vx-cadno-ctl` gives up after 30 seconds regardless, so treat a client-side timeout as *unknown* rather than failed. To settle it, ask the replica that served the request — `GET /certificate_status/{subject}` answers from the CRL the revocation would have amended — or simply repeat the revocation, which is a no-op if the first one landed. The logs settle only the failure direction (`Revoke failed`, a warning); a revocation that commits is logged at debug level, so it is silent at the default verbosity. Either way the answer is a bare `409 Conflict` with body `conflict`, which is **not** the CRL-provenance `409` described below and carries none of its remedy; retrying is always safe, because revoking a serial already on the CRL is a no-op. `POST /generate/{subject}` takes that same per-subject lock, so a revocation waits for a server-side key generation exactly as it waits for a signature, on every replica rather than only within one process. Close off issuance before revoking when you are containing an agent.
 
-A subject the inventory has no entry for is a `404 Not Found`, with a body naming it, matching Puppet Server and the [by-serial route's `404`](#revocation-by-serial). It is the only `404` this arm produces; everything else — including a CRL openvox-ca cannot read — stays a `409`, except the `503` described below.
+A subject the inventory has no entry for is a `404 Not Found`, with a body naming it, matching Puppet Server and the [by-serial route's `404`](#revocation-by-serial). It is the only `404` this arm produces; everything else — including a CRL vx-cadno cannot read — stays a `409`, except the `503` described below.
 
-One case that looks like it belongs with the `404` does not, and the split is deliberate: a subject holding **only an unsigned CSR** answers `409 Conflict` with a body saying so. It has no inventory entry either, so openvox-ca reports the same absence internally — but Puppet Server decides this on whether a *request* exists rather than on anything about the certificate, and `puppetserver-ca-cli` branches on the pair, printing different messages and exiting `1` against `24`. Sign the request or [clean](#certificate-status) it; there is nothing to revoke until it is signed.
+One case that looks like it belongs with the `404` does not, and the split is deliberate: a subject holding **only an unsigned CSR** answers `409 Conflict` with a body saying so. It has no inventory entry either, so vx-cadno reports the same absence internally — but Puppet Server decides this on whether a *request* exists rather than on anything about the certificate, and `puppetserver-ca-cli` branches on the pair, printing different messages and exiting `1` against `24`. Sign the request or [clean](#certificate-status) it; there is nothing to revoke until it is signed.
 
-A third outcome exists and is neither: if openvox-ca cannot *read* whether a request is queued, it answers `503 Service Unavailable` rather than guessing. Both other answers would assert something it has not established — `404` that the subject is unknown, `409` that a request is waiting — so it declines to, and puts the cause in the openvox-ca log, where it may name storage paths.
+A third outcome exists and is neither: if vx-cadno cannot *read* whether a request is queued, it answers `503 Service Unavailable` rather than guessing. Both other answers would assert something it has not established — `404` that the subject is unknown, `409` that a request is waiting — so it declines to, and puts the cause in the vx-cadno log, where it may name storage paths.
 
 > **Upstream reference.** The behaviour above is Puppet Server's
 > `certificate_status` resource in
@@ -44,7 +44,7 @@ Nor is either status code a statement about [`vx_cadno_crl_update_failures_total
 
 > **Note:** revoking amends the CA certificate's own CRL, so it fails with
 > `409 Conflict` when the stored CRL was not signed by the CA certificate this
-> process loaded — re-signing it would destroy a list openvox-ca cannot
+> process loaded — re-signing it would destroy a list vx-cadno cannot
 > reproduce. The usual cause is a CA certificate replaced under a running
 > process, since it is read once at startup; the response body names the cause
 > and the remedy, which is to restart the replica holding the stale
@@ -100,14 +100,14 @@ Fingerprints are uppercase hex pairs and each SAN carries its `DNS:` or `IP:` pr
 
 > **Note:** `serial_number` is the certificate's full serial, a random 128-bit value, as a bare JSON number. That is how OpenVox Server sends it. It is omitted for certificates in the `requested` state. The number is exact in the response, but a parser that reads every JSON number as a double — JavaScript's `JSON.parse`, or `jq` before 1.7 — rounds a value this large. Where you need the exact serial, use a parser that keeps the digits (`jq` 1.7 or later does), or read it from the certificate itself.
 >
-> With [`serial_number_format: hex`](configuration.md#serial-number-format) openvox-ca sends it instead as a string of uppercase hex bytes separated by colons, `"9F:3C:2A:1B:4D:5E:6F:70:81:92:A3:B4:C5:D6:E7:F8"` for the serial above. These are the digits `openssl x509 -noout -serial` prints, with a colon between bytes: padded to whole bytes, with no `00` sign byte when the top bit is set. For a serial longer than 8 bytes, which includes every serial openvox-ca issues, `openssl x509 -noout -text` prints the same bytes in lower case; for a shorter one, such as a certificate imported from a CA with sequential serials, it prints the serial in decimal instead (`10 (0xa)` where this field says `"0A"`). That setting changes the field's JSON type from number to string, so it deliberately departs from OpenVox Server's API, and a client that reads `serial_number` as a number breaks against it. [Revocation by serial](#revocation-by-serial) takes the same digits without the colons.
+> With [`serial_number_format: hex`](configuration.md#serial-number-format) vx-cadno sends it instead as a string of uppercase hex bytes separated by colons, `"9F:3C:2A:1B:4D:5E:6F:70:81:92:A3:B4:C5:D6:E7:F8"` for the serial above. These are the digits `openssl x509 -noout -serial` prints, with a colon between bytes: padded to whole bytes, with no `00` sign byte when the top bit is set. For a serial longer than 8 bytes, which includes every serial vx-cadno issues, `openssl x509 -noout -text` prints the same bytes in lower case; for a shorter one, such as a certificate imported from a CA with sequential serials, it prints the serial in decimal instead (`10 (0xa)` where this field says `"0A"`). That setting changes the field's JSON type from number to string, so it deliberately departs from OpenVox Server's API, and a client that reads `serial_number` as a number breaks against it. [Revocation by serial](#revocation-by-serial) takes the same digits without the colons.
 
 ### Revocation by serial
 
 `PUT /certificate_status/{subject}` with `desired_state: revoked` revokes
 whichever serial is *newest* for that subject. That is what an operator almost
 always wants, but it leaves one state unreachable: a certificate that a later
-issuance for the same subject displaced without retiring, and *without openvox-ca
+issuance for the same subject displaced without retiring, and *without vx-cadno
 recording that it owes it a revocation*. Asking for the subject then revokes the
 live replacement and leaves the superseded certificate valid — worse than doing
 nothing.
@@ -116,7 +116,7 @@ A predecessor inside an overlap window is not in that state: it is on the
 pending-supersession list, and revoking the subject retires everything of that
 subject's the list names, in the same call. What stays unreachable is a
 predecessor whose retirement was never recorded at all — an immediate-path
-revoke that failed, or a supersession openvox-ca could not write down.
+revoke that failed, or a supersession vx-cadno could not write down.
 `vx_cadno_supersede_failures_total` is what tells you one exists. A third
 cause is deliberate rather than a failure: with
 [`allow_duplicate_certs`](configuration.md#duplicate-certificate-requests) on,
@@ -148,7 +148,7 @@ any other value is a `400` rather than a revocation. Responses:
 | `400 Bad Request` | The serial is not hexadecimal, or `desired_state` was not `revoked` |
 | `404 Not Found` | No inventory entry carries that serial |
 | `409 Conflict` | The serial is the certificate currently stored for its subject; the stored certificate could not be read, so that could not be determined; or the stored CRL was not signed by this process's CA certificate (see the note above). Each returns a body naming which, and what to do about it |
-| `503 Service Unavailable` | openvox-ca could not service the request — an inventory read (including an integrity failure), a CRL read/sign/write, or a lock it could not take. The cause is in the openvox-ca log, not the response, because the message can name storage paths |
+| `503 Service Unavailable` | vx-cadno could not service the request — an inventory read (including an integrity failure), a CRL read/sign/write, or a lock it could not take. The cause is in the vx-cadno log, not the response, because the message can name storage paths |
 
 A `409` always carries a descriptive body. `"force": true` is the documented way
 past the first two causes and **only** those two — not the foreign CRL, and not a
@@ -157,7 +157,7 @@ run.
 
 Two refusals are deliberate:
 
-- **A serial openvox-ca has no record of issuing is refused, and `force` does not
+- **A serial the inventory has no record of is refused, and `force` does not
   override it.** `CleanupExpiredCerts` drops CRL entries only for serials it
   finds in the inventory, so an entry admitted for an unknown serial could never
   be removed again — permanent growth in a document served to every agent.
@@ -170,7 +170,7 @@ Two refusals are deliberate:
   compromise where the serial, not the name, is what you have.
 
   If the stored certificate cannot be read at all (corrupt, or an I/O failure),
-  the request is refused for the same reason: openvox-ca cannot show that the serial
+  the request is refused for the same reason: vx-cadno cannot show that the serial
   is *not* in circulation. That is a distinct `409` whose body says so and names
   the subject — the guard did not fire, it could not run, and the first thing to
   try is the request again once storage is healthy. `force` overrides this too,
@@ -210,8 +210,8 @@ usual, and the refusal surfaces later — at `PUT /certificate_status` as a `409
 or in `POST /sign`'s signing-errors list. An operator testing a setting with
 autosign off should expect the `200`. The SAN refusal is deliberately generic —
 it names no entries, so a caller on this unauthenticated endpoint cannot use it
-to discover which names openvox-ca would issue; the refused entries go to the
-openvox-ca log at `WARN`. Anything else is a `500`, whose message is withheld for the same
+to discover which names vx-cadno would issue; the refused entries go to the
+vx-cadno log at `WARN`. Anything else is a `500`, whose message is withheld for the same
 reason — except a submission refused by
 [`csr_rate_limit`](configuration.md#rate-limit), which answers `429 Too Many Requests`
 before the CSR is read at all.
@@ -241,12 +241,12 @@ cases, so retrying is always safe.
 
 The wait for that lock is bounded the way a revocation's is, which is to say
 not uniformly.
-openvox-ca's 60-second `lockTimeout` bounds only a wait for *another replica*,
+vx-cadno's 60-second `lockTimeout` bounds only a wait for *another replica*,
 because every backend serialises callers within one process on a lock that
 ignores the deadline — so a delete queued behind an issuance on the same
 replica waits as long as that issuance takes, and an autosigning `SaveRequest`
 holds the subject lock across a signature that has no bound of its own. Note
-too that openvox-ca's `WriteTimeout` is itself 60 seconds: a wait that exhausts
+too that vx-cadno's `WriteTimeout` is itself 60 seconds: a wait that exhausts
 the lock budget reaches the response write with the connection's deadline
 already spent, so expect a dropped connection rather than the `503` above. The
 `DeleteRequest failed` line in the serving replica's log is the authoritative
@@ -322,23 +322,23 @@ Requires a valid CA-signed client certificate. The new certificate is issued imm
 - **CSR body (re-key):** the CSR Common Name must match the authenticated client CN — an agent can only renew its own certificate, not another's. Issues a certificate for the new key in the CSR. The key is the **only** thing taken from the CSR: any other subject attributes, SANs or extensions it carries are ignored, not refused.
 - **Empty body (wire-compatible auto-renewal):** matches the request real OpenVox/Puppet agents send by default (`hostcert_renewal_interval`, and the `puppet ssl renew_cert` CLI action). Identity and key possession come solely from the mTLS-presented client certificate, and the same public key is reissued with a fresh serial and validity.
 
-Either way the new certificate recreates the presented one, as OpenVox Server's renewal does: its subject and every extension are carried forward, the extensions unchanged and with their criticality. The extensions carried include all four SAN types, key usage and extended key usage, and every Puppet OID extension — **authorization-arc OIDs included** (`1.3.6.1.4.1.34380.1.3.*`, such as `pp_cli_auth`). They were vetted when the presented certificate was issued, so a certificate that legitimately holds them keeps them across renewal and re-key alike, and a renewal can neither add nor drop a name or a usage. The exceptions are the extensions that must describe the *new* certificate, which openvox-ca sets afresh:
+Either way the new certificate recreates the presented one, as OpenVox Server's renewal does: its subject and every extension are carried forward, the extensions unchanged and with their criticality. The extensions carried include all four SAN types, key usage and extended key usage, and every Puppet OID extension — **authorization-arc OIDs included** (`1.3.6.1.4.1.34380.1.3.*`, such as `pp_cli_auth`). They were vetted when the presented certificate was issued, so a certificate that legitimately holds them keeps them across renewal and re-key alike, and a renewal can neither add nor drop a name or a usage. The exceptions are the extensions that must describe the *new* certificate, which vx-cadno sets afresh:
 
 - the authority and subject key identifiers, which name the CA certificate signing now and the key being certified — the two OpenVox Server also replaces;
-- CRL distribution points and authority information access, taken from openvox-ca's current `crl_url` and `ocsp_url` (see [configuration](configuration.md)), so a renewed certificate points wherever openvox-ca publishes today;
-- basic constraints, which mark every certificate openvox-ca renews as a leaf.
+- CRL distribution points and authority information access, taken from vx-cadno's current `crl_url` and `ocsp_url` (see [configuration](configuration.md)), so a renewed certificate points wherever vx-cadno publishes today;
+- basic constraints, which mark every certificate vx-cadno renews as a leaf.
 
-The subject is re-encoded the way openvox-ca encodes every subject it issues, so a certificate openvox-ca issued keeps it byte for byte; one issued under an imported CA key by earlier software keeps its common attributes (CN, O, OU, C and the like) and loses any other, such as DC or emailAddress.
+The subject is re-encoded the way vx-cadno encodes every subject it issues, so a certificate vx-cadno issued keeps it byte for byte; one issued under an imported CA key by earlier software keeps its common attributes (CN, O, OU, C and the like) and loses any other, such as DC or emailAddress.
 
-Renewal, here and [by an operator](#renewal-by-an-operator), does not refuse a certname ending in `.` or `-`, which [CSR submission](#csr-management) and every other issuing route do. OpenVox Server's renewal behaves the same way: it reissues a name already issued rather than creating one. So a certificate issued under such a name before openvox-ca refused them keeps renewing; to retire one, revoke or clean it rather than waiting for it to expire.
+Renewal, here and [by an operator](#renewal-by-an-operator), does not refuse a certname ending in `.` or `-`, which [CSR submission](#csr-management) and every other issuing route do. OpenVox Server's renewal behaves the same way: it reissues a name already issued rather than creating one. So a certificate issued under such a name before vx-cadno refused them keeps renewing; to retire one, revoke or clean it rather than waiting for it to expire.
 
-A presented certificate carrying no key usage or no extended key usage at all is unrestricted in that respect. It receives openvox-ca's default (`digitalSignature`, `keyEncipherment`; `serverAuth`, `clientAuth`) rather than staying unrestricted. Beyond the extensions listed above and that subject re-encoding, that is the only respect in which a renewal differs from its original, and it can only narrow it.
+A presented certificate carrying no key usage or no extended key usage at all is unrestricted in that respect. It receives vx-cadno's default (`digitalSignature`, `keyEncipherment`; `serverAuth`, `clientAuth`) rather than staying unrestricted. Beyond the extensions listed above and that subject re-encoding, that is the only respect in which a renewal differs from its original, and it can only narrow it.
 
-OpenVox Server's renewal takes no CSR at all, so the re-key form is openvox-ca's own addition. To change a certificate's names or extensions, clean it and sign a new request instead.
+OpenVox Server's renewal takes no CSR at all, so the re-key form is vx-cadno's own addition. To change a certificate's names or extensions, clean it and sign a new request instead.
 
-If openvox-ca has not finished initialising, the request returns `503 Service Unavailable` (retry once it is ready).
+If vx-cadno has not finished initialising, the request returns `503 Service Unavailable` (retry once it is ready).
 
-If the presented certificate's (or CSR's) key falls below openvox-ca's key-strength policy — for example an RSA-1024 key imported from a legacy CA — the request is rejected with `422 Unprocessable Entity` rather than renewed; the agent must re-key via the CSR path with a compliant key.
+If the presented certificate's (or CSR's) key falls below vx-cadno's key-strength policy — for example an RSA-1024 key imported from a legacy CA — the request is rejected with `422 Unprocessable Entity` rather than renewed; the agent must re-key via the CSR path with a compliant key.
 
 [`allow_subject_alt_names`](configuration.md#subject-alternative-names-requested-by-a-csr) does not apply to renewal, whatever its value. It governs the names a CSR may ask for on a first issuance; a renewal takes no names from its CSR, so a re-key requesting a SAN the presented certificate lacks is renewed without it rather than refused. Nor does [`promote_cn_to_san`](configuration.md): a certificate issued without a SAN is renewed without one, as OpenVox Server renews it, so clean and re-sign it to add one.
 
@@ -356,9 +356,9 @@ The re-read is best-effort in one direction: if the storage read itself fails, t
 
 The presented client certificate must be **signed by the CA certificate**, must not be revoked, must not be one a previous renewal already superseded, and must be the certificate for the subject being renewed.
 
-The revocation condition is reached in ordinary operation: openvox-ca re-reads the CRL from storage before renewing, so a replica whose in-memory copy has not yet caught up — up to `crl_sync_interval_sec`, see [revocation across replicas](configuration.md#revocation-across-replicas) — admits the certificate at the middleware and then refuses it here, with `403 access denied`. That is what stops renewal being a way out of a lockout during the propagation window.
+The revocation condition is reached in ordinary operation: vx-cadno re-reads the CRL from storage before renewing, so a replica whose in-memory copy has not yet caught up — up to `crl_sync_interval_sec`, see [revocation across replicas](configuration.md#revocation-across-replicas) — admits the certificate at the middleware and then refuses it here, with `403 access denied`. That is what stops renewal being a way out of a lockout during the propagation window.
 
-The supersession condition can only *refuse* where an overlap window is configured — nothing is ever recorded without one — and it is what keeps that window a grace period for relying parties rather than a reprieve for the credential. A superseded certificate is deliberately absent from the CRL, so the revocation check above cannot see it — and a renewal mints a fresh full-lifetime certificate. Without this condition the replaced credential could renew itself out of the window entirely, which on the re-key path means the *previous private key* doing it. A match, and an unparseable list, both answer `403 access denied`, like the revocation condition. A list that cannot be *read* fails closed too, but answers `500 internal server error`: openvox-ca cannot determine the certificate's status, which is not an authorisation decision, and the same is true of the revocation check when its storage read fails. Note that this check runs on every renewal whatever `superseded_cert_revoke_after_sec` says — a store that cannot serve the pending-supersession key refuses renewals on a deployment that never enabled a window, and raises `vx_cadno_supersede_failures_total`.
+The supersession condition can only *refuse* where an overlap window is configured — nothing is ever recorded without one — and it is what keeps that window a grace period for relying parties rather than a reprieve for the credential. A superseded certificate is deliberately absent from the CRL, so the revocation check above cannot see it — and a renewal mints a fresh full-lifetime certificate. Without this condition the replaced credential could renew itself out of the window entirely, which on the re-key path means the *previous private key* doing it. A match, and an unparseable list, both answer `403 access denied`, like the revocation condition. A list that cannot be *read* fails closed too, but answers `500 internal server error`: vx-cadno cannot determine the certificate's status, which is not an authorisation decision, and the same is true of the revocation check when its storage read fails. Note that this check runs on every renewal whatever `superseded_cert_revoke_after_sec` says — a store that cannot serve the pending-supersession key refuses renewals on a deployment that never enabled a window, and raises `vx_cadno_supersede_failures_total`.
 
 Renewal is scoped to domain zero, the CA certificate's own: a certificate from a `client_ca` entry (see [trusting client certificates from another CA](configuration.md#trusting-client-certificates-from-another-ca)) authenticates and may hold admin authority in its own domain, but it has no standing to renew, because renewal reissues under the CA certificate's authority using the presented certificate's own subject, which is only safe for names assigned under the CA certificate. The authorisation middleware refuses it with `403 access denied`, logged as `Auth: rejecting a foreign client certificate for an own-domain operation`. The handler's own issuer check, answered `403 certificate not eligible for renewal`, is defence in depth: domain zero trusts only certificates signed by the CA certificate, so that condition is unreachable.
 
@@ -368,9 +368,9 @@ The subject condition cannot be reached from HTTP at all, because the handler de
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `POST` | `/renew/{subject}` | Renew the certificate stored for `{subject}`; body: raw CSR PEM, or empty; returns the new certificate PEM. Admin only. openvox-ca's own route: OpenVox Server has no equivalent |
+| `POST` | `/renew/{subject}` | Renew the certificate stored for `{subject}`; body: raw CSR PEM, or empty; returns the new certificate PEM. Admin only. vx-cadno's own route: OpenVox Server has no equivalent |
 
-For a certificate whose holder runs no agent to renew it — a host running only openvox-ca, or a component certificate minted with `POST /generate/{subject}` — this renews it on the caller's authority rather than its own. [`vx-cadno-ctl renew`](operator-cli.md#subcommands) drives it.
+For a certificate whose holder runs no agent to renew it — a host running only vx-cadno, or a component certificate minted with `POST /generate/{subject}` — this renews it on the caller's authority rather than its own. [`vx-cadno-ctl renew`](operator-cli.md#subcommands) drives it.
 
 It behaves as [`POST /certificate_renewal`](#certificate-renewal) would if the stored certificate had presented itself:
 
@@ -383,13 +383,13 @@ Either way the new certificate recreates the stored one exactly as an agent rene
 | --- | --- |
 | `400 Bad Request` | An invalid subject, or a CSR that does not parse, whose signature does not verify, or whose Common Name is not `{subject}` |
 | `404 Not Found` | No certificate is stored for `{subject}` |
-| `409 Conflict` | The certificate is revoked, already superseded, expired, not signed by the CA certificate, or managed by openvox-ca (a [`managed_certs`](configuration.md) entry or openvox-ca's own self-provisioned serving certificate, which it renews itself); or the request is a re-key of a certificate carrying an authorisation-arc extension such as `pp_cli_auth` |
-| `422 Unprocessable Entity` | The key, stored or in the CSR, falls below openvox-ca's key-strength policy |
-| `503 Service Unavailable` | openvox-ca has not finished initialising |
+| `409 Conflict` | The certificate is revoked, already superseded, expired, not signed by the CA certificate, or managed by vx-cadno (a [`managed_certs`](configuration.md) entry or vx-cadno's own self-provisioned serving certificate, which it renews itself); or the request is a re-key of a certificate carrying an authorisation-arc extension such as `pp_cli_auth` |
+| `422 Unprocessable Entity` | The key, stored or in the CSR, falls below vx-cadno's key-strength policy |
+| `503 Service Unavailable` | vx-cadno has not finished initialising |
 
 **An expired certificate cannot be renewed.** An agent's renewal never meets one, because the mTLS layer refuses an expired certificate before it can ask; a stored certificate passes no such check, so this route makes its own. Clean a lapsed certificate and generate a new one instead.
 
-**A certificate carrying `pp_cli_auth` can be renewed only over its own key.** Renewal carries authorisation-arc extensions forward, so a re-key here would hand an openvox-ca administrator credential to whoever holds the new key, which no other route can do. The same-key reissue extends the credential only for the key that already held it. A new administrator credential still takes [`vx-cadno generate --pp-cli-auth`](operator-cli.md#generate-minting-a-certificate-offline).
+**A certificate carrying `pp_cli_auth` can be renewed only over its own key.** Renewal carries authorisation-arc extensions forward, so a re-key here would hand a vx-cadno administrator credential to whoever holds the new key, which no other route can do. The same-key reissue extends the credential only for the key that already held it. A new administrator credential still takes [`vx-cadno generate --pp-cli-auth`](operator-cli.md#generate-minting-a-certificate-offline).
 
 ## Bulk signing
 
@@ -434,16 +434,16 @@ was actually revoked — see [Authorization tiers](#authorization-tiers).
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/certificate_revocation_list/ca` | Download the stored CRL PEM verbatim. When the store holds a CRL **chain** — imported with `--crl-chain`, or published from [`crl_chain.urls` or `crl_chain.file`](configuration.md#publishing-an-upstream-crl-chain) — the response is that whole chain, the CA certificate's own CRL first, so agents can perform full-chain revocation checking (Puppet's default `certificate_revocation = chain`). Ancestor CRLs are preserved across re-signing. openvox-ca never *issues* them — it cannot re-sign another CA's list. With `crl_chain` configured, the published ancestors follow that source: it adds them, replaces them with newer copies and, when the file stops listing one or an authoritative `crl_chain.urls` round stops serving it, removes them. Without it they stay as current as what was imported |
+| `GET` | `/certificate_revocation_list/ca` | Download the stored CRL PEM verbatim. When the store holds a CRL **chain** — imported with `--crl-chain`, or published from [`crl_chain.urls` or `crl_chain.file`](configuration.md#publishing-an-upstream-crl-chain) — the response is that whole chain, the CA certificate's own CRL first, so agents can perform full-chain revocation checking (Puppet's default `certificate_revocation = chain`). Ancestor CRLs are preserved across re-signing. vx-cadno never *issues* them — it cannot re-sign another CA's list. With `crl_chain` configured, the published ancestors follow that source: it adds them, replaces them with newer copies and, when the file stops listing one or an authoritative `crl_chain.urls` round stops serving it, removes them. Without it they stay as current as what was imported |
 | `PUT` | `/certificate_revocation_list/ca` | Re-sign **the CA certificate's own** CRL with a fresh validity window (preserves all revocations, and every ancestor block unless `crl_chain.file` is set — with it, that file decides which ancestors are published); admin-only. Returns the whole stored chain, the CA certificate's own CRL first. Returns `409 Conflict` when the stored CRL was not signed by the CA certificate this process loaded — the usual cause is a replaced CA certificate on an unrestarted replica, and the response body names the remedy |
 
-A `GET` answers `404 Not Found` when no CRL is stored, and `503 Service Unavailable` when storage could not be read. A `PUT` answers `503 Service Unavailable` when the re-sign was written but the CRL could not be read back to return it; the re-sign stands. Either way the cause is in the openvox-ca log rather than the response.
+A `GET` answers `404 Not Found` when no CRL is stored, and `503 Service Unavailable` when storage could not be read. A `PUT` answers `503 Service Unavailable` when the re-sign was written but the CRL could not be read back to return it; the re-sign stands. Either way the cause is in the vx-cadno log rather than the response.
 
 ## Expirations
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/expirations` | CA certificate and CRL expiry dates. `ca-certs` maps the subject CN of every certificate in the CA bundle to its `notAfter`, and `crls` maps the issuer CN of every CRL in the published chain to its `nextUpdate`, as OpenVox Server does; a CN that appears twice keeps the last. `ca_certificate.expiration` and `ca_crl.next_update` are openvox-ca's own: the latter is **the CA certificate's own CRL (block 0) only**, so an ancestor can be past its `nextUpdate` while it reports a comfortable date. Read `crls` for the whole chain, or see [metrics](metrics.md#crl). The route still answers `200` when it cannot read them: if the CA bundle cannot be read or parsed, `ca-certs` lists the CA certificate alone, and if the CRL chain cannot be read, holds no CRL, or any CRL in it fails to parse, `crls` is `{}` and `ca_crl.next_update` is empty. Each failure is logged; alert on the metrics rather than on an empty map |
+| `GET` | `/expirations` | CA certificate and CRL expiry dates. `ca-certs` maps the subject CN of every certificate in the CA bundle to its `notAfter`, and `crls` maps the issuer CN of every CRL in the published chain to its `nextUpdate`, as OpenVox Server does; a CN that appears twice keeps the last. `ca_certificate.expiration` and `ca_crl.next_update` are vx-cadno's own: the latter is **the CA certificate's own CRL (block 0) only**, so an ancestor can be past its `nextUpdate` while it reports a comfortable date. Read `crls` for the whole chain, or see [metrics](metrics.md#crl). The route still answers `200` when it cannot read them: if the CA bundle cannot be read or parsed, `ca-certs` lists the CA certificate alone, and if the CRL chain cannot be read, holds no CRL, or any CRL in it fails to parse, `crls` is `{}` and `ca_crl.next_update` is empty. Each failure is logged; alert on the metrics rather than on an empty map |
 
 ## Server-side key generation
 
@@ -458,7 +458,7 @@ Response:
 ```
 
 It refuses with `403 Forbidden` and the body `private key delivery requires
-TLS` whenever openvox-ca has no TLS of its own, wherever it is bound and
+TLS` whenever vx-cadno has no TLS of its own, wherever it is bound and
 whether or not `no_tls_required` is set, unless
 [`insecure_allow_plain_http_generate`](configuration.md#server-side-key-generation-without-tls)
 is set: without TLS the key would cross the network in cleartext, and nothing
@@ -478,7 +478,7 @@ because a CSR carries the requester's own key and nothing is written to
 `private/`.
 
 It cannot issue a certificate carrying `pp_cli_auth` — see
-[authorization tiers](#authorization-tiers) — and it needs openvox-ca running.
+[authorization tiers](#authorization-tiers) — and it needs vx-cadno running.
 Neither is true of [`vx-cadno generate`](operator-cli.md#generate-minting-a-certificate-offline),
 which mints against storage directly.
 
@@ -492,9 +492,9 @@ uid](storage-backends.md#server-side-key-generation-and-the-uid).
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `PUT` | `/certificate/{subject}` | Import a certificate issued outside openvox-ca's normal signing flow into the inventory; admin-only |
+| `PUT` | `/certificate/{subject}` | Import a certificate issued outside vx-cadno's normal signing flow into the inventory; admin-only |
 
-Shares its path with `GET /certificate/{subject}` (certificate retrieval, above) but is a distinct, admin-only operation. Request body: raw certificate PEM. `{subject}` must match the certificate's CN or one of its DNS Subject Alternative Names — this lets an operator import under a specific identity even when the certificate's SANs list several names. A `{subject}` ending in `.` or `-` is refused with `400`, as it is everywhere openvox-ca adopts a name or issues one for the first time. A certificate already held under such a name can still be [renewed](#certificate-renewal).
+Shares its path with `GET /certificate/{subject}` (certificate retrieval, above) but is a distinct, admin-only operation. Request body: raw certificate PEM. `{subject}` must match the certificate's CN or one of its DNS Subject Alternative Names — this lets an operator import under a specific identity even when the certificate's SANs list several names. A `{subject}` ending in `.` or `-` is refused with `400`, as it is everywhere vx-cadno adopts a name or issues one for the first time. A certificate already held under such a name can still be [renewed](#certificate-renewal).
 
 This is for certificates that were signed by the CA key but never went through `Sign`/`Generate` — most commonly certificates migrated from a legacy CA installation that shared the same CA key material. The certificate's signature must verify against the CA certificate (a pure cryptographic check, so an already-expired certificate is still accepted for record-keeping); CA certificates (`IsCA: true`) are rejected — use `vx-cadno-ctl import` for CA bundle import instead (or `vx-cadno import-ca-cert` when the CA key is held by a provider, which `vx-cadno-ctl import` cannot reach — see [offline subcommands on the server binary](operator-cli.md#offline-subcommands-on-the-server-binary)).
 
@@ -506,7 +506,7 @@ Conflict handling, in priority order:
 2. Otherwise, if the certificate's serial number is already tracked anywhere in the inventory (under this subject or another), the request is rejected with `409 Conflict`.
 3. Otherwise, if the subject already has an active (non-revoked) certificate, the request is rejected with `409 Conflict`. If the subject's existing certificate is revoked, it is evicted and the import proceeds.
 
-Invalid certificates — malformed or multi-block PEM, a signature that does not chain to the CA certificate, a CA certificate (`IsCA: true`), a subject that matches neither the CN nor any DNS SAN, a non-positive serial, or a bad validity window — are rejected with `400 Bad Request`. If openvox-ca has not finished initialising, the request returns `503 Service Unavailable` (retry once it is ready).
+Invalid certificates — malformed or multi-block PEM, a signature that does not chain to the CA certificate, a CA certificate (`IsCA: true`), a subject that matches neither the CN nor any DNS SAN, a non-positive serial, or a bad validity window — are rejected with `400 Bad Request`. If vx-cadno has not finished initialising, the request returns `503 Service Unavailable` (retry once it is ready).
 
 Response:
 
@@ -536,8 +536,8 @@ These endpoints are served at bare paths only (no `/puppet-ca/v1` prefix) and re
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/healthz/live` | Liveness probe: always `200` while the process is running |
-| `GET` | `/healthz/ready` | Readiness probe: `200` once openvox-ca is initialised, `503` before. With [`crl_chain.urls`](configuration.md#fetching-upstream-crls) set and no upstream CRL stored when openvox-ca started (or a stored chain it could not read), also `503` until a fetch round stores one |
-| `GET` | `/healthz/startup` | Startup probe: `200` once openvox-ca is initialised, `503` before. Unlike readiness, it does not wait for upstream CRLs, so a pod held for them keeps running rather than being restarted |
+| `GET` | `/healthz/ready` | Readiness probe: `200` once vx-cadno is initialised, `503` before. With [`crl_chain.urls`](configuration.md#fetching-upstream-crls) set and no upstream CRL stored when vx-cadno started (or a stored chain it could not read), also `503` until a fetch round stores one |
+| `GET` | `/healthz/startup` | Startup probe: `200` once vx-cadno is initialised, `503` before. Unlike readiness, it does not wait for upstream CRLs, so a pod held for them keeps running rather than being restarted |
 
 Response body: `{"status":"ok"}` (200) or `{"status":"not_ready"}` (503). A
 readiness `503` held for `crl_chain.urls` adds
@@ -545,7 +545,7 @@ readiness `503` held for `crl_chain.urls` adds
 
 ## Authorization tiers
 
-When mTLS is enabled — TLS configured by any route: `--tls-cert`/`--tls-key`, their environment equivalents, or [`serving_cert`](configuration.md#openvox-cas-own-serving-certificate) — each endpoint requires a minimum client certificate tier:
+When mTLS is enabled — TLS configured by any route: `--tls-cert`/`--tls-key`, their environment equivalents, or [`serving_cert`](configuration.md#vx-cadnos-own-serving-certificate) — each endpoint requires a minimum client certificate tier:
 
 | Tier | Required client cert | Endpoints |
 | --- | --- | --- |
@@ -604,7 +604,7 @@ issuance is the only thing that does. With it off, the two differ as follows:
   original.
   [`vx_cadno_clean_failures_total{step}`](metrics.md#revocation-and-cleaning)
   is the complete signal: it counts every failed step, as `revoke`,
-  `delete_cert` or `delete_csr`, and openvox-ca's `Clean: revoke failed`,
+  `delete_cert` or `delete_csr`, and vx-cadno's `Clean: revoke failed`,
   `Clean: delete cert failed` and `Clean: delete CSR failed` warnings name the
   subject. `vx_cadno_crl_update_failures_total` covers most of the first — a CRL that
   could not be read, signed or written all count, as does an inventory read that
@@ -697,7 +697,7 @@ In plain HTTP mode (no TLS), all endpoints are accessible without authentication
 the authorisation middleware is only installed when TLS is configured — by
 `--tls-cert`/`--tls-key` (`tls_cert`/`tls_key` in the config file), by the
 `VX_CADNO_TLS_CERT`/`VX_CADNO_TLS_KEY` environment variables, or by
-[`serving_cert`](configuration.md#openvox-cas-own-serving-certificate), where openvox-ca
+[`serving_cert`](configuration.md#vx-cadnos-own-serving-certificate), where vx-cadno
 issues its own.
 
 > **Note:** `GET /certificate_status/{subject}` is **admin-only**, matching Puppet Server's shipped `auth.conf`, which grants `certificate_status` and `certificate_statuses` to `pp_cli_auth` only. An ordinary agent certificate is refused with 403. Use `--allow-public-status` to make it public instead, for environments where bootstrapping agents need to poll status before obtaining a client certificate — note that this removes authentication from the route entirely rather than relaxing it to any client. The response exposes state, fingerprint, serial number, and authorization extensions. If tooling of yours read statuses with an agent certificate, see [Authorisation parity](migrating-from-puppet-server.md#authorisation-parity) for the ways to restore it and what each one grants.
@@ -711,11 +711,11 @@ A client certificate is considered an admin credential if **either** condition i
 
 The `pp_cli_auth` check is enabled by default. Disable it with `--no-pp-cli-auth` (or `no_pp_cli_auth: true` in the config file) if you prefer strict CN-only authorization.
 
-Both conditions are scoped to the **issuer** that signed the certificate. A CN means something only within the namespace of the CA that signed it, so `--puppet-server` and `pp_cli_auth` grant admin to certificates **signed by the CA certificate**. Certificates from another issuer are granted admin by **that entry's** `admin_cns` and `allow_pp_cli_auth` — *entry*, not certificate: where an entry's `file` bundles more than one anchor the grant spans all of them, which openvox-ca warns about at startup, so give each issuer its own entry — see [trusting client certificates from another CA](configuration.md#trusting-client-certificates-from-another-ca). With no `client_ca` configured there is one issuer and this distinction has no effect.
+Both conditions are scoped to the **issuer** that signed the certificate. A CN means something only within the namespace of the CA that signed it, so `--puppet-server` and `pp_cli_auth` grant admin to certificates **signed by the CA certificate**. Certificates from another issuer are granted admin by **that entry's** `admin_cns` and `allow_pp_cli_auth` — *entry*, not certificate: where an entry's `file` bundles more than one anchor the grant spans all of them, which vx-cadno warns about at startup, so give each issuer its own entry — see [trusting client certificates from another CA](configuration.md#trusting-client-certificates-from-another-ca). With no `client_ca` configured there is one issuer and this distinction has no effect.
 
 The CN allow list is not fixed for the life of the process: `SIGHUP` (or `systemctl reload`) rebuilds it from the current contents of `--puppet-server-file`, merged with the `--puppet-server` value the process started with, so CN-based admin access can be granted or withdrawn without a restart. The swap is atomic with respect to in-flight requests, and the CNs added or removed are named in the log. See [reloading configuration](configuration.md#reloading-configuration).
 
-Two limits are worth knowing before relying on that to decommission a host. `--puppet-server` itself is frozen at startup — only the file is re-read — and condition 2 is untouched by a reload: a certificate carrying `pp_cli_auth=true`, which OpenVox Server issues to itself by default, remains an admin credential until it is revoked or openvox-ca is restarted with `--no-pp-cli-auth`. Revoking the certificate (`vx-cadno-ctl revoke`, or `PUT /certificate_status/{subject}` with `desired_state: revoked`) is the step that actually removes admin authority.
+Two limits are worth knowing before relying on that to decommission a host. `--puppet-server` itself is frozen at startup — only the file is re-read — and condition 2 is untouched by a reload: a certificate carrying `pp_cli_auth=true`, which OpenVox Server issues to itself by default, remains an admin credential until it is revoked or vx-cadno is restarted with `--no-pp-cli-auth`. Revoking the certificate (`vx-cadno-ctl revoke`, or `PUT /certificate_status/{subject}` with `desired_state: revoked`) is the step that actually removes admin authority.
 
 No *new* `pp_cli_auth` grant can be requested through this API: authorization-arc OIDs are stripped from submitted CSRs so that no request can ask for elevated privileges. Mint one offline with [`vx-cadno generate --pp-cli-auth`](operator-cli.md#administrator-credentials), which also documents what the grant covers and the three steps needed to withdraw it.
 
@@ -725,23 +725,23 @@ An existing holder can still obtain a *fresh certificate* carrying the grant, be
 
 ## Differences from OpenVox Server
 
-The routes OpenVox Server also serves are checked against responses recorded from a real OpenVox Server: the `Puppet CA API contract` specs in `internal/api/contract_test.go` (see [the contract](development/testing.md#the-puppet-ca-api-contract)). The rule is that openvox-ca may add, but not take away:
+The routes OpenVox Server also serves are checked against responses recorded from a real OpenVox Server: the `Puppet CA API contract` specs in `internal/api/contract_test.go` (see [the contract](development/testing.md#the-puppet-ca-api-contract)). The rule is that vx-cadno may add, but not take away:
 
 - The status code must match, and where OpenVox Server sent a body, so must its media type (parameters such as `charset` aside).
-- Every JSON field OpenVox Server sent must be present, with the same JSON type. openvox-ca may add fields, and routes.
+- Every JSON field OpenVox Server sent must be present, with the same JSON type. vx-cadno may add fields, and routes.
 - Values derived from the certificate, such as fingerprints, SANs, serial numbers and dates, must match exactly, which pins their formatting too.
 - `authorization_extensions` must list exactly the same extensions: its keys are data, so an extra one is a difference rather than an added field.
 
-Not part of the Puppet-parity contract: error-body wording, response headers other than `Content-Type`, the order of `certificate_statuses`, and the body and media type of a request no route serves. Nor is who may reach a route: the fixtures are recorded with OpenVox Server's `auth.conf` opened up, so that each request reaches the CA, and openvox-ca's own authorisation is checked separately (see [Authorization tiers](#authorization-tiers)).
+Not part of the Puppet-parity contract: error-body wording, response headers other than `Content-Type`, the order of `certificate_statuses`, and the body and media type of a request no route serves. Nor is who may reach a route: the fixtures are recorded with OpenVox Server's `auth.conf` opened up, so that each request reaches the CA, and vx-cadno's own authorisation is checked separately (see [Authorization tiers](#authorization-tiers)).
 
-This is the parity contract with OpenVox Server. What openvox-ca promises across its own releases is declared in [what the version number promises](development/releasing.md#what-the-version-number-promises).
+This is the parity contract with OpenVox Server. What vx-cadno promises across its own releases is declared in [what the version number promises](development/releasing.md#what-the-version-number-promises).
 
-Where openvox-ca still differs, the spec carries an exception for each difference.
+Where vx-cadno still differs, the spec carries an exception for each difference.
 
 Tracked as defects, each with an issue:
 
-- `PUT /certificate_revocation_list` (CRL upload) is not implemented ([#413](https://github.com/voxpupuli/openvox-ca/issues/413)).
-- `GET /certificate/{subject}` ignores `If-Modified-Since` ([#414](https://github.com/voxpupuli/openvox-ca/issues/414)).
+- `PUT /certificate_revocation_list` (CRL upload) is not implemented ([#413](https://github.com/voxpupuli/vx-cadno/issues/413)).
+- `GET /certificate/{subject}` ignores `If-Modified-Since` ([#414](https://github.com/voxpupuli/vx-cadno/issues/414)).
 
 Deliberate, and kept. Each has a fixture that records it, except where marked *not recorded*: those are known only from OpenVox Server's source, mostly because they need a server state or setting the recording does not set up.
 
@@ -750,9 +750,9 @@ Deliberate, and kept. Each has a fixture that records it, except where marked *n
 - `GET /certificate_status/{subject}` for an unknown subject answers `404` with a plain-text body labelled `text/plain`; OpenVox Server sends the same kind of body labelled `application/json`.
 - An authorisation-extension value that is not a DER string renders as hex.
 - An IPv6 SAN is written in compressed form, `IP:2001:db8::1`, where OpenVox Server writes `IP:2001:db8:0:0:0:0:0:1`. Both name the same address, so compare them as addresses rather than as strings.
-- A stored certificate openvox-ca cannot parse is reported in part: its status omits the SANs, serial number and validity dates rather than failing. Go refuses, for one, a certificate whose SAN holds an IPv4-mapped IPv6 address, which OpenVox Server signs and reports in full. Such a certificate can still be revoked, but its holder cannot complete TLS to openvox-ca, so it cannot use auto-renewal.
+- A stored certificate vx-cadno cannot parse is reported in part: its status omits the SANs, serial number and validity dates rather than failing. Go refuses, for one, a certificate whose SAN holds an IPv4-mapped IPv6 address, which OpenVox Server signs and reports in full. Such a certificate can still be revoked, but its holder cannot complete TLS to vx-cadno, so it cannot use auto-renewal.
 - An unparseable CSR answers `400` rather than `500`.
-- A CSR whose IP SAN is an IPv4-mapped IPv6 address is unparseable to openvox-ca for the same reason as the certificate above, so it is refused when submitted (`400`), whatever [`allow_subject_alt_names`](configuration.md#subject-alternative-names-requested-by-a-csr) says. OpenVox Server's parser reads such an address (*not recorded*).
+- A CSR whose IP SAN is an IPv4-mapped IPv6 address is unparseable to vx-cadno for the same reason as the certificate above, so it is refused when submitted (`400`), whatever [`allow_subject_alt_names`](configuration.md#subject-alternative-names-requested-by-a-csr) says. OpenVox Server's parser reads such an address (*not recorded*).
 - A CSR asking for authorisation extensions is signed with them stripped (`204`), where OpenVox Server refuses it (`409`).
 - *Not recorded:* `POST /sign` and `POST /sign/all` list a CSR queued under a subject ending in `.` or `-` in `signing-errors` rather than signing it, as `PUT /certificate_status` refuses it. OpenVox Server checks the subject only on the single-subject route, so its bulk signing would sign such a CSR, which it can only hold from before 8.19.0.
 - Responses are JSON only: a request asking for pson gets JSON.

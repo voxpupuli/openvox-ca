@@ -254,7 +254,7 @@ func refuseOnKeyPermissions(warnings []storage.KeyPermWarning, insecureAllow boo
 	if len(unreadable) > 0 {
 		return fmt.Errorf("the permissions of CA key material could not be read (%s); "+
 			"refusing to start -- check that each path exists and that the user running "+
-			"openvox-ca can reach it through every parent directory",
+			"vx-cadno can reach it through every parent directory",
 			keyPermErrors(unreadable))
 	}
 
@@ -321,8 +321,8 @@ func logKeyPermissions(warnings []storage.KeyPermWarning, insecureAllow bool) {
 			"paths", keyPermPathsCapped(groupAccessible),
 			"count", len(groupAccessible),
 			"note", "created that way on the SQLite backend and under a Kubernetes fsGroup; "+
-				"on the filesystem backend openvox-ca writes 0600, so group access there came "+
-				"from the deployment. A real exposure only if that group has members other than openvox-ca's own user")
+				"on the filesystem backend vx-cadno writes 0600, so group access there came "+
+				"from the deployment. A real exposure only if that group has members other than vx-cadno's own user")
 	}
 
 	if len(ownerOnly) > 0 {
@@ -394,7 +394,7 @@ func worldAccessibleFindings(warnings []storage.KeyPermWarning) []storage.KeyPer
 
 // insecureKeyPermHeadline is the shouting itself, in one place because it is
 // emitted twice: to the terminal before a --daemon fork, and to the log.
-const insecureKeyPermHeadline = "INSECURE: KEY MATERIAL IS WORLD-ACCESSIBLE AND OPENVOX-CA WAS TOLD TO START ANYWAY. " +
+const insecureKeyPermHeadline = "INSECURE: KEY MATERIAL IS WORLD-ACCESSIBLE AND VX-CADNO WAS TOLD TO START ANYWAY. " +
 	"EVERY LOCAL ACCOUNT CAN READ THESE FILES. TREAT THE CA PRIVATE KEY AS COMPROMISED " +
 	"AND ROTATE IT."
 
@@ -1410,7 +1410,7 @@ func newRootCmd() *cobra.Command {
 				defer closeLog()
 			}
 
-			slog.Info("Starting openvox-ca",
+			slog.Info("Starting vx-cadno",
 				"cadir", absCADir,
 				"host", cfg.Host,
 				"port", cfg.Port,
@@ -1632,7 +1632,7 @@ func newRootCmd() *cobra.Command {
 			// is the one way a managed certificate's routine self-healing
 			// failure is not routine here.
 			if serving != nil {
-				notifier.Status("Issuing openvox-ca's own serving certificate")
+				notifier.Status("Issuing vx-cadno's own serving certificate")
 				if err := provisionServingCert(ctx, myCA, serving); err != nil {
 					return err
 				}
@@ -1976,9 +1976,9 @@ func newRootCmd() *cobra.Command {
 	f.StringVar(&clientRevocationPolicy, "client-revocation-policy", "", "Revocation checking for client_ca domains: require (default), check, or skip. Certificates signed by the CA certificate are always checked against its own CRL")
 	f.BoolVar(&noTLSRequired, "no-tls-required", false, "Allow plain HTTP on non-loopback addresses (use only behind a trusted TLS proxy or in test environments)")
 	f.BoolVar(&allowPublicStatus, "allow-public-status", false, "Allow unauthenticated GET /certificate_status (by default this route is admin-only)")
-	f.StringVar(&ocspURL, "ocsp-url", "", "OCSP responder URL to embed in issued certificates (e.g. http://openvox-ca:8140/ocsp); does not enable the responder")
+	f.StringVar(&ocspURL, "ocsp-url", "", "OCSP responder URL to embed in issued certificates (e.g. http://vx-cadno.example.com:8140/ocsp); does not enable the responder")
 	f.BoolVar(&enableOCSP, "enable-ocsp", false, "Serve the unauthenticated OCSP responder at /ocsp (off by default; each nonced request costs a CA-key signature)")
-	f.StringVar(&crlURL, "crl-url", "", "CRL distribution point URL to embed in issued certificates (e.g. http://openvox-ca:8140/puppet-ca/v1/certificate_revocation_list/ca)")
+	f.StringVar(&crlURL, "crl-url", "", "CRL distribution point URL to embed in issued certificates (e.g. http://vx-cadno.example.com:8140/puppet-ca/v1/certificate_revocation_list/ca)")
 	f.StringVar(&metricsListen, "metrics-listen", "", "Address for the Prometheus metrics exporter (e.g. 127.0.0.1:9140 or :9140); empty disables it. Serves /metrics over plain HTTP on a separate listener; restrict to a trusted network as it reveals node hostnames")
 	f.IntVar(&csrRateLimit, "csr-rate-limit", -1, "Max CSR submissions per IP per minute on the public PUT /certificate_request endpoint (0 disables; unset uses the default of 60)")
 	f.IntVar(&rateLimitIPv6Prefix, "rate-limit-ipv6-prefix-length", 128, "Leading bits of an IPv6 client address that csr_rate_limit and ocsp_rate_limit count as one client (1-128; 128, the default, is per address; 64 shares one budget across a /64)")
@@ -1988,19 +1988,19 @@ func newRootCmd() *cobra.Command {
 	f.BoolVar(&insecureAllowWorldKeys, "insecure-allow-world-readable-keys", false,
 		"Start even when CA key material is readable by every local account, warning loudly instead of refusing. Treat the key as compromised if you need this")
 	f.BoolVar(&insecureAutosignPath, "insecure-allow-unsafe-autosign-path", false,
-		"Run the autosign executable even when someone other than root or openvox-ca's own user could replace it (an entry on its path they own, or a file or directory on it that is group- or world-writable), warning instead of refusing")
+		"Run the autosign executable even when someone other than root or vx-cadno's own user could replace it (an entry on its path they own, or a file or directory on it that is group- or world-writable), warning instead of refusing")
 	f.BoolVar(&insecurePlainGenerate, "insecure-allow-plain-http-generate", false,
 		"Let POST /generate return private keys when the server has no TLS (loopback bootstrap, or behind a TLS-terminating proxy). Without TLS there is no client authentication, so any caller gets the key")
 	f.StringVar(&caKeyPassphraseFile, "ca-key-passphrase-file", "", "Path to file containing the CA key passphrase (first line used)")
 	f.BoolVar(&singleProcess, "single-process", false, "Disable CA key isolation (run signer and frontend in a single process)")
 	f.StringVar(&storageBackend, "storage-backend", "", "Storage backend: 'filesystem' (default), 'etcd', 'redis' (alias 'valkey'), 'sqlite', 'postgres', or 'mysql' (alias 'mariadb')")
 	f.StringSliceVar(&etcdEndpoints, "etcd-endpoints", nil, "Comma-separated etcd cluster endpoints (e.g. https://etcd1:2379,https://etcd2:2379)")
-	f.StringVar(&etcdKeyPrefix, "etcd-key-prefix", "", "etcd key namespace for openvox-ca (default: /puppet-ca)")
+	f.StringVar(&etcdKeyPrefix, "etcd-key-prefix", "", "etcd key namespace for vx-cadno (default: /puppet-ca)")
 	f.StringSliceVar(&redisAddrs, "redis-addrs", nil, "Comma-separated Redis/Valkey addresses for direct connections (e.g. redis-0:6379)")
 	f.StringVar(&redisSentinelMasterName, "redis-sentinel-master-name", "", "Redis Sentinel primary name; set to enable Sentinel-managed failover")
 	f.StringSliceVar(&redisSentinelAddrs, "redis-sentinel-addrs", nil, "Comma-separated Redis Sentinel addresses (e.g. sentinel-0:26379,sentinel-1:26379)")
-	f.StringVar(&redisKeyPrefix, "redis-key-prefix", "", "Redis key namespace for openvox-ca (default: puppet-ca)")
-	f.StringVar(&sqlDSN, "sql-dsn", "", "SQL data source name: a SQLite path ('file:/srv/openvox-ca/ca.db') or a PostgreSQL or MySQL connection string (for PostgreSQL over TLS, sslmode=verify-full with sslrootcert). Every local user can read the command line, so give a DSN with a password via --sql-dsn-file, VX_CADNO_SQL_DSN or sql_dsn in the config file instead")
+	f.StringVar(&redisKeyPrefix, "redis-key-prefix", "", "Redis key namespace for vx-cadno (default: puppet-ca)")
+	f.StringVar(&sqlDSN, "sql-dsn", "", "SQL data source name: a SQLite path ('file:/srv/vx-cadno/ca.db') or a PostgreSQL or MySQL connection string (for PostgreSQL over TLS, sslmode=verify-full with sslrootcert). Every local user can read the command line, so give a DSN with a password via --sql-dsn-file, VX_CADNO_SQL_DSN or sql_dsn in the config file instead")
 	f.StringVar(&sqlDSNFile, "sql-dsn-file", "", "Path to a file containing the SQL data source name (first line used), keeping a database password off the command line. Mutually exclusive with --sql-dsn")
 	f.StringVar(&caCertFile, "ca-cert-file", "", "Keep the CA certificate at this local path regardless of storage backend")
 	f.StringVar(&caKeyFile, "ca-key-file", "", "Keep the CA private key at this local path regardless of storage backend")

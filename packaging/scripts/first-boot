@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# First-boot provisioning for a packaged openvox-ca, installed as
+# First-boot provisioning for a packaged vx-cadno, installed as
 # /usr/libexec/vx-cadno/first-boot and run only by
 # vx-cadno-first-boot.service. Not an operator entry point: it takes no
 # arguments, and everything it decides it decides from the filesystem.
@@ -28,7 +28,7 @@ info() { echo "vx-cadno first-boot: $*" >&2; }
 fail() { echo "vx-cadno first-boot: ERROR: $*" >&2; exit 1; }
 
 # refuse_retired_env stops provisioning while the environment sets a non-empty
-# variable under the prefix v1.0.0-beta2 retired. openvox-ca refuses one, and
+# variable under the prefix v1.0.0-beta2 retired. vx-cadno refuses one, and
 # provisioning has to as well, and first: a step that ignored
 # OPENVOX_CA_CADIR or OPENVOX_CA_CERTNAME would bootstrap a CA in a directory,
 # or under a name, the operator did not choose, before `vx-cadno generate`
@@ -80,7 +80,7 @@ then start both units again:
 SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
 
 # The configuration file the SERVER reads. Provisioning has to resolve the same
-# one, because everything it creates is only useful where openvox-ca will look
+# one, because everything it creates is only useful where vx-cadno will look
 # for it -- so it resolves it the way the binary does. `vx-cadno` reads
 # VX_CADNO_CONFIG (resolveConfigFile in cmd/vx-cadno/main.go, and generate's
 # own call), the packaged unit deliberately passes no --config so that a drop-in
@@ -184,7 +184,7 @@ config_key_set() {
 # wrote this, use the shipped default". That is the fail-open this block exists
 # to prevent, reached through a valid config file. An earlier version matched
 # only a key at the start of a line, and every spelling outside that pattern
-# was exactly that fail-open (openvox-ca#568).
+# was exactly that fail-open (vx-cadno#568).
 #
 # It sees the key's literal spelling only. A double-quoted key that spells it
 # with escapes ("c\x61dir", "\u0063adir") is still read by the server and
@@ -332,8 +332,8 @@ see it (not repeated here, since config.yaml can hold credentials and this goes 
 
     sed -n '${cadir_line}p' $CONFIG
 
-Provisioning has to agree with openvox-ca about where cadir is, and it will not guess. Write
-cadir at the start of a line, with a plain or quoted value on that line -- cadir: /srv/openvox-ca.
+Provisioning has to agree with vx-cadno about where cadir is, and it will not guess. Write
+cadir at the start of a line, with a plain or quoted value on that line -- cadir: /srv/vx-cadno.
 If that line does not set cadir at all, write it out anyway: the shipped default is
 cadir: $SSLDIR/ca. Then start both units again:
 
@@ -506,7 +506,7 @@ Names may contain only letters, digits, dots, dashes and underscores, and may no
 	#    reaches it by the same short name and for nothing else.
 	if name="$(hostname -s 2>/dev/null || hostname 2>/dev/null)" && [ -n "$name" ] &&
 		is_safe_certname "$name" && ! is_localhost_name "$name"; then
-		warn "this host has no fully qualified domain name; openvox-ca will be provisioned as \"$name\"."
+		warn "this host has no fully qualified domain name; vx-cadno will be provisioned as \"$name\"."
 		warn "Agents configured with a dotted server name will not accept it. To re-mint under the"
 		warn "right name: set the name in /etc/puppetlabs/puppet/puppet.conf or in a drop-in for"
 		warn "vx-cadno-first-boot.service, remove $SSLDIR/certs/$name.pem,"
@@ -520,7 +520,7 @@ Names may contain only letters, digits, dots, dashes and underscores, and may no
 	#    under no name any agent uses -- which looks healthy, so it leaves a
 	#    marker as well as a warning.
 	warn "could not determine this host's name; falling back to \"localhost\"."
-	warn "openvox-ca will start and appear healthy while being unusable by any agent."
+	warn "vx-cadno will start and appear healthy while being unusable by any agent."
 	warn "See $UNRESOLVED_MARKER."
 	echo "localhost"
 }
@@ -637,7 +637,7 @@ not own. Two ways forward:
   trusts. Anything running as \`puppet\` could then choose which CA that agent believes in. Do this
   only where that agent is meant to trust the CA certificate in $CADIR, or where there is no agent.
 
-  Or keep openvox-ca off the agent's tree: where the estate matters, it is better on a host of its
+  Or keep vx-cadno off the agent's tree: where the estate matters, it is better on a host of its
   own, which is what docs/systemd.md recommends."
 }
 
@@ -651,7 +651,7 @@ not own. Two ways forward:
 #
 # So this refuses: the packages default to `filesystem` and provisioning
 # supports exactly that.
-# The spellings openvox-ca itself accepts for the filesystem backend, from
+# The spellings vx-cadno itself accepts for the filesystem backend, from
 # ParseBackendKind in internal/storage/spec.go. Refusing one the server accepts
 # would stop a service that is configured perfectly well -- and because the
 # oneshot is RequiredBy=vx-cadno.service, refusing it stops the service too.
@@ -692,7 +692,7 @@ or disable provisioning and bootstrap by hand:
 		fi
 	done
 	fail "$CONFIG sets storage_backend: $backend, and first-boot provisioning only supports
-\"filesystem\". Bootstrapping here would write a CA certificate and key to $CADIR while openvox-ca
+\"filesystem\". Bootstrapping here would write a CA certificate and key to $CADIR while vx-cadno
 reads its own from the $backend store, leaving two CA certificates and keys and nothing to say
 which one agents should trust.
 
@@ -770,7 +770,7 @@ ca_issued_this_credential() {
 #    The mint path needs `vx-cadno generate`. It is probed rather than
 #    assumed, and its absence is a hard failure with the reason named: a build
 #    that cannot mint leaves the service with no certificate to serve, and
-#    openvox-ca refuses to start without TLS on a non-loopback address. Failing
+#    vx-cadno refuses to start without TLS on a non-loopback address. Failing
 #    here says why; failing at the service says only that TLS is not
 #    configured.
 #
@@ -820,7 +820,7 @@ ensure_node_certificate() {
   script leaves behind when it refused as this one has."
 			fi
 			fail "found an existing credential for \"$NAME\" ($cert), but the CA in $CADIR has no
-record of issuing it -- so it was issued by a different CA and openvox-ca cannot serve it.
+record of issuing it -- so it was issued by a different CA and vx-cadno cannot serve it.
 
 That usually means this host already belongs to another CA, which is the estate's real one. Pick
 the CA this service should use:
@@ -851,10 +851,10 @@ other does not. Refusing to guess -- move the odd one aside and re-run."
 
 	if ! has_generate_subcommand; then
 		fail "$SERVICE_BIN has no 'generate' subcommand, so it cannot mint this host's certificate
-offline. Every openvox-ca that ships this script has one, so the likely cause is a mismatched
+offline. Every vx-cadno that ships this script has one, so the likely cause is a mismatched
 pair -- an older binary left on PATH by a tarball install, or a partial upgrade -- rather than
 a missing feature. The CA in $CADIR is bootstrapped and intact; what is missing is only the
-node certificate. Either install a matching openvox-ca and re-run 'systemctl restart
+node certificate. Either install a matching vx-cadno and re-run 'systemctl restart
 vx-cadno-first-boot', or supply the credential out of band as $cert and $key."
 	fi
 
@@ -949,7 +949,7 @@ mark_serving_credential_linked() {
 	# exits the shell before `|| warn` can run.
 	printf '' >"$RUNTIME_DIRECTORY/serving-credential-linked" || warn \
 		"could not leave a marker in $RUNTIME_DIRECTORY, so this run's name will not be recorded" \
-		"in /etc/sysconfig/vx-cadno. openvox-ca serves without it."
+		"in /etc/sysconfig/vx-cadno. vx-cadno serves without it."
 }
 
 # name_is_explicit reports whether resolve_certname answered from tier 1. It
@@ -985,7 +985,7 @@ link_if_absent() {
 # operator who has just been told something alarming.
 write_unresolved_marker() {
 	printf '%s\n' \
-		"openvox-ca could not determine this host's fully qualified domain name during first-boot" \
+		"vx-cadno could not determine this host's fully qualified domain name during first-boot" \
 		"provisioning, and issued its CA certificate and node certificate as \"localhost\"." \
 		"" \
 		"The service will start and look healthy. No agent will be able to use it: agents verify the" \
@@ -1006,13 +1006,13 @@ write_unresolved_marker() {
 		"belongs to something this package did not install -- an agent's own credential, most" \
 		"likely -- and deleting it would cost that host its enrolment." \
 		"" \
-		"Re-minting replaces the CA certificate and key, so every certificate openvox-ca has already" \
-		"issued stops being trusted." \
+		"Re-minting replaces the CA certificate and key, so every certificate already signed by" \
+		"the current CA certificate stops being trusted." \
 		"On a host that has served agents, migrate instead -- see" \
 		"/usr/share/doc/vx-cadno/docs/migrating-from-puppet-server.md, which this package installs." \
 		>"$UNRESOLVED_MARKER" || warn \
-		"could not write $UNRESOLVED_MARKER. openvox-ca has been provisioned under the name" \
-		"\"localhost\", which no agent can use; see the openvox-ca documentation for how to re-mint" \
+		"could not write $UNRESOLVED_MARKER. vx-cadno has been provisioned under the name" \
+		"\"localhost\", which no agent can use; see the vx-cadno documentation for how to re-mint" \
 		"it under a resolvable name."
 }
 
@@ -1032,7 +1032,7 @@ choose_serving_names() {
 refuse_retired_env
 
 # Both binaries, before anything reads their output. Without this, a missing
-# openvox-ca reaches has_generate_subcommand as a pipeline whose exit status is
+# vx-cadno reaches has_generate_subcommand as a pipeline whose exit status is
 # grep's -- no match, so "this build has no generate subcommand" -- and the
 # operator is sent after a missing FEATURE when the real fault is a package
 # that is simply incomplete. The two have different remedies, which is why
@@ -1060,7 +1060,7 @@ NAME="$(resolve_certname)"
 # certname; quietly provisioning under some other name would leave them with a
 # CA whose certificate does not match the host they think they configured.
 if is_reserved_certname "$NAME"; then
-	fail "\"$NAME\" cannot be used as this host's certificate name: openvox-ca reserves it for
+	fail "\"$NAME\" cannot be used as this host's certificate name: vx-cadno reserves it for
 $SSLDIR/certs/$NAME.pem, which is an alias this script maintains rather than a node certificate.
 Provisioning under it would leave that path holding a node certificate where every agent on this
 host looks for the CA certificate.

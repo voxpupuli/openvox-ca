@@ -131,7 +131,7 @@ func encryptKeyPEM(pkcs8DER, passphrase []byte) ([]byte, error) {
 // CA's own envelope. The PEM type is the standard one for an encrypted PKCS#8
 // key, so a key encrypted by OpenSSL arrives looking like one of ours and is
 // told apart only here, by its first byte.
-var errNotOwnEnvelope = errors.New("the key is not in openvox-ca's own encrypted form; " +
+var errNotOwnEnvelope = errors.New("the key is not in vx-cadno's own encrypted form; " +
 	"a key encrypted by another tool, such as OpenSSL, has the same PEM header and has to be " +
 	"decrypted with that tool first")
 
@@ -428,14 +428,14 @@ func resolvePassphrase(cfg KeyPassphraseConfig, caDir string, need passphraseNee
 	autoPath := autoPassphrasePath(caDir)
 	if _, err := os.Stat(autoPath); err == nil {
 		return nil, fmt.Errorf("%s and no passphrase source is configured, "+
-			"but %s exists -- openvox-ca does not read a passphrase from it implicitly, "+
+			"but %s exists -- vx-cadno does not read a passphrase from it implicitly, "+
 			"because a passphrase stored beside the key it protects defends neither against a "+
 			"copied cadir; set %s to that path to use it, or set %s, then "+
 			"move the file somewhere the cadir's backups do not reach",
 			need.because(), autoPath, need.fileSetting(), envVar)
 	}
 	return nil, fmt.Errorf("%s but no passphrase source is configured; "+
-		"set %s to a file holding the passphrase, or set %s. openvox-ca does "+
+		"set %s to a file holding the passphrase, or set %s. vx-cadno does "+
 		"not generate one: it would have to live beside the key it protects, which defends neither "+
 		"against a copied backup, disk image or snapshot", need.because(), need.fileSetting(), envVar)
 }

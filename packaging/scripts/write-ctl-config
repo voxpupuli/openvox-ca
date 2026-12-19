@@ -1,7 +1,7 @@
 #!/bin/sh
 #
 # Writes /etc/vx-cadno/ctl.yaml, so that the packaged vx-cadno-ctl reaches
-# the packaged server without flags (openvox-ca#639). Installed as
+# this host's vx-cadno without flags (vx-cadno#639). Installed as
 # /usr/libexec/vx-cadno/write-ctl-config by both packages and run only by
 # vx-cadno-first-boot.service, as an ExecStartPost=+ -- as root and outside
 # the unit's sandbox, after first-boot has succeeded.
@@ -224,14 +224,14 @@ tmp=$(mktemp "$ETCDIR/.ctl.yaml.XXXXXX") || {
 }
 {
 	printf '%s\n' \
-		"# Written by openvox-ca's first-boot provisioning, on the run that linked this" \
+		"# Written by vx-cadno's first-boot provisioning, on the run that linked this" \
 		"# host's serving certificate, so that vx-cadno-ctl reaches this host's" \
-		"# openvox-ca without flags. It is not part of the package and is never" \
+		"# vx-cadno without flags. It is not part of the package and is never" \
 		"# rewritten: it is yours to edit. Delete it and the next run that relinks the" \
 		"# serving certificate -- a re-mint -- writes a fresh one." \
 		"#" \
 		"# The client certificate is this host's node certificate, which can sign," \
-		"# revoke and clean while openvox-ca's admin allow-list names it -- as" \
+		"# revoke and clean while vx-cadno's admin allow-list names it -- as" \
 		"# provisioning arranges on a default install. Its key is readable by root and" \
 		"# puppet only, so run vx-cadno-ctl as root." \
 		"#" \
@@ -246,7 +246,7 @@ rm -f "$tmp"
 if [ "$written" -eq 0 ]; then
 	info "wrote $TARGET for https://$name:$port"
 else
-	warn "could not write $TARGET. openvox-ca serves without it; give vx-cadno-ctl" \
+	warn "could not write $TARGET. vx-cadno serves without it; give vx-cadno-ctl" \
 		"--server-url, --ca-cert, --client-cert and --client-key instead."
 fi
 exit 0

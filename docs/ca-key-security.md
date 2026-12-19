@@ -1,7 +1,7 @@
 # CA key security
 
-This page covers how the CA private key is protected while openvox-ca is running
-and at rest, the options for moving key custody off the openvox-ca host
+This page covers how the CA private key is protected while vx-cadno is running
+and at rest, the options for moving key custody off the vx-cadno host
 entirely, the detective control that watches for anomalous destructive
 operations, and where inventory integrity's own key lives.
 
@@ -13,8 +13,8 @@ loads the CA private key**:
 | Process | Holds the key | Listens on the network |
 | --- | --- | --- |
 | launcher | no | no |
-| `openvox-ca [signer]` | yes | no |
-| `openvox-ca [frontend]` | no | yes |
+| `vx-cadno [signer]` | yes | no |
+| `vx-cadno [frontend]` | no | yes |
 
 The frontend serves every API request and never has the key in its address
 space; when it needs a signature it sends the digest to the signer over a
@@ -27,9 +27,9 @@ as anywhere.
 
 The isolation holds only while the frontend's own TLS key is something else. A `tls_key`
 (or `--tls-key`) naming `ca_key.pem` loads the CA key straight into the
-frontend to serve TLS with, and openvox-ca warns at startup that it has.
-[`serving_cert`](configuration.md#openvox-cas-own-serving-certificate), which the
-container images use by default, has openvox-ca issue the listener a certificate
+frontend to serve TLS with, and vx-cadno warns at startup that it has.
+[`serving_cert`](configuration.md#vx-cadnos-own-serving-certificate), which the
+container images use by default, has vx-cadno issue the listener a certificate
 and key of its own instead.
 
 The signer answers one other request over the socketpair: `Metrics`, which
@@ -64,7 +64,7 @@ frontend logs `Gave up waiting for the signer process` and exits, and the
 signer's own log lines say where it stopped. See [how long startup may
 wait](storage-backends.md#how-long-startup-may-wait).
 
-**The signer makes only the kinds of signature openvox-ca makes.** A request
+**The signer makes only the kinds of signature vx-cadno makes.** A request
 must name SHA-256, SHA-384 or SHA-512 and carry a digest of that hash's length;
 anything else is refused, and the signer writes the
 [audit record](configuration.md#audit-events) `event=signer.request_refused`,
@@ -154,7 +154,7 @@ reaches it.
 **OCSP signing does not serialise, and `/ocsp` is unauthenticated.** Issuance
 holds a process-wide lock across its signing call, so it proceeds at
 roughly one round trip at a time. The OCSP responder does not
-([#197](https://github.com/voxpupuli/openvox-ca/issues/197)) — that was the
+([#197](https://github.com/voxpupuli/vx-cadno/issues/197)) — that was the
 point of the change — so concurrent OCSP requests become concurrent signer
 round trips. The endpoint is public by design (verifiers query it before they
 hold a client certificate), its rate limit (`ocsp_rate_limit`) is per client
@@ -164,7 +164,7 @@ request misses on every request. All of this applies only while
 by default, and a deployment that does not use OCSP should leave it off.
 
 **`ca_signing_concurrency` is the aggregate cap**
-([#274](https://github.com/voxpupuli/openvox-ca/issues/274)). It bounds all
+([#274](https://github.com/voxpupuli/vx-cadno/issues/274)). It bounds all
 three paths together, because they share one key, and it defaults to
 `max(4, GOMAXPROCS)` — sized for exactly this topology, since signing is
 CPU-bound inside the signer child and beyond the CPU count extra concurrency
@@ -248,10 +248,10 @@ against a copied backup, disk image or snapshot, and a copy of the cadir would
 then carry the ciphertext and the passphrase together: anyone holding the copy
 would hold both halves.
 
-A passphrase file readable by every local account makes openvox-ca **refuse to
+A passphrase file readable by every local account makes vx-cadno **refuse to
 start** as well, whichever backend you run: it unlocks the encrypted key, so
 world access to it is world access to the key. Group access is reported and does
-not stop openvox-ca. `insecure_allow_world_readable_keys` downgrades the
+not stop vx-cadno. `insecure_allow_world_readable_keys` downgrades the
 world-access refusal to a loud warning — it does not cover a missing passphrase
 source, which is not a risk to be weighed but a configuration that cannot
 proceed. The permission check and its remedy are described in full under [the
@@ -260,7 +260,7 @@ filesystem backend](storage-backends.md#filesystem-backend-default).
 Worth being precise about what this protects, because the two are easy to
 conflate: encryption at rest defends **copies** of the stored key — a backup, a
 snapshot, a restored tarball. It does not defend the key from the service user,
-which has to be able to decrypt it in order to sign. A passphrase openvox-ca
+which has to be able to decrypt it in order to sign. A passphrase vx-cadno
 can read unattended is a passphrase an attacker who is already that user can
 read.
 
@@ -268,7 +268,7 @@ read.
 
 ```bash
 # Bootstrap with encryption. A passphrase source is required: this refuses.
-vx-cadno --cadir /srv/openvox-ca --encrypt-ca-key
+vx-cadno --cadir /srv/vx-cadno --encrypt-ca-key
 
 # Bootstrap with an explicit passphrase file. It is created with no access for
 # anyone but its owner before anything is written to it, and the passphrase is
@@ -277,27 +277,27 @@ vx-cadno --cadir /srv/openvox-ca --encrypt-ca-key
 # to that user afterwards:
 (umask 077 && read -rsp 'CA key passphrase: ' p && echo &&
   printf '%s\n' "$p" > /etc/vx-cadno/key-passphrase)
-vx-cadno --cadir /srv/openvox-ca --encrypt-ca-key \
+vx-cadno --cadir /srv/vx-cadno --encrypt-ca-key \
   --ca-key-passphrase-file /etc/vx-cadno/key-passphrase
 
 # Or via environment variable:
 export VX_CADNO_KEY_PASSPHRASE="my-secret-passphrase"
-vx-cadno --cadir /srv/openvox-ca --encrypt-ca-key
+vx-cadno --cadir /srv/vx-cadno --encrypt-ca-key
 
 # vx-cadno-ctl setup also supports encryption, and needs a source just the
 # same. It reads VX_CADNO_KEY_PASSPHRASE from the environment, so the line
 # above would carry it; named here instead, because a command copied out of a
 # block should not depend on what came before it:
-vx-cadno-ctl setup --cadir /srv/openvox-ca --encrypt-ca-key \
+vx-cadno-ctl setup --cadir /srv/vx-cadno --encrypt-ca-key \
   --ca-key-passphrase-file /etc/vx-cadno/key-passphrase
 ```
 
 ### Encrypting a key that already exists
 
-A CA key stored unencrypted works without changes, and the openvox-ca server's
+A CA key stored unencrypted works without changes, and the vx-cadno server's
 `--encrypt-ca-key` (`encrypt_ca_key`) affects new CA bootstraps only: it does
 not re-encrypt a key that already exists. The offline `vx-cadno-ctl` commands
-below can. If openvox-ca starts with `encrypt_ca_key` set and the stored key is
+below can. If vx-cadno starts with `encrypt_ca_key` set and the stored key is
 plaintext, it logs a warning saying so, once per start, from the process that
 loads the key. A key held by OpenBao Transit is not in the store, so it never
 triggers one.
@@ -311,13 +311,13 @@ configuration. Where
 server reads.
 
 Copy the plaintext key somewhere offline first. The conversion cannot be
-undone with openvox-ca's own tools: no command writes an encrypted key back in
+undone with vx-cadno's own tools: no command writes an encrypted key back in
 plaintext, so going back to a plaintext key, or moving the key into OpenBao
 Transit (option 2 below), needs that copy. So does going back to OpenVox Server
-on a cadir it shares with openvox-ca: OpenVox Server cannot sign with the
+on a cadir it shares with vx-cadno: OpenVox Server cannot sign with the
 encrypted key (see [sharing the cadir with OpenVox
 Server](storage-backends.md#sharing-the-cadir-with-openvox-server)). Keep the
-copy until the server has started on the encrypted key with its passphrase,
+copy until vx-cadno has started on the encrypted key with its passphrase,
 then destroy it, or keep it as carefully as any other copy of the key.
 
 Run it as the user the server runs as (`puppet` under the shipped unit), so
@@ -327,9 +327,9 @@ user](storage-backends.md#running-vx-cadno-ctl-as-the-service-user). The
 passphrase file has to be readable by that user too.
 
 ```bash
-sudo -u puppet vx-cadno-ctl import --cadir /srv/openvox-ca \
-  --cert-bundle /srv/openvox-ca/ca_crt.pem \
-  --private-key /srv/openvox-ca/ca_key.pem \
+sudo -u puppet vx-cadno-ctl import --cadir /srv/vx-cadno \
+  --cert-bundle /srv/vx-cadno/ca_crt.pem \
+  --private-key /srv/vx-cadno/ca_key.pem \
   --encrypt-ca-key --ca-key-passphrase-file /etc/vx-cadno/key-passphrase
 ```
 
@@ -349,7 +349,7 @@ plaintext key unless given `--encrypt-ca-key`, which encrypts that one too, or
 `--allow-plaintext-ca-key`, which is how to go back to a plaintext key on
 purpose.
 
-Only openvox-ca's own encrypted form is accepted as `--private-key`, the one a
+Only vx-cadno's own encrypted form is accepted as `--private-key`, the one a
 bootstrap or `import --encrypt-ca-key` writes. A key encrypted by OpenSSL also
 has an `ENCRYPTED PRIVATE KEY` header but a different format, and is refused:
 decrypt it first (`openssl pkey -in key.enc.pem -out key.pem`) and import the
@@ -360,7 +360,7 @@ new store: set `encrypt_ca_key` and `ca_key_passphrase_file` in
 `--dest-config`, and the copy is written encrypted under that passphrase. The
 same works between two stores of the same backend kind, so a CA key in a
 database can be encrypted by migrating it into a fresh database and pointing
-openvox-ca at that. `migrate` keeps an encrypted key encrypted whatever the
+vx-cadno at that. `migrate` keeps an encrypted key encrypted whatever the
 destination sets. It decrypts it with the source's passphrase
 (`ca_key_passphrase_file` in `--source-config`) and encrypts it again under the
 destination's, which makes it the way to change the passphrase too. It refuses,
@@ -473,10 +473,10 @@ Contributions welcome.
 
 ## Monitoring destructive operations
 
-openvox-ca counts every subject revoked or cleaned through the API in
+vx-cadno counts every subject revoked or cleaned through the API in
 [`vx_cadno_destructive_operations_total{operation}`](metrics.md#revocation-and-cleaning),
 and the shipped mixin's `VxCadnoDestructiveOperationsHigh` warns when more
-than 25 are taken out of service across the replicas of one openvox-ca
+than 25 are taken out of service across the replicas of one vx-cadno
 deployment in five minutes. That is the signal to alert on. To say *who*, it
 also tracks the rate per authenticated client, and when a single client exceeds
 **5 destructive operations per minute** on one replica, it logs a warning
@@ -516,7 +516,7 @@ operators to potentially anomalous administrative activity. Operators should:
   Elasticsearch, Splunk)
 - Alert on `vx_cadno_destructive_operations_total`, as the shipped mixin's
   `VxCadnoDestructiveOperationsHigh` does, and use the warnings above to find
-  the client. Its default, more than 25 across the replicas of one openvox-ca
+  the client. Its default, more than 25 across the replicas of one vx-cadno
   deployment in five minutes, matches the warning's rate on average but not a
   short burst: one client revoking up to 25 subjects within a minute and
   stopping stays under it, where the warning fires at the sixth. Lower
@@ -533,7 +533,7 @@ operators to potentially anomalous administrative activity. Operators should:
   when it is used destructively
 - Alert on the audit record `event=signer.request_refused`, which only the
   signer process writes. The frontend only ever asks for the signatures
-  openvox-ca makes, so a refusal means the frontend is broken or has been
+  vx-cadno makes, so a refusal means the frontend is broken or has been
   compromised; see [Process isolation](#process-isolation). Neither audit event
   has a metric: the offline `generate` has no `/metrics`, and the frontend is
   the party a refusal is about

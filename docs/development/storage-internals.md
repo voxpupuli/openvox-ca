@@ -1,13 +1,13 @@
 # Storage backend internals
 
 Reference material for contributors working on the storage layer. Deploying
-`openvox-ca` needs none of this — see the user-facing
+`vx-cadno` needs none of this — see the user-facing
 [storage backends](../storage-backends.md) guide instead. The inventory
 integrity design has its own document, [the inventory store](inventory-store.md).
 
 ## Backend contract
 
-`openvox-ca` abstracts its persistent state behind a pluggable **Backend**
+`vx-cadno` abstracts its persistent state behind a pluggable **Backend**
 interface. Every backend serves the following logical keys:
 
 | Logical key | Purpose | Writer |

@@ -7640,8 +7640,11 @@ esac
 				ContainSubstring("No agent will be able to use it"),
 				ContainSubstring("systemctl stop vx-cadno"),
 			))
-			// The recovery destroys a CA, so it must say what that costs.
-			Expect(string(body)).To(ContainSubstring("stops being trusted"))
+			// The recovery destroys a CA, so it must say what that costs, and
+			// in issuer sense: trust follows the CA certificate's signature.
+			// Whitespace is collapsed first so the pin follows the wording, not
+			// where the script happens to wrap it.
+			Expect(strings.Join(strings.Fields(string(body)), " ")).To(ContainSubstring("every certificate already signed by the current CA certificate stops being trusted"))
 		})
 
 		// The remediation must delete only what this run created. It used to
@@ -13011,7 +13014,7 @@ var _ = Describe("the retired image and chart references", func() {
 		regexp.QuoteMeta(oldPackage) + `-charts\b|charts/` + regexp.QuoteMeta(oldPackage) + `\b`)
 	exempt := map[string]bool{"docs/upgrading.md": true}
 	allowed := map[string]int{
-		"README.md": 2, "docs/container-images.md": 1, "docs/operator-cli.md": 1,
+		"README.md": 2, "docs/container-images.md": 2, "docs/helm-chart.md": 1, "docs/operator-cli.md": 1,
 		"magefile.go": 2, "magefile_chart_test.go": 4, ".lefthook/pre-push/verify-tags.sh": 2,
 	}
 

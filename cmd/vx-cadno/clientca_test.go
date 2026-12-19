@@ -1782,7 +1782,7 @@ var _ = Describe("client_ca startup warnings", func() {
 		}, config.RevocationRequire)
 
 		Expect(out).To(ContainSubstring("honours pp_cli_auth"))
-		Expect(out).To(ContainSubstring("administrator of openvox-ca"))
+		Expect(out).To(ContainSubstring("administrator of vx-cadno"))
 	})
 
 	It("warns that a grant spans every anchor in a multi-anchor entry", func() {

@@ -7,7 +7,7 @@ something from you before or after you upgrade.
 ## From v1.0.0-beta1
 
 v1.0.0-beta2 is the first release under the project's new name, vx-cadno
-([#738](https://github.com/voxpupuli/openvox-ca/issues/738)). The
+([#738](https://github.com/voxpupuli/vx-cadno/issues/738)). The
 compatibility promise v1.0.0-beta1 made was withdrawn for the rename and is
 made again from v1.0.0-beta2; see [what the version number
 promises](development/releasing.md#what-the-version-number-promises). The
@@ -33,11 +33,11 @@ names do not carry the project's name.
 
 ### Kubernetes: the managed-by label and field managers
 
-- Objects openvox-ca maintains in a cluster are labelled
+- Objects vx-cadno maintains in a cluster are labelled
   `app.kubernetes.io/managed-by=vx-cadno` rather than `=openvox-ca`. That covers
   the [Kubernetes export](kubernetes-export.md) targets, the Secrets of
   [managed certificates](configuration.md#managed-certificates) and the
-  Secret of the [serving certificate](configuration.md#openvox-cas-own-serving-certificate).
+  Secret of the [serving certificate](configuration.md#vx-cadnos-own-serving-certificate).
   Export targets are relabelled at the first export after the upgrade, and the
   Secrets at the first reconcile pass, whether or not the certificate is due
   for renewal. Objects that nothing applies to any more, such as a target you
@@ -64,6 +64,19 @@ names do not carry the project's name.
   with the default manager, its fields are released at every export, so give
   one of them a `field_manager` of its own.
 
+### Repository and signing identities
+
+The repository is now `voxpupuli/vx-cadno`. GitHub redirects links to the old
+name, but the identity a release is signed with is not a link. Releases from
+v1.0.0-beta2 are signed as `voxpupuli/vx-cadno`, so `gh attestation verify`'s
+`--repo` and `--signer-workflow`, and cosign's `--certificate-identity` or
+`--certificate-identity-regexp`, must name it: a check pinned to
+`voxpupuli/openvox-ca` refuses every new release. Releases up to v1.0.0-beta1
+stay signed as they were, so keep the old identity to verify those.
+[Verifying what you downloaded](../README.md#verifying-what-you-downloaded)
+shows the new one. The [alerting mixin](#metrics-and-alerts) is vendored from
+the new path too.
+
 ### Container images: renamed to vx-cadno
 
 The images are now published as `ghcr.io/voxpupuli/vx-cadno`, with the same
@@ -74,6 +87,15 @@ not fail, it just never updates, so change it wherever you name the image: a
 Compose `image:`, a `docker run` or `podman run`, a Quadlet or systemd unit, a
 manifest of your own, and an image policy in Flux, Argo CD Image Updater or
 Renovate. For the Helm chart, see the next section.
+
+The examples in [container images](container-images.md) now name the container
+and its volume `vx-cadno` and `vx-cadno-ssl`. A deployment that followed them
+before keeps its CA in `openvox-ca-ssl`, so keep naming that volume: a new name
+starts a new, empty CA. The [`compose.yml`](../compose.yml) keeps its old
+names too: the project name, because it prefixes the volume's name
+(`openvox-ca_ca-ssl`), and the service name, because renaming it would make
+`docker compose up` start a second container beside the running one,
+contending for port 8140.
 
 ### Helm chart: renamed to vx-cadno
 
@@ -95,7 +117,14 @@ Renovate. For the Helm chart, see the next section.
   selector does not, and the upgrade fails, because a Deployment's selector
   cannot change. A release that already set `nameOverride` keeps its names
   as long as it keeps that `nameOverride`: changing it to `openvox-ca` moves
-  the release to new names in the same way, and the chart cannot tell.
+  the release to new names in the same way, and the chart cannot tell. It also
+  sets the pods' `app.kubernetes.io/name` label, so a selector of your own on
+  `app.kubernetes.io/name=openvox-ca` stops matching without it. One that lives
+  beside something else is easy to miss: a NetworkPolicy by your database that
+  admits vx-cadno's pods on that label lets vx-cadno start and then time out
+  reaching storage, which does not look like a rename. Search your manifests
+  for selectors on `app.kubernetes.io/name` and `app.kubernetes.io/instance`
+  that point at the release before you upgrade.
 - **Do not upgrade with `--reuse-values` alone.** It keeps the release's
   `image.repository: voxpupuli/openvox-ca`, where no new image is published,
   and the old chart's mount defaults. For a release installed as `openvox-ca`
@@ -131,6 +160,21 @@ Renovate. For the Helm chart, see the next section.
   vx-cadno starts on that empty volume as above. The chart cannot see the old
   claim, since the Deployment it looks for is gone. Set `nameOverride:
   openvox-ca`, or point `persistence.existingClaim` at the kept claim.
+- **With Flux, the new chart name reinstalls the release.** By default
+  helm-controller uninstalls a release whose chart has changed name and then
+  installs it again under the same release name
+  ([`chartNameChangeStrategy`](https://fluxcd.io/flux/components/helm/helmreleases/#upgrade-configuration),
+  `Reinstall` unless set). The old Deployment is gone before the new chart
+  renders, so the refusal above cannot fire, and your own review of the change
+  is the only check: set `nameOverride: openvox-ca` in the HelmRelease's
+  values in the same change as its chart, or the release starts on a new,
+  empty volume as above. The uninstall stops every replica, which is the stop
+  [the SQL backends need](#postgresql-and-mysql-stop-every-replica-before-you-upgrade).
+  `chartNameChangeStrategy: InPlaceUpdate`, from helm-controller 1.6.0,
+  upgrades in place instead and gives no such stop: arrange one as you would
+  for `helm upgrade`. Change the HelmRelease's chart, not its name. The release
+  name defaults to the HelmRelease's name, after the target namespace if one is
+  set, so a renamed HelmRelease installs a second release beside the first.
 - `configMount` and `persistence.mountPath` now default to `/etc/vx-cadno` and
   `/var/lib/vx-cadno`. The volume is the same one, mounted in a new place, and
   the chart points `cadir` at it, so a release that leaves these to the chart
@@ -312,16 +356,18 @@ Renovate. For the Helm chart, see the next section.
   your own that names an `openvoxca_` metric; the mixin can only update its
   own rules. A query that has to span the upgrade can match both names, as in
   `{__name__=~"(openvoxca|vx_cadno)_ca_ready"}`.
-- The [alerting mixin](https://github.com/voxpupuli/openvox-ca/tree/main/mixin)'s
+- The [alerting mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin)'s
   alerts are renamed from `OpenVoxCA*` to `VxCadno*`: for example,
   `OpenVoxCACRLExpired` is now `VxCadnoCRLExpired`. Its rule groups are renamed
   from `openvox-ca-*` to `vx-cadno-*`. Update any Alertmanager route,
   inhibition or silence that matches on `alertname`.
+- Vendor the mixin from `github.com/voxpupuli/vx-cadno/mixin` rather than
+  `github.com/voxpupuli/openvox-ca/mixin`, and import it from that path.
 - The mixin's `_config.openvoxCASelector` is now `vxCadnoSelector`. Rendering
   the mixin with the old key still set fails, with an error naming the new one,
   rather than ignoring your override.
 - The mixin's default selector is now `job="vx-cadno"`. The `job` label is
-  yours, not openvox-ca's: it is the scrape job's name or, with the Helm
+  yours, not vx-cadno's: it is the scrape job's name or, with the Helm
   chart's ServiceMonitor, the Service's, which follows the release name. An
   upgrade does not change it. If you relied on the default and your job is
   still `openvox-ca`, set `vxCadnoSelector: 'job="openvox-ca"'`, or rename the
@@ -330,7 +376,7 @@ Renovate. For the Helm chart, see the next section.
 
 ### Outbound requests
 
-Requests openvox-ca makes, such as fetching upstream CRLs from
+Requests vx-cadno makes, such as fetching upstream CRLs from
 [`crl_chain.urls`](configuration.md#fetching-upstream-crls), send
 `User-Agent: vx-cadno/<version>` rather than `openvox-ca/<version>`. Update any
 server-side rule that matches on it.

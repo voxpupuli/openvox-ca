@@ -1,20 +1,20 @@
-# nfpm configuration for the openvox-ca deb and rpm.
+# nfpm configuration for the vx-cadno deb and rpm.
 #
 # ONE configuration for both formats, with per-format entries for the things
 # that genuinely differ: the dependency naming, where the same tools have
 # different package names on Debian and on EL; the CA directory's packaged
 # owner, because rpm re-applies a directory's owner on every upgrade and dpkg
 # does not (see the ssl-tree entries below); and where install-time values
-# live -- debconf, ucf and /etc/default on the deb (openvox-ca#251), a file
-# recorded at first boot in /etc/sysconfig on the rpm (openvox-ca#252). It is
+# live -- debconf, ucf and /etc/default on the deb (vx-cadno#251), a file
+# recorded at first boot in /etc/sysconfig on the rpm (vx-cadno#252). It is
 # not parameterised by format anywhere else, and it should not become so.
 #
 # The configuration file IS in this package (see the config|noreplace entry
-# below), which is a change from openvox-ca#250's original payload. That issue
+# below), which is a change from vx-cadno#250's original payload. That issue
 # excluded it on the grounds that a configuration file is where the two formats
 # diverge -- true of hand-written packaging, and not true here: nfpm renders one
 # `config|noreplace` declaration as a dpkg conffile and as rpm
-# %config(noreplace). openvox-ca#251 and #252 extend the file rather than each
+# %config(noreplace). vx-cadno#251 and #252 extend the file rather than each
 # creating one.
 #
 # `mage build:packages` renders this, once per packaged variant per format. The
@@ -38,14 +38,14 @@ name: vx-cadno
 arch: ${PKG_ARCH}
 platform: linux
 version: ${PKG_VERSION}
-# Not a version component the project sets. openvox-ca has no concept of
+# Not a version component the project sets. vx-cadno has no concept of
 # re-releasing the same version with a different package, so this is 1 always;
 # a rebuild that needed to differ would be a new version.
 release: "1"
 
 maintainer: Vox Pupuli <voxpupuli@groups.io>
 vendor: Vox Pupuli
-homepage: https://github.com/voxpupuli/openvox-ca
+homepage: https://github.com/voxpupuli/vx-cadno
 license: GPL-2.0-or-later
 
 # deb-only metadata, and top-level rather than under overrides.deb because nfpm
@@ -56,7 +56,7 @@ priority: optional
 
 description: |
   Certificate service for OpenVox and Puppet authentication.
-  openvox-ca issues and revokes the X.509 certificates that OpenVox and Puppet
+  vx-cadno issues and revokes the X.509 certificates that OpenVox and Puppet
   agents and servers use to authenticate to each other. It serves the Puppet
   CA API -- certificate signing requests, issuance, revocation, CRL
   distribution and OCSP -- as a standalone service, independently of OpenVox
@@ -98,7 +98,7 @@ contents:
   # The two directories this package creates, declared so that the package
   # owns them. rpm removes a directory on erase only if a package owns it, and
   # nfpm declares none implicitly, so without these `dnf remove` left both
-  # behind, empty and owned by nothing (openvox-ca#640). dpkg records the
+  # behind, empty and owned by nothing (vx-cadno#640). dpkg records the
   # parents of every file it unpacks and prunes them when they empty, so the
   # deb did not need them; they are shared anyway, so both formats declare the
   # same thing and only the ssl tree below differs by format.
@@ -135,7 +135,7 @@ contents:
 
   # Run as root by the oneshot's other ExecStartPost=+, on both formats, to
   # write /etc/vx-cadno/ctl.yaml for the packaged vx-cadno-ctl
-  # (openvox-ca#639). The deb's drop-in below re-adds it after clearing the
+  # (vx-cadno#639). The deb's drop-in below re-adds it after clearing the
   # list.
   - src: packaging/scripts/write-ctl-config
     dst: /usr/libexec/vx-cadno/write-ctl-config
@@ -241,7 +241,7 @@ contents:
     expand: true
     type: tree
 
-# The debconf question and its config script (openvox-ca#251). deb only, and
+# The debconf question and its config script (vx-cadno#251). deb only, and
 # top-level because nfpm keeps the deb's control-archive scripts here rather
 # than under overrides.deb.
 deb:

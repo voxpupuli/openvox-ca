@@ -60,7 +60,7 @@ rmdir "$STATEDIR" 2>/dev/null || :
 # true.
 #
 # The service itself is disabled on the rpm only. On the deb, deb-systemd-helper
-# owns its enablement (openvox-ca#251): the postinst enables it only when
+# owns its enablement (vx-cadno#251): the postinst enables it only when
 # was-enabled says the unit's links are all there, so a disable here would read
 # on reinstall as the operator's own choice, and `apt remove` then `apt install`
 # would leave the CA disabled and stopped. dh_installsystemd's prerm does not

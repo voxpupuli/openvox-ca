@@ -1,7 +1,7 @@
 # Development documentation
 
-Documentation for people working **on** openvox-ca, as opposed to deploying it.
-If you are deploying openvox-ca, start with the [README](../../README.md) and the
+Documentation for people working **on** vx-cadno, as opposed to deploying it.
+If you are deploying vx-cadno, start with the [README](../../README.md) and the
 user-facing [docs](../).
 
 Start here: [`CONTRIBUTING.md`](../../CONTRIBUTING.md) for how to build, test, and

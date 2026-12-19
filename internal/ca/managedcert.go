@@ -1374,7 +1374,7 @@ func (c *CA) issueManagedUnderSubjectLock(ctx context.Context, m ManagedCert, re
 				context.WithoutCancel(ctx), LockTimeout/2)
 			defer cancelRestore()
 			if serr := c.Storage.SaveCert(restoreCtx, subject, currentPEM); serr != nil {
-				slog.Error("A managed certificate could not be stored, and openvox-ca's own record "+
+				slog.Error("A managed certificate could not be stored, and vx-cadno's own record "+
 					"could not be put back; it now names a revoked certificate while the "+
 					"predecessor is still live",
 					"subject", subject, "predecessor_serial", serialHexStr(current.SerialNumber),
@@ -1393,7 +1393,7 @@ func (c *CA) issueManagedUnderSubjectLock(ctx context.Context, m ManagedCert, re
 		switch {
 		case current != nil && reason == reasonNotOurs:
 			slog.Warn("A managed certificate could not be stored; the predecessor remains in "+
-				"service, and openvox-ca did not issue it, so it cannot be revoked here. "+
+				"service, and the CA certificate did not sign it, so it cannot be revoked here. "+
 				"Retire it wherever it was issued, or remove it from the entry's store",
 				"subject", subject, "predecessor_serial", serialHexStr(current.SerialNumber))
 		case current != nil:

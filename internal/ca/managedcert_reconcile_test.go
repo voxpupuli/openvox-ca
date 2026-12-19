@@ -41,6 +41,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -1483,9 +1484,25 @@ var _ = Describe("Reconciling a managed certificate", func() {
 			fake.mu.Lock()
 			fake.certPEM, fake.keyPEM = leaf.certPEM, leaf.keyPEM
 			fake.mu.Unlock()
+			logs := captureLogs()
 
 			_, err := reconcile()
 			Expect(err).To(MatchError(ContainSubstring("secret rejected")))
+
+			// The warning names the remedy by provenance: a predecessor the CA
+			// certificate did not sign has no inventory row, so the by-serial
+			// command would only be refused. Other warnings on this path (the
+			// displaced certificate's) may offer it, so judge this line alone.
+			var notStored []string
+			for _, line := range strings.Split(logs.String(), "\n") {
+				if strings.Contains(line, "could not be stored") {
+					notStored = append(notStored, line)
+				}
+			}
+			Expect(notStored).To(HaveLen(1))
+			Expect(notStored[0]).To(ContainSubstring("the CA certificate did not sign it"))
+			Expect(notStored[0]).NotTo(ContainSubstring("revoke --serial"),
+				"a foreign predecessor must not be offered a command that refuses it")
 
 			stored, gerr := store.GetCert(ctx, subject)
 			Expect(gerr).NotTo(HaveOccurred())

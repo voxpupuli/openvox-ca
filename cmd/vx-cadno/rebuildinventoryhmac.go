@@ -67,7 +67,7 @@ func newRebuildInventoryHMACCmdWith(resolve runtimeResolver) *cobra.Command {
 		Long: `Recompute and store the certificate inventory's integrity value from the
 inventory as it currently stands.
 
-This is a repair of last resort for an openvox-ca that will not start, whose
+This is a repair of last resort for a vx-cadno that will not start, whose
 logs carry "integrity check failed". While the stored value does not verify, every read
 path is fail-closed: revocation fails for every subject, so credentials cannot
 even be retired while the cause is investigated.
@@ -77,7 +77,7 @@ whatever the inventory now contains, so any tampering present is signed over and
 becomes valid. Establish why verification failed before running it.
 
 With no --yes-re-bless it reports the current state and changes nothing, which
-is the safe way to inspect an openvox-ca that will not start.`,
+is the safe way to inspect a vx-cadno that will not start.`,
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -149,7 +149,7 @@ is the safe way to inspect an openvox-ca that will not start.`,
 				if rep.StoredHead != nil {
 					return fmt.Errorf("no inventory HMAC key is stored, but an integrity value is. " +
 						"No key can reproduce that value, so it cannot be verified or rebuilt, and starting " +
-						"openvox-ca would mint a key and then refuse with an integrity error. Acknowledge the " +
+						"vx-cadno would mint a key and then refuse with an integrity error. Acknowledge the " +
 						"lost baseline by removing the stored integrity value, then start vx-cadno, which " +
 						"will establish a new one")
 				}

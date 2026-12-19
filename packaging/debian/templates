@@ -2,13 +2,13 @@ Template: vx-cadno/ca-name
 Type: string
 Default:
 Description: Certificate name for this host:
- openvox-ca issues this host a node certificate and serves its API with it.
+ vx-cadno issues this host a node certificate and serves its API with it.
  Agents check that name against the server name they are configured with, so
  it should be the fully qualified name they use to reach this host.
  .
  Unless an admin list is already configured (puppet_server in
  /etc/vx-cadno/config.yaml, or a systemd drop-in), the certificate is also
- made an openvox-ca administrator, so that this host can sign, revoke and clean
+ made a vx-cadno administrator, so that this host can sign, revoke and clean
  certificates through the API.
  .
  Leave this empty to let provisioning choose: the certname in puppet.conf if
@@ -31,7 +31,7 @@ Description: Delete the CA key, certificate and issuance records?
  Purging vx-cadno can also delete /etc/puppetlabs/puppet/ssl/ca, along with
  the links provisioning created to it. That directory holds the CA private key
  and certificate, and the record of every certificate issued and revoked under
- them, including any issued before openvox-ca took the directory over.
+ them, including any issued before vx-cadno took the directory over.
  .
  Every certificate signed by that CA key stops being verifiable, and this
  cannot be undone. The rest of /etc/puppetlabs/puppet/ssl, which may belong to

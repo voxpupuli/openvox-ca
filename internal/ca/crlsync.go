@@ -110,7 +110,7 @@ func (c *CA) SyncCRLCache(ctx context.Context) (bool, error) {
 			return false, nil
 		}
 	} else if c.cachedCRL != nil {
-		slog.Warn("Replacing a cached CRL the current CA certificate did not sign with openvox-ca's own",
+		slog.Warn("The cached CRL is not signed by the current CA certificate; replacing it with the CA certificate's own",
 			"crl_number", ours.Number)
 	}
 

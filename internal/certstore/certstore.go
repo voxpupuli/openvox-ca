@@ -168,7 +168,7 @@ func BuildIn(c Config, block Block, deps Deps) ([]ca.ManagedCert, error) {
 	}
 	if c.NeedsKubernetes() && deps.Client == nil {
 		return nil, fmt.Errorf("a managed certificate uses a Kubernetes Secret store, " +
-			"but no Kubernetes client is available (openvox-ca must run inside a pod for that store)")
+			"but no Kubernetes client is available (vx-cadno must run inside a pod for that store)")
 	}
 
 	out := make([]ca.ManagedCert, 0, len(c))
@@ -199,7 +199,7 @@ func BuildIn(c Config, block Block, deps Deps) ([]ca.ManagedCert, error) {
 			}
 			if ns == "" {
 				return nil, fmt.Errorf("%s: no namespace for Secret %q, "+
-					"and the openvox-ca pod's own could not be resolved",
+					"and the vx-cadno pod's own could not be resolved",
 					block.WithCertname(i, e.Certname), e.Store.Secret.Name)
 			}
 			store := NewSecretStore(deps.Client, *e.Store.Secret, ns, deps.CACerts)

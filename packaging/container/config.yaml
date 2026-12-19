@@ -1,15 +1,15 @@
 # Configuration for the published container images, baked in as
-# /etc/vx-cadno/config.yaml -- the path the server reads when neither
+# /etc/vx-cadno/config.yaml -- the path vx-cadno reads when neither
 # --config nor VX_CADNO_CONFIG names another.
 #
-# It exists so that the image's default command starts an openvox-ca that
-# agents can talk to. Without it the default command can only refuse: the
-# server will not serve plain HTTP on a non-loopback address, and the only TLS
-# material a fresh cadir holds is the CA certificate and key, which no
+# It exists so that the image's default command starts a vx-cadno that
+# agents can talk to. Without it the default command can only refuse:
+# vx-cadno will not serve plain HTTP on a non-loopback address, and the only
+# TLS material a fresh cadir holds is the CA certificate and key, which no
 # verifying client accepts and which would put the signing key in the
 # network-facing process.
 #
-# So it has openvox-ca issue its own serving certificate instead, and nothing
+# So it has vx-cadno issue its own serving certificate instead, and nothing
 # else. Everything else stays at the built-in defaults, and the cadir comes
 # from the image's CMD.
 #
@@ -36,8 +36,8 @@ serving_cert:
   usages: [serverAuth]
   store:
     files:
-      # Beside the default cadir rather than in it: openvox-ca refuses to let a
+      # Beside the default cadir rather than in it: vx-cadno refuses to let a
       # store write anywhere under its cadir. The directory exists in every
-      # image and belongs to the user openvox-ca runs as.
+      # image and belongs to the user vx-cadno runs as.
       cert: /etc/puppetlabs/puppet/ssl/serving_crt.pem
       key: /etc/puppetlabs/puppet/ssl/serving_key.pem
