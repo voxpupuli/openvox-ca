@@ -4550,12 +4550,7 @@ func (Release) Prepare(ver string) error {
 
 	isDev := strings.HasSuffix(ver, "-dev")
 	title := "Release v" + ver
-	body := fmt.Sprintf(`Sets the release version to %s. Once this merges, cut the release by pushing the tag (see docs/development/releasing.md):
-
-    git fetch %s
-    git tag -a v%s %s/main -m "vx-cadno %s"
-    git push %s v%s
-`, ver, remote, ver, remote, ver, remote, ver)
+	body := releasePRBody(ver, remote)
 	if isDev {
 		title = "Bump version to " + ver
 		body = fmt.Sprintf("Post-release bump so builds from main identify as %s rather than as the release.\n", ver)
@@ -4591,6 +4586,25 @@ func (Release) Prepare(ver string) error {
 // auto-generated release notes. Release.Prepare puts it on the PRs it opens,
 // and any other PR with nothing to tell an operator may carry it too.
 const releaseNotesSkipLabel = "skip-changelog"
+
+// releaseTagMessage is the annotation of the tag that cuts release ver: what
+// the PR release:prepare opens tells the maintainer to write (releasePRBody),
+// and what docs/development/releasing.md shows. A spec holds both to this.
+func releaseTagMessage(ver string) string {
+	return "vx-cadno " + ver
+}
+
+// releasePRBody is the body of the PR Release.Prepare opens for release ver,
+// which tells the maintainer how to tag once it merges. It is separate so that
+// a spec can hold its tag step to releaseTagMessage, as releasing.md's is.
+func releasePRBody(ver, remote string) string {
+	return fmt.Sprintf(`Sets the release version to %s. Once this merges, cut the release by pushing the tag (see docs/development/releasing.md):
+
+    git fetch %s
+    git tag -a v%s %s/main -m %q
+    git push %s v%s
+`, ver, remote, ver, remote, releaseTagMessage(ver), remote, ver)
+}
 
 // releasePRCreateArgs is the `gh` argument list Release.Prepare opens its PR
 // with. It is separate so that a spec can pin the label on it: Prepare itself
