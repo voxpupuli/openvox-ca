@@ -1159,6 +1159,45 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- end -}}
 
 {{/*
+  v1.0.0-beta2 renamed the OPENVOX_CA_* variables to VX_CADNO_*, and the
+  program refuses to start while one of the old names is set, so a values file
+  carried over from beta1 would otherwise install cleanly and crash-loop the
+  new pod. Refused here instead, by the program's own rule: a name in the
+  settings' shape (uppercase, digits and underscores), set to something,
+  that is neither the CLI's prefix (OPENVOX_CA_CTL_, which the program leaves
+  to the CLI) nor a Kubernetes service-link variable. A valueFrom has no value
+  the chart can read, so it counts as set. envFrom is refused by its prefix,
+  since the keys behind it are the Secret's or ConfigMap's.
+*/}}
+{{- $retired := list -}}
+{{- $linkName := `_(SERVICE_HOST|SERVICE_PORT(_[A-Z0-9_]+)?|PORT_[0-9]+_(TCP|UDP|SCTP)(_PROTO|_PORT|_ADDR)?)$` -}}
+{{- $candidates := list -}}
+{{- range $name, $value := .Values.env -}}
+{{- $candidates = append $candidates (dict "name" $name "value" (toString $value) "set" (ne (toString $value) "")) -}}
+{{- end -}}
+{{- range .Values.extraEnv -}}
+{{- $candidates = append $candidates (dict "name" (toString .name) "value" (toString (.value | default "")) "set" (or (ne (toString (.value | default "")) "") (hasKey . "valueFrom"))) -}}
+{{- end -}}
+{{- range $candidates -}}
+{{- $name := .name -}}
+{{- if and .set (hasPrefix "OPENVOX_CA_" $name) (not (hasPrefix "OPENVOX_CA_CTL_" $name)) (regexMatch `^[A-Z][A-Z0-9_]*$` $name) -}}
+{{- $link := or (regexMatch $linkName $name) (and (hasSuffix "_PORT" $name) (regexMatch `^(tcp|udp|sctp)://` .value)) -}}
+{{- if not $link -}}
+{{- $retired = append $retired (printf "%s to VX_CADNO_%s" $name (trimPrefix "OPENVOX_CA_" $name)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if $retired -}}
+{{- fail (printf "env or extraEnv sets a variable under the prefix v1.0.0-beta2 retired, and the pod would refuse to start on it. Rename %s (see docs/upgrading.md)." (join ", " (uniq (sortAlpha $retired)))) -}}
+{{- end -}}
+{{- range .Values.envFrom -}}
+{{- $prefix := toString (.prefix | default "") -}}
+{{- if and (hasPrefix "OPENVOX_CA_" $prefix) (not (hasPrefix "OPENVOX_CA_CTL_" $prefix)) -}}
+{{- fail (printf "envFrom gives the prefix %q, which v1.0.0-beta2 retired, and the pod would refuse to start on the variables it produces. Use %q (see docs/upgrading.md)." $prefix (printf "VX_CADNO_%s" (trimPrefix "OPENVOX_CA_" $prefix))) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
   Service links put a Docker-link variable into the pod for every Service in
   the namespace, named after the Service: one called vx-cadno yields
   VX_CADNO_PORT=tcp://<clusterIP>:8140. openvox-ca reads VX_CADNO_PORT as

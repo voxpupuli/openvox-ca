@@ -5613,6 +5613,19 @@ func (Chart) Test() error {
 			wants: []string{"scheme: HTTPS"},
 		},
 		{
+			// The twins of the retired-prefix reject cases: what the startup
+			// check itself leaves alone under OPENVOX_CA_ -- a service link, by its
+			// name or by its URL value, and the CLI's prefix -- installs.
+			name: "old-prefix variables the startup check leaves alone",
+			sets: []string{tls,
+				"env.OPENVOX_CA_SERVICE_HOST=10.0.0.1",
+				"env.OPENVOX_CA_PORT=tcp://10.0.0.1:8140",
+				"extraEnv[0].name=OPENVOX_CA_PORT_8140_SCTP_ADDR", "extraEnv[0].value=10.0.0.1",
+				"extraEnv[1].name=OPENVOX_CA_CTL_SERVER_URL", "extraEnv[1].value=https://ca:8140",
+				"envFrom[0].configMapRef.name=ctl", "envFrom[0].prefix=OPENVOX_CA_CTL_"},
+			wants: []string{"OPENVOX_CA_SERVICE_HOST", "OPENVOX_CA_PORT_8140_SCTP_ADDR", "OPENVOX_CA_CTL_SERVER_URL", "prefix: OPENVOX_CA_CTL_"},
+		},
+		{
 			// The twin of the service-links reject case. A Service named
 			// openvox-ca, so the links are OPENVOX_CA_*, which openvox-ca
 			// never reads and skips when it refuses the old prefix.
@@ -7652,6 +7665,32 @@ networkPolicy:
 			name:    "a ServiceMonitor for an exporter that is switched off",
 			sets:    []string{tls, "metrics.serviceMonitor.enabled=true"},
 			wantErr: "nothing to scrape",
+		},
+		{
+			// A values file carried over from beta1: the startup check
+			// refuses the old prefix, so the chart refuses it at install.
+			name:    "a setting under the retired prefix in env",
+			sets:    []string{tls, "env.OPENVOX_CA_STORAGE_BACKEND=postgres"},
+			wantErr: "Rename OPENVOX_CA_STORAGE_BACKEND to VX_CADNO_STORAGE_BACKEND",
+		},
+		{
+			// A valueFrom has no value to read, so it counts as set.
+			name: "a setting under the retired prefix in extraEnv, from a Secret",
+			sets: []string{tls, "extraEnv[0].name=OPENVOX_CA_SQL_DSN",
+				"extraEnv[0].valueFrom.secretKeyRef.name=db", "extraEnv[0].valueFrom.secretKeyRef.key=dsn"},
+			wantErr: "Rename OPENVOX_CA_SQL_DSN to VX_CADNO_SQL_DSN",
+		},
+		{
+			// The port by number, not a service link's URL: the shape the
+			// server refuses, unlike the twin's tcp:// value.
+			name:    "the listen port under the retired prefix",
+			sets:    []string{tls, "env.OPENVOX_CA_PORT=8140"},
+			wantErr: "Rename OPENVOX_CA_PORT to VX_CADNO_PORT",
+		},
+		{
+			name:    "an envFrom prefix the rename retired",
+			sets:    []string{tls, "envFrom[0].configMapRef.name=extra", "envFrom[0].prefix=OPENVOX_CA_"},
+			wantErr: `Use "VX_CADNO_"`,
 		},
 		{
 			// A Service named vx-cadno, so its link variable is

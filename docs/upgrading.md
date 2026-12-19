@@ -75,7 +75,9 @@ names do not carry the project's name.
   variable under its old prefix is set, and names every one with its new name.
   Rename them wherever you set them: a systemd drop-in, a container's
   environment, the Helm chart's `env`, `extraEnv` or `envFrom`, a CI job or a
-  shell profile.
+  shell profile. The chart refuses such a name in `env` or `extraEnv`, and an
+  `envFrom` prefix of `OPENVOX_CA_`, at install, rather than leaving the new
+  pod to crash-loop on it.
 - The packages rename the variables in the environment file they write,
   before they restart the service. On the rpm, that is
   `/etc/sysconfig/openvox-ca`. On the deb, `/etc/default/openvox-ca` is
