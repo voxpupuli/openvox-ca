@@ -23,6 +23,16 @@
 > vx-cadno is developed with substantial help from LLMs. Every change is
 > reviewed by a human and tested before it is merged.
 
+vx-cadno was called openvox-ca until v1.0.0-beta2. That name suggested it was
+OpenVox's own certificate service, or soon would be, and was easily confused
+with [openvoxserver-ca](https://github.com/openVoxProject/openvoxserver-ca),
+which provides the `puppetserver ca` commands. Cadno is
+[Welsh for "fox"](https://en.wiktionary.org/wiki/cadno), a nod to Vox
+Pupuli's fox. The `vx-` prefix is meant to be shared by Vox Pupuli's
+next-generation replacement tools, so that they group and tab-complete
+together. [Upgrading](docs/upgrading.md) lists every name that changed and
+what to do about each.
+
 **vx-cadno** is a drop-in replacement for the certificate authority built into
 [OpenVox Server](https://voxpupuli.org/openvox/) (and its upstream, Puppet
 Server), written in Go. It issues and revokes the X.509 certificates that
