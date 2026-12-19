@@ -456,8 +456,8 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 	// the list does not recognise is a gap that looks like a passing check.
 	DescribeTable("reserves the SQLite database under every accepted spelling",
 		func(backend string) {
-			cfg := &serverConfig{StorageBackend: backend, SQLDSN: "file:/srv/openvox-ca/ca.db"}
-			reserved, err := caOwnedPaths(cfg, "/var/lib/openvox-ca", "")
+			cfg := &serverConfig{StorageBackend: backend, SQLDSN: "file:/srv/vx-cadno/ca.db"}
+			reserved, err := caOwnedPaths(cfg, "/var/lib/vx-cadno", "")
 			Expect(err).NotTo(HaveOccurred())
 
 			entry := certstore.Config{{
@@ -465,7 +465,7 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 				Names:       []string{"a"},
 				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
-					Cert: "/etc/a.pem", Key: "/srv/openvox-ca/ca.db",
+					Cert: "/etc/a.pem", Key: "/srv/vx-cadno/ca.db",
 				}},
 			}}
 			Expect(entry.CheckReservedPaths(reserved)).
@@ -492,7 +492,7 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 		Expect(err).NotTo(HaveOccurred())
 
 		cfg := &serverConfig{TLSKey: "tls/key.pem", LogFile: "  logs/ca.log  "}
-		reserved, err := caOwnedPaths(cfg, "/var/lib/openvox-ca", "")
+		reserved, err := caOwnedPaths(cfg, "/var/lib/vx-cadno", "")
 		Expect(err).NotTo(HaveOccurred())
 
 		bySetting := map[string]string{}
@@ -518,8 +518,8 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 	})
 
 	It("reserves the SQLite database, and only when SQLite is the backend", func() {
-		cfg := &serverConfig{StorageBackend: "sqlite", SQLDSN: "file:/srv/openvox-ca/ca.db"}
-		reserved, err := caOwnedPaths(cfg, "/var/lib/openvox-ca", "")
+		cfg := &serverConfig{StorageBackend: "sqlite", SQLDSN: "file:/srv/vx-cadno/ca.db"}
+		reserved, err := caOwnedPaths(cfg, "/var/lib/vx-cadno", "")
 		Expect(err).NotTo(HaveOccurred())
 
 		entry := certstore.Config{{
@@ -527,7 +527,7 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 			Names:       []string{"a"},
 			RenewBefore: new(certstore.Duration(720 * time.Hour)),
 			Store: certstore.StoreConfig{Files: &certstore.FilesConfig{
-				Cert: "/etc/a.pem", Key: "/srv/openvox-ca/ca.db",
+				Cert: "/etc/a.pem", Key: "/srv/vx-cadno/ca.db",
 			}},
 		}}
 		Expect(entry.CheckReservedPaths(reserved)).
@@ -537,7 +537,7 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 		// reserve and an entry writing to a path that happens to look like the
 		// DSN is not this check's business.
 		pg := &serverConfig{StorageBackend: "postgres", SQLDSN: "postgres://ca@db/ca"}
-		pgReserved, err := caOwnedPaths(pg, "/var/lib/openvox-ca", "")
+		pgReserved, err := caOwnedPaths(pg, "/var/lib/vx-cadno", "")
 		Expect(err).NotTo(HaveOccurred())
 		for _, r := range pgReserved {
 			Expect(r.Setting).NotTo(Equal("sql_dsn"))
@@ -545,7 +545,7 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 
 		// An in-memory SQLite database is not a file either.
 		mem := &serverConfig{StorageBackend: "sqlite", SQLDSN: ":memory:"}
-		memReserved, err := caOwnedPaths(mem, "/var/lib/openvox-ca", "")
+		memReserved, err := caOwnedPaths(mem, "/var/lib/vx-cadno", "")
 		Expect(err).NotTo(HaveOccurred())
 		for _, r := range memReserved {
 			Expect(r.Setting).NotTo(Equal("sql_dsn"))
@@ -564,7 +564,7 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 			cfg.CAKeyFile = "/var/secrets/ca_key.pem"
 			cfg.CACertFile = "/var/secrets/ca_crt.pem"
 
-			reserved, err := caOwnedPaths(cfg, "/var/lib/openvox-ca", "")
+			reserved, err := caOwnedPaths(cfg, "/var/lib/vx-cadno", "")
 			Expect(err).NotTo(HaveOccurred())
 
 			cfgCerts := certstore.Config{{
@@ -595,7 +595,7 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 			CRLFile: "/etc/anchors/partner-crl.pem",
 		}}
 
-		reserved, err := caOwnedPaths(cfg, "/var/lib/openvox-ca", "")
+		reserved, err := caOwnedPaths(cfg, "/var/lib/vx-cadno", "")
 		Expect(err).NotTo(HaveOccurred())
 
 		store := func(key string) certstore.Config {
@@ -628,7 +628,7 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 			cfg := &serverConfig{}
 			apply(cfg)
 
-			reserved, err := caOwnedPaths(cfg, "/var/lib/openvox-ca", "")
+			reserved, err := caOwnedPaths(cfg, "/var/lib/vx-cadno", "")
 			Expect(err).NotTo(HaveOccurred())
 
 			// Collided on `ca` rather than cert or key, because that is the

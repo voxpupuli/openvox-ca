@@ -69,7 +69,7 @@ var _ = Describe("OCSP Responder", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-ocsp-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-ocsp-test")
 		Expect(err).NotTo(HaveOccurred())
 		myCA = setupOCSPCA(tmpDir)
 	})
@@ -365,7 +365,7 @@ var _ = Describe("OCSP Responder", func() {
 
 	It("embeds the OCSP URL in the AIA extension when OCSPURLs is set", func() {
 		// Create a second CA instance in a fresh temp dir with OCSPURLs set.
-		aiaDir, err := os.MkdirTemp("", "openvox-ca-aia-test")
+		aiaDir, err := os.MkdirTemp("", "vx-cadno-aia-test")
 		Expect(err).NotTo(HaveOccurred())
 		defer os.RemoveAll(aiaDir)
 

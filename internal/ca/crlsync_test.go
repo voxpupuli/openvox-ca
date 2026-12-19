@@ -78,7 +78,7 @@ var _ = Describe("SyncCRLCache", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-crlsync-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-crlsync-test")
 		Expect(err).NotTo(HaveOccurred())
 		signer = setupOCSPCA(tmpDir)
 		replica = attachReplica(tmpDir)
@@ -262,7 +262,7 @@ var _ = Describe("SyncCRLCache", func() {
 
 		// Start a replica whose stored chain carries only an ancestor's CRL,
 		// numbered far above anything of ours. It warns and caches that block.
-		dir, err := os.MkdirTemp("", "openvox-ca-crlsync-foreign-cache")
+		dir, err := os.MkdirTemp("", "vx-cadno-crlsync-foreign-cache")
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { os.RemoveAll(dir) })
 

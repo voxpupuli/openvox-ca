@@ -167,7 +167,7 @@ var _ = Describe("The CA's own serving certificate", func() {
 			// Also where the packages install theirs; the hint says it is about
 			// the images, so a packaged operator can read past it.
 			Entry("the default path, where the images' configuration is", defaultConfigFile, true, true),
-			Entry("a file the operator named", "/srv/openvox-ca/config.yaml", true, false),
+			Entry("a file the operator named", "/srv/vx-cadno/config.yaml", true, false),
 			Entry("no file at all", "", false, false),
 		)
 
@@ -795,7 +795,7 @@ serving_cert:
   certname: ca.example.com
   names: [ca.example.com]
   renew_before: 720h
-  store: {secret: {name: openvox-ca-serving-tls}}
+  store: {secret: {name: vx-cadno-serving-tls}}
 `
 
 	It("names the CA's own serving certificate when no cluster client can be built", func() {
@@ -845,12 +845,12 @@ serving_cert:
   certname: ca.example.com
   names: [ca.example.com]
   renew_before: 720h
-  store: {secret: {name: openvox-ca-serving-tls, namespace: openvox}}
+  store: {secret: {name: vx-cadno-serving-tls, namespace: openvox}}
 `), specCADir, specConfigPath, stubCACerts{})
 		Expect(err).NotTo(HaveOccurred())
 		// The store names itself for the fatal message, and the namespace it
 		// names is the configured one.
-		Expect(sc.store.String()).To(Equal("Secret openvox/openvox-ca-serving-tls"))
+		Expect(sc.store.String()).To(Equal("Secret openvox/vx-cadno-serving-tls"))
 	})
 
 	It("builds the store in the CA pod's namespace when the entry omits one", func() {
@@ -862,7 +862,7 @@ serving_cert:
 		sc, err := buildServingCert(writeServerConfig(secretStore), specCADir,
 			specConfigPath, stubCACerts{})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(sc.store.String()).To(Equal("Secret ca-system/openvox-ca-serving-tls"))
+		Expect(sc.store.String()).To(Equal("Secret ca-system/vx-cadno-serving-tls"))
 	})
 
 	It("refuses a Secret the Kubernetes exporter also writes", func() {
@@ -878,13 +878,13 @@ serving_cert:
 kubernetes_export:
   targets:
     - kind: Secret
-      metadata: {name: openvox-ca-serving-tls, namespace: openvox}
+      metadata: {name: vx-cadno-serving-tls, namespace: openvox}
       cert_key: ca.crt
 serving_cert:
   certname: ca.example.com
   names: [ca.example.com]
   renew_before: 720h
-  store: {secret: {name: openvox-ca-serving-tls, namespace: openvox}}
+  store: {secret: {name: vx-cadno-serving-tls, namespace: openvox}}
 `), specCADir, specConfigPath, stubCACerts{})
 		Expect(err).To(MatchError(ContainSubstring("serving_cert")))
 		Expect(err).To(MatchError(ContainSubstring("kubernetes_export")))
@@ -1087,7 +1087,7 @@ var _ = Describe("serving_cert colliding with managed_certs", func() {
 				Certname: "ca.test", Names: []string{"ca.test"},
 				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				Store: certstore.StoreConfig{Secret: &certstore.SecretConfig{
-					Name: "openvox-ca-serving-tls", Namespace: "openvox"}},
+					Name: "vx-cadno-serving-tls", Namespace: "openvox"}},
 			},
 			ManagedCerts: certstore.Config{{
 				Certname: "component.test", Names: []string{"component.test"},
@@ -1216,9 +1216,9 @@ serving_cert:
   reuse_key: true
   store:
     files:
-      cert: /var/lib/openvox-ca/serving/tls.crt
-      key: /var/lib/openvox-ca/serving/tls.key
-      ca: /var/lib/openvox-ca/serving/ca.crt
+      cert: /var/lib/vx-cadno/serving/tls.crt
+      key: /var/lib/vx-cadno/serving/tls.key
+      ca: /var/lib/vx-cadno/serving/ca.crt
 `))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cfg.ServingCert).NotTo(BeNil())
@@ -1231,7 +1231,7 @@ serving_cert:
 		Expect(cfg.ServingCert.Usages).To(ConsistOf("serverAuth"))
 		Expect(cfg.ServingCert.ReuseKey).To(BeTrue())
 		Expect(cfg.ServingCert.Store.Files).NotTo(BeNil())
-		Expect(cfg.ServingCert.Store.Files.Cert).To(Equal("/var/lib/openvox-ca/serving/tls.crt"))
+		Expect(cfg.ServingCert.Store.Files.Cert).To(Equal("/var/lib/vx-cadno/serving/tls.crt"))
 		// The four tags the fixture sets and this spec did not check. The spec
 		// claims to decode "the shape the documentation publishes", so a tag
 		// present in the fixture and absent from the assertions is a tag the
@@ -1240,8 +1240,8 @@ serving_cert:
 		// every issuance.
 		Expect(cfg.ServingCert.KeyAlgo).To(Equal("ecdsa"))
 		Expect(cfg.ServingCert.KeySize).To(Equal(256))
-		Expect(cfg.ServingCert.Store.Files.Key).To(Equal("/var/lib/openvox-ca/serving/tls.key"))
-		Expect(cfg.ServingCert.Store.Files.CA).To(Equal("/var/lib/openvox-ca/serving/ca.crt"))
+		Expect(cfg.ServingCert.Store.Files.Key).To(Equal("/var/lib/vx-cadno/serving/tls.key"))
+		Expect(cfg.ServingCert.Store.Files.CA).To(Equal("/var/lib/vx-cadno/serving/ca.crt"))
 	})
 
 	It("decodes the Secret flavour", func() {
@@ -1251,11 +1251,11 @@ serving_cert:
   names: [ca.example.com]
   renew_before: 720h
   store:
-    secret: {name: openvox-ca-serving-tls, namespace: openvox}
+    secret: {name: vx-cadno-serving-tls, namespace: openvox}
 `))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cfg.ServingCert.Store.Secret).NotTo(BeNil())
-		Expect(cfg.ServingCert.Store.Secret.Name).To(Equal("openvox-ca-serving-tls"))
+		Expect(cfg.ServingCert.Store.Secret.Name).To(Equal("vx-cadno-serving-tls"))
 		Expect(cfg.ServingCert.Store.Files).To(BeNil())
 	})
 
@@ -1808,7 +1808,7 @@ var _ = Describe("provisioning the serving certificate into a Secret", func() {
 				RenewBefore: new(certstore.Duration(720 * time.Hour)),
 				KeyAlgo:     "ecdsa", KeySize: 256,
 				Store: certstore.StoreConfig{Secret: &certstore.SecretConfig{
-					Name: "openvox-ca-serving-tls"}},
+					Name: "vx-cadno-serving-tls"}},
 			},
 		}
 	}
@@ -1827,7 +1827,7 @@ var _ = Describe("provisioning the serving certificate into a Secret", func() {
 		Expect(held.Leaf.Subject.CommonName).To(Equal("ca.test"))
 
 		sec, err := client.CoreV1().Secrets("openvox").
-			Get(ctx, "openvox-ca-serving-tls", metav1.GetOptions{})
+			Get(ctx, "vx-cadno-serving-tls", metav1.GetOptions{})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(sec.Data).To(HaveKey("tls.crt"))
 		Expect(sec.Data).To(HaveKey("tls.key"))
@@ -1842,7 +1842,7 @@ var _ = Describe("provisioning the serving certificate into a Secret", func() {
 		client.PrependReactor("get", "secrets",
 			func(k8stesting.Action) (bool, runtime.Object, error) {
 				return true, nil, apierrors.NewForbidden(
-					schema.GroupResource{Resource: "secrets"}, "openvox-ca-serving-tls",
+					schema.GroupResource{Resource: "secrets"}, "vx-cadno-serving-tls",
 					errors.New("no RBAC grant"))
 			})
 
@@ -1858,7 +1858,7 @@ var _ = Describe("provisioning the serving certificate into a Secret", func() {
 		// it did when this spec was first written, and the mutation that
 		// stripped this clause survived it.
 		Expect(err.Error()).To(ContainSubstring("the listener has nothing to present"))
-		Expect(err.Error()).To(ContainSubstring("Secret openvox/openvox-ca-serving-tls"))
+		Expect(err.Error()).To(ContainSubstring("Secret openvox/vx-cadno-serving-tls"))
 		Expect(err.Error()).To(ContainSubstring("no RBAC grant"))
 	})
 })

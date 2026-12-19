@@ -68,7 +68,7 @@ var _ = Describe("Client CSR key-strength policy", func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-keystrength-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-keystrength-test")
 		Expect(err).NotTo(HaveOccurred())
 		store = storage.New(tmpDir)
 	})

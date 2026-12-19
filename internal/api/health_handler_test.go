@@ -57,7 +57,7 @@ var _ = Describe("Health Endpoints", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-health-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-health-test")
 		Expect(err).NotTo(HaveOccurred())
 		mux = newMux(true)
 	})

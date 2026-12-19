@@ -27,7 +27,7 @@ import (
 var _ = Describe("HTTPClientConfig", func() {
 	decode := func(doc string) (config.HTTPClientConfig, error) {
 		var out config.HTTPClientConfig
-		err := config.DecodeStrict([]byte(doc), &out, "openvox-ca")
+		err := config.DecodeStrict([]byte(doc), &out, "vx-cadno")
 		return out, err
 	}
 

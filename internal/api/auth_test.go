@@ -113,7 +113,7 @@ var _ = Describe("Auth Middleware", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-auth-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-auth-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -992,7 +992,7 @@ var _ = Describe("Auth Middleware", func() {
 	Context("CSR-injected pp_cli_auth does not grant admin after autosign (attack path blocked)", func() {
 		It("denies admin access for a cert autosigned from a CSR containing pp_cli_auth", func() {
 			// Stand up a CA with autosign=true to simulate the attack path.
-			escalationDir, err := os.MkdirTemp("", "openvox-ca-escalation-test")
+			escalationDir, err := os.MkdirTemp("", "vx-cadno-escalation-test")
 			Expect(err).NotTo(HaveOccurred())
 			defer os.RemoveAll(escalationDir)
 			autosignStore := storage.New(escalationDir)
@@ -1141,7 +1141,7 @@ var _ = Describe("lookupTier classification", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-tier-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-tier-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)

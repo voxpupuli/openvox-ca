@@ -771,7 +771,7 @@ type tagGateRepo struct {
 var fixtureHome string
 
 var _ = BeforeSuite(func() {
-	dir, err := os.MkdirTemp("", "openvox-ca-fixture-home-")
+	dir, err := os.MkdirTemp("", "vx-cadno-fixture-home-")
 	Expect(err).NotTo(HaveOccurred())
 	fixtureHome = dir
 	DeferCleanup(func() {

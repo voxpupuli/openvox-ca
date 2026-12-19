@@ -1,11 +1,11 @@
-# Round-trip test: one cadir, handed between OpenVox Server and openvox-ca.
+# Round-trip test: one cadir, handed between OpenVox Server and vx-cadno.
 #
 # Topology
 # --------
-#   ovs   - OpenVox Server (JVM) with its built-in CA, on the shared cadir.
-#   ovca  - openvox-ca, on the same cadir at the same path, running as the
-#           user OpenVox Server runs as (docs/storage-backends.md, "Sharing
-#           the cadir with OpenVox Server").
+#   ovs     - OpenVox Server (JVM) with its built-in CA, on the shared cadir.
+#   vxcadno - vx-cadno, on the same cadir at the same path, running as the
+#             user OpenVox Server runs as (docs/storage-backends.md,
+#             "Sharing the cadir with OpenVox Server").
 #
 # Never both at once: test/roundtrip/roundtrip.sh starts and stops them in
 # turn on the host and reaches in with `compose exec`, because the test is
@@ -15,7 +15,7 @@
 #   mage test:migration       # runs this after the import-path suite
 #   bash test/roundtrip/roundtrip.sh
 
-name: openvox-ca-roundtrip
+name: vx-cadno-roundtrip
 
 services:
 
@@ -41,11 +41,11 @@ services:
       retries: 60
       start_period: 60s
 
-  ovca:
+  vxcadno:
     build:
       context: ..
       dockerfile: test/Dockerfile.run
-    image: openvox-ca-integ:latest
+    image: vx-cadno-integ:latest
     # OpenVox Server's own uid and gid in the image above. Sharing a cadir
     # means one user for both: each creates its files private to itself.
     user: "64604:0"

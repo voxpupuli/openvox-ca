@@ -72,7 +72,7 @@ var _ = Describe("API Workflow", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-api-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-api-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store := storage.New(tmpDir)
@@ -845,7 +845,7 @@ var _ = Describe("API Workflow", func() {
 			csrPEM, err := testutil.GenerateCSR(subject)
 			Expect(err).NotTo(HaveOccurred())
 
-			faultDir, err := os.MkdirTemp("", "openvox-ca-api-delete-fault")
+			faultDir, err := os.MkdirTemp("", "vx-cadno-api-delete-fault")
 			Expect(err).NotTo(HaveOccurred())
 			defer os.RemoveAll(faultDir)
 
@@ -892,7 +892,7 @@ var _ = Describe("API Workflow", func() {
 			csrPEM, err := testutil.GenerateCSR(subject)
 			Expect(err).NotTo(HaveOccurred())
 
-			faultDir, err := os.MkdirTemp("", "openvox-ca-api-delete-fault-log")
+			faultDir, err := os.MkdirTemp("", "vx-cadno-api-delete-fault-log")
 			Expect(err).NotTo(HaveOccurred())
 			defer os.RemoveAll(faultDir)
 
@@ -1364,7 +1364,7 @@ var _ = Describe("API Workflow", func() {
 			// Construct a fresh server whose CA has no cert loaded. Without
 			// the readiness guard, the handler would dereference a nil
 			// CACert and panic the entire process.
-			emptyDir, err := os.MkdirTemp("", "openvox-ca-not-ready-test")
+			emptyDir, err := os.MkdirTemp("", "vx-cadno-not-ready-test")
 			Expect(err).NotTo(HaveOccurred())
 			defer os.RemoveAll(emptyDir)
 

@@ -49,7 +49,7 @@ var _ = Describe("Autosign executable descendants", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-autosign-exec-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-autosign-exec-test")
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(os.RemoveAll, tmpDir)
 		csrPEM, csr = buildCSR("test-node.example.com")

@@ -186,7 +186,7 @@ var _ = Describe("OCSP response signing and the CA lock", func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-ocsp-lockscope")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-ocsp-lockscope")
 		Expect(err).NotTo(HaveOccurred())
 		myCA = setupOCSPCA(tmpDir)
 	})

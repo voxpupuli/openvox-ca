@@ -420,7 +420,7 @@ var _ = Describe("OpenBao token lifecycle", func() {
 			fake.releaseLogins()
 			srv.Close()
 		})
-		sum := sha256.Sum256([]byte("openvox-ca token lifecycle"))
+		sum := sha256.Sum256([]byte("vx-cadno token lifecycle"))
 		digest = sum[:]
 	})
 

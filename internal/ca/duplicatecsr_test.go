@@ -171,7 +171,7 @@ var _ = Describe("SaveRequest duplicate-certificate policy", func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-dupcsr-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-dupcsr-test")
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(os.RemoveAll, tmpDir)
 

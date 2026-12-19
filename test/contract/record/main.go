@@ -22,7 +22,7 @@
 // certificates with the CA that server bootstraps, puts them and some CSRs in
 // its store, drives one request per route and outcome, and writes each
 // response as a fixture. The cadir it leaves behind is snapshotted too, so the
-// contract spec can give openvox-ca the same CA and certificates and compare
+// contract spec can give vx-cadno the same CA and certificates and compare
 // certificate-derived values exactly.
 //
 // CI never runs this; it reads the committed fixtures, and nothing in CI
@@ -209,7 +209,7 @@ func run(out, compose string, keep bool) error {
 	}
 	slog.Info("recording from", "image", image)
 
-	name := fmt.Sprintf("openvox-ca-contract-%d", os.Getpid())
+	name := fmt.Sprintf("vx-cadno-contract-%d", os.Getpid())
 	if err := docker(ctx, "create", "--name", name, "--hostname", serverName,
 		"-e", "AUTOSIGN="+autosignConfPath,
 		"-e", "OPENVOXSERVER_HOSTNAME="+serverName,
@@ -229,7 +229,7 @@ func run(out, compose string, keep bool) error {
 
 	// Two settings differ from the image's defaults, both so that a handler
 	// is reached rather than a gate in front of it:
-	//   - auto-renewal is off by default (the route answers 404); openvox-ca
+	//   - auto-renewal is off by default (the route answers 404); vx-cadno
 	//     always serves it, so the contract records what a served renewal
 	//     returns.
 	//   - the shipped auth.conf allows only GET and PUT on
@@ -243,7 +243,7 @@ func run(out, compose string, keep bool) error {
 	// The image's own entrypoint scripts edit these files as the
 	// unprivileged server user, and rewrite auth.conf as JSON on the way,
 	// so this edits them as parsed HOCON from a script that runs after them.
-	tmp, err := os.MkdirTemp("", "openvox-ca-contract")
+	tmp, err := os.MkdirTemp("", "vx-cadno-contract")
 	if err != nil {
 		return err
 	}
@@ -267,7 +267,7 @@ ruby -e '
     "match-request" => {"path" => "^/puppet-ca/v1/", "type" => "regex"},
     "allow-unauthenticated" => true,
     "sort-order" => 998,
-    "name" => "openvox-ca contract: reach the CA",
+    "name" => "vx-cadno contract: reach the CA",
   }
   File.write(f, JSON.pretty_generate(conf))
 ' ` + authConfPath + `
@@ -730,7 +730,7 @@ func newFixtureSet(ca *authority) (*fixtureSet, error) {
 		return nil, err
 	}
 	// An IPv4-mapped IPv6 SAN, 16 bytes on the wire. crypto/x509 would write
-	// it as 4, and refuses to parse it as 16, so openvox-ca cannot read this
+	// it as 4, and refuses to parse it as 16, so vx-cadno cannot read this
 	// certificate at all; it has a subject of its own so that corner-ip still
 	// shows how parseable IP SANs render.
 	if err := add(&x509.Certificate{
@@ -775,7 +775,7 @@ func newFixtureSet(ca *authority) (*fixtureSet, error) {
 	}{
 		{"corner-pending", []string{"corner-pending", "Pending.Example.COM"}, nil},
 		// Asks for an authorisation extension, which OpenVox Server refuses
-		// to sign by default and openvox-ca strips.
+		// to sign by default and vx-cadno strips.
 		{"corner-authext", nil, []pkix.Extension{utf8Ext(oidPpCliAuth, "true")}},
 		{"corner-both", nil, nil},
 		{"sign-me", nil, nil},
@@ -1054,7 +1054,7 @@ func cases() []fixture {
 		{Name: "expirations", Description: "expiry dates of the CA certificates and CRLs", Sources: []string{ovc + ":166-172", ova + ":2288-2318"}, Compare: "exact", Request: get(v1 + "/expirations")},
 
 		// Requests that change nothing upstream, chosen for the differences
-		// openvox-ca keeps or has yet to fix, so that each is pinned.
+		// vx-cadno keeps or has yet to fix, so that each is pinned.
 		{Name: "statuses-unknown-state", Description: "statuses with a state filter that names no state", Sources: statuses, Compare: "exact", Request: get(v1 + "/certificate_statuses/any?state=bogus")},
 		{Name: "statuses-empty-segment", Description: "statuses with no path segment after the route", Sources: []string{ovc + ":571-573"}, Compare: "none", Request: get(v1 + "/certificate_statuses/")},
 		{Name: "status-invalid-subject", Description: "status of a subject that is not a valid certname", Sources: status, Compare: "none", Request: get(v1 + "/certificate_status/Not_A.Valid..Certname")},
@@ -1087,7 +1087,7 @@ func cases() []fixture {
 		{Name: "certificate-request-put", Description: "submitting a new CSR", Sources: []string{ovc + ":90-102"}, Compare: "none", Request: request{Method: "PUT", Path: v1 + "/certificate_request/new-csr", ContentType: "text/plain", Client: "admin"}},
 		{Name: "certificate-request-put-existing-cert", Description: "submitting a CSR for a subject that already holds a certificate", Sources: []string{ovc + ":90-102", ova + ":1717-1739"}, Compare: "none", Request: request{Method: "PUT", Path: v1 + "/certificate_request/corner-nosan", ContentType: "text/plain", Client: "admin"}},
 		// Upstream saves the CSR, then refuses to autosign it for its
-		// basicConstraints extension; openvox-ca refuses it as CA:TRUE.
+		// basicConstraints extension; vx-cadno refuses it as CA:TRUE.
 		{Name: "certificate-request-put-autosign-ca-true", Description: "submitting a CSR that asks to be a CA for a subject the CA autosigns",
 			Sources: []string{ovc + ":90-102", ova + ":1140-1160", ova + ":1793-1812", ova + ":2216-2227"}, Compare: "none",
 			Request: request{Method: "PUT", Path: v1 + "/certificate_request/" + autosignSubject, ContentType: "text/plain", Client: "admin"}},

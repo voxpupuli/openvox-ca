@@ -123,7 +123,7 @@ var _ = Describe("KeyProvider integration", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-keyprovider-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-keyprovider-test")
 		Expect(err).NotTo(HaveOccurred())
 		store = storage.New(tmpDir)
 		Expect(store.EnsureDirs(context.Background())).To(Succeed())
@@ -206,7 +206,7 @@ var _ = Describe("KeyProvider integration", func() {
 
 		// A fresh, empty store (storage wiped/restored) against the same,
 		// still-keyed provider.
-		wipedDir, err := os.MkdirTemp("", "openvox-ca-keyprovider-wiped")
+		wipedDir, err := os.MkdirTemp("", "vx-cadno-keyprovider-wiped")
 		Expect(err).NotTo(HaveOccurred())
 		defer os.RemoveAll(wipedDir)
 		wipedStore := storage.New(wipedDir)

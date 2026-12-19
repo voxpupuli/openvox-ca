@@ -259,7 +259,7 @@ var _ = Describe("CA signing through the isolated signer", func() {
 	DescribeTable("issues, revokes and answers OCSP for each CA key type",
 		func(keyCfg ca.KeyConfig, want x509.SignatureAlgorithm) {
 			ctx := context.Background()
-			tmpDir, err := os.MkdirTemp("", "openvox-ca-signer-paths")
+			tmpDir, err := os.MkdirTemp("", "vx-cadno-signer-paths")
 			Expect(err).NotTo(HaveOccurred())
 			DeferCleanup(os.RemoveAll, tmpDir)
 			store := storage.New(tmpDir)

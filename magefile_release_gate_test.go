@@ -349,7 +349,7 @@ func (g releaseGate) run() (string, int) {
 		}
 		return ""
 	}
-	const repoName = "voxpupuli/openvox-ca"
+	const repoName = "voxpupuli/vx-cadno"
 	// The stub directory is prepended, not the whole PATH: the step runs the
 	// real git, grep and jq, and nothing here depends on a command being
 	// absent. The calls log below proves the stub, not a real gh, answered.

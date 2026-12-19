@@ -42,7 +42,7 @@ import (
 // specCADir is the cadir these specs run the server under. It is not a real
 // directory: caOwnedPaths only compares it, and the path check is lexical on
 // purpose so that it works on a configuration whose files do not exist yet.
-const specCADir = "/var/lib/openvox-ca-spec"
+const specCADir = "/var/lib/vx-cadno-spec"
 
 // specConfigPath is the configuration file these specs pretend the server was
 // started with. Reserved like any other CA-owned path, and named here so a
@@ -90,8 +90,8 @@ managed_certs:
     revoke_after: 24h
     store:
       files:
-        cert: /tmp/openvox-ca-spec/cert.pem
-        key: /tmp/openvox-ca-spec/key.pem
+        cert: /tmp/vx-cadno-spec/cert.pem
+        key: /tmp/vx-cadno-spec/key.pem
 `)
 		Expect(cfg.ManagedCerts).To(HaveLen(1))
 
@@ -173,8 +173,8 @@ managed_certs:
     renew_before: 720h
     store:
       files:
-        cert: /var/lib/openvox-ca-spec/ca/ca_crt.pem
-        key: /var/lib/openvox-ca-spec/ca/ca_key.pem
+        cert: /var/lib/vx-cadno-spec/ca/ca_crt.pem
+        key: /var/lib/vx-cadno-spec/ca/ca_key.pem
 `)
 		_, err := buildManagedCerts(cfg, specCADir, specConfigPath, stubCACerts{})
 		Expect(err).To(MatchError(ContainSubstring("invalid managed_certs config")))
@@ -182,7 +182,7 @@ managed_certs:
 		// The cert is checked before the key, so the first path reported is
 		// the certificate -- which pins that the whole entry is scanned rather
 		// than only its key.
-		Expect(err).To(MatchError(ContainSubstring("/var/lib/openvox-ca-spec/ca/ca_crt.pem")))
+		Expect(err).To(MatchError(ContainSubstring("/var/lib/vx-cadno-spec/ca/ca_crt.pem")))
 	})
 
 	It("refuses a file store that is the CA's own serving key", func() {
@@ -212,8 +212,8 @@ managed_certs:
     renew_before: 720h
     store:
       files:
-        cert: /var/lib/openvox-ca-spec-components/a.pem
-        key: /var/lib/openvox-ca-spec-components/a-key.pem
+        cert: /var/lib/vx-cadno-spec-components/a.pem
+        key: /var/lib/vx-cadno-spec-components/a-key.pem
 `)
 		managed, err := buildManagedCerts(cfg, specCADir, specConfigPath, stubCACerts{})
 		Expect(err).NotTo(HaveOccurred())

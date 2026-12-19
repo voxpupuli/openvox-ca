@@ -146,9 +146,9 @@
       "automerge": false
     },
     {
-      "description": "openvox-ca-integ is built locally by mage and not published to any registry",
+      "description": "vx-cadno-integ is built locally by mage and not published to any registry",
       "matchPackageNames": [
-        "openvox-ca-integ"
+        "vx-cadno-integ"
       ],
       "enabled": false
     },

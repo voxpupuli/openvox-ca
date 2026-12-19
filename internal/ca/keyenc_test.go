@@ -266,7 +266,7 @@ var _ = Describe("Key encryption", func() {
 			Expect(authored).NotTo(ContainSubstring("version"),
 				"no release has generated this file, so the message must not cite one (#310)")
 			Expect(authored).NotTo(ContainSubstring("no longer"),
-				"nor imply a behaviour openvox-ca has changed since one (#310)")
+				"nor imply a behaviour vx-cadno has changed since one (#310)")
 		})
 
 		// And the remedy the refusal names actually works, which is the half a
@@ -417,7 +417,7 @@ var _ = Describe("Key encryption", func() {
 			GinkgoT().Setenv("VX_CADNO_KEY_PASSPHRASE", "")
 
 			var err error
-			tmpDir, err = os.MkdirTemp("", "openvox-ca-need-test")
+			tmpDir, err = os.MkdirTemp("", "vx-cadno-need-test")
 			Expect(err).NotTo(HaveOccurred())
 			DeferCleanup(func() { Expect(os.RemoveAll(tmpDir)).To(Succeed()) })
 		})
@@ -572,7 +572,7 @@ var _ = Describe("CA encrypted key integration", func() {
 	})
 
 	It("bootstraps with encrypted key and reloads successfully", func() {
-		tmpDir, err := os.MkdirTemp("", "openvox-ca-keyenc-*")
+		tmpDir, err := os.MkdirTemp("", "vx-cadno-keyenc-*")
 		Expect(err).NotTo(HaveOccurred())
 		defer os.RemoveAll(tmpDir)
 
@@ -623,7 +623,7 @@ var _ = Describe("CA encrypted key integration", func() {
 	})
 
 	It("loads unencrypted key transparently (backward compat)", func() {
-		tmpDir, err := os.MkdirTemp("", "openvox-ca-keyenc-compat-*")
+		tmpDir, err := os.MkdirTemp("", "vx-cadno-keyenc-compat-*")
 		Expect(err).NotTo(HaveOccurred())
 		defer os.RemoveAll(tmpDir)
 
@@ -648,7 +648,7 @@ var _ = Describe("CA encrypted key integration", func() {
 	})
 
 	It("fails to load encrypted key with wrong passphrase", func() {
-		tmpDir, err := os.MkdirTemp("", "openvox-ca-keyenc-wrong-*")
+		tmpDir, err := os.MkdirTemp("", "vx-cadno-keyenc-wrong-*")
 		Expect(err).NotTo(HaveOccurred())
 		defer os.RemoveAll(tmpDir)
 

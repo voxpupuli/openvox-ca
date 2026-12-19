@@ -39,7 +39,7 @@ var _ = Describe("StorageService", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-storage-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-storage-test")
 		Expect(err).NotTo(HaveOccurred())
 		store = storage.New(tmpDir)
 	})

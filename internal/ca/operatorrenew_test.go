@@ -126,7 +126,7 @@ var _ = Describe("CA RenewStored", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-renewstored-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-renewstored-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)

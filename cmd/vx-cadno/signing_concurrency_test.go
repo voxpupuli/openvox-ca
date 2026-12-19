@@ -70,7 +70,7 @@ var _ = Describe("CA signing-concurrency resolution", func() {
 	Describe("config-file layer", func() {
 		writeConfig := func(body string) string {
 			dir := GinkgoT().TempDir()
-			path := filepath.Join(dir, "openvox-ca.yaml")
+			path := filepath.Join(dir, "vx-cadno.yaml")
 			Expect(os.WriteFile(path, []byte(body), 0o600)).To(Succeed())
 			return path
 		}
@@ -99,7 +99,7 @@ var _ = Describe("CA signing-concurrency resolution", func() {
 	Describe("environment layer", func() {
 		It("overlays VX_CADNO_SIGNING_CONCURRENCY over the file", func() {
 			dir := GinkgoT().TempDir()
-			path := filepath.Join(dir, "openvox-ca.yaml")
+			path := filepath.Join(dir, "vx-cadno.yaml")
 			Expect(os.WriteFile(path, []byte("ca_signing_concurrency: 6\n"), 0o600)).To(Succeed())
 
 			GinkgoT().Setenv("VX_CADNO_SIGNING_CONCURRENCY", "3")

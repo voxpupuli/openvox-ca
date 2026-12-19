@@ -68,7 +68,7 @@ var _ = Describe("CA Lifecycle", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -117,7 +117,7 @@ var _ = Describe("CA Lifecycle", func() {
 
 		BeforeEach(func() {
 			var err error
-			rawDir, err = os.MkdirTemp("", "openvox-ca-uninit-test")
+			rawDir, err = os.MkdirTemp("", "vx-cadno-uninit-test")
 			Expect(err).NotTo(HaveOccurred())
 			rawStore = storage.New(rawDir)
 			Expect(rawStore.EnsureDirs(context.Background())).To(Succeed())
@@ -166,7 +166,7 @@ var _ = Describe("CA Lifecycle", func() {
 
 		BeforeEach(func() {
 			var err error
-			seedDir, err = os.MkdirTemp("", "openvox-ca-seed-test")
+			seedDir, err = os.MkdirTemp("", "vx-cadno-seed-test")
 			Expect(err).NotTo(HaveOccurred())
 			seedStore = storage.New(seedDir)
 			Expect(seedStore.EnsureDirs(context.Background())).To(Succeed())
@@ -386,7 +386,7 @@ var _ = Describe("CA TTL capping", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-ttl-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-ttl-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -454,7 +454,7 @@ var _ = Describe("CA tampered CSR rejection", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-tamper-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-tamper-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -498,7 +498,7 @@ var _ = Describe("CA tampered CSR rejection", func() {
 
 var _ = Describe("CA Bootstrap", func() {
 	It("bootstraps a new CA when no files exist", func() {
-		tmpDir, err := os.MkdirTemp("", "openvox-ca-bootstrap-test")
+		tmpDir, err := os.MkdirTemp("", "vx-cadno-bootstrap-test")
 		Expect(err).NotTo(HaveOccurred())
 		defer os.RemoveAll(tmpDir)
 
@@ -519,7 +519,7 @@ var _ = Describe("CA Bootstrap", func() {
 	})
 
 	It("bootstraps a new ECDSA CA when configured with KeyAlgoECDSA", func() {
-		tmpDir, err := os.MkdirTemp("", "openvox-ca-bootstrap-ecdsa-test")
+		tmpDir, err := os.MkdirTemp("", "vx-cadno-bootstrap-ecdsa-test")
 		Expect(err).NotTo(HaveOccurred())
 		defer os.RemoveAll(tmpDir)
 
@@ -551,7 +551,7 @@ var _ = Describe("CA Revocation", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-revoke-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-revoke-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -984,7 +984,7 @@ var _ = Describe("CA SaveRequest edge cases", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-savereq-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-savereq-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -1034,7 +1034,7 @@ var _ = Describe("CA Autosign", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-autosign-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-autosign-test")
 		Expect(err).NotTo(HaveOccurred())
 		store = storage.New(tmpDir)
 		Expect(store.EnsureDirs(context.Background())).To(Succeed())
@@ -1170,7 +1170,7 @@ var _ = Describe("CA sign rejects CA:TRUE extension", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-catrue-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-catrue-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store := storage.New(tmpDir)
@@ -1255,7 +1255,7 @@ var _ = Describe("Issued certificate properties (issue #8)", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-issue8-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-issue8-test")
 		Expect(err).NotTo(HaveOccurred())
 	})
 
@@ -1347,7 +1347,7 @@ var _ = Describe("Issued certificate properties (issue #8)", func() {
 		// Sign two certs and verify the serials are different.
 		cert1, _ := newIssuedCert(tmpDir, "serial-node-1")
 
-		tmpDir2, err := os.MkdirTemp("", "openvox-ca-issue8-serial-test2")
+		tmpDir2, err := os.MkdirTemp("", "vx-cadno-issue8-serial-test2")
 		Expect(err).NotTo(HaveOccurred())
 		defer os.RemoveAll(tmpDir2)
 		cert2, _ := newIssuedCert(tmpDir2, "serial-node-2")
@@ -1374,7 +1374,7 @@ var _ = Describe("Issued certificate properties (issue #8)", func() {
 	// --- CRL Distribution Points ---
 
 	It("embeds CRL Distribution Points when CRLURLs is configured", func() {
-		crlURL := "http://openvox-ca:8140/puppet-ca/v1/certificate_revocation_list/ca"
+		crlURL := "http://vx-cadno:8140/puppet-ca/v1/certificate_revocation_list/ca"
 
 		store := storage.New(tmpDir)
 		myCA := ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
@@ -1453,7 +1453,7 @@ var _ = Describe("loadCA key format support", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-loadca-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-loadca-test")
 		Expect(err).NotTo(HaveOccurred())
 		store = storage.New(tmpDir)
 		Expect(store.EnsureDirs(context.Background())).To(Succeed())
@@ -1553,7 +1553,7 @@ var _ = Describe("CA expired cert guard", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-expired-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-expired-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -1612,7 +1612,7 @@ var _ = Describe("CA Clean", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-clean-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-clean-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -1679,7 +1679,7 @@ var _ = Describe("CA bulk signing (SignMultiple and SignAll)", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-bulk-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-bulk-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -1784,7 +1784,7 @@ var _ = Describe("CA ImportCA", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-import-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-import-test")
 		Expect(err).NotTo(HaveOccurred())
 		store = storage.New(tmpDir)
 	})
@@ -1910,7 +1910,7 @@ var _ = Describe("Concurrent SaveRequest", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-concurrent-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-concurrent-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)

@@ -73,7 +73,7 @@ var _ = Describe("SyncSerialIndex", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-serialsync-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-serialsync-test")
 		Expect(err).NotTo(HaveOccurred())
 		signer = setupOCSPCA(tmpDir)
 		// Attached before anything is signed, so its index is built from an

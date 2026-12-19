@@ -109,7 +109,7 @@ var _ = Describe("Subject", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-test")
 		Expect(err).NotTo(HaveOccurred())
 		subj = New(tmpDir)
 	})

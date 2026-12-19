@@ -149,7 +149,7 @@ var _ = Describe("CA CleanupExpiredCerts", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-cleanup-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-cleanup-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -433,7 +433,7 @@ var _ = Describe("CA CleanMultiple", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-cleanmultiple-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-cleanmultiple-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
