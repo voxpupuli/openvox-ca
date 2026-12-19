@@ -530,12 +530,12 @@ From v1.0.0-beta2, a breaking change to anything that declaration covers (whatev
 documentation tells an operator to depend on, not only what its list names)
 needs a new major version, except as its security-fix reservation allows.
 
-One sanctioned exception is in progress: the project is being renamed before
-v1.0.0-beta2 ([#738](https://github.com/voxpupuli/vx-cadno/issues/738)), so
-this project's own names above, and the others that declaration covers, are
-changing in that series of pull requests. Each of them updates its own bullet
-here. The Puppet-compatibility names (`/puppet-ca/v1`, the `puppet-ca` storage
-prefixes, the `puppet_ca_*` SQL tables, the Puppet cadir layout) stay.
+The project was renamed to vx-cadno before v1.0.0-beta2
+([#738](https://github.com/voxpupuli/vx-cadno/issues/738)), the one sanctioned
+exception, and the names above are the new ones. That is not a precedent:
+from v1.0.0-beta2 they hold as the declaration says. The Puppet-compatibility
+names (`/puppet-ca/v1`, the `puppet-ca` storage prefixes, the `puppet_ca_*` SQL
+tables, the Puppet cadir layout) were never part of it and stay.
 
 ## Helm chart
 
