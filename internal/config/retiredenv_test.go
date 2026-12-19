@@ -66,11 +66,17 @@ var _ = Describe("RetiredEnv", func() {
 			ContainSubstring("OPENVOX_CA_CTL_SERVER_URL to VX_CADNO_CTL_SERVER_URL")))
 	})
 
-	It("does not echo a name outside the shape a setting is spelt in", func() {
-		// Only a name that could have been one of ours is considered, so a
-		// control character in an environment entry never reaches the error.
-		Expect(server("OPENVOX_CA_x\nforged=1")).To(Succeed())
-	})
+	// Only a name that could have been one of ours is considered, so a
+	// control character in an environment entry never reaches the error.
+	// Each entry is outside that shape for one reason only.
+	DescribeTable("does not echo a name outside the shape a setting is spelt in",
+		func(entry string) {
+			Expect(server(entry)).To(Succeed())
+		},
+		Entry("a newline in an otherwise uppercase name", "OPENVOX_CA_X\nFORGED=1"),
+		Entry("a carriage return", "OPENVOX_CA_X\rFORGED=1"),
+		Entry("a lowercase letter", "OPENVOX_CA_lower=1"),
+	)
 
 	// A Service named openvox-ca gives a pod these when service links are on,
 	// without the operator setting anything. Refusing them would crash-loop
@@ -89,6 +95,8 @@ var _ = Describe("RetiredEnv", func() {
 		Entry("its _PORT", "OPENVOX_CA_PORT_8140_TCP_PORT=8140"),
 		Entry("its _ADDR", "OPENVOX_CA_PORT_8140_TCP_ADDR=10.0.0.1"),
 		Entry("a UDP port", "OPENVOX_CA_PORT_53_UDP=udp://10.0.0.1:53"),
+		Entry("an SCTP port", "OPENVOX_CA_PORT_9999_SCTP=sctp://10.0.0.1:9999"),
+		Entry("<SVC>_PORT holding an SCTP URL", "OPENVOX_CA_PORT=sctp://10.0.0.1:9999"),
 		Entry("a Service named openvox-ca-metrics", "OPENVOX_CA_METRICS_SERVICE_HOST=10.0.0.2"),
 	)
 

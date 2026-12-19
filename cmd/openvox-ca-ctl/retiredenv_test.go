@@ -37,6 +37,13 @@ var _ = Describe("loadCtlConfig under the old environment prefix", func() {
 		Expect(loadCtlConfig("")).Error().NotTo(HaveOccurred())
 	})
 
+	// The passphrase is refused by its exact name, so a longer one that
+	// begins with it is the server's to judge, not this one's.
+	It("leaves a variable whose name only begins with the old passphrase's", func() {
+		setCtlEnv("OPENVOX_CA_KEY_PASSPHRASE_FILE", "/run/secrets/passphrase")
+		Expect(loadCtlConfig("")).Error().NotTo(HaveOccurred())
+	})
+
 	// import and migrate read the server's passphrase variable, so a
 	// leftover one under the old name would otherwise surface as a missing
 	// passphrase rather than as a rename.
