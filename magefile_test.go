@@ -13317,16 +13317,15 @@ var _ = Describe("the retired image and chart references", func() {
 var _ = Describe("the project's old name", func() {
 	// v1.0.0-beta2 renamed the project, and the sweep that followed left
 	// openvox-ca in the documentation only where it means what beta1 had: a
-	// path, a release name, an old anchor kept for incoming links, a Slack
-	// channel. A page written before the rename and merged after it would
-	// bring the old name back as the program's, and nothing else would
-	// notice. So every page is counted against what it is allowed, and a page
-	// that needs a new mention says so here. The upgrade guide is about the
-	// old name throughout and is left out whole. Counted by line, so a line
-	// naming it twice is one.
+	// path, a release name, an old anchor kept for incoming links. A page
+	// written before the rename and merged after it would bring the old name
+	// back as the program's, and nothing else would notice. So every page is
+	// counted against what it is allowed, and a page that needs a new mention
+	// says so here. The upgrade guide is about the old name throughout and is
+	// left out whole. Counted by line, so a line naming it twice is one.
 	exempt := map[string]bool{"docs/upgrading.md": true}
 	allowed := map[string]int{
-		"README.md": 7, "charts/vx-cadno/README.md": 7, "docs/configuration.md": 4,
+		"README.md": 5, "charts/vx-cadno/README.md": 7, "docs/configuration.md": 4,
 		"docs/container-images.md": 3, "docs/development/publishing-images.md": 1,
 		"docs/development/testing.md": 4, "docs/helm-chart.md": 11, "docs/kubernetes-export.md": 1,
 		"docs/migrating-from-puppet-server.md": 3, "docs/operator-cli.md": 5, "docs/systemd.md": 8,

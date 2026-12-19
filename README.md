@@ -13,7 +13,7 @@
 > you rely on it for your production fleet.
 >
 > If you are trying it out, and especially if you are adopting it early, come
-> and find us in the `#openvox-ca` channel on the
+> and find us in the `#vx-cadno` channel on the
 > [Vox Pupuli Slack](https://voxpupuli.org/connect/). Help may be on offer
 > there, but there are no guarantees.
 
@@ -551,7 +551,7 @@ vx-cadno is a [Vox Pupuli](https://voxpupuli.org/) project, and the
 community's channels are listed on the
 [Vox Pupuli connect page](https://voxpupuli.org/connect/):
 
-- **Slack:** questions about vx-cadno go in `#openvox-ca` on the
+- **Slack:** questions about vx-cadno go in `#vx-cadno` on the
   [Vox Pupuli Slack](https://voxpupuli.org/connect/#-slack). Early adopters are
   especially welcome there. Broader OpenVox questions go in `#openvox`.
 - **IRC:** [`#voxpupuli` on Libera.Chat](https://web.libera.chat/?#voxpupuli).
