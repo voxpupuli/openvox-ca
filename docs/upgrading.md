@@ -117,7 +117,14 @@ contending for port 8140.
   selector does not, and the upgrade fails, because a Deployment's selector
   cannot change. A release that already set `nameOverride` keeps its names
   as long as it keeps that `nameOverride`: changing it to `openvox-ca` moves
-  the release to new names in the same way, and the chart cannot tell.
+  the release to new names in the same way, and the chart cannot tell. It also
+  sets the pods' `app.kubernetes.io/name` label, so a selector of your own on
+  `app.kubernetes.io/name=openvox-ca` stops matching without it. One that lives
+  beside something else is easy to miss: a NetworkPolicy by your database that
+  admits vx-cadno's pods on that label lets vx-cadno start and then time out
+  reaching storage, which does not look like a rename. Search your manifests
+  for selectors on `app.kubernetes.io/name` and `app.kubernetes.io/instance`
+  that point at the release before you upgrade.
 - **Do not upgrade with `--reuse-values` alone.** It keeps the release's
   `image.repository: voxpupuli/openvox-ca`, where no new image is published,
   and the old chart's mount defaults. For a release installed as `openvox-ca`
@@ -153,6 +160,21 @@ contending for port 8140.
   vx-cadno starts on that empty volume as above. The chart cannot see the old
   claim, since the Deployment it looks for is gone. Set `nameOverride:
   openvox-ca`, or point `persistence.existingClaim` at the kept claim.
+- **With Flux, the new chart name reinstalls the release.** By default
+  helm-controller uninstalls a release whose chart has changed name and then
+  installs it again under the same release name
+  ([`chartNameChangeStrategy`](https://fluxcd.io/flux/components/helm/helmreleases/#upgrade-configuration),
+  `Reinstall` unless set). The old Deployment is gone before the new chart
+  renders, so the refusal above cannot fire, and your own review of the change
+  is the only check: set `nameOverride: openvox-ca` in the HelmRelease's
+  values in the same change as its chart, or the release starts on a new,
+  empty volume as above. The uninstall stops every replica, which is the stop
+  [the SQL backends need](#postgresql-and-mysql-stop-every-replica-before-you-upgrade).
+  `chartNameChangeStrategy: InPlaceUpdate`, from helm-controller 1.6.0,
+  upgrades in place instead and gives no such stop: arrange one as you would
+  for `helm upgrade`. Change the HelmRelease's chart, not its name. The release
+  name defaults to the HelmRelease's name, after the target namespace if one is
+  set, so a renamed HelmRelease installs a second release beside the first.
 - `configMount` and `persistence.mountPath` now default to `/etc/vx-cadno` and
   `/var/lib/vx-cadno`. The volume is the same one, mounted in a new place, and
   the chart points `cadir` at it, so a release that leaves these to the chart
