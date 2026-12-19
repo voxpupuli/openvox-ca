@@ -94,7 +94,7 @@ func TestLiveSignAndVerify(t *testing.T) {
 	}
 }
 
-// TestLiveGenerateThenLoad exercises the "openvox-ca creates the key itself
+// TestLiveGenerateThenLoad exercises the "vx-cadno creates the key itself
 // on first boot" convenience path (KeyProvider.Generate) against a key name
 // that must not already exist, then confirms a subsequent Load sees it.
 func TestLiveGenerateThenLoad(t *testing.T) {

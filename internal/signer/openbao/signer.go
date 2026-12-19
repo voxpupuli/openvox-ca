@@ -325,7 +325,7 @@ func latestKeyVersion(data map[string]interface{}) (map[string]interface{}, erro
 // documented path: an operator creates or imports it directly in OpenBao out
 // of band); Generate creates a new Transit key on demand, mirroring today's
 // local-key bootstrap behaviour, for the case where an operator would rather
-// let openvox-ca provision it on first boot.
+// let vx-cadno provision it on first boot.
 type KeyProvider struct {
 	tm    *TokenManager
 	mount string

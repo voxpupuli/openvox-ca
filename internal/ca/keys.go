@@ -112,7 +112,7 @@ func ValidateKeyConfig(cfg KeyConfig) error {
 }
 
 // ErrCAKeyType is wrapped by checkCAKeyType when the CA's own key is of a type
-// openvox-ca does not sign with.
+// vx-cadno does not sign with.
 var ErrCAKeyType = errors.New("unsupported CA key type")
 
 // checkCAKeyType refuses a CA key that is neither RSA nor ECDSA.

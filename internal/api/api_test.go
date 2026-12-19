@@ -1347,7 +1347,7 @@ var _ = Describe("API Workflow", func() {
 
 		It("keys the CA certificate and CRL by CN, as OpenVox Server does", func() {
 			// The other specs here read OpenVox Server's store. This one reads
-			// a CA openvox-ca bootstrapped itself, with one certificate and one
+			// a CA vx-cadno bootstrapped itself, with one certificate and one
 			// CRL, which is how most stores will look.
 			rr := httptest.NewRecorder()
 			mux.ServeHTTP(rr, httptest.NewRequest("GET", "/expirations", nil))

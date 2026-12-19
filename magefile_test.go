@@ -4448,7 +4448,7 @@ var _ = Describe("buildVariantPackages", func() {
 
 	// dpkg writes the owner it is given and does not correct one it cannot
 	// resolve, so a wrong owner here is a configuration file the service
-	// cannot read -- and it is 0640, so root:root means openvox-ca exits at
+	// cannot read -- and it is 0640, so root:root means vx-cadno exits at
 	// startup without reading its own cadir.
 	It("gives the deb's configuration file to root:puppet", func() {
 		_, err := buildVariantPackages(distDir, ver, variant)
@@ -5784,7 +5784,7 @@ var _ = Describe("the provisioning oneshot's unit", func() {
 	// RemoveIPC= acts on the UID rather than the unit, and this account is
 	// shared with openvox-agent and openvox-server -- so stopping the CA would
 	// reap IPC objects belonging to a neighbouring service. It protects
-	// nothing here either: openvox-ca's only IPC is an AF_UNIX socketpair,
+	// nothing here either: vx-cadno's only IPC is an AF_UNIX socketpair,
 	// which RemoveIPC= does not cover. Both units must stay without it, and a
 	// hardening sweep that adds it back to either is the regression this
 	// catches.
@@ -9851,7 +9851,7 @@ func stageDistTarball(distDir, ver string, variant distVariantSpec) {
 func stubCALog(binDir string) string { return filepath.Join(binDir, "ca-calls.log") }
 
 // stubCA writes a vx-cadno-ctl whose `setup` bootstraps a cadir, and an
-// openvox-ca whose `generate` writes the cert and key it is told to.
+// vx-cadno whose `generate` writes the cert and key it is told to.
 func stubCA(binDir string) {
 	ctl := `#!/bin/sh
 echo "vx-cadno-ctl $*" >> "$(dirname "$0")/ca-calls.log"
@@ -10742,7 +10742,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 				"a second CA was bootstrapped at the shipped default")
 		})
 
-		// openvox-ca accepts several spellings of the filesystem backend. The
+		// vx-cadno accepts several spellings of the filesystem backend. The
 		// shell used to match "filesystem" alone, so an operator who wrote a
 		// supported alias got a refusal asserting the opposite -- and, because
 		// the oneshot is RequiredBy=, a service that would not start.
@@ -11002,7 +11002,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 			stubCA(binDir)
 		})
 
-		// Without this guard a missing openvox-ca reaches
+		// Without this guard a missing vx-cadno reaches
 		// has_generate_subcommand as a pipeline whose status is grep's -- no
 		// match, so "this build has no generate subcommand", which sends the
 		// reader to #189 for a package that is merely broken.

@@ -167,7 +167,7 @@ var _ = Describe("vx-cadno csr", func() {
 		Expect(csr.Subject.CommonName).To(Equal("Puppet CA: puppet.example.com"))
 
 		// No BasicConstraints: the parent sets those from its own policy, and a
-		// sibling openvox-ca would reject a CSR asserting CA:TRUE outright.
+		// sibling vx-cadno would reject a CSR asserting CA:TRUE outright.
 		for _, ext := range csr.Extensions {
 			Expect(ext.Id.String()).NotTo(Equal("2.5.29.19"))
 		}
@@ -441,7 +441,7 @@ var _ = Describe("vx-cadno csr", func() {
 
 	It("creates no key when the subject cannot be resolved", func() {
 		// A run that cannot determine a subject must not leave a CA key behind:
-		// at a provider it may not be removable with openvox-ca at all, and it
+		// at a provider it may not be removable with vx-cadno at all, and it
 		// is the state Init now refuses to start over. The specific error
 		// matters because the ordering is the claim: any other failure arriving
 		// first would satisfy "no key was left behind" vacuously.
@@ -459,7 +459,7 @@ var _ = Describe("vx-cadno csr", func() {
 		// written in plaintext despite encrypt_ca_key.
 		//
 		// A passphrase source is configured because encrypt_ca_key now requires
-		// one: openvox-ca no longer generates a passphrase beside the key it
+		// one: vx-cadno no longer generates a passphrase beside the key it
 		// protects, so a config that only turns encryption on refuses to start.
 		dir := GinkgoT().TempDir()
 		ppPath := filepath.Join(dir, "passphrase")

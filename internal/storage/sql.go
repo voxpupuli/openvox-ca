@@ -1141,7 +1141,7 @@ func (b *SQLBackend) KeyFilePaths() []string {
 }
 
 // SQLiteFilePath extracts the database file path from a SQLite DSN, which the
-// driver accepts either as a bare path ("/var/lib/openvox-ca/ca.db") or as a
+// driver accepts either as a bare path ("/var/lib/vx-cadno/ca.db") or as a
 // "file:" URI, both optionally carrying query parameters. Reports false when
 // the DSN names no file on disk.
 //
@@ -1250,7 +1250,7 @@ func sqliteDatabasePath(dsn string) (string, bool) {
 // use (it canonicalises the filename before naming its journals), and the
 // same-host lock directory, which is what stops a second process opening the
 // store. Resolving in one place is what keeps those two answers together: a
-// database reached as /var/lib/openvox-ca/ca.db by one process and as its
+// database reached as /var/lib/vx-cadno/ca.db by one process and as its
 // symlink target by another would otherwise take locks in two directories and
 // exclude nobody.
 //
@@ -1530,11 +1530,11 @@ func mysqlLockName(name string) string {
 }
 
 // mysqlLockPrefix namespaces every GET_LOCK name this process takes, so
-// openvox-ca cannot collide with another application sharing the server.
+// vx-cadno cannot collide with another application sharing the server.
 //
-// It separates openvox-ca from other applications and no further: GET_LOCK
+// It separates vx-cadno from other applications and no further: GET_LOCK
 // names are scoped to the server instance rather than to a schema, so two
-// independent openvox-ca deployments pointed at different databases on one
+// independent vx-cadno deployments pointed at different databases on one
 // MySQL server take the same names and do exclude each other. That is
 // unchanged from the previous scheme, which was equally server-global, and
 // docs/storage-backends.md tells operators not to share a server that way.

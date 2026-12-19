@@ -151,7 +151,7 @@ func ValidateCABundleOrder(certs []*x509.Certificate) error {
 	// unconstrained; only an extension that is present and omits the bit is a
 	// refusal. pathlen:0 is deliberately not checked — it permits issuing
 	// end-entity certificates and forbids issuing further CAs, which is exactly
-	// what openvox-ca does, so it is the correct profile rather than a fault.
+	// what vx-cadno does, so it is the correct profile rather than a fault.
 	// Validity is checked for the same reason the profile is, and the argument
 	// is if anything stronger: a certificate outside its window installs
 	// cleanly and is then rejected by every agent verifying the chain. Only
@@ -225,7 +225,7 @@ func ValidateCABundleOrder(certs []*x509.Certificate) error {
 //
 // Replacing a CA certificate invalidates the stored CRL: it was signed by the
 // key being replaced and names the subject being replaced, so no agent can
-// verify it against the certificate it now fetches. Nothing inside openvox-ca
+// verify it against the certificate it now fetches. Nothing inside vx-cadno
 // detects that — readStoredCRL and loadCRLCache parse the CRL without checking
 // who issued it — which is exactly why the re-sign happens here, at the import,
 // rather than being left to a check further down that does not exist. The

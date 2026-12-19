@@ -84,7 +84,7 @@ var _ = Describe("Same-host lock files planted by someone else", func() {
 		Expect(string(got)).To(Equal(sentinelContent), "the file the planted name reached must be untouched")
 	}
 
-	// why is a clause of openvox-ca's own message, never the OS's: ELOOP's own
+	// why is a clause of vx-cadno's own message, never the OS's: ELOOP's own
 	// text ("too many levels of symbolic links") would otherwise satisfy a
 	// looser match with the explanation removed.
 	expectRefused := func(err error, why string) {

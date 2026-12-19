@@ -1682,7 +1682,7 @@ type ExpirationsResponse struct {
 	// chain keyed by its issuer CN. A CN that appears twice keeps the last.
 	CACerts map[string]string `json:"ca-certs"`
 	CRLs    map[string]string `json:"crls"`
-	// CACrl and CACertificate are openvox-ca's own, kept as additions.
+	// CACrl and CACertificate are vx-cadno's own, kept as additions.
 	CACrl         CRLExpiration  `json:"ca_crl"`
 	CACertificate CertExpiration `json:"ca_certificate"`
 }

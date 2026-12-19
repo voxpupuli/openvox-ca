@@ -494,7 +494,7 @@ var _ = Describe("BuildCSR and LoadOrCreateCAKey against a key provider", func()
 })
 
 // signAsSubCA has a self-signed root sign csr as an intermediate, returning the
-// bundle in the order openvox-ca stores it: this CA first, root last.
+// bundle in the order vx-cadno stores it: this CA first, root last.
 func signAsSubCA(csr *x509.CertificateRequest) []byte {
 	GinkgoHelper()
 	rootKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

@@ -53,7 +53,7 @@ var _ = Describe("generate subcommand --dns", func() {
 		saveCtlGlobals()
 		// As in revoke's specs: without these the resolver falls back to the
 		// host's own /etc/vx-cadno/ctl.yaml and to any VX_CADNO_CTL_* in the
-		// environment, which on a machine that actually runs openvox-ca fails
+		// environment, which on a machine that actually runs vx-cadno fails
 		// these for reasons that have nothing to do with --dns.
 		clearCtlEnv()
 		cfg = writeTempCtlConfig("")

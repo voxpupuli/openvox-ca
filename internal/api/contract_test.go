@@ -45,10 +45,10 @@ import (
 	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
-// The Puppet CA API contract (#405): openvox-ca's responses checked against
+// The Puppet CA API contract (#405): vx-cadno's responses checked against
 // responses recorded from a real OpenVox Server (test/contract/record).
 //
-// openvox-ca may add to a response but may not take anything away or change
+// vx-cadno may add to a response but may not take anything away or change
 // its shape:
 //   - the status code must match;
 //   - where upstream sent a body, the media type must match, parameters
@@ -80,12 +80,12 @@ var contractCompareModes = map[string]bool{"exact": true, "types": true, "none":
 
 // contractClients are the identities serveContract knows how to replay:
 // "renewer" presents renew-me's certificate, and the others present none,
-// since openvox-ca's own authorisation is not part of the contract.
+// since vx-cadno's own authorisation is not part of the contract.
 var contractClients = map[string]bool{"admin": true, "anonymous": true, "renewer": true}
 
 // contractRequestFields are the request fields serveContract replays. The
 // recorder's request type is a separate copy, so a field it gains has to be
-// added here too, or it would be dropped and openvox-ca asked something
+// added here too, or it would be dropped and vx-cadno asked something
 // OpenVox Server was not.
 var contractRequestFields = map[string]bool{
 	"method": true, "path": true, "content_type": true, "body": true,
@@ -117,7 +117,7 @@ type contractResponse struct {
 
 // contractException is a known difference from the recorded response. Each
 // names the difference it covers and why it is allowed: an open issue it is
-// tracked under, or a ruling to keep openvox-ca's behaviour. A fixture's
+// tracked under, or a ruling to keep vx-cadno's behaviour. A fixture's
 // differences must all be covered, and every exception must still cover
 // one, so fixing a difference forces its exception out.
 type contractException struct {
@@ -171,7 +171,7 @@ var contractExceptions = map[string][]contractException{
 }
 
 // degradedMapped is corner-mapped's status: crypto/x509 refuses to parse a
-// certificate with an IPv4-mapped IPv6 SAN, so openvox-ca serves what it can
+// certificate with an IPv4-mapped IPv6 SAN, so vx-cadno serves what it can
 // without parsing it.
 func degradedMapped(at string) []contractException {
 	const reason = "kept: a stored certificate that cannot be parsed degrades to a partial status; Go refuses an IPv4-mapped IPv6 SAN"
@@ -188,7 +188,7 @@ func degradedMapped(at string) []contractException {
 var hiddenCSR = contractException{"$[name=corner-both,state=requested]: missing",
 	"kept: a CSR for a subject with a live certificate is not listed"}
 
-// compressedIPv6 is corner-ip's IPv6 SAN, which openvox-ca writes in Go's
+// compressedIPv6 is corner-ip's IPv6 SAN, which vx-cadno writes in Go's
 // compressed form and OpenVox Server in Java's uncompressed one.
 func compressedIPv6(at string) contractException {
 	return contractException{at + ".subject_alt_names[1]: value IP:2001:db8::1, upstream IP:2001:db8:0:0:0:0:0:1",
@@ -467,7 +467,7 @@ func exceptionMatches(exception, diff string) bool {
 	return end >= 0 && rest[end+1:] == tail
 }
 
-// --- the openvox-ca under test ---------------------------------------------
+// --- the vx-cadno under test -----------------------------------------------
 
 // checkReplayable refuses a fixture whose request names a client or carries a
 // field that serveContract does not replay.
@@ -522,7 +522,7 @@ func loadContractFixtures() []contractFixture {
 	return fixtures
 }
 
-// seedContractCA gives a fresh openvox-ca the store the fixtures were
+// seedContractCA gives a fresh vx-cadno the store the fixtures were
 // recorded against: OpenVox Server's own CA bundle, key and CRL chain, and
 // every certificate and CSR it held.
 func seedContractCA(dir string) *api.Server {
@@ -574,7 +574,7 @@ func seedContractStore(store *storage.StorageService) *api.Server {
 	myCA.IssueClock = func() time.Time { return snapshotAt }
 	Expect(myCA.Init(ctx)).To(Succeed())
 	srv := api.New(myCA)
-	// Upstream's date layout is openvox-ca's opt-in; see docs/api.md's
+	// Upstream's date layout is vx-cadno's opt-in; see docs/api.md's
 	// "Differences from OpenVox Server".
 	srv.PuppetDateTimeFormat = true
 	// So are the SHA1 and SHA512 fingerprints, which status_fingerprint_algorithms
@@ -630,7 +630,7 @@ func certSerialAndValidity(der []byte) (serial *big.Int, notBefore, notAfter tim
 	return cert.TBS.Serial, cert.TBS.Validity.NotBefore, cert.TBS.Validity.NotAfter, nil
 }
 
-// serveContract drives openvox-ca with a fixture's request.
+// serveContract drives vx-cadno with a fixture's request.
 func serveContract(srv *api.Server, f contractFixture) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(f.Request.Method, f.Request.Path, strings.NewReader(f.Request.Body))
 	if f.Request.ContentType != "" {

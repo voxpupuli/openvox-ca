@@ -228,7 +228,7 @@ func openRoleLogAndReport(cfg *serverConfig, role string, warnings []storage.Key
 // explicitly. It is the SQLite database and its sidecars that are created
 // group-accessible, and a Kubernetes fsGroup that ORs it into a mounted volume
 // whatever the file was created as. So group access is tolerated rather than
-// expected, and openvox-ca cannot tell from the inside whether that group has
+// expected, and vx-cadno cannot tell from the inside whether that group has
 // members other than itself. logKeyPermissions reports it once a logger exists.
 //
 // insecureAllow turns the world-access refusal into a warning, the way the
@@ -309,7 +309,7 @@ func logKeyPermissions(warnings []storage.KeyPermWarning, insecureAllow bool) {
 	// reads.
 	//
 	// What the record must not do is name a cause. Group access is created by
-	// openvox-ca only on the SQLite backend, whose database is created 0660 and
+	// vx-cadno only on the SQLite backend, whose database is created 0660 and
 	// whose sidecars inherit that; on the default filesystem backend everything
 	// under private/ is written 0600, so group access there came from the
 	// deployment -- a Kubernetes fsGroup ORing it into the volume, or somebody's
@@ -941,7 +941,7 @@ func resolveSigningConcurrency(configured int) int {
 // deployment has no way to notice.
 //
 // Deriving a *different* default instead would be worse: it would invent a
-// number for a capacity openvox-ca cannot discover, which is exactly what #265
+// number for a capacity vx-cadno cannot discover, which is exactly what #265
 // declined to do and what resolveSigningConcurrency's own doc disclaims. So say
 // it once, plainly, and leave the number to the operator who can measure it.
 //
@@ -2007,7 +2007,7 @@ func newRootCmd() *cobra.Command {
 	registerOpenBaoFlags(f, &obFlags)
 
 	// Offline subcommands. Cobra dispatches a known subcommand before applying
-	// the root command's Args validator, so bare "openvox-ca" still means "run
+	// the root command's Args validator, so bare "vx-cadno" still means "run
 	// the server" and cobra.NoArgs above still rejects stray arguments.
 	cmd.AddCommand(newCSRCmd())
 	cmd.AddCommand(newImportCACertCmd())
