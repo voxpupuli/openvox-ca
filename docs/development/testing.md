@@ -229,7 +229,7 @@ target. Both match their rows here — raced and unraced respectively.
 | `mage test:backendsMySQL` | yes | **yes** | — |
 | `mage test:backendsRedisGo` | yes | **yes** | — |
 | `mage test:backendsOpenBao` | yes | no | exercises `internal/signer/openbao`, not storage locking |
-| `mage test:magefile` | yes | no | exercises the magefile's own build logic; no concurrency to watch |
+| `mage test:magefile` | yes | no | exercises the magefile's own build logic, and the cross-page documentation checks; no concurrency to watch |
 | `mage test:backendsRedis` | **no** | n/a | bash TAP suite; there is no `go test` to add the flag to |
 
 The raced ones are raced for the reason `test:unit` is: what they assert about
