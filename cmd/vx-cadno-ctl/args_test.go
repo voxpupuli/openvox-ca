@@ -186,6 +186,9 @@ var _ = Describe("Command-line validation", func() {
 		}, "no_such_key"),
 		// The resolver's own refusal, which returns before the file loads.
 		Entry("a ctl.yaml left where v1.0.0-beta1 read it", func() []string {
+			// A host that exports the variable would name a file, and the
+			// resolver then never looks at the old path.
+			setCtlEnv(ctlConfigEnvVar, "")
 			retiredCtlConfigFile = writeTempCtlConfig("server_url: https://old.example.com:8140\n")
 			return []string{"list"}
 		}, "is no longer read"),

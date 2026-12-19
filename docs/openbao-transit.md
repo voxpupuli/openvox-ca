@@ -130,7 +130,7 @@ inline `openbao.approle_role_id`), owned by the user `vx-cadno` runs as and
 mode `0600`:
 
 ```bash
-install -o openvox-ca -g openvox-ca -m 0600 /dev/null /etc/vx-cadno/openbao-secret-id
+install -o puppet -g puppet -m 0600 /dev/null /etc/vx-cadno/openbao-secret-id
 bao write -f -field=secret_id auth/approle/role/openvox-ca/secret-id \
   > /etc/vx-cadno/openbao-secret-id
 ```
