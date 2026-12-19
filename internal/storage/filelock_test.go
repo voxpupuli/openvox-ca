@@ -22,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"log"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -546,6 +547,79 @@ var _ = Describe("Same-host locking", func() {
 				"the line must name the lock file, so the operator can find the holder")
 		})
 
+		It("says when it acquires the lock it waited for", func() {
+			// The other half of the wait announcement: an operator who saw
+			// "Waiting for the vx-cadno lock" learns from this line that the
+			// wait ended in the lock, not in a give-up further down.
+			dir := GinkgoT().TempDir()
+			holder, waiter := NewFilesystemBackend(dir), NewFilesystemBackend(dir)
+
+			held, err := holder.AcquireSameHostLock(ctx, "crl")
+			Expect(err).NotTo(HaveOccurred())
+
+			// Each record arrives on a channel rather than in a shared buffer,
+			// so the spec can watch the waiter's log while it runs.
+			// slog.SetDefault also points the log package at this handler, and
+			// restoring the original slog default does not undo that: left in
+			// place, every later spec's log line would block on this channel,
+			// which nothing reads once this spec ends. So restore the log
+			// package's writer and flags too.
+			lines := make(chan string, 64)
+			orig, origWriter, origFlags := slog.Default(), log.Writer(), log.Flags()
+			slog.SetDefault(slog.New(slog.NewTextHandler(chanWriter(lines), &slog.HandlerOptions{Level: slog.LevelInfo})))
+			DeferCleanup(func() {
+				slog.SetDefault(orig)
+				log.SetOutput(origWriter)
+				log.SetFlags(origFlags)
+			})
+
+			done := make(chan struct{})
+			go func() {
+				defer GinkgoRecover()
+				defer close(done)
+				attempt, cancel := context.WithTimeout(ctx, 30*time.Second)
+				defer cancel()
+				ul, err := waiter.AcquireSameHostLock(attempt, "crl")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(ul.Unlock()).To(Succeed())
+			}()
+			// Released exactly once whichever way the spec ends: if an
+			// assertion below fails, this releases the lock and waits for the
+			// waiter, so it cannot fail a later spec from its goroutine.
+			var release sync.Once
+			releaseHeld := func() { release.Do(func() { Expect(held.Unlock()).To(Succeed()) }) }
+			DeferCleanup(func() {
+				releaseHeld()
+				Eventually(done, 10*time.Second).Should(BeClosed())
+			})
+
+			Eventually(lines, 10*time.Second).Should(Receive(ContainSubstring("Waiting for the vx-cadno lock")))
+			releaseHeld()
+			Eventually(done, 10*time.Second).Should(BeClosed())
+			Expect(lines).To(Receive(And(
+				ContainSubstring("Acquired the vx-cadno lock the other process was holding"),
+				ContainSubstring("name=crl"))))
+		})
+
+		It("says nothing about an acquire that did not wait", func() {
+			// The acquired line is for an operator who saw the wait begin. A
+			// lock taken at once is every crl and subject lock in the normal
+			// course, so announcing those would bury the ones that waited.
+			var buf bytes.Buffer
+			orig, origWriter, origFlags := slog.Default(), log.Writer(), log.Flags()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo})))
+			DeferCleanup(func() {
+				slog.SetDefault(orig)
+				log.SetOutput(origWriter)
+				log.SetFlags(origFlags)
+			})
+
+			ul, err := NewFilesystemBackend(GinkgoT().TempDir()).AcquireSameHostLock(ctx, "crl")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ul.Unlock()).To(Succeed())
+			Expect(buf.String()).NotTo(ContainSubstring("vx-cadno lock"))
+		})
+
 		It("picks up a release promptly however long it has been waiting", func() {
 			// The backoff doubles, and without its ceiling a waiter under the
 			// production 60s lockTimeout reaches a ~40s sleep: a lock released
@@ -1042,3 +1116,12 @@ func (b *bothLocker) AcquireLock(context.Context, string) (Unlocker, error) {
 
 // noopUnlocker now lives in instancelock.go, where StorageService.AcquireInstanceLock
 // returns one for every case in which the single-instance rule does not apply.
+
+// chanWriter delivers each write, one slog record, to a channel, so a spec
+// can read a log a goroutine is still writing without racing it.
+type chanWriter chan<- string
+
+func (c chanWriter) Write(p []byte) (int, error) {
+	c <- string(p)
+	return len(p), nil
+}

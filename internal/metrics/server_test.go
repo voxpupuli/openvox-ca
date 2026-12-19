@@ -24,6 +24,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -55,6 +56,15 @@ var _ = Describe("Exporter.NewServer", func() {
 		Entry("WriteTimeout", func(s *http.Server) time.Duration { return s.WriteTimeout }, 60*time.Second),
 		Entry("IdleTimeout", func(s *http.Server) time.Duration { return s.IdleTimeout }, 120*time.Second),
 	)
+
+	// A person or probe that opens the listener's root sees what it is.
+	It("answers its root with what the listener is", func() {
+		rec := httptest.NewRecorder()
+		exporter.NewServer("127.0.0.1:0").Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+		Expect(rec.Code).To(Equal(http.StatusOK))
+		Expect(rec.Header().Get("Content-Type")).To(Equal("text/plain; charset=utf-8"))
+		Expect(rec.Body.String()).To(Equal("vx-cadno metrics exporter\nSee /metrics\n"))
+	})
 
 	// WriteTimeout runs through the handler, and the handler gathers before it
 	// writes a byte, so a write budget at or below the gather budget would

@@ -1378,6 +1378,7 @@ var _ = Describe("API Workflow", func() {
 			rr := httptest.NewRecorder()
 			Expect(func() { emptyMux.ServeHTTP(rr, req) }).NotTo(Panic())
 			Expect(rr.Code).To(Equal(http.StatusServiceUnavailable))
+			Expect(rr.Body.String()).To(Equal("vx-cadno not ready\n"))
 		})
 	})
 
@@ -3078,6 +3079,7 @@ var _ = Describe("API Workflow", func() {
 				rr := httptest.NewRecorder()
 				bareMux.ServeHTTP(rr, req)
 				Expect(rr.Code).To(Equal(http.StatusServiceUnavailable))
+				Expect(rr.Body.String()).To(Equal("vx-cadno not ready\n"))
 			})
 
 			It("answers 503 rather than 500 for a CSR-based renewal", func() {
@@ -3088,6 +3090,7 @@ var _ = Describe("API Workflow", func() {
 				rr := httptest.NewRecorder()
 				bareMux.ServeHTTP(rr, req)
 				Expect(rr.Code).To(Equal(http.StatusServiceUnavailable))
+				Expect(rr.Body.String()).To(Equal("vx-cadno not ready\n"))
 			})
 		})
 
