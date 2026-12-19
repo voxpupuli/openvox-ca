@@ -121,7 +121,7 @@ type EtcdBackend struct {
 }
 
 // etcdLockTTLSeconds is the lease TTL (in seconds) for the distributed
-// lock session. If the holder's openvox-ca process dies without calling
+// lock session. If the holder's vx-cadno process dies without calling
 // Unlock, the lock is released automatically after this TTL expires so
 // the cluster does not wedge.
 const etcdLockTTLSeconds = 30

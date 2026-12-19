@@ -37,7 +37,7 @@ var _ = Describe("HTTPClientConfig", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(c.FollowsRedirects()).To(BeTrue())
 			Expect(c.HTTP2Enabled()).To(BeTrue())
-			// Prometheus defaults this to false; openvox-ca deliberately does
+			// Prometheus defaults this to false; vx-cadno deliberately does
 			// not, and that difference is documented.
 			Expect(c.ProxiesFromEnvironment()).To(BeTrue())
 			Expect(c.Validate("http_config")).To(Succeed())

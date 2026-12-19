@@ -26,10 +26,10 @@ import (
 
 // labelsFor merges the target's configured labels with the mandatory
 // managed-by label, which marks every object this exporter maintains so
-// operators can identify and select resources owned by openvox-ca.
+// operators can identify and select resources owned by vx-cadno.
 //
 // The label itself lives in internal/k8sclient because the managed-certificate
-// stores apply the same one, and a selector finding "everything openvox-ca
+// stores apply the same one, and a selector finding "everything vx-cadno
 // owns" is a claim that spans both.
 func labelsFor(t *Target) map[string]string {
 	return k8sclient.WithManagedByLabel(t.Metadata.Labels)
@@ -72,7 +72,7 @@ func buildSecretApply(t *Target, namespace string, certPEM, crlPEM []byte) *acco
 	ac := accorev1.Secret(t.Metadata.Name, namespace).
 		WithLabels(labelsFor(t)).
 		WithData(secretDataFor(t, certPEM, crlPEM))
-	// Only own the type field when one is configured, so openvox-ca can
+	// Only own the type field when one is configured, so vx-cadno can
 	// co-maintain a Secret whose type (e.g. kubernetes.io/tls) is owned by
 	// another manager. An unset type leaves it to the API server default on
 	// creation and untouched on an existing object.

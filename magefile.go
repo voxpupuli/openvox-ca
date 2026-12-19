@@ -1562,7 +1562,7 @@ var (
 )
 
 // verifyBackendAliases asserts that first-boot accepts exactly the spellings
-// of the filesystem backend that openvox-ca itself accepts, and that the
+// of the filesystem backend that vx-cadno itself accepts, and that the
 // postinstall's copy, which decides whether replacing openvox-ca on the deb
 // enables first-boot, matches first-boot's (verifyPostinstallBackendAliasesIn).
 //
@@ -1818,7 +1818,7 @@ var (
 // Helm chart's podSecurityContext and the integration fixture all name one uid
 // and gid.
 //
-// The CA's private keys are written 0600 and openvox-ca never changes the owner
+// The CA's private keys are written 0600 and vx-cadno never changes the owner
 // of an existing file, so where the kubelet does not re-group a volume through
 // fsGroup, data one of them wrote is unreadable to another running as a
 // different uid. Each Dockerfile's build guards pin its value against itself
@@ -10193,11 +10193,11 @@ func (Test) MigrationHelpers() error {
 	return sh.RunV("bash", "test/migration/http-helpers-test.sh")
 }
 
-// Migration builds the openvox-ca image and runs the migration integration test
+// Migration builds the vx-cadno image and runs the migration integration test
 // suites. The first imports a genuine VoxPupuli Puppet Server CA into
-// openvox-ca, then verifies that the migrated CA can serve old certs, sign new
+// vx-cadno, then verifies that the migrated CA can serve old certs, sign new
 // ones, revoke, and clean. The second hands one cadir between OpenVox Server
-// and openvox-ca and back twice, with each issuing and revoking on what the
+// and vx-cadno and back twice, with each issuing and revoking on what the
 // other left (test/roundtrip/roundtrip.sh). It runs even when the first fails,
 // so a red job reports both.
 //
@@ -10228,7 +10228,7 @@ func (Test) Migration() error {
 	return errors.Join(err, rtErr)
 }
 
-// BackendsRedis builds the openvox-ca image and runs the full Puppet stack
+// BackendsRedis builds the vx-cadno image and runs the full Puppet stack
 // integration suite against a Redis-backed CA topology with two replicas
 // sharing a single Redis prefix. Validates: catalog application end-to-end
 // over Redis-backed storage; cert blobs offloaded to Redis (not local disk);
@@ -11848,12 +11848,12 @@ func (Dev) Clean() error {
 	return sh.Rm("bin")
 }
 
-// Container creates a minimal scratch OCI image from the openvox-ca binary and
+// Container creates a minimal scratch OCI image from the vx-cadno binary and
 // loads it into the local Docker / Podman daemon.
 //
 // Configuration (via environment variables):
 //
-//	IMAGE_NAME   Target tag       (default: openvox-ca-go:latest)
+//	IMAGE_NAME   Target tag       (default: vx-cadno-go:latest)
 //	BINARY_PATH  Source binary    (default: ./bin/vx-cadno)
 func (Dev) Container() error {
 	cfg := ContainerConfig{}

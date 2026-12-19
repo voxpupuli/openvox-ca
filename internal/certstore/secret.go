@@ -291,7 +291,7 @@ func (s *SecretStore) labels() map[string]string {
 
 // ownedByUs reports whether sec carries an apply entry for this field manager,
 // or for the name beta1 used (legacyManagedCertFieldManager), and so whether
-// openvox-ca has written this Secret before.
+// vx-cadno has written this Secret before.
 //
 // Any entry is enough, whatever fields it still holds. An external edit moves
 // the edited field to the editing manager but leaves our entry owning the rest,
@@ -300,7 +300,7 @@ func (s *SecretStore) labels() map[string]string {
 //
 // Operation is checked as well as the name: an Update entry under the same name
 // would be somebody using `kubectl --field-manager` on a non-apply verb, which
-// is not this CA writing.
+// is not vx-cadno writing.
 func ownedByUs(sec *corev1.Secret) bool {
 	if sec == nil {
 		return false

@@ -26,7 +26,7 @@ import (
 	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
-// StorageConfig is the storage-backend portion of a openvox-ca configuration,
+// StorageConfig is the storage-backend portion of a vx-cadno configuration,
 // shared by the server (cmd/vx-cadno) and the operator CLI (cmd/vx-cadno-ctl)
 // so that both interpret the same YAML keys identically. The server embeds it
 // inline into its larger config; the migrate command parses two of them, one
@@ -71,7 +71,7 @@ type StorageConfig struct {
 
 	// SQL backend (sqlite, postgres, mysql/mariadb). SQLDSN is the
 	// driver-specific data source name: a file path/URI for SQLite
-	// ("file:/srv/openvox-ca/ca.db"), or a connection string for the
+	// ("file:/srv/vx-cadno/ca.db"), or a connection string for the
 	// networked engines. SQLDSNFile names a file holding the DSN instead, so
 	// a password need not be on the command line or in the environment; the
 	// two are mutually exclusive. SQLTLS* apply only to the networked dialects.

@@ -255,7 +255,7 @@ func GenerateCSR(commonName string) ([]byte, error) {
 // intermediate. Certificates are ECDSA P-256 for speed — these fixtures are
 // built per-spec, and RSA key generation dominates the runtime otherwise.
 //
-// Bundle is the intermediate and root concatenated in the order openvox-ca
+// Bundle is the intermediate and root concatenated in the order vx-cadno
 // stores them (nearest first, root last), which is what a valid CA bundle
 // looks like on the way in.
 type TestChain struct {

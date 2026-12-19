@@ -183,7 +183,7 @@ var _ = Describe("key-material permissions at startup", func() {
 	})
 
 	// The record must not name a cause that holds on one backend only. Group
-	// access is created by openvox-ca on SQLite and ORed in by a Kubernetes
+	// access is created by vx-cadno on SQLite and ORed in by a Kubernetes
 	// fsGroup; on the default filesystem backend everything under private/ is
 	// written 0600, so group access there is the deployment's doing, and telling
 	// the operator it "is the default" told them their CA had done it.

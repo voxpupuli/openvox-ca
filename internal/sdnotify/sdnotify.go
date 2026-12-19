@@ -16,7 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 // Package sdnotify implements the service-manager notification protocol
-// described in sd_notify(3), so openvox-ca can run as a systemd `Type=notify`
+// described in sd_notify(3), so vx-cadno can run as a systemd `Type=notify`
 // (or `Type=notify-reload`) service.
 //
 // The protocol is deliberately simple: the service manager passes the path of
@@ -29,7 +29,7 @@
 // from a shell.
 //
 // Notifications are sent from whichever process actually knows the state being
-// reported, which in openvox-ca's isolated-process topology (launcher →
+// reported, which in vx-cadno's isolated-process topology (launcher →
 // signer + frontend children) is not always the unit's main PID. Units must
 // therefore set `NotifyAccess=all`; see docs/systemd.md.
 package sdnotify
@@ -291,7 +291,7 @@ func statusLine(status string) string {
 // published in $WATCHDOG_USEC.
 //
 // Unlike sd_watchdog_enabled(3) this deliberately ignores $WATCHDOG_PID. That
-// variable names the unit's main PID, but in openvox-ca's isolated-process
+// variable names the unit's main PID, but in vx-cadno's isolated-process
 // topology the process that knows whether the CA is actually healthy is the
 // frontend child, not the launcher (see cmd/vx-cadno/launcher.go). Units
 // already need NotifyAccess=all for that child to notify at all, so honouring

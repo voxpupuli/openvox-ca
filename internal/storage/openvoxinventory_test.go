@@ -140,7 +140,7 @@ var _ = Describe("Reading a filesystem inventory written by OpenVox Server", fun
 		)
 
 		// A file holding both implementations' lines, as one does after
-		// openvox-ca has run on OpenVox Server's directory: agent.example.com
+		// vx-cadno has run on OpenVox Server's directory: agent.example.com
 		// was issued by OpenVox Server and then renewed by this CA, and
 		// web.example.com by this CA and then again by OpenVox Server.
 		const (

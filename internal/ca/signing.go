@@ -1565,7 +1565,7 @@ func (c *CA) DeleteRequest(ctx context.Context, subject string) error {
 // all it takes from the CSR: the subject, SANs and every other extension come
 // from presentedCert, as they do on AutoRenew and in OpenVox Server's
 // renew-certificate! — see reissueLeafLocked. OpenVox Server has no re-key on
-// renewal at all; this path is openvox-ca's addition, and is kept to exactly
+// renewal at all; this path is vx-cadno's addition, and is kept to exactly
 // that. Its Common Name must still match subject (checked below, and by the
 // handler); anything else it asks for is ignored rather than refused, so a CSR
 // that repeats the certificate's own names and extensions renews like one that

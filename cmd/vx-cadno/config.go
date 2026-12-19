@@ -32,7 +32,7 @@ import (
 	"github.com/voxpupuli/vx-cadno/internal/config"
 )
 
-// serverConfig holds all configuration for the openvox-ca server.
+// serverConfig holds all configuration for vx-cadno.
 // Fields are populated from (lowest → highest priority):
 //
 //	built-in defaults → config file → env vars → CLI flags

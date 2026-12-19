@@ -122,7 +122,7 @@ var _ = Describe("Exporter", func() {
 	})
 
 	It("does not set the type when none is configured, so it is not owned", func() {
-		// A CRL-only target with no type: openvox-ca co-maintains the CRL inside
+		// A CRL-only target with no type: vx-cadno co-maintains the CRL inside
 		// a Secret whose type (e.g. kubernetes.io/tls) is owned by another
 		// manager, without claiming the type field itself.
 		cfg := &k8sexport.Config{Targets: []k8sexport.Target{{

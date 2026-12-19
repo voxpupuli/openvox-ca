@@ -245,7 +245,7 @@ local filesystem under cadir, never in a storage backend.`,
 // A helper rather than two pairs of defers at the call site, because the order
 // inside it is load-bearing and a defer pair gets it backwards: two defers run
 // LIFO and would release the lock before closing the backend. Why that ordering
-// matters, and why openvox-ca reaches it by a different route, is stated once on
+// matters, and why vx-cadno reaches it by a different route, is stated once on
 // StorageService.AcquireInstanceLock. Both routes are covered by specs that
 // assert the order rather than trusting it.
 //

@@ -246,7 +246,7 @@ var _ = Describe("newClient's report of the OpenBao environment", func() {
 	})
 
 	// BAO_AGENT_ADDR is the address variable that does win: NewClient sends
-	// every request to AgentAddress when it is set, and openvox-ca only sets
+	// every request to AgentAddress when it is set, and vx-cadno only sets
 	// Address.
 	It("warns that BAO_AGENT_ADDR overrides openbao.addr", func() {
 		GinkgoT().Setenv("BAO_AGENT_ADDR", "https://agent.invalid:8100")
@@ -358,7 +358,7 @@ var _ = Describe("newClient's report of the OpenBao environment", func() {
 			GinkgoT().Setenv(keyVar, keyValue)
 		}
 
-		DescribeTable("warns, and presents that certificate, when openvox-ca configures no TLS files",
+		DescribeTable("warns, and presents that certificate, when vx-cadno configures no TLS files",
 			func(bytesForm bool) {
 				setClientCert(bytesForm)
 				client := build()
@@ -385,7 +385,7 @@ var _ = Describe("newClient's report of the OpenBao environment", func() {
 			Entry("as PEM bytes", true),
 		)
 
-		DescribeTable("reports it as superseded, and presents openvox-ca's instead, when openbao.tls_cert_file and tls_key_file are set",
+		DescribeTable("reports it as superseded, and presents vx-cadno's instead, when openbao.tls_cert_file and tls_key_file are set",
 			func(bytesForm bool) {
 				setClientCert(bytesForm)
 				cfg.TLSCertFile, cfg.TLSKeyFile = writeKeyPair()
@@ -428,10 +428,10 @@ var _ = Describe("newClient's report of the OpenBao environment", func() {
 		Entry("BAO_DISABLE_REDIRECTS=false stays quiet", "BAO_DISABLE_REDIRECTS", "false", false),
 	)
 
-	// The variables with no openvox-ca equivalent each warn on their own;
+	// The variables with no vx-cadno equivalent each warn on their own;
 	// the troubleshooting entry in docs/openbao-transit.md sends operators
 	// looking for these lines.
-	DescribeTable("a variable with no openvox-ca equivalent warns",
+	DescribeTable("a variable with no vx-cadno equivalent warns",
 		func(name, value string) {
 			GinkgoT().Setenv(name, value)
 			build()

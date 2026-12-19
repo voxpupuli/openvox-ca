@@ -439,7 +439,7 @@ var _ = Describe("The CA's own serving certificate", func() {
 
 		It("carries clientAuth by default, which is what makes it an admin credential", func() {
 			// The opposite of the least-privilege instinct, and deliberate: one
-			// host running openvox-ca and OpenVox Server on a shared serving
+			// host running vx-cadno and OpenVox Server on a shared serving
 			// certificate is a normal deployment. Asserted so that narrowing
 			// the default becomes a decision somebody has to make here.
 			sc, err := provision(filesEntry())

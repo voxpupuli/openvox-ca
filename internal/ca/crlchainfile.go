@@ -34,13 +34,13 @@ import (
 //
 // Whatever the file contains wins for non-self issuers, so the configuration is
 // declarative: an operator refreshes the file by whatever mechanism they
-// already have — a mounted Secret, a sidecar, a CronJob — and openvox-ca picks
+// already have — a mounted Secret, a sidecar, a CronJob — and vx-cadno picks
 // it up. Returning nil when no file is configured makes the whole feature a
 // no-op for a self-signed root.
 //
 // SECURITY: every CRL is signature-verified against a certificate in the stored
 // CA bundle before it is accepted, and discarded with a warning otherwise.
-// openvox-ca serves this content verbatim to every agent, so an unverified file
+// vx-cadno serves this content verbatim to every agent, so an unverified file
 // would be a way to inject arbitrary bytes into every agent's CRL store.
 //
 // Whether the check can succeed for a given CRL depends on the stored bundle

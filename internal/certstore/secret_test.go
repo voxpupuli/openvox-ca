@@ -356,7 +356,7 @@ var _ = Describe("SecretStore", func() {
 		// The second half of the ownership test, which the specs above leave to
 		// prose. A managedFields entry under one of our manager names but a
 		// non-Apply operation is somebody running `kubectl --field-manager`,
-		// not this CA writing -- so it must not count as ours. Without this the
+		// not vx-cadno writing -- so it must not count as ours. Without this the
 		// Operation clause can be deleted and every other spec stays green,
 		// because they discriminate on the manager name alone. Both names,
 		// because the legacy one is a separate arm of the same test (#738).

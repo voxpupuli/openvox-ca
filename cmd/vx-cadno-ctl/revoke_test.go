@@ -51,7 +51,7 @@ var _ = Describe("revoke subcommand", func() {
 		// real (the others stop at --help, which returns before it). Without
 		// both guards the resolver would fall back to the host's own
 		// /etc/vx-cadno/ctl.yaml and to any VX_CADNO_CTL_* in the
-		// environment — on a machine that actually runs openvox-ca, a
+		// environment — on a machine that actually runs vx-cadno, a
 		// client_cert with no client_key there would fail every spec here for
 		// reasons that have nothing to do with revoke.
 		clearCtlEnv()
