@@ -37,7 +37,7 @@ var _ = Describe("StorageService SubjectForSerial", func() {
 	)
 
 	BeforeEach(func() {
-		tmpDir, err := os.MkdirTemp("", "openvox-ca-subjectforserial-test")
+		tmpDir, err := os.MkdirTemp("", "vx-cadno-subjectforserial-test")
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { Expect(os.RemoveAll(tmpDir)).To(Succeed()) })
 

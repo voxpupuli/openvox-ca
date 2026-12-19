@@ -993,14 +993,14 @@ var _ = Describe("the environments the launcher builds", func() {
 		"PATH=/usr/bin",
 		"NOTIFY_SOCKET=/run/systemd/notify",
 		"WATCHDOG_USEC=30000000",
-		"VX_CADNO_CADIR=/var/lib/openvox-ca",
+		"VX_CADNO_CADIR=/var/lib/vx-cadno",
 	}
 
 	It("withholds the notification socket from the signer, and nothing else", func() {
 		Expect(signerEnv(base)).To(Equal([]string{
 			"PATH=/usr/bin",
 			"WATCHDOG_USEC=30000000",
-			"VX_CADNO_CADIR=/var/lib/openvox-ca",
+			"VX_CADNO_CADIR=/var/lib/vx-cadno",
 		}))
 	})
 
@@ -1013,7 +1013,7 @@ var _ = Describe("the environments the launcher builds", func() {
 		Expect(daemonEnv(parent)).To(Equal([]string{
 			"PATH=/usr/bin",
 			"WATCHDOG_USEC=30000000",
-			"VX_CADNO_CADIR=/var/lib/openvox-ca",
+			"VX_CADNO_CADIR=/var/lib/vx-cadno",
 		}))
 	})
 
@@ -1138,7 +1138,7 @@ var _ = Describe("the environment runLauncher hands each child", func() {
 			ca.DefaultPassphraseEnvVar+"=default-secret",
 			"BAO_TOKEN=bao-token",
 			"VAULT_ADDR=https://openbao.example.com:8200",
-			"VX_CADNO_CADIR=/var/lib/openvox-ca",
+			"VX_CADNO_CADIR=/var/lib/vx-cadno",
 			// Stale values the launcher must replace for the frontend and
 			// withhold from the signer.
 			launcherPIDEnv+"=1",
@@ -1170,7 +1170,7 @@ var _ = Describe("the environment runLauncher hands each child", func() {
 			"the signer child never reported its environment; launcher output:\n%s", &out)
 
 		frontend := readEnv("frontend")
-		Expect(frontend).To(ContainElements("VX_CADNO_ROLE=frontend", "VX_CADNO_CADIR=/var/lib/openvox-ca"))
+		Expect(frontend).To(ContainElements("VX_CADNO_ROLE=frontend", "VX_CADNO_CADIR=/var/lib/vx-cadno"))
 		Expect(frontend).NotTo(ContainElement(HavePrefix(ca.DefaultPassphraseEnvVar + "=")))
 		Expect(frontend).NotTo(ContainElement(HavePrefix("BAO_")))
 		Expect(frontend).NotTo(ContainElement(HavePrefix("VAULT_")))

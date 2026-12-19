@@ -305,7 +305,7 @@ var _ = Describe("SecretStore", func() {
 					return true, nil, apierrors.NewForbidden(
 						corev1.Resource("secrets"), name,
 						errors.New(`secrets "`+name+`" is forbidden: User `+
-							`"system:serviceaccount:openvox:openvox-ca" cannot patch `+
+							`"system:serviceaccount:openvox:vx-cadno" cannot patch `+
 							`resource "secrets" in API group "" in the namespace "`+ns+`"`))
 				})
 

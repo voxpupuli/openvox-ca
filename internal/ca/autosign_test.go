@@ -61,7 +61,7 @@ var _ = Describe("CheckAutosign", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-autosign-check-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-autosign-check-test")
 		Expect(err).NotTo(HaveOccurred())
 		csrPEM, csr = buildCSR("test-node.example.com")
 	})

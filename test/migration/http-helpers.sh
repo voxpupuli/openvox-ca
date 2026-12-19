@@ -194,7 +194,7 @@ http_get() {
 #
 # ONLY for pre-flight checks against the old Puppet Server, which is fixture
 # rather than the behaviour under test.  Never use it for an assertion about
-# openvox-ca's own conduct: retrying there would convert exactly the
+# vx-cadno's own conduct: retrying there would convert exactly the
 # intermittent fault worth reporting into a green run, which is the failure
 # mode this whole change exists to prevent.
 #

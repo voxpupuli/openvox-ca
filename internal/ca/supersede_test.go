@@ -122,7 +122,7 @@ var _ = Describe("Delayed supersession", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-supersede-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-supersede-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)

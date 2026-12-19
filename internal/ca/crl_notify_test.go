@@ -44,7 +44,7 @@ var _ = Describe("CA CRL update notifications", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-crl-notify-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-crl-notify-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)

@@ -44,7 +44,7 @@ var _ = Describe("CA RevokeSerial", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-revokeserial-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-revokeserial-test")
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { Expect(os.RemoveAll(tmpDir)).To(Succeed()) })
 

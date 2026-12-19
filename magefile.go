@@ -1637,7 +1637,7 @@ func verifyBackendAliasesIn(script, spec []byte) error {
 	m := shellBackendAliasesRE.FindSubmatch(script)
 	if m == nil {
 		return fmt.Errorf("%s no longer sets FILESYSTEM_BACKEND_ALIASES=\"...\", so the spellings "+
-			"provisioning accepts can no longer be compared with the ones openvox-ca accepts",
+			"provisioning accepts can no longer be compared with the ones vx-cadno accepts",
 			firstBootScriptPath)
 	}
 	shell := map[string]bool{}
@@ -1681,16 +1681,16 @@ func verifyBackendAliasesIn(script, spec []byte) error {
 	slices.Sort(extra)
 
 	if len(missing) > 0 {
-		return fmt.Errorf("openvox-ca accepts %v as the filesystem backend but %s does not, so a host "+
-			"configured that way is a filesystem deployment to the server and a hard refusal to "+
+		return fmt.Errorf("vx-cadno accepts %v as the filesystem backend but %s does not, so a host "+
+			"configured that way is a filesystem deployment to vx-cadno and a hard refusal to "+
 			"provisioning -- and because the oneshot is RequiredBy=vx-cadno.service, the service "+
 			"will not start either. Add them to FILESYSTEM_BACKEND_ALIASES",
 			missing, firstBootScriptPath)
 	}
 	if len(extra) > 0 {
-		return fmt.Errorf("%s accepts %v as the filesystem backend but openvox-ca (%s "+
+		return fmt.Errorf("%s accepts %v as the filesystem backend but vx-cadno (%s "+
 			"ParseBackendKind) does not, so provisioning would bootstrap a filesystem CA for a "+
-			"backend the server will not read it from. Remove them from "+
+			"backend vx-cadno will not read it from. Remove them from "+
 			"FILESYSTEM_BACKEND_ALIASES", firstBootScriptPath, extra, storageSpecPath)
 	}
 	return nil
@@ -1778,14 +1778,14 @@ func verifyChartBackendAliasesIn(tpl, spec []byte) error {
 	for _, kind := range slices.Sorted(maps.Keys(goKinds)) {
 		for _, a := range slices.Sorted(maps.Keys(goKinds[kind])) {
 			if !chartKinds[kind][a] {
-				problems = append(problems, fmt.Sprintf("%q is %s to openvox-ca but unknown to the chart", a, kind))
+				problems = append(problems, fmt.Sprintf("%q is %s to vx-cadno but unknown to the chart", a, kind))
 			}
 		}
 	}
 	for _, kind := range slices.Sorted(maps.Keys(chartKinds)) {
 		for _, a := range slices.Sorted(maps.Keys(chartKinds[kind])) {
 			if !goKinds[kind][a] {
-				problems = append(problems, fmt.Sprintf("%q is %s to the chart but not to openvox-ca", a, kind))
+				problems = append(problems, fmt.Sprintf("%q is %s to the chart but not to vx-cadno", a, kind))
 			}
 		}
 	}
@@ -3455,7 +3455,7 @@ func buildDistVariant(distDir, ver string, v distVariantSpec) (string, error) {
 	bins := distBinaries()
 	archive := filepath.Join(distDir, distArchiveName(ver, v.name))
 
-	tmpDir, err := os.MkdirTemp("", "openvox-ca-dist-*")
+	tmpDir, err := os.MkdirTemp("", "vx-cadno-dist-*")
 	if err != nil {
 		return "", err
 	}
@@ -3814,7 +3814,7 @@ func buildVariantPackages(distDir, ver string, v distVariantSpec) ([]string, err
 			filepath.Base(archive), distDir, v.name)
 	}
 
-	stage, err := os.MkdirTemp("", "openvox-ca-pkg-*")
+	stage, err := os.MkdirTemp("", "vx-cadno-pkg-*")
 	if err != nil {
 		return nil, err
 	}
@@ -10139,7 +10139,7 @@ func (Test) Migration() error {
 	fmt.Println("Tearing down migration stack...")
 	_ = runCompose(nil, "-f", "test/compose-migration.yml", "down", "--volumes")
 
-	// The round trip builds the same openvox-ca-integ:latest image itself
+	// The round trip builds the same vx-cadno-integ:latest image itself
 	// (cached after the build above), so it does not depend on this target
 	// having run; it stops and starts its two services itself and tears its
 	// stack down.
@@ -10329,7 +10329,7 @@ func (Test) BackendsOpenBao() error {
 	// name) rather than a fixed, predictable path in a shared /tmp: on a shared
 	// or self-hosted runner a pre-planted symlink at a known path could
 	// otherwise redirect this write.
-	secretIDDir, err := os.MkdirTemp("", "openvox-ca-openbao-test")
+	secretIDDir, err := os.MkdirTemp("", "vx-cadno-openbao-test")
 	if err != nil {
 		return fmt.Errorf("creating secret_id temp dir: %w", err)
 	}
@@ -11324,7 +11324,7 @@ func (Dev) VulncheckSince(base string) error {
 // against accepted.
 func vulncheckSince(headDir, logDir, base, hostOS, hostArch string, accepted []vulncheckAcceptance) error {
 	return vulncheckDrive(logDir, hostOS, hostArch, accepted, func(out io.Writer) (*vulncheckBase, func(), error) {
-		dir, err := os.MkdirTemp("", "openvox-ca-vulncheck-base-")
+		dir, err := os.MkdirTemp("", "vx-cadno-vulncheck-base-")
 		if err != nil {
 			return nil, nil, err
 		}
@@ -11822,7 +11822,7 @@ func (Dev) Container() error {
 // -- types and helpers --------------------------------------------------------─
 
 type ContainerConfig struct {
-	Image  string `env:"IMAGE_NAME" envDefault:"openvox-ca-go:latest"`
+	Image  string `env:"IMAGE_NAME" envDefault:"vx-cadno-go:latest"`
 	Binary string `env:"BINARY_PATH" envDefault:"./bin/vx-cadno"`
 }
 

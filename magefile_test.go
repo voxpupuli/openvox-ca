@@ -2795,26 +2795,27 @@ var _ = Describe("verifyBackendAliases", func() {
 	})
 
 	// The direction that actually happened: the shell list was narrower, so a
-	// host the server considers a filesystem deployment would not start.
-	It("refuses a spelling the server accepts and provisioning does not", func() {
+	// host vx-cadno considers a filesystem deployment would not start.
+	It("refuses a spelling vx-cadno accepts and provisioning does not", func() {
 		err := verifyBackendAliasesIn(
 			[]byte("FILESYSTEM_BACKEND_ALIASES=\"filesystem file fs disk\"\n"), []byte(goodGo))
 		Expect(err).To(MatchError(And(
-			ContainSubstring("local"),
+			ContainSubstring("vx-cadno accepts [local] as the filesystem backend"),
 			ContainSubstring("RequiredBy=vx-cadno.service"),
 			ContainSubstring(firstBootScriptPath),
 		)))
 	})
 
 	// And the other direction, which is the more dangerous one: provisioning
-	// would bootstrap a filesystem CA for a backend the server reads elsewhere.
-	It("refuses a spelling provisioning accepts and the server does not", func() {
+	// would bootstrap a filesystem CA for a backend vx-cadno reads elsewhere.
+	It("refuses a spelling provisioning accepts and vx-cadno does not", func() {
 		err := verifyBackendAliasesIn(
 			[]byte("FILESYSTEM_BACKEND_ALIASES=\"filesystem file fs disk local etcd\"\n"),
 			[]byte(goodGo))
 		Expect(err).To(MatchError(And(
 			ContainSubstring("etcd"),
-			ContainSubstring("the server will not read it from"),
+			ContainSubstring("but vx-cadno ("),
+			ContainSubstring("vx-cadno will not read it from"),
 			ContainSubstring(storageSpecPath),
 		)))
 	})
@@ -2825,6 +2826,7 @@ var _ = Describe("verifyBackendAliases", func() {
 		err := verifyBackendAliasesIn([]byte("ALIASES=$(compute)\n"), []byte(goodGo))
 		Expect(err).To(MatchError(And(
 			ContainSubstring("no longer sets FILESYSTEM_BACKEND_ALIASES"),
+			ContainSubstring("the ones vx-cadno accepts"),
 			ContainSubstring(firstBootScriptPath),
 		)))
 	})
@@ -2906,7 +2908,7 @@ var _ = Describe("verifyChartBackendAliases", func() {
 				"{{- $_ := set $kinds \"sqlite\" (list \"sqlite\") -}}\n"),
 			[]byte(goodGo))
 		Expect(err).To(MatchError(And(
-			ContainSubstring(`"sqlite3" is sqlite to openvox-ca but unknown to the chart`),
+			ContainSubstring(`"sqlite3" is sqlite to vx-cadno but unknown to the chart`),
 			ContainSubstring("fails open"),
 		)))
 	})
@@ -2916,7 +2918,7 @@ var _ = Describe("verifyChartBackendAliases", func() {
 			tpl("{{- $_ := set $kinds \"filesystem\" (list \"\" \"filesystem\" \"fs\" \"disk\") -}}\n"+
 				"{{- $_ := set $kinds \"sqlite\" (list \"sqlite\" \"sqlite3\") -}}\n"),
 			[]byte(goodGo))
-		Expect(err).To(MatchError(ContainSubstring(`"disk" is filesystem to the chart but not to openvox-ca`)))
+		Expect(err).To(MatchError(ContainSubstring(`"disk" is filesystem to the chart but not to vx-cadno`)))
 	})
 
 	// Same spelling, wrong kind: both sets hold it, so only a per-kind
@@ -2927,8 +2929,8 @@ var _ = Describe("verifyChartBackendAliases", func() {
 				"{{- $_ := set $kinds \"sqlite\" (list \"sqlite\") -}}\n"),
 			[]byte(goodGo))
 		Expect(err).To(MatchError(And(
-			ContainSubstring(`"sqlite3" is sqlite to openvox-ca but unknown to the chart`),
-			ContainSubstring(`"sqlite3" is filesystem to the chart but not to openvox-ca`),
+			ContainSubstring(`"sqlite3" is sqlite to vx-cadno but unknown to the chart`),
+			ContainSubstring(`"sqlite3" is filesystem to the chart but not to vx-cadno`),
 		)))
 	})
 
@@ -11440,7 +11442,7 @@ var _ = Describe("postinstall's ownership and permission hardening", func() {
 	// makes find fail, and the root must then be left rather than taken.
 	It("leaves the ssl root alone when it cannot tell who owns what is in it", func() {
 		Expect(os.MkdirAll(filepath.Join(sslDir, "certs"), 0o755)).To(Succeed())
-		sslOwner = "openvox-ca-no-such-account"
+		sslOwner = "vx-cadno-no-such-account"
 
 		r, calls := run("configure")
 		Expect(r.ok).To(BeTrue(), "an unanswerable check must not fail the install: %s", r.output)

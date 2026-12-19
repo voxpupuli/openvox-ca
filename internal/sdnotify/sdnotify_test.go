@@ -472,7 +472,7 @@ var _ = Describe("Notifier", func() {
 				Skip("the abstract socket namespace is Linux-only")
 			}
 
-			name := "@openvox-ca-sdnotify-test-" + strconv.Itoa(os.Getpid())
+			name := "@vx-cadno-sdnotify-test-" + strconv.Itoa(os.Getpid())
 			conn, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: name, Net: "unixgram"})
 			Expect(err).NotTo(HaveOccurred())
 			DeferCleanup(func() { Expect(conn.Close()).To(Succeed()) })

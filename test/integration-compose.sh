@@ -1,8 +1,8 @@
 #!/bin/bash
-# Multi-host integration tests for openvox-ca.
+# Multi-host integration tests for vx-cadno.
 #
 # Designed to run inside the test-runner container launched by test/compose.yml.
-# The openvox-ca server is reachable at $CA_URL (default: http://openvox-ca:8140).
+# The vx-cadno server is reachable at $CA_URL (default: http://vx-cadno:8140).
 # The test-runner is a *separate container*, demonstrating true cross-host
 # communication over the compose network.
 #
@@ -13,7 +13,7 @@
 #   podman-compose -f test/compose.yml up --exit-code-from test-runner
 #
 # Environment variables:
-#   CA_URL    Base URL of the CA  (default: http://openvox-ca:8140)
+#   CA_URL    Base URL of the CA  (default: http://vx-cadno:8140)
 #   DO_LOAD   Run concurrency/load tests (default: false)
 #
 # Output: TAP format.  Exit 0 when all pass, exit 1 if any fail.
@@ -32,10 +32,10 @@ set -uo pipefail
 require_fixture_commands || exit 1
 
 # -- Configuration ------------------------------------------------------------
-CA_URL="${CA_URL:-http://openvox-ca:8140}"
+CA_URL="${CA_URL:-http://vx-cadno:8140}"
 DO_LOAD="${DO_LOAD:-false}"
 
-WORK_DIR=$(mktemp -d /tmp/openvox-ca-compose-integ.XXXXXX)
+WORK_DIR=$(mktemp -d /tmp/vx-cadno-compose-integ.XXXXXX)
 RUN_ID=$(date +%s%N | tail -c 8)   # 8-char unique suffix
 
 # vx-cadno-ctl shorthand: all HTTP subcommands get the server URL
@@ -121,7 +121,7 @@ trap cleanup EXIT
 # ═════════════════════════════════════════════════════════════════════════════
 # Preflight -- CA reachable from this (separate) container
 # ═════════════════════════════════════════════════════════════════════════════
-printf '# openvox-ca integration tests (multi-host via compose)\n'
+printf '# vx-cadno integration tests (multi-host via compose)\n'
 printf '# CA URL: %s   (resolved across compose network)\n' "$CA_URL"
 # $HOSTNAME rather than $(hostname): bash sets it, so the banner costs no
 # external command. `hostname` is not installed in this image and never was --
@@ -140,7 +140,7 @@ _keygen
 # ═════════════════════════════════════════════════════════════════════════════
 # Group 1 -- Endpoint smoke tests (cross-host)
 # ═════════════════════════════════════════════════════════════════════════════
-printf '\n# Group 1 -- Endpoint smoke tests (test-runner -> openvox-ca network)\n'
+printf '\n# Group 1 -- Endpoint smoke tests (test-runner -> vx-cadno network)\n'
 
 assert_http 200 "GET /healthz/live returns 200" \
     "${CA_URL}/healthz/live"
@@ -1061,8 +1061,8 @@ _ocsp_bad=$(curl -s -o /dev/null -w '%{http_code}' \
 
 # ═════════════════════════════════════════════════════════════════════════════
 # Group 16 -- Autosign modes (true, file glob, executable plugin)
-#   Starts short-lived local openvox-ca instances on port 8141 inside this
-#   container.  The shared openvox-ca service (port 8140) is untouched.
+#   Starts short-lived local vx-cadno instances on port 8141 inside this
+#   container.  The shared vx-cadno service (port 8140) is untouched.
 #   Each sub-test boots a fresh CA, exercises one autosign config, then stops.
 # ═════════════════════════════════════════════════════════════════════════════
 printf '\n# Group 16 -- Autosign modes (true, file, executable)\n'
@@ -1361,8 +1361,8 @@ vx-cadno-ctl --config="$_CTL_CFG" list >/dev/null 2>&1 \
 # ═════════════════════════════════════════════════════════════════════════════
 # Group 18 -- pp_cli_auth mTLS authorization
 #
-#   Starts short-lived local openvox-ca instances on port 8142 inside this
-#   container.  The shared openvox-ca service (port 8140) is untouched.
+#   Starts short-lived local vx-cadno instances on port 8142 inside this
+#   container.  The shared vx-cadno service (port 8140) is untouched.
 #
 #   Setup: bootstrap the CA, then mint the admin client cert carrying the
 #   pp_cli_auth OID (1.3.6.1.4.1.34380.1.3.39) offline with `vx-cadno
@@ -1863,7 +1863,7 @@ echo "$_ro_out" | grep -qiE 'permission|denied|read.only|mkdir|failed' \
 # ═════════════════════════════════════════════════════════════════════════════
 # Group 20 -- Migration from Puppet Server CA (lightweight / synthetic)
 #
-# Simulates migrating an existing Puppet-style CA directory into openvox-ca
+# Simulates migrating an existing Puppet-style CA directory into vx-cadno
 # using `vx-cadno-ctl import`, then verifies the migrated CA can sign new
 # certs, serve existing ones, and revoke certificates.
 #
@@ -1938,7 +1938,7 @@ openssl x509 -req \
     && pass "Migration: pre-existing node cert created with openssl" \
     || fail "Migration: pre-existing node cert created with openssl"
 
-# --- 19b: Import the old CA into a new openvox-ca directory ---
+# --- 19b: Import the old CA into a new vx-cadno directory ---
 _mig_import_args=(vx-cadno-ctl import
     --cadir       "$_MIG_DIR"
     --cert-bundle "$_MIG_OLD/ca_crt.pem"
@@ -1964,9 +1964,9 @@ _mig_import_out=$("${_mig_import_args[@]}" 2>&1) && _mig_import_rc=$? || _mig_im
 mkdir -p "$_MIG_DIR/signed"
 cp "$_MIG_OLD/${_MIG_EXISTING}.pem" "$_MIG_DIR/signed/${_MIG_EXISTING}.pem"
 
-# Write the cert's inventory line in the form an earlier openvox-ca wrote:
+# Write the cert's inventory line in the form an earlier vx-cadno wrote:
 # bare-hex SERIAL NOT_BEFORE NOT_AFTER /SUBJECT, not OpenVox Server's 0x and
-# /CN= form. Deliberately: a cadir an earlier openvox-ca left must keep
+# /CN= form. Deliberately: a cadir an earlier vx-cadno left must keep
 # working, and this is that form's coverage here. (The migration guide copies
 # OpenVox Server's inventory instead; test/migration/migration-test.sh covers
 # that.) Dates must be in Go's 2006-01-02T15:04:05UTC format (no spaces).
@@ -1982,7 +1982,7 @@ echo "$_mig_serial $_mig_nb $_mig_na /${_MIG_EXISTING}" >> "$_MIG_DIR/inventory.
     && pass "Migration: pre-existing cert copied to signed/" \
     || fail "Migration: pre-existing cert copied to signed/"
 
-# --- 19d: Start openvox-ca with the migrated directory ---
+# --- 19d: Start vx-cadno with the migrated directory ---
 vx-cadno --cadir "$_MIG_DIR" \
     --host 127.0.0.1 --port "$_MIG_PORT" \
     --no-tls-required \
@@ -2099,7 +2099,7 @@ rm -rf "$_MIG_DIR" "$_MIG_OLD"
 # ═════════════════════════════════════════════════════════════════════════════
 # Group 21 -- POST /certificate_renewal (mTLS)
 #
-#   Starts a short-lived local openvox-ca on port 8145.
+#   Starts a short-lived local vx-cadno on port 8145.
 #   Phase 1 (loopback HTTP, autosign=true): bootstrap CA, generate a TLS
 #   server cert, a node client cert, and a second node cert for CN-mismatch
 #   testing.

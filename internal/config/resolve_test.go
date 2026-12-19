@@ -76,7 +76,7 @@ var _ = Describe("ResolveConfigFile", func() {
 
 	It("falls back to the default path when it exists on disk", func() {
 		dir := GinkgoT().TempDir()
-		defaultPath := filepath.Join(dir, "openvox-ca.yaml")
+		defaultPath := filepath.Join(dir, "vx-cadno.yaml")
 		Expect(os.WriteFile(defaultPath, []byte("---\n"), 0o600)).To(Succeed())
 
 		got := config.ResolveConfigFile("", envVar, defaultPath)
@@ -103,7 +103,7 @@ var _ = Describe("ResolveConfigFile", func() {
 	Context("when the default path cannot be stat'ed for a reason other than its absence", func() {
 		It("returns it when a component of it is not a directory", func() {
 			dir := GinkgoT().TempDir()
-			notADir := filepath.Join(dir, "openvox-ca")
+			notADir := filepath.Join(dir, "vx-cadno")
 			Expect(os.WriteFile(notADir, []byte("not a directory\n"), 0o600)).To(Succeed())
 			defaultPath := filepath.Join(notADir, "config.yaml")
 
@@ -158,7 +158,7 @@ var _ = Describe("ResolveConfigFile", func() {
 
 	It("prefers the env var over an existing default file", func() {
 		dir := GinkgoT().TempDir()
-		defaultPath := filepath.Join(dir, "openvox-ca.yaml")
+		defaultPath := filepath.Join(dir, "vx-cadno.yaml")
 		Expect(os.WriteFile(defaultPath, []byte("---\n"), 0o600)).To(Succeed())
 		Expect(os.Setenv(envVar, "/from/env.yaml")).To(Succeed())
 
@@ -176,7 +176,7 @@ func untraversableDefault() string {
 	if os.Geteuid() == 0 {
 		Skip("root can search a directory whatever its mode")
 	}
-	dir := filepath.Join(GinkgoT().TempDir(), "openvox-ca")
+	dir := filepath.Join(GinkgoT().TempDir(), "vx-cadno")
 	Expect(os.Mkdir(dir, 0o700)).To(Succeed())
 	defaultPath := filepath.Join(dir, "config.yaml")
 	Expect(os.WriteFile(defaultPath, []byte("---\n"), 0o600)).To(Succeed())

@@ -64,7 +64,7 @@ var _ = Describe("issuance rejects a provider-side key rotation", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-keyrotation-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-keyrotation-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -134,7 +134,7 @@ var _ = Describe("issuance rejects a provider-side key rotation (ECDSA CA)", fun
 		keyPEM, crtPEM, crlPEM, err := testutil.GenerateTestCAECDSA()
 		Expect(err).NotTo(HaveOccurred())
 
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-keyrotation-ecdsa-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-keyrotation-ecdsa-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)

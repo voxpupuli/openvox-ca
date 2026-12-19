@@ -1,5 +1,5 @@
 #!/bin/bash
-# Two-phase entrypoint for openvox-ca when its storage backend is Redis/Valkey.
+# Two-phase entrypoint for vx-cadno when its storage backend is Redis/Valkey.
 #
 # Differs from ca-entrypoint.sh in two ways:
 #   1. Waits for the Redis service before starting the CA, so Phase 1 does
@@ -10,7 +10,7 @@
 #      blob lives in Redis, not on disk).
 #
 # Phase 1: Start CA on loopback (plain HTTP) to bootstrap a TLS cert for the
-#           "openvox-ca" service hostname. Storage backend = Redis.
+#           "vx-cadno" service hostname. Storage backend = Redis.
 # Phase 2: Restart CA on all interfaces with TLS using the generated cert.
 
 set -euo pipefail
@@ -19,8 +19,8 @@ CA_DIR=/data
 # Each replica gets its own service-cert subject so they can be addressed
 # individually for direct-replica tests, while sharing the same CA identity
 # (CA cert/key) via the shared Redis backend. VX_CADNO_HOSTNAME defaults to
-# "openvox-ca" for the single-replica case.
-HOSTNAME_FOR_TLS="${VX_CADNO_HOSTNAME:-openvox-ca}"
+# "vx-cadno" for the single-replica case.
+HOSTNAME_FOR_TLS="${VX_CADNO_HOSTNAME:-vx-cadno}"
 DNS_ALT_NAMES="${VX_CADNO_DNS_ALT_NAMES:-${HOSTNAME_FOR_TLS},localhost}"
 TLS_CERT="${CA_DIR}/signed/${HOSTNAME_FOR_TLS}.pem"
 TLS_KEY="${CA_DIR}/private/${HOSTNAME_FOR_TLS}_key.pem"
@@ -111,7 +111,7 @@ if ! curl -sf http://127.0.0.1:8140/puppet-ca/v1/certificate/ca > /dev/null 2>&1
 fi
 echo "Loopback CA is ready."
 
-# Generate an RSA key + certificate for the "openvox-ca" service hostname.
+# Generate an RSA key + certificate for the "vx-cadno" service hostname.
 # Unlike the filesystem-backend entrypoint, we capture the certificate from
 # vx-cadno-ctl's stdout: with the Redis backend the cert is stored in Redis,
 # not under <cadir>/signed/. The private key is still written locally to

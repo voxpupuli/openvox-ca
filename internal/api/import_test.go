@@ -87,7 +87,7 @@ var _ = Describe("PUT /certificate/{subject} (import)", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-import-api-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-import-api-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store := storage.New(tmpDir)
@@ -254,7 +254,7 @@ var _ = Describe("PUT /certificate/{subject} (import)", func() {
 	})
 
 	It("returns 503 when the CA has not been initialised", func() {
-		rawDir, err := os.MkdirTemp("", "openvox-ca-import-uninit-api-test")
+		rawDir, err := os.MkdirTemp("", "vx-cadno-import-uninit-api-test")
 		Expect(err).NotTo(HaveOccurred())
 		defer os.RemoveAll(rawDir)
 		rawStore := storage.New(rawDir)

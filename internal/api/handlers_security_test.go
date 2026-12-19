@@ -65,7 +65,7 @@ var _ = Describe("API security hardening", func() {
 			// Build a CA whose signed-cert listing is guaranteed to fail with a
 			// path-bearing error: the "signed" entry is a regular file, so
 			// os.ReadDir returns a *PathError containing the temp directory path.
-			tmpDir, err := os.MkdirTemp("", "openvox-ca-leak-test")
+			tmpDir, err := os.MkdirTemp("", "vx-cadno-leak-test")
 			Expect(err).NotTo(HaveOccurred())
 			defer os.RemoveAll(tmpDir)
 
@@ -135,7 +135,7 @@ var _ = Describe("API security hardening", func() {
 		var leakMux http.Handler
 
 		BeforeEach(func() {
-			tmpDir, err := os.MkdirTemp("", "openvox-ca-bodycap-test")
+			tmpDir, err := os.MkdirTemp("", "vx-cadno-bodycap-test")
 			Expect(err).NotTo(HaveOccurred())
 			DeferCleanup(func() { os.RemoveAll(tmpDir) })
 

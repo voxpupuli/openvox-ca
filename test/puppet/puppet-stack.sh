@@ -1,5 +1,5 @@
 #!/bin/bash
-# Integration tests for the openvox-ca Puppet stack.
+# Integration tests for the vx-cadno Puppet stack.
 #
 # Validates the full OpenVox 8 stack: Go CA (TLS) → OpenVox Server →
 # OpenVoxDB, testing catalog application, PuppetDB reporting, and exported
@@ -92,7 +92,7 @@ done
 # Use compose exec so container name resolution works regardless of whether
 # the tool uses underscore (podman-compose/v1) or dash (docker compose v2)
 # naming conventions.  -T disables TTY allocation so these work in CI.
-exec_ca()       { "${_COMPOSE[@]}" exec -T openvox-ca     "$@"; }
+exec_ca()       { "${_COMPOSE[@]}" exec -T vx-cadno     "$@"; }
 exec_master()   { "${_COMPOSE[@]}" exec -T puppet-master "$@"; }
 exec_master_i() { "${_COMPOSE[@]}" exec -T puppet-master "$@"; }
 exec_client()   { "${_COMPOSE[@]}" exec -T puppet-client "$@"; }
@@ -121,7 +121,7 @@ ca_admin_put() {   # subject json-body
         --key    /etc/puppetlabs/puppet/ssl/private_keys/puppet-master.pem \
         -X PUT -H "Content-Type: application/json" \
         -d "$body" \
-        "https://openvox-ca:8140/puppet-ca/v1/certificate_status/${subject}" \
+        "https://vx-cadno:8140/puppet-ca/v1/certificate_status/${subject}" \
         2>/dev/null || true
 }
 
@@ -130,7 +130,7 @@ refresh_master_crl() {
     local _crl
     _crl=$(exec_master curl -sf \
         --cacert /etc/puppetlabs/puppet/ssl/ca/ca_crt.pem \
-        "https://openvox-ca:8140/puppet-ca/v1/certificate_revocation_list/ca" \
+        "https://vx-cadno:8140/puppet-ca/v1/certificate_revocation_list/ca" \
         2>/dev/null) || return 1
     printf '%s\n' "$_crl" | exec_master_i \
         sh -c 'cat > /etc/puppetlabs/puppet/ssl/ca/ca_crl.pem'
@@ -143,7 +143,7 @@ clean_client_cert() {
         --cacert /etc/puppetlabs/puppet/ssl/ca/ca_crt.pem \
         --cert   /etc/puppetlabs/puppet/ssl/certs/puppet-master.pem \
         --key    /etc/puppetlabs/puppet/ssl/private_keys/puppet-master.pem \
-        "https://openvox-ca:8140/puppet-ca/v1/certificate_status/client.puppet.localdomain" \
+        "https://vx-cadno:8140/puppet-ca/v1/certificate_status/client.puppet.localdomain" \
         2>/dev/null | \
         python3 -c "import sys,json; print(json.load(sys.stdin).get('state',''))" \
         2>/dev/null || true)
@@ -158,7 +158,7 @@ clean_client_cert() {
             --cert   /etc/puppetlabs/puppet/ssl/certs/puppet-master.pem \
             --key    /etc/puppetlabs/puppet/ssl/private_keys/puppet-master.pem \
             -X DELETE \
-            "https://openvox-ca:8140/puppet-ca/v1/certificate_status/client.puppet.localdomain" \
+            "https://vx-cadno:8140/puppet-ca/v1/certificate_status/client.puppet.localdomain" \
             2>/dev/null || true)
         # The agent run that follows depends on this: a subject left holding
         # anything refuses the agent's CSR, which would surface only as a
@@ -186,7 +186,7 @@ run_agent() {
         puppet agent --test \
         "${_PUPPET_DIRS[@]}" \
         --server    puppet-master \
-        --ca_server openvox-ca \
+        --ca_server vx-cadno \
         --ca_port   8140 \
         "$@" 2>&1
 }
@@ -200,7 +200,7 @@ run_master_agent() {
         puppet agent --test \
         --confdir   /etc/puppetlabs/puppet \
         --server    puppet-master \
-        --ca_server openvox-ca \
+        --ca_server vx-cadno \
         --ca_port   8140 \
         --certname  puppet-master \
         "$@" 2>&1
@@ -238,7 +238,7 @@ dump_logs() {  # service-name
 # deliberately absent: its entrypoint is `tail -f /dev/null` and the agent runs
 # through exec_client, so its container log holds nothing to dump -- the
 # agent's own output is captured by the caller instead.
-FAILURE_LOG_SERVICES=(openvox-ca puppet-master openvoxdb postgres)
+FAILURE_LOG_SERVICES=(vx-cadno puppet-master openvoxdb postgres)
 
 dump_failure_logs() {  # [service-already-dumped]
     local _skip="${1:-}" _svc
@@ -312,7 +312,7 @@ if $DO_UP; then
         printf '.'; sleep 3
     done
     if $_ca_ready; then printf ' OK\n'; else
-        abort_not_ready "Go CA (openvox-ca)" openvox-ca
+        abort_not_ready "Go CA (vx-cadno)" vx-cadno
     fi
 
     # OpenVox Server (JVM + JRuby) can take 5-7 minutes on first start.
@@ -482,7 +482,7 @@ _status_body=$(exec_master curl -s \
     --cacert /etc/puppetlabs/puppet/ssl/ca/ca_crt.pem \
     --cert   /etc/puppetlabs/puppet/ssl/certs/puppet-master.pem \
     --key    /etc/puppetlabs/puppet/ssl/private_keys/puppet-master.pem \
-    "https://openvox-ca:8140/puppet-ca/v1/certificate_status/${_INTEG_HOST}" \
+    "https://vx-cadno:8140/puppet-ca/v1/certificate_status/${_INTEG_HOST}" \
     2>/dev/null) || true
 grep -qF '"state":"signed"' <<< "$_status_body" \
     && pass "Autosigned cert status is 'signed' (admin mTLS)" \
@@ -492,7 +492,7 @@ _missing_st=$(exec_master curl -s -o /dev/null -w '%{http_code}' \
     --cacert /etc/puppetlabs/puppet/ssl/ca/ca_crt.pem \
     --cert   /etc/puppetlabs/puppet/ssl/certs/puppet-master.pem \
     --key    /etc/puppetlabs/puppet/ssl/private_keys/puppet-master.pem \
-    "https://openvox-ca:8140/puppet-ca/v1/certificate_status/nonexistent" \
+    "https://vx-cadno:8140/puppet-ca/v1/certificate_status/nonexistent" \
     2>/dev/null) || true
 [ "$_missing_st" = "404" ] \
     && pass "Nonexistent cert status returns 404 (admin mTLS)" \
@@ -505,7 +505,7 @@ _revoke_st=$(exec_master curl -s -o /dev/null -w '%{http_code}' \
     --key    /etc/puppetlabs/puppet/ssl/private_keys/puppet-master.pem \
     -X PUT -H "Content-Type: application/json" \
     -d '{"desired_state":"revoked"}' \
-    "https://openvox-ca:8140/puppet-ca/v1/certificate_status/${_INTEG_HOST}" \
+    "https://vx-cadno:8140/puppet-ca/v1/certificate_status/${_INTEG_HOST}" \
     2>/dev/null) || true
 [[ "$_revoke_st" =~ ^2 ]] \
     && pass "Cert revocation returns 2xx" \
@@ -534,7 +534,7 @@ _srv_file_admin_st=$(exec_master curl -s -o /dev/null -w '%{http_code}' \
     --cacert /etc/puppetlabs/puppet/ssl/ca/ca_crt.pem \
     --cert   /etc/puppetlabs/puppet/ssl/certs/puppet-master.pem \
     --key    /etc/puppetlabs/puppet/ssl/private_keys/puppet-master.pem \
-    "https://openvox-ca:8140/puppet-ca/v1/certificate_statuses/any" \
+    "https://vx-cadno:8140/puppet-ca/v1/certificate_statuses/any" \
     2>/dev/null) || true
 [[ "$_srv_file_admin_st" =~ ^2 ]] \
     && pass "Admin endpoint accessible via puppet-server-file CN" \
@@ -552,7 +552,7 @@ exec_master bash -c "
         --cert   /etc/puppetlabs/puppet/ssl/certs/puppet-master.pem \
         --key    /etc/puppetlabs/puppet/ssl/private_keys/puppet-master.pem \
         -X POST \
-        'https://openvox-ca:8140/puppet-ca/v1/generate/${_probe_cn}')
+        'https://vx-cadno:8140/puppet-ca/v1/generate/${_probe_cn}')
     printf '%s' \"\$_json\" | python3 -c '
 import sys, json
 d = json.load(sys.stdin)
@@ -567,7 +567,7 @@ if [ "$_probe_gen_ok" -eq 0 ]; then
         --cacert /etc/puppetlabs/puppet/ssl/ca/ca_crt.pem \
         --cert   /tmp/probe.crt \
         --key    /tmp/probe.key \
-        "https://openvox-ca:8140/puppet-ca/v1/certificate_statuses/any" \
+        "https://vx-cadno:8140/puppet-ca/v1/certificate_statuses/any" \
         2>/dev/null) || true
     [ "$_probe_st" = "403" ] \
         && pass "Non-listed CN rejected for admin endpoint (403)" \
@@ -580,7 +580,7 @@ if [ "$_probe_gen_ok" -eq 0 ]; then
         --key    /etc/puppetlabs/puppet/ssl/private_keys/puppet-master.pem \
         -X PUT -H "Content-Type: application/json" \
         -d '{"desired_state":"revoked"}' \
-        "https://openvox-ca:8140/puppet-ca/v1/certificate_status/${_probe_cn}" \
+        "https://vx-cadno:8140/puppet-ca/v1/certificate_status/${_probe_cn}" \
         2>/dev/null || true
     exec_master rm -f /tmp/probe.key /tmp/probe.crt 2>/dev/null || true
 else
@@ -657,7 +657,7 @@ grep -qF "client.puppet.localdomain" <<< "$_client_managed" \
 # identity and key possession, and expect the SAME key reissued with a fresh
 # serial and validity. `puppet ssl renew_cert` drives exactly that code path
 # deterministically (see lib/puppet/application/ssl.rb in the openvox repo),
-# so this exercises the real agent binary against openvox-ca's AutoRenew
+# so this exercises the real agent binary against vx-cadno's AutoRenew
 # (internal/ca/signing.go), not just a Go-mocked TLS certificate.
 # ═════════════════════════════════════════════════════════════════════════
 printf '\n# Group 3b -- Certificate auto-renewal (real agent, no CSR)\n'
@@ -671,7 +671,7 @@ RENEW_EXIT=0
 RENEW_OUT=$(exec_client \
     puppet ssl renew_cert \
     "${_PUPPET_DIRS[@]}" \
-    --ca_server openvox-ca \
+    --ca_server vx-cadno \
     --ca_port   8140 \
     --certname  client.puppet.localdomain \
     2>&1) || RENEW_EXIT=$?
@@ -849,7 +849,7 @@ _revoke_client=$(ca_admin_put "client.puppet.localdomain" '{"desired_state":"rev
 # Verify the CRL now contains the revoked cert.
 _crl_text=$(exec_master curl -sf \
     --cacert /etc/puppetlabs/puppet/ssl/ca/ca_crt.pem \
-    "https://openvox-ca:8140/puppet-ca/v1/certificate_revocation_list/ca" \
+    "https://vx-cadno:8140/puppet-ca/v1/certificate_revocation_list/ca" \
     2>/dev/null | openssl crl -text -noout 2>/dev/null) || true
 grep -qi "Revoked Certificates" <<< "$_crl_text" \
     && pass "CRL contains 'Revoked Certificates' section after client revocation" \
@@ -908,7 +908,7 @@ _plant_pending=$(exec_master curl -s -o /dev/null -w '%{http_code}' \
     --cacert /etc/puppetlabs/puppet/ssl/ca/ca_crt.pem \
     --cert   /etc/puppetlabs/puppet/ssl/certs/puppet-master.pem \
     --key    /etc/puppetlabs/puppet/ssl/private_keys/puppet-master.pem \
-    "https://openvox-ca:8140/puppet-ca/v1/certificate_request/${_WAIT_CN}" \
+    "https://vx-cadno:8140/puppet-ca/v1/certificate_request/${_WAIT_CN}" \
     2>/dev/null || true)
 [ "$_plant_pending" = "200" ] \
     && pass "Planted CSR stays pending after the autosign refusal" \
@@ -931,7 +931,7 @@ _reject_st=$(exec_master curl -s -o /dev/null -w '%{http_code}' \
     --cert   /etc/puppetlabs/puppet/ssl/certs/puppet-master.pem \
     --key    /etc/puppetlabs/puppet/ssl/private_keys/puppet-master.pem \
     -X DELETE \
-    "https://openvox-ca:8140/puppet-ca/v1/certificate_request/${_WAIT_CN}" \
+    "https://vx-cadno:8140/puppet-ca/v1/certificate_request/${_WAIT_CN}" \
     2>/dev/null || true)
 [ "$_reject_st" = "204" ] \
     && pass "Rejecting the planted CSR returns 204" \
@@ -1013,7 +1013,7 @@ for _td_host in "${_INTEG_HOST:-}"; do
         --cacert /etc/puppetlabs/puppet/ssl/ca/ca_crt.pem \
         --cert   /etc/puppetlabs/puppet/ssl/certs/puppet-master.pem \
         --key    /etc/puppetlabs/puppet/ssl/private_keys/puppet-master.pem \
-        "https://openvox-ca:8140/puppet-ca/v1/certificate_status/${_td_host}" \
+        "https://vx-cadno:8140/puppet-ca/v1/certificate_status/${_td_host}" \
         2>/dev/null | \
         python3 -c "import sys,json; print(json.load(sys.stdin).get('state',''))" \
         2>/dev/null || true)

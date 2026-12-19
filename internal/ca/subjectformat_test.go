@@ -90,7 +90,7 @@ var _ = Describe("Certnames ending in '.' or '-'", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-subjectformat-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-subjectformat-test")
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(os.RemoveAll, tmpDir)
 

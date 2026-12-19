@@ -125,7 +125,7 @@ var _ = Describe("OCSP HTTP Handler", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-ocsp-api-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-ocsp-api-test")
 		Expect(err).NotTo(HaveOccurred())
 		myCA, mux = setupOCSPServer(tmpDir)
 	})

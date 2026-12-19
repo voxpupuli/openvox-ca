@@ -48,7 +48,7 @@ var _ = Describe("PUT certificate_status_by_serial", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-revokeserial-api-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-revokeserial-api-test")
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { Expect(os.RemoveAll(tmpDir)).To(Succeed()) })
 

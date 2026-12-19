@@ -100,7 +100,7 @@ var _ = Describe("A filesystem inventory written by OpenVox Server", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-ovs-inventory-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-ovs-inventory-test")
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { Expect(os.RemoveAll(tmpDir)).To(Succeed()) })
 

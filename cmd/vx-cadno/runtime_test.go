@@ -69,7 +69,7 @@ var _ = Describe("resolveRuntime", func() {
 		cfg := &serverConfig{CADir: GinkgoT().TempDir()}
 		cfg.CAKeyProvider = "openbao"
 		cfg.OpenBao.Addr = "http://127.0.0.1:1"
-		cfg.OpenBao.KeyName = "openvox-ca"
+		cfg.OpenBao.KeyName = "vx-cadno"
 		cfg.OpenBao.AuthMethod = "token"
 		Expect(cfg.UsesOpenBao()).To(BeTrue())
 
@@ -129,7 +129,7 @@ var _ = Describe("resolveRuntime's key-provider branch", func() {
 		cfg := &serverConfig{CADir: GinkgoT().TempDir()}
 		cfg.CAKeyProvider = "openbao"
 		cfg.OpenBao.Addr = "http://127.0.0.1:1"
-		cfg.OpenBao.KeyName = "openvox-ca"
+		cfg.OpenBao.KeyName = "vx-cadno"
 		cfg.OpenBao.AuthMethod = "token"
 		return cfg
 	}
@@ -282,7 +282,7 @@ var _ = Describe("resolveRuntimeForRole", func() {
 		cfg := &serverConfig{CADir: GinkgoT().TempDir()}
 		cfg.CAKeyProvider = "openbao"
 		cfg.OpenBao.Addr = "http://127.0.0.1:1"
-		cfg.OpenBao.KeyName = "openvox-ca"
+		cfg.OpenBao.KeyName = "vx-cadno"
 		cfg.OpenBao.AuthMethod = "token"
 		return cfg
 	}

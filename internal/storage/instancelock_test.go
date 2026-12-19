@@ -352,7 +352,7 @@ var _ = Describe("Store instance lock", func() {
 			DeferCleanup(func() { _ = ul.Unlock() })
 
 			path := filepath.Join(cadir, fsLockDir, fileLockFileName(instanceLockName))
-			hostile := "openvox-ca (pid 1)\x1b[2J\x1b[1;31m ALL CERTIFICATES REVOKED\x00\x07" +
+			hostile := "vx-cadno (pid 1)\x1b[2J\x1b[1;31m ALL CERTIFICATES REVOKED\x00\x07" +
 				"\u202e detrever setacifitrec lla \u2066spoofed\u2069\u200b" +
 				"\nnot-the-current-holder (pid 2)\n"
 			Expect(os.WriteFile(path, []byte(hostile), FilePermPrivate)).To(Succeed())

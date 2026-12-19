@@ -38,7 +38,7 @@ fetch_timeout_sec: 30
 http_config:
   tls_config:
     ca_file: /run/secrets/openbao-ca/ca.crt
-`), &c, "openvox-ca")).To(Succeed())
+`), &c, "vx-cadno")).To(Succeed())
 		Expect(c.URLs).To(HaveLen(3))
 		Expect(c.HTTPConfig.TLSConfig.CAFile).To(Equal("/run/secrets/openbao-ca/ca.crt"))
 		Expect(c.Validate()).To(Succeed())
