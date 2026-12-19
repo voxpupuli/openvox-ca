@@ -26,7 +26,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // newRebuildInventoryHMACCmd builds the "rebuild-inventory-hmac" subcommand,

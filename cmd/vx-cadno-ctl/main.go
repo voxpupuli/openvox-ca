@@ -15,7 +15,7 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-// vx-cadno-ctl is an operator management CLI for the openvox-ca server.
+// vx-cadno-ctl is an operator management CLI for vx-cadno.
 //
 // Usage:
 //
@@ -43,10 +43,10 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/cliusage"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
-	"github.com/voxpupuli/openvox-ca/internal/version"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/cliusage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/version"
 )
 
 // ---------- global state (set by persistent flags / config) ----------
@@ -341,7 +341,7 @@ func quoteNames(names []string) string {
 //
 // It asks rather than reading it off the 409 that prompted the question. Puppet
 // Server answers a revocation 409 for this case alone, so puppetserver ca maps
-// every 409 to 24; openvox-ca answers 409 as well when the stored CRL was not
+// every 409 to 24; vx-cadno answers 409 as well when the stored CRL was not
 // signed by its CA certificate, and there no revocation can be recorded at all.
 // Telling the two apart by the body would bind the CLI to the server's wording.
 // Anything short of a clean "requested" -- a failed request, another state, a

@@ -24,7 +24,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/httpserver"
+	"github.com/voxpupuli/vx-cadno/internal/httpserver"
 )
 
 var _ = Describe("New", func() {

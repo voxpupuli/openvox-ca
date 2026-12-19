@@ -29,9 +29,9 @@ import (
 	. "github.com/onsi/gomega"
 	xocsp "golang.org/x/crypto/ocsp"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // ocspStatusFor asks c's responder about cert and returns the parsed status.
@@ -73,7 +73,7 @@ var _ = Describe("SyncSerialIndex", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-serialsync-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-serialsync-test")
 		Expect(err).NotTo(HaveOccurred())
 		signer = setupOCSPCA(tmpDir)
 		// Attached before anything is signed, so its index is built from an

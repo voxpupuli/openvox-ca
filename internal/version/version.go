@@ -15,7 +15,7 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-// Package version is the single source of truth for the openvox-ca release
+// Package version is the single source of truth for the vx-cadno release
 // version. Release artefact names embed the Version constant, both binaries
 // report it via --version, and the Release workflow refuses to publish a tag
 // whose version does not match it — so cutting release vX.Y.Z requires first

@@ -11,7 +11,7 @@
 #
 # The `mage test:backendsRedisGo` target automates the up / test / down cycle.
 
-name: openvox-ca-backends-redis-go
+name: vx-cadno-backends-redis-go
 
 services:
   redis:

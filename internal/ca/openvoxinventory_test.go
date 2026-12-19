@@ -36,8 +36,8 @@ import (
 	. "github.com/onsi/gomega"
 	xocsp "golang.org/x/crypto/ocsp"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // These specs start the CA on a filesystem inventory that OpenVox Server
@@ -100,7 +100,7 @@ var _ = Describe("A filesystem inventory written by OpenVox Server", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-ovs-inventory-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-ovs-inventory-test")
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { Expect(os.RemoveAll(tmpDir)).To(Succeed()) })
 

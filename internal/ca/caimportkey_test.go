@@ -29,9 +29,9 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // The CA key ImportCAWithOptions writes (#516): encrypted when asked, or when
@@ -148,7 +148,7 @@ var _ = Describe("ImportCAWithOptions: the CA key at rest", func() {
 			revoked, err := x509.ParseCertificate(block.Bytes)
 			Expect(err).NotTo(HaveOccurred())
 
-			// openvox-ca issues random serials and never advances this file,
+			// vx-cadno issues random serials and never advances this file,
 			// so it would still hold the 0001 import writes; a value import
 			// could only keep by leaving it alone is what makes the check bite.
 			Expect(store.WriteSerial(ctx, "00FF")).To(Succeed())

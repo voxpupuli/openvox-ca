@@ -175,7 +175,7 @@ var _ = Describe("PruneInventory", func() {
 					Skip("blob-fallback path only")
 				}
 				// A filesystem inventory is shared with OpenVox Server, so it
-				// holds lines in OpenVox Server's format beside openvox-ca's,
+				// holds lines in OpenVox Server's format beside vx-cadno's,
 				// including OpenVox Server's own CA certificate, whose subject
 				// has spaces in it. Re-rendering a survivor through the
 				// canonical line truncated that subject to "/CN=Puppet", and a

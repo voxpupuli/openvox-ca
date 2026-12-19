@@ -32,8 +32,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // The CA enforces the same key-strength policy on client-submitted CSRs that
@@ -68,7 +68,7 @@ var _ = Describe("Client CSR key-strength policy", func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-keystrength-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-keystrength-test")
 		Expect(err).NotTo(HaveOccurred())
 		store = storage.New(tmpDir)
 	})

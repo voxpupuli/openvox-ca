@@ -25,8 +25,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/config"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // sharedStorageKeys are the StorageConfig keys every backend reads. Anything
@@ -100,7 +100,7 @@ func isShared(key string) bool {
 // whose cadir is not persistent that is an empty store, which serves an empty
 // CRL, so clients checking it accept revoked certificates.
 var _ = Describe("StorageConfig.ToBackendSpec on the filesystem backend", func() {
-	const localDir = "/var/lib/openvox-ca"
+	const localDir = "/var/lib/vx-cadno"
 
 	// The entries below are derived from StorageConfig, and so is the code
 	// under test, so this pins what the derivation has to find. A refusal

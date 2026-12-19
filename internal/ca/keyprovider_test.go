@@ -38,8 +38,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // fakeKeyProvider is a minimal in-memory ca.KeyProvider stand-in, exercising
@@ -123,7 +123,7 @@ var _ = Describe("KeyProvider integration", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-keyprovider-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-keyprovider-test")
 		Expect(err).NotTo(HaveOccurred())
 		store = storage.New(tmpDir)
 		Expect(store.EnsureDirs(context.Background())).To(Succeed())
@@ -206,7 +206,7 @@ var _ = Describe("KeyProvider integration", func() {
 
 		// A fresh, empty store (storage wiped/restored) against the same,
 		// still-keyed provider.
-		wipedDir, err := os.MkdirTemp("", "openvox-ca-keyprovider-wiped")
+		wipedDir, err := os.MkdirTemp("", "vx-cadno-keyprovider-wiped")
 		Expect(err).NotTo(HaveOccurred())
 		defer os.RemoveAll(wipedDir)
 		wipedStore := storage.New(wipedDir)
@@ -494,7 +494,7 @@ var _ = Describe("BuildCSR and LoadOrCreateCAKey against a key provider", func()
 })
 
 // signAsSubCA has a self-signed root sign csr as an intermediate, returning the
-// bundle in the order openvox-ca stores it: this CA first, root last.
+// bundle in the order vx-cadno stores it: this CA first, root last.
 func signAsSubCA(csr *x509.CertificateRequest) []byte {
 	GinkgoHelper()
 	rootKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

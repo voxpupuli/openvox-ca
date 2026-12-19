@@ -53,7 +53,7 @@ func redisAddrFromEnv() string {
 // stomp on each other. Registers a cleanup that FLUSHDBs the prefix.
 func newIntegrationBackend(prefixSuffix string) *RedisBackend {
 	addr := redisAddrFromEnv()
-	prefix := fmt.Sprintf("openvox-ca-test:%s:%d", prefixSuffix, time.Now().UnixNano())
+	prefix := fmt.Sprintf("vx-cadno-test:%s:%d", prefixSuffix, time.Now().UnixNano())
 	cfg := RedisConfig{
 		Addrs:     []string{addr},
 		KeyPrefix: prefix,
@@ -123,7 +123,7 @@ var _ = Describe("RedisIntegrationListGlobPrefix", func() {
 		addr := redisAddrFromEnv()
 		cli := redis.NewClient(&redis.Options{Addr: addr})
 		DeferCleanup(cli.Close)
-		expectListScansOnlyItsOwnPrefix(cli, fmt.Sprintf("openvox-ca-test:glob:%d:", time.Now().UnixNano()))
+		expectListScansOnlyItsOwnPrefix(cli, fmt.Sprintf("vx-cadno-test:glob:%d:", time.Now().UnixNano()))
 	})
 })
 

@@ -48,7 +48,7 @@ import (
 	dto "github.com/prometheus/client_model/go"
 	"github.com/prometheus/common/expfmt"
 
-	"github.com/voxpupuli/openvox-ca/internal/audit"
+	"github.com/voxpupuli/vx-cadno/internal/audit"
 )
 
 // InheritedFD is the file descriptor number used to pass the socketpair

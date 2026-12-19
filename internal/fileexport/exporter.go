@@ -28,8 +28,8 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/voxpupuli/openvox-ca/internal/k8sexport/exportconfig"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/k8sexport/exportconfig"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // MaterialSource provides the current CA certificate and CRL in PEM form. It is

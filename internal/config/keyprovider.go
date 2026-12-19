@@ -20,10 +20,10 @@ package config
 import (
 	"fmt"
 
-	"github.com/voxpupuli/openvox-ca/internal/signer/openbao"
+	"github.com/voxpupuli/vx-cadno/internal/signer/openbao"
 )
 
-// CAKeyProviderConfig is the CA-key-custody portion of a openvox-ca
+// CAKeyProviderConfig is the CA-key-custody portion of a vx-cadno
 // configuration. It lives in the shared config package (alongside
 // StorageConfig) so a future operator-CLI command can embed it and interpret
 // the same YAML keys/flags as the server; today it is consumed only by the
@@ -53,7 +53,7 @@ type OpenBaoConfig struct {
 	TLSCertFile  string `yaml:"tls_cert_file"`
 	TLSKeyFile   string `yaml:"tls_key_file"`
 
-	// AuthMethod selects how openvox-ca authenticates to OpenBao:
+	// AuthMethod selects how vx-cadno authenticates to OpenBao:
 	// "approle", "token", or "kubernetes".
 	AuthMethod string `yaml:"auth_method"`
 

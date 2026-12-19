@@ -22,8 +22,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // sharedStorageBackend reports whether name is a backend more than one CA

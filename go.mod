@@ -1,4 +1,4 @@
-module github.com/voxpupuli/openvox-ca
+module github.com/voxpupuli/vx-cadno
 
 go 1.27.5
 

@@ -44,10 +44,10 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/api"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/api"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 var (
@@ -72,7 +72,7 @@ var _ = Describe("API Workflow", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-api-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-api-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store := storage.New(tmpDir)
@@ -845,7 +845,7 @@ var _ = Describe("API Workflow", func() {
 			csrPEM, err := testutil.GenerateCSR(subject)
 			Expect(err).NotTo(HaveOccurred())
 
-			faultDir, err := os.MkdirTemp("", "openvox-ca-api-delete-fault")
+			faultDir, err := os.MkdirTemp("", "vx-cadno-api-delete-fault")
 			Expect(err).NotTo(HaveOccurred())
 			defer os.RemoveAll(faultDir)
 
@@ -892,7 +892,7 @@ var _ = Describe("API Workflow", func() {
 			csrPEM, err := testutil.GenerateCSR(subject)
 			Expect(err).NotTo(HaveOccurred())
 
-			faultDir, err := os.MkdirTemp("", "openvox-ca-api-delete-fault-log")
+			faultDir, err := os.MkdirTemp("", "vx-cadno-api-delete-fault-log")
 			Expect(err).NotTo(HaveOccurred())
 			defer os.RemoveAll(faultDir)
 
@@ -1347,7 +1347,7 @@ var _ = Describe("API Workflow", func() {
 
 		It("keys the CA certificate and CRL by CN, as OpenVox Server does", func() {
 			// The other specs here read OpenVox Server's store. This one reads
-			// a CA openvox-ca bootstrapped itself, with one certificate and one
+			// a CA vx-cadno bootstrapped itself, with one certificate and one
 			// CRL, which is how most stores will look.
 			rr := httptest.NewRecorder()
 			mux.ServeHTTP(rr, httptest.NewRequest("GET", "/expirations", nil))
@@ -1364,7 +1364,7 @@ var _ = Describe("API Workflow", func() {
 			// Construct a fresh server whose CA has no cert loaded. Without
 			// the readiness guard, the handler would dereference a nil
 			// CACert and panic the entire process.
-			emptyDir, err := os.MkdirTemp("", "openvox-ca-not-ready-test")
+			emptyDir, err := os.MkdirTemp("", "vx-cadno-not-ready-test")
 			Expect(err).NotTo(HaveOccurred())
 			defer os.RemoveAll(emptyDir)
 
@@ -1378,6 +1378,7 @@ var _ = Describe("API Workflow", func() {
 			rr := httptest.NewRecorder()
 			Expect(func() { emptyMux.ServeHTTP(rr, req) }).NotTo(Panic())
 			Expect(rr.Code).To(Equal(http.StatusServiceUnavailable))
+			Expect(rr.Body.String()).To(Equal("vx-cadno not ready\n"))
 		})
 	})
 
@@ -3078,6 +3079,7 @@ var _ = Describe("API Workflow", func() {
 				rr := httptest.NewRecorder()
 				bareMux.ServeHTTP(rr, req)
 				Expect(rr.Code).To(Equal(http.StatusServiceUnavailable))
+				Expect(rr.Body.String()).To(Equal("vx-cadno not ready\n"))
 			})
 
 			It("answers 503 rather than 500 for a CSR-based renewal", func() {
@@ -3088,6 +3090,7 @@ var _ = Describe("API Workflow", func() {
 				rr := httptest.NewRecorder()
 				bareMux.ServeHTTP(rr, req)
 				Expect(rr.Code).To(Equal(http.StatusServiceUnavailable))
+				Expect(rr.Body.String()).To(Equal("vx-cadno not ready\n"))
 			})
 		})
 

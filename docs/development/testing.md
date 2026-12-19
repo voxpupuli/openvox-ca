@@ -119,7 +119,14 @@ mage test:bench
 mage test:puppet
 ```
 
-`test:integCompose` and `test:loadCompose` use `test/compose.yml`, the canonical integration test suite. It runs two containers on an isolated network (openvox-ca + test-runner) and exercises the full API in TAP format across 21 test groups:
+Each compose file under `test/` names its own project: `vx-cadno-` and then
+the suite, as in `vx-cadno-puppet`. Before v1.0.0-beta2 the prefix was
+`openvox-ca-`, so a stack or volume a run left behind under that prefix is one
+no target will now tear down. List any with
+`docker compose ls --all` and remove each once with
+`docker compose -p <name> down --volumes` (podman compose takes the same).
+
+`test:integCompose` and `test:loadCompose` use `test/compose.yml`, the canonical integration test suite. It runs two containers on an isolated network (vx-cadno + test-runner) and exercises the full API in TAP format across 21 test groups:
 
 | Group | Coverage |
 | --- | --- |
@@ -147,7 +154,7 @@ mage test:puppet
 
 `test:bench` uses `test/compose-bench.yml` (autosign=true, k6 load runner).
 
-`test:puppet` uses `test/compose-puppet.yml`, a five-service stack that validates end-to-end catalog compilation, PuppetDB reporting, exported resources, CRL revocation, and an agent waiting through a duplicate-request refusal (`400`) until its subject is free, using a real OpenVox 8 agent and WEBrick puppet master. The CA runs with genuine TLS (a cert with CN=openvox-ca signed by the CA itself); all inter-service traffic verifies it.
+`test:puppet` uses `test/compose-puppet.yml`, a five-service stack that validates end-to-end catalog compilation, PuppetDB reporting, exported resources, CRL revocation, and an agent waiting through a duplicate-request refusal (`400`) until its subject is free, using a real OpenVox 8 agent and WEBrick puppet master. The CA runs with genuine TLS (a cert with CN=vx-cadno signed by the CA itself); all inter-service traffic verifies it.
 
 `test:migration` uses `test/compose-migration.yml`, which starts a real OpenVox Server (the pinned `ghcr.io/openvoxproject/openvoxserver` image the compose file names) to create a genuine Puppet CA, then imports its CA material into vx-cadno using `vx-cadno-ctl import` and verifies the full migration path: old certs are fetchable, new certs can be signed, migrated certs can be revoked and cleaned.
 
@@ -222,7 +229,7 @@ target. Both match their rows here — raced and unraced respectively.
 | `mage test:backendsMySQL` | yes | **yes** | — |
 | `mage test:backendsRedisGo` | yes | **yes** | — |
 | `mage test:backendsOpenBao` | yes | no | exercises `internal/signer/openbao`, not storage locking |
-| `mage test:magefile` | yes | no | exercises the magefile's own build logic; no concurrency to watch |
+| `mage test:magefile` | yes | no | exercises the magefile's own build logic, and the cross-page documentation checks; no concurrency to watch |
 | `mage test:backendsRedis` | **no** | n/a | bash TAP suite; there is no `go test` to add the flag to |
 
 The raced ones are raced for the reason `test:unit` is: what they assert about
@@ -501,7 +508,7 @@ message rather than just the non-zero exit.
 #    services' healthcheck and would stall the leg before the preflight runs.
 #    -- expect "Bail out! ... # absent from PATH: python3", before test 1 runs.
 sed 's/ openssl python3 sed/ openssl sed/' test/Dockerfile.run > /tmp/mut && \
-    docker build -f /tmp/mut -t openvox-ca-integ:latest . && \
+    docker build -f /tmp/mut -t vx-cadno-integ:latest . && \
     docker compose -f test/compose.yml up --exit-code-from test-runner
 
 # 2. The contract's size check. Delete any entry from FIXTURE_COMMANDS without
@@ -576,7 +583,7 @@ it failed. First its **first start attempt**, headed with what you are
 looking at:
 
 ```
-# ---- first 4 of 244 log lines from openvox-ca (start attempt 1 of 81) ----
+# ---- first 4 of 244 log lines from vx-cadno (start attempt 1 of 81) ----
 ```
 
 Then a tail of the newest lines beneath it. A service under
@@ -614,7 +621,7 @@ immediately.
 Both harnesses dump through one shared helper, `test/failure-log.sh`, which
 takes the compose command as an argument rather than reading either one's
 `_COMPOSE` array. `test/roundtrip/roundtrip.sh` uses it too, for its `ovs` and
-`ovca` services. That suite stops and starts both on purpose, once per phase,
+`vxcadno` services. That suite stops and starts both on purpose, once per phase,
 so there "start attempt" counts phases rather than failed retries: the first
 attempt is a healthy phase-1 or phase-2 boot, and the failure is in the tail. `mage test:failureLogHelpers` is its regression suite: it
 needs bash and no container runtime, runs on the host in under a second, and

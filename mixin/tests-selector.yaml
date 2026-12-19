@@ -1,0 +1,44 @@
+# promtool rule tests for the mixin rendered with a vxCadnoSelector of its
+# own, the override mixin/README.md shows: job="pki/vx-cadno".
+#
+# Run with `mage test:mixin` from the repository root, which renders the mixin
+# with `_config+:: { vxCadnoSelector: 'job="pki/vx-cadno"' }` (see
+# mixinRenderings in magefile.go) to the path below and runs these cases
+# against it, beside tests.yaml's default rendering.
+#
+# The default rendering selects job="vx-cadno", so every case there carries
+# that job label, and a description that names the program and then the job
+# reads "vx-cadno (vx-cadno)": a rule that printed the program's name in place
+# of the label would pass it. Here the two differ. The case below pins that
+# what an alert says about the job is read from the series. That the override
+# reaches every rule, the ones no case here names included, mage test:mixin
+# checks separately (mixinSelectorProblems in magefile.go).
+
+rule_files:
+  # Relative to this file; written by mage test:mixin.
+  - ../.test-output/mixin-alerts-selector.yaml
+
+evaluation_interval: 1m
+
+tests:
+
+  # The job the operator's selector names is the one the alert reports, and
+  # a series under the default job, which that selector no longer matches,
+  # is not counted: its thirty would fire on its own if it were.
+  - interval: 1m
+    name: destructive operations are judged under the configured selector, and name its job
+    input_series:
+      - series: 'vx_cadno_destructive_operations_total{job="pki/vx-cadno",instance="ca-1:9140",operation="revoke"}'
+        values: "0x10 26+0x30"
+      - series: 'vx_cadno_destructive_operations_total{job="vx-cadno",instance="ca-2:9140",operation="revoke"}'
+        values: "0x10 30+0x30"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: VxCadnoDestructiveOperationsHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: pki/vx-cadno
+            exp_annotations:
+              summary: "Many certificates are being revoked or cleaned."
+              description: "vx-cadno (pki/vx-cadno) revoked or cleaned 26 subjects in the last 5m (vx_cadno_destructive_operations_total). That is a compromised administrator credential or an operational mistake. The \"High rate of destructive operations detected\" warnings in the vx-cadno log name the client; see docs/ca-key-security.md."

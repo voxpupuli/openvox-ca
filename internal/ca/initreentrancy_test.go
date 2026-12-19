@@ -31,7 +31,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // reentrantInitBackend wraps a filesystem backend over an already-bootstrapped
@@ -169,7 +169,7 @@ var _ = Describe("CA.Init and the bootstrap lock", func() {
 	}
 
 	// The regression spec for
-	// https://github.com/voxpupuli/openvox-ca/issues/201. Init's slow path
+	// https://github.com/voxpupuli/vx-cadno/issues/201. Init's slow path
 	// called finishLoadExisting from *inside* the bootstrap critical section,
 	// and finishLoadExisting seeded through the variant that acquires bootstrap
 	// again. WithLock is not reentrant at any tier, and the per-name sync.Mutex

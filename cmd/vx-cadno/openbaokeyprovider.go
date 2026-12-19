@@ -23,8 +23,8 @@ import (
 	"log/slog"
 
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/signer/openbao"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/signer/openbao"
 )
 
 // newOpenBaoKeyProvider builds an OpenBao Transit-backed ca.KeyProvider from

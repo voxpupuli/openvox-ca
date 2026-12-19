@@ -521,7 +521,7 @@ var _ = Describe("Dev.VulncheckSince", func() {
 				Expect(string(md)).To(ContainSubstring("| the magefile | 1 | 0 | 1 | 1 | 0 |\n"))
 				Expect(string(md)).To(ContainSubstring("### Fails: reachable and not accepted\n\n- the magefile: " +
 					"[GO-2099-0001](https://pkg.go.dev/vuln/GO-2099-0001) in `example.com/vuln@v1.2.3`, fixed in `v1.2.4`: " +
-					"`magefile.go:49:2: openvox-ca.init calls deb.init, which calls pkg.Reader.Read`\n"))
+					"`magefile.go:49:2: vx-cadno.init calls deb.init, which calls pkg.Reader.Read`\n"))
 				Expect(string(md)).To(ContainSubstring("### Also reachable on the base (warning; does not fail)\n\n- the magefile: [GO-2099-0002]"))
 				Expect(string(md)).To(ContainSubstring("### Reachable on the base, and no longer here\n\n- the magefile: [GO-2099-0003]"))
 			})

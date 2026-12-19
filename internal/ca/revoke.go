@@ -29,7 +29,7 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // Revoke serialises on the per-subject lock and then the cluster-wide "crl"

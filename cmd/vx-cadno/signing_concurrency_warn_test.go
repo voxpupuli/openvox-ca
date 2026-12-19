@@ -24,7 +24,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/config"
 )
 
 // The whole value of this warning is that it fires on exactly one combination

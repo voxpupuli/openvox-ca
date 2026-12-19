@@ -1,16 +1,16 @@
 #!/bin/bash
-# Round-trip test: one cadir handed between OpenVox Server and openvox-ca.
+# Round-trip test: one cadir handed between OpenVox Server and vx-cadno.
 #
 # The filesystem backend's promise (docs/storage-backends.md, "Sharing the
 # cadir with OpenVox Server") is that the same directory works with either CA
 # as it stands. This drives that on ONE directory, four times over:
 #
 #   1. OpenVox Server creates the CA, issues, and revokes.
-#   2. openvox-ca starts on it with no import, issues, and revokes and cleans
+#   2. vx-cadno starts on it with no import, issues, and revokes and cleans
 #      by name certificates OpenVox Server issued.
 #   3. OpenVox Server starts on the untouched directory, sees all of that, and
-#      revokes and cleans by name certificates openvox-ca issued.
-#   4. openvox-ca refuses to start until rebuild-inventory-hmac has run -- the
+#      revokes and cleans by name certificates vx-cadno issued.
+#   4. vx-cadno refuses to start until rebuild-inventory-hmac has run -- the
 #      one documented preparation step -- then issues, and revokes and cleans
 #      by name certificates OpenVox Server issued in phase 3.
 #
@@ -19,9 +19,9 @@
 # next, in OpenVox Server's line format throughout.
 #
 # Runs on the host and reaches into the two services with `compose exec`,
-# because the hand-over -- one CA stopping, the other starting on what it left
+# because the hand-over -- one stopping, the other starting on what it left
 # -- is the thing under test, and a container cannot do that to its peers.
-# Run from the project root (`mage test:migration` does). It builds the ovca
+# Run from the project root (`mage test:migration` does). It builds the vxcadno
 # image itself, from whatever is in bin/, so run `mage build:all` first when
 # invoking it directly. The inventory snapshot from each phase is kept under
 # .test-output/roundtrip/ for a failed run to be read afterwards.
@@ -59,14 +59,14 @@ fi
 
 # -- Configuration -----------------------------------------------------------
 CADIR=/etc/puppetlabs/puppetserver/ca
-OVCA_URL=http://127.0.0.1:8140
+VXCADNO_URL=http://127.0.0.1:8140
 WORK_DIR=.test-output/roundtrip
 rm -rf "$WORK_DIR" && mkdir -p "$WORK_DIR"
 
 # Readiness bounds. OpenVox Server is a JVM and takes most of a minute to
-# start; openvox-ca takes a second or two.
+# start; vx-cadno takes a second or two.
 OVS_READY_ATTEMPTS=90
-OVCA_READY_ATTEMPTS=30
+VXCADNO_READY_ATTEMPTS=30
 READY_SLEEP=2
 
 # -- TAP helpers --------------------------------------------------------------
@@ -98,7 +98,7 @@ cleanup() {
         printf '\n# Run failed (exit %d, %d failed assertions) -- service logs follow\n' \
             "$_rc" "$FAILURES" >&2
         failure_log_dump ovs "${_COMPOSE[@]}" >&2
-        failure_log_dump ovca "${_COMPOSE[@]}" >&2
+        failure_log_dump vxcadno "${_COMPOSE[@]}" >&2
     fi
     "${_COMPOSE[@]}" down --volumes >/dev/null 2>&1
 }
@@ -115,7 +115,7 @@ bail() {
 
 # -- Service helpers -----------------------------------------------------------
 ovs_sh()  { "${_COMPOSE[@]}" exec -T ovs  sh -c "$1"; }
-ovca_sh() { "${_COMPOSE[@]}" exec -T ovca bash -c "$1"; }
+vxcadno_sh() { "${_COMPOSE[@]}" exec -T vxcadno bash -c "$1"; }
 
 wait_ready() {  # service attempts probe-command
     local _i
@@ -144,7 +144,7 @@ start_ovs() {
     start ovs "$OVS_READY_ATTEMPTS" \
         'curl -sfk https://localhost:8140/status/v1/simple | grep -q running'
 }
-start_ovca() { start ovca "$OVCA_READY_ATTEMPTS" "curl -sf ${OVCA_URL}/healthz/ready"; }
+start_vxcadno() { start vxcadno "$VXCADNO_READY_ATTEMPTS" "curl -sf ${VXCADNO_URL}/healthz/ready"; }
 
 # stop ends the run if a CA does not stop: the next phase would otherwise run
 # beside it on the same cadir, or reuse it and call that a fresh start.
@@ -211,28 +211,28 @@ ovs_listed() {
         $1 == n { print s }'
 }
 
-# -- openvox-ca operations ---------------------------------------------------
-ovca_issue() {  # certname -> HTTP status of the CSR submission, or openssl's error
-    ovca_sh "set -e; d=\$(mktemp -d)
+# -- vx-cadno operations ---------------------------------------------------
+vxcadno_issue() {  # certname -> HTTP status of the CSR submission, or openssl's error
+    vxcadno_sh "set -e; d=\$(mktemp -d)
         openssl req -new -newkey rsa:2048 -nodes -keyout \$d/k -subj /CN=$1 -out \$d/csr 2>\$d/err \
             || { echo \"openssl: \$(cat \$d/err)\"; exit 1; }
         curl -s -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: text/plain' \
-            --data-binary @\$d/csr ${OVCA_URL}/puppet-ca/v1/certificate_request/$1"
+            --data-binary @\$d/csr ${VXCADNO_URL}/puppet-ca/v1/certificate_request/$1"
 }
-ovca_revoke() {  # certname -> HTTP status
-    ovca_sh "curl -s -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: application/json' \
-        -d '{\"desired_state\":\"revoked\"}' ${OVCA_URL}/puppet-ca/v1/certificate_status/$1"
+vxcadno_revoke() {  # certname -> HTTP status
+    vxcadno_sh "curl -s -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: application/json' \
+        -d '{\"desired_state\":\"revoked\"}' ${VXCADNO_URL}/puppet-ca/v1/certificate_status/$1"
 }
-ovca_clean() {  # certname -> HTTP status
-    ovca_sh "curl -s -o /dev/null -w '%{http_code}' -X DELETE \
-        ${OVCA_URL}/puppet-ca/v1/certificate_status/$1"
+vxcadno_clean() {  # certname -> HTTP status
+    vxcadno_sh "curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+        ${VXCADNO_URL}/puppet-ca/v1/certificate_status/$1"
 }
-ovca_cert_code() {  # certname -> HTTP status of fetching its certificate
-    ovca_sh "curl -s -o /dev/null -w '%{http_code}' ${OVCA_URL}/puppet-ca/v1/certificate/$1"
+vxcadno_cert_code() {  # certname -> HTTP status of fetching its certificate
+    vxcadno_sh "curl -s -o /dev/null -w '%{http_code}' ${VXCADNO_URL}/puppet-ca/v1/certificate/$1"
 }
-ovca_state() {  # certname -> "signed" / "revoked", or the response when it has no state
+vxcadno_state() {  # certname -> "signed" / "revoked", or the response when it has no state
     local _body _state
-    _body=$(ovca_sh "curl -sS -w ' (HTTP %{http_code})' ${OVCA_URL}/puppet-ca/v1/certificate_status/$1" 2>&1)
+    _body=$(vxcadno_sh "curl -sS -w ' (HTTP %{http_code})' ${VXCADNO_URL}/puppet-ca/v1/certificate_status/$1" 2>&1)
     _state=$(printf '%s' "$_body" | grep -o '"state":"[a-z]*"' | cut -d'"' -f4)
     if [ -n "$_state" ]; then
         printf '%s' "$_state"
@@ -240,15 +240,15 @@ ovca_state() {  # certname -> "signed" / "revoked", or the response when it has 
         printf 'no state in: %s' "$(printf '%s' "$_body" | head -c 200)"
     fi
 }
-# ovca_crl_lists reports whether the CRL openvox-ca serves lists $1's serial,
+# vxcadno_crl_lists reports whether the CRL vx-cadno serves lists $1's serial,
 # saying which serial it looked for either way. The serial, not the words
 # "Revoked Certificates": see the migration suite's 6e for why. An empty
 # serial is a failure in its own right, as in 6e: the pattern built from it
 # would match any revoked entry at all.
-ovca_crl_lists() {  # certname
-    ovca_sh "s=\$(openssl x509 -noout -serial -in $CADIR/signed/$1.pem 2>/dev/null | cut -d= -f2)
+vxcadno_crl_lists() {  # certname
+    vxcadno_sh "s=\$(openssl x509 -noout -serial -in $CADIR/signed/$1.pem 2>/dev/null | cut -d= -f2)
         [ -n \"\$s\" ] || { echo \"no serial read from signed/$1.pem\"; exit 2; }
-        curl -s ${OVCA_URL}/puppet-ca/v1/certificate_revocation_list/ca \
+        curl -s ${VXCADNO_URL}/puppet-ca/v1/certificate_revocation_list/ca \
             | openssl crl -noout -text | grep -qi \"serial number: *0*\${s#0}\\b\" \
             || { echo \"serial \$s not in the CRL\"; exit 1; }
         echo \"serial \$s\""
@@ -259,31 +259,31 @@ ovca_crl_lists() {  # certname
 # of the second as "status 200".
 expect_issued() {  # phase certname
     local _code _state
-    _code=$(ovca_issue "$2")
-    _state=$(ovca_state "$2")
+    _code=$(vxcadno_issue "$2")
+    _state=$(vxcadno_state "$2")
     if [ "$_code" = "200" ] && [ "$_state" = "signed" ]; then
-        pass "Phase $1: openvox-ca issues $2"
+        pass "Phase $1: vx-cadno issues $2"
     else
-        fail "Phase $1: openvox-ca issues $2" "CSR submission: $_code; state: $_state"
+        fail "Phase $1: vx-cadno issues $2" "CSR submission: $_code; state: $_state"
     fi
 }
 expect_cleaned() {  # phase certname what
     local _code _fetch
-    _code=$(ovca_clean "$2")
-    _fetch=$(ovca_cert_code "$2")
+    _code=$(vxcadno_clean "$2")
+    _fetch=$(vxcadno_cert_code "$2")
     if [ "$_code" = "204" ] && [ "$_fetch" = "404" ]; then
-        pass "Phase $1: openvox-ca cleans $2, $3"
+        pass "Phase $1: vx-cadno cleans $2, $3"
     else
-        fail "Phase $1: openvox-ca cleans $2, $3" "clean: $_code; certificate fetch afterwards: $_fetch"
+        fail "Phase $1: vx-cadno cleans $2, $3" "clean: $_code; certificate fetch afterwards: $_fetch"
     fi
 }
 
 expect_state() {  # phase certname want
     local _got
-    _got=$(ovca_state "$2")
+    _got=$(vxcadno_state "$2")
     [ "$_got" = "$3" ] \
-        && pass "Phase $1: openvox-ca reports $2 as $3" \
-        || fail "Phase $1: openvox-ca reports $2 as $3" "got [$_got]"
+        && pass "Phase $1: vx-cadno reports $2 as $3" \
+        || fail "Phase $1: vx-cadno reports $2 as $3" "got [$_got]"
 }
 
 expect_ovs_listed() {  # phase certname want ("" for not listed) [what-ran-before]
@@ -297,8 +297,8 @@ expect_ovs_listed() {  # phase certname want ("" for not listed) [what-ran-befor
 }
 
 "${_COMPOSE[@]}" down --volumes >/dev/null 2>&1
-_build=$("${_COMPOSE[@]}" build ovca 2>&1) \
-    || bail "openvox-ca image builds" "$(printf '%s' "$_build" | tail -5)"
+_build=$("${_COMPOSE[@]}" build vxcadno 2>&1) \
+    || bail "vx-cadno image builds" "$(printf '%s' "$_build" | tail -5)"
 
 # ═════════════════════════════════════════════════════════════════════════════
 # Phase 1 -- OpenVox Server creates the CA, issues and revokes
@@ -313,8 +313,8 @@ pass "Phase 1: OpenVox Server starts and creates its CA"
 # for a reason far from its cause, so check the two still agree.
 _ovs_uid=$(ovs_sh 'id -u' 2>&1)
 [ "$_ovs_uid" = "64604" ] \
-    || bail "Phase 1: OpenVox Server runs as the uid compose-roundtrip.yml gives openvox-ca" \
-            "the image runs as uid [$_ovs_uid]; update ovca's user: in test/compose-roundtrip.yml"
+    || bail "Phase 1: OpenVox Server runs as the uid compose-roundtrip.yml gives vx-cadno" \
+            "the image runs as uid [$_ovs_uid]; update vxcadno's user: in test/compose-roundtrip.yml"
 
 for n in a1.example.com a2.example.com a3.example.com; do
     _out=$(ovs_generate "$n") \
@@ -327,13 +327,13 @@ check_inventory 1 ovs
 stop ovs
 
 # ═════════════════════════════════════════════════════════════════════════════
-# Phase 2 -- openvox-ca on the same directory, with no import
+# Phase 2 -- vx-cadno on the same directory, with no import
 # ═════════════════════════════════════════════════════════════════════════════
-printf '\n# Phase 2 -- openvox-ca starts on OpenVox Server'"'"'s cadir\n'
+printf '\n# Phase 2 -- vx-cadno starts on OpenVox Server'"'"'s cadir\n'
 
-start_ovca || bail "Phase 2: openvox-ca starts on OpenVox Server's cadir with no import" \
+start_vxcadno || bail "Phase 2: vx-cadno starts on OpenVox Server's cadir with no import" \
     "$_START_INFO"
-pass "Phase 2: openvox-ca starts on OpenVox Server's cadir with no import"
+pass "Phase 2: vx-cadno starts on OpenVox Server's cadir with no import"
 
 expect_state 2 a1.example.com revoked
 expect_state 2 a2.example.com signed
@@ -341,25 +341,25 @@ for n in b1.example.com b2.example.com b3.example.com; do
     expect_issued 2 "$n"
 done
 for n in a2.example.com b1.example.com; do
-    _code=$(ovca_revoke "$n")
+    _code=$(vxcadno_revoke "$n")
     [ "$_code" = "204" ] \
-        && pass "Phase 2: openvox-ca revokes $n by name" \
-        || fail "Phase 2: openvox-ca revokes $n by name" "status $_code"
+        && pass "Phase 2: vx-cadno revokes $n by name" \
+        || fail "Phase 2: vx-cadno revokes $n by name" "status $_code"
 done
-# openvox-ca has now re-signed a CRL OpenVox Server created: the revocation
+# vx-cadno has now re-signed a CRL OpenVox Server created: the revocation
 # OpenVox Server made itself must have survived it.
 expect_state 2 a1.example.com revoked
-_out=$(ovca_crl_lists a2.example.com) \
+_out=$(vxcadno_crl_lists a2.example.com) \
     && pass "Phase 2: the CRL lists the serial OpenVox Server gave a2.example.com" \
     || fail "Phase 2: the CRL lists the serial OpenVox Server gave a2.example.com" "$_out"
 expect_cleaned 2 a3.example.com "which OpenVox Server issued"
-check_inventory 2 ovca
-stop ovca
+check_inventory 2 vxcadno
+stop vxcadno
 
 # ═════════════════════════════════════════════════════════════════════════════
 # Phase 3 -- OpenVox Server on the untouched directory
 # ═════════════════════════════════════════════════════════════════════════════
-printf '\n# Phase 3 -- OpenVox Server starts on what openvox-ca left\n'
+printf '\n# Phase 3 -- OpenVox Server starts on what vx-cadno left\n'
 
 start_ovs || bail "Phase 3: OpenVox Server starts on the untouched cadir" \
     "$_START_INFO"
@@ -384,24 +384,24 @@ check_inventory 3 ovs
 stop ovs
 
 # ═════════════════════════════════════════════════════════════════════════════
-# Phase 4 -- back to openvox-ca, after the one preparation step
+# Phase 4 -- back to vx-cadno, after the one preparation step
 # ═════════════════════════════════════════════════════════════════════════════
-printf '\n# Phase 4 -- openvox-ca returns\n'
+printf '\n# Phase 4 -- vx-cadno returns\n'
 
 # OpenVox Server appended c1 and c2 without updating .inventory.hmac, so the
 # server must refuse until the value is rebuilt. Run in the foreground under a
 # bound: a refusal exits at once, a server that started would run until 124.
-_refusal=$(timeout 60 "${_COMPOSE[@]}" run --rm --no-deps -T ovca 2>&1)
+_refusal=$(timeout 60 "${_COMPOSE[@]}" run --rm --no-deps -T vxcadno 2>&1)
 _refusal_rc=$?
 if [ "$_refusal_rc" -ne 0 ] && [ "$_refusal_rc" -ne 124 ] &&
    printf '%s' "$_refusal" | grep -q 'inventory integrity check failed'; then
-    pass "Phase 4: openvox-ca refuses to start until the HMAC is rebuilt"
+    pass "Phase 4: vx-cadno refuses to start until the HMAC is rebuilt"
 else
-    fail "Phase 4: openvox-ca refuses to start until the HMAC is rebuilt" \
+    fail "Phase 4: vx-cadno refuses to start until the HMAC is rebuilt" \
          "exit $_refusal_rc: $(printf '%s' "$_refusal" | tail -5)"
 fi
 
-_rebuild=$("${_COMPOSE[@]}" run --rm --no-deps -T ovca \
+_rebuild=$("${_COMPOSE[@]}" run --rm --no-deps -T vxcadno \
     rebuild-inventory-hmac --cadir="$CADIR" --yes-re-bless 2>&1)
 _rebuild_rc=$?
 [ "$_rebuild_rc" -eq 0 ] \
@@ -409,30 +409,30 @@ _rebuild_rc=$?
     || fail "Phase 4: rebuild-inventory-hmac --yes-re-bless succeeds" \
             "exit $_rebuild_rc: $(printf '%s' "$_rebuild" | tail -5)"
 
-start_ovca || bail "Phase 4: openvox-ca starts after the rebuild" \
+start_vxcadno || bail "Phase 4: vx-cadno starts after the rebuild" \
     "$_START_INFO"
-pass "Phase 4: openvox-ca starts after the rebuild"
+pass "Phase 4: vx-cadno starts after the rebuild"
 
 expect_state 4 b2.example.com revoked
 expect_state 4 a2.example.com revoked
 expect_state 4 c1.example.com signed
-_fetch=$(ovca_cert_code b3.example.com)
+_fetch=$(vxcadno_cert_code b3.example.com)
 [ "$_fetch" = "404" ] \
-    && pass "Phase 4: openvox-ca no longer serves b3.example.com, which OpenVox Server cleaned" \
-    || fail "Phase 4: openvox-ca no longer serves b3.example.com, which OpenVox Server cleaned" \
+    && pass "Phase 4: vx-cadno no longer serves b3.example.com, which OpenVox Server cleaned" \
+    || fail "Phase 4: vx-cadno no longer serves b3.example.com, which OpenVox Server cleaned" \
             "certificate fetch: $_fetch"
 expect_issued 4 d1.example.com
 for n in c1.example.com d1.example.com; do
-    _code=$(ovca_revoke "$n")
+    _code=$(vxcadno_revoke "$n")
     [ "$_code" = "204" ] \
-        && pass "Phase 4: openvox-ca revokes $n by name" \
-        || fail "Phase 4: openvox-ca revokes $n by name" "status $_code"
+        && pass "Phase 4: vx-cadno revokes $n by name" \
+        || fail "Phase 4: vx-cadno revokes $n by name" "status $_code"
 done
-_out=$(ovca_crl_lists c1.example.com) \
+_out=$(vxcadno_crl_lists c1.example.com) \
     && pass "Phase 4: the CRL lists the serial OpenVox Server gave c1.example.com" \
     || fail "Phase 4: the CRL lists the serial OpenVox Server gave c1.example.com" "$_out"
 expect_cleaned 4 c2.example.com "which OpenVox Server issued"
-check_inventory 4 ovca
+check_inventory 4 vxcadno
 
 finish
 [ "$FAILURES" -eq 0 ]

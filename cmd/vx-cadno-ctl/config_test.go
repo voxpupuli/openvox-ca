@@ -25,7 +25,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/config"
 )
 
 // ctlEnvVars is the full list of env vars read by applyCtlEnv.
@@ -84,7 +84,7 @@ var _ = Describe("a default ctl config path that cannot be reached", func() {
 	It("is refused by the loader, naming the path", func() {
 		const envKey = "VX_CADNO_CTL_CONFIG_TEST_UNREACHABLE"
 		setCtlEnv(envKey, "")
-		notADir := filepath.Join(GinkgoT().TempDir(), "openvox-ca")
+		notADir := filepath.Join(GinkgoT().TempDir(), "vx-cadno")
 		Expect(os.WriteFile(notADir, []byte("not a directory\n"), 0o600)).To(Succeed())
 		defaultPath := filepath.Join(notADir, "ctl.yaml")
 
@@ -176,7 +176,7 @@ var _ = Describe("loadCtlConfig", func() {
 
 		It("loads values from the file", func() {
 			content := `
-server_url: https://openvox-ca:8140
+server_url: https://vx-cadno:8140
 ca_cert: /etc/ssl/ca.pem
 client_cert: /etc/ssl/client.pem
 client_key: /etc/ssl/client_key.pem
@@ -186,8 +186,8 @@ verbose: true
 
 			cfg, err := loadCtlConfig(cfgFile)
 			Expect(err).NotTo(HaveOccurred(), "unexpected error")
-			Expect(cfg.ServerURL).To(Equal("https://openvox-ca:8140"),
-				"ServerURL = %v; want https://openvox-ca:8140", cfg.ServerURL)
+			Expect(cfg.ServerURL).To(Equal("https://vx-cadno:8140"),
+				"ServerURL = %v; want https://vx-cadno:8140", cfg.ServerURL)
 			Expect(cfg.CACert).To(Equal("/etc/ssl/ca.pem"),
 				"CACert = %v; want /etc/ssl/ca.pem", cfg.CACert)
 			Expect(cfg.ClientCert).To(Equal("/etc/ssl/client.pem"),

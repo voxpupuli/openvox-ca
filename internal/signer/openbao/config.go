@@ -17,7 +17,7 @@
 
 // Package openbao implements a crypto.Signer backed by an OpenBao Transit
 // secrets engine key, so the CA private key never has to exist inside any
-// openvox-ca process. It authenticates to OpenBao itself (AppRole, a static
+// vx-cadno process. It authenticates to OpenBao itself (AppRole, a static
 // token file, or Kubernetes auth) and maintains its own token lifecycle —
 // proactively renewing before expiry and re-authenticating from source
 // credentials when renewal fails — so no external agent/sidecar is needed to

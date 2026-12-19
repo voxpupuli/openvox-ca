@@ -22,7 +22,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // runInventoryVerify re-checks the inventory's integrity value on every tick,

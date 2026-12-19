@@ -37,8 +37,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/signer/openbao"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/signer/openbao"
 )
 
 // liveOpenBaoConfig returns a Config for the running OpenBao instance, or skips
@@ -94,7 +94,7 @@ func TestLiveSignAndVerify(t *testing.T) {
 	}
 }
 
-// TestLiveGenerateThenLoad exercises the "openvox-ca creates the key itself
+// TestLiveGenerateThenLoad exercises the "vx-cadno creates the key itself
 // on first boot" convenience path (KeyProvider.Generate) against a key name
 // that must not already exist, then confirms a subsequent Load sees it.
 func TestLiveGenerateThenLoad(t *testing.T) {

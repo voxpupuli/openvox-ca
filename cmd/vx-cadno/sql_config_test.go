@@ -27,15 +27,15 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/config"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 var _ = Describe("applyServerEnv SQL settings", func() {
 	It("applies all SQL-related env vars", func() {
 		clearServerEnv()
 		setEnv("VX_CADNO_STORAGE_BACKEND", "sqlite")
-		setEnv("VX_CADNO_SQL_DSN", "file:/var/lib/openvox-ca/ca.db")
+		setEnv("VX_CADNO_SQL_DSN", "file:/var/lib/vx-cadno/ca.db")
 		setEnv("VX_CADNO_SQL_REQUEST_TIMEOUT_SEC", "15")
 		setEnv("VX_CADNO_SQL_MAX_OPEN_CONNS", "8")
 		setEnv("VX_CADNO_SQL_MAX_IDLE_CONNS", "4")
@@ -46,7 +46,7 @@ var _ = Describe("applyServerEnv SQL settings", func() {
 		Expect(applyServerEnv(cfg)).To(Succeed())
 
 		Expect(cfg.StorageBackend).To(Equal("sqlite"), "StorageBackend = %q, want sqlite", cfg.StorageBackend)
-		Expect(cfg.SQLDSN).To(Equal("file:/var/lib/openvox-ca/ca.db"), "SQLDSN = %q", cfg.SQLDSN)
+		Expect(cfg.SQLDSN).To(Equal("file:/var/lib/vx-cadno/ca.db"), "SQLDSN = %q", cfg.SQLDSN)
 		Expect(cfg.SQLRequestTimeoutSec).To(Equal(15), "SQLRequestTimeoutSec = %d, want 15", cfg.SQLRequestTimeoutSec)
 		Expect(cfg.SQLMaxOpenConns).To(Equal(8), "SQLMaxOpenConns = %d, want 8", cfg.SQLMaxOpenConns)
 		Expect(cfg.SQLMaxIdleConns).To(Equal(4), "SQLMaxIdleConns = %d, want 4", cfg.SQLMaxIdleConns)

@@ -584,7 +584,7 @@ const RedisLockPollMaxBackoff = 500 * time.Millisecond
 //
 // NB: Redis replication under Sentinel is asynchronous, so an in-flight
 // failover can theoretically release a lock we still believe we hold.
-// For `openvox-ca`'s workloads (CRL rotation, bootstrap, per-subject CSR
+// For `vx-cadno`'s workloads (CRL rotation, bootstrap, per-subject CSR
 // serialisation) this narrow window is acceptable; operators needing
 // stricter guarantees should prefer the etcd backend.
 func (b *RedisBackend) AcquireLock(ctx context.Context, name string) (Unlocker, error) {

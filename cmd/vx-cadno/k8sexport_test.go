@@ -31,7 +31,7 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
 
-	"github.com/voxpupuli/openvox-ca/internal/k8sexport"
+	"github.com/voxpupuli/vx-cadno/internal/k8sexport"
 )
 
 // metricValue gathers reg and returns the value of the counter series matching

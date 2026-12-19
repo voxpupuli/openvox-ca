@@ -44,7 +44,7 @@ import (
 	"github.com/sassoftware/go-rpmutils"
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/voxpupuli/openvox-ca/internal/version"
+	"github.com/voxpupuli/vx-cadno/internal/version"
 )
 
 var _ = Describe("releaseVersion", func() {
@@ -149,6 +149,86 @@ var _ = Describe("unwiredMixinSuites", func() {
 	It("reports a tests file no rendering runs", func() {
 		suites := []string{"mixin/tests.yaml", "mixin/tests-floor.yaml", "mixin/tests-orphan.yaml"}
 		Expect(unwiredMixinSuites(suites, mixinRenderings)).To(Equal([]string{"mixin/tests-orphan.yaml"}))
+	})
+})
+
+// Test.Mixin holds every rule of every rendering to that rendering's selector,
+// because the promtool suites reach only the rules they name. The rendered
+// rules are checked by Test.Mixin itself, in CI's mixin job; this pins the
+// check, with rules shaped as the mixin renders them.
+var _ = Describe("mixinSelectorProblems", func() {
+	const selector = `job="pki/vx-cadno"`
+	rules := func(exprs ...string) []byte {
+		var b strings.Builder
+		b.WriteString("groups:\n- name: g\n  rules:\n")
+		for i, e := range exprs {
+			fmt.Fprintf(&b, "  - alert: A%d\n    expr: %q\n    annotations:\n      description: \"vx_cadno_crl_number is stale\"\n", i, e)
+		}
+		return []byte(b.String())
+	}
+
+	It("accepts rules whose every series opens its matcher with the selector", func() {
+		problems, err := mixinSelectorProblems(rules(
+			`time() - vx_cadno_crl_next_update_timestamp_seconds{job="pki/vx-cadno"} > 0`,
+			`sum by (job) (increase(vx_cadno_crl_sync_failures_total{job="pki/vx-cadno",reason="x"}[10m])) > 0`,
+		), selector)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(problems).To(BeEmpty(), "the annotation names a series in prose, and is not an expression")
+	})
+
+	DescribeTable("names the rule that does not select the configured job",
+		func(expr, want string) {
+			problems, err := mixinSelectorProblems(rules(
+				`vx_cadno_ca_ready{job="pki/vx-cadno"} == 0`, expr), selector)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(problems).To(Equal([]string{want}))
+		},
+		Entry("the default job hard-coded",
+			`vx_cadno_crl_number{job="vx-cadno"} < 1`,
+			`A1: vx_cadno_crl_number does not select job="pki/vx-cadno"`),
+		Entry("no matcher at all",
+			`absent(vx_cadno_collector_scrape_success)`,
+			`A1: vx_cadno_collector_scrape_success does not select job="pki/vx-cadno"`),
+		Entry("the selector after another label",
+			`vx_cadno_crl_number{reason="x",job="pki/vx-cadno"} < 1`,
+			`A1: vx_cadno_crl_number does not select job="pki/vx-cadno"`),
+		Entry("the second series of an expression",
+			`vx_cadno_crl_number{job="pki/vx-cadno"} > vx_cadno_crl_cached_number`,
+			`A1: vx_cadno_crl_cached_number does not select job="pki/vx-cadno"`),
+	)
+
+	It("refuses a rendering whose expressions name no series, rather than passing it", func() {
+		_, err := mixinSelectorProblems(rules(`vector(1)`), selector)
+		Expect(err).To(MatchError(ContainSubstring("no rule expression names a vx_cadno_ series")))
+	})
+})
+
+// tests-selector.yaml and Test.Mixin both say the selector rendering uses the
+// override mixin/README.md shows, and nothing else ties the two copies of it.
+var _ = Describe("the mixin's selector rendering", func() {
+	It("configures the vxCadnoSelector mixin/README.md shows", func() {
+		readme, err := os.ReadFile("mixin/README.md")
+		Expect(err).NotTo(HaveOccurred())
+		shown := regexp.MustCompile(`(?m)^\s*vxCadnoSelector: '([^']+)',$`).FindAllSubmatch(readme, -1)
+		Expect(shown).To(HaveLen(1), "mixin/README.md should show one vxCadnoSelector override")
+
+		var selectorRendering *mixinRendering
+		for i := range mixinRenderings {
+			if mixinRenderings[i].tests == "tests-selector.yaml" {
+				selectorRendering = &mixinRenderings[i]
+			}
+		}
+		Expect(selectorRendering).NotTo(BeNil())
+		Expect(selectorRendering.selector).To(Equal(string(shown[0][1])))
+		Expect(selectorRendering.override).To(ContainSubstring("vxCadnoSelector: '" + selectorRendering.selector + "'"))
+		Expect(selectorRendering.selector).NotTo(Equal(mixinDefaultSelector),
+			"the selector rendering exists to differ from the default")
+	})
+
+	It("holds the default renderings to the default config.libsonnet ships", func() {
+		config, err := os.ReadFile("mixin/config.libsonnet")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(config)).To(ContainSubstring("vxCadnoSelector: '" + mixinDefaultSelector + "',"))
 	})
 })
 
@@ -507,7 +587,7 @@ func vulncheckReachable(id string) string {
 		`{"finding":{"osv":"` + id + `","fixed_version":"v1.2.4","trace":[` +
 		`{"module":"example.com/vuln","version":"v1.2.3","package":"example.com/vuln/pkg","function":"Read","receiver":"*Reader","position":{"filename":"reader.go","line":10,"column":1}},` +
 		`{"module":"example.com/mid","version":"v0.1.0","package":"example.com/mid/deb","function":"init","position":{"filename":"deb/deb.go","line":24,"column":2}},` +
-		`{"module":"github.com/voxpupuli/openvox-ca","package":"github.com/voxpupuli/openvox-ca","function":"init","position":{"filename":"magefile.go","line":49,"column":2}}]}}` + "\n"
+		`{"module":"github.com/voxpupuli/vx-cadno","package":"github.com/voxpupuli/vx-cadno","function":"init","position":{"filename":"magefile.go","line":49,"column":2}}]}}` + "\n"
 }
 
 // vulncheckImported is a stream reporting id as imported but not called.
@@ -665,7 +745,7 @@ var _ = Describe("Dev.Vulncheck", func() {
 					"  GO-2099-0001  example.com/vuln@v1.2.3  fixed in: v1.2.4\n" +
 					"    Summary of GO-2099-0001\n" +
 					"    https://pkg.go.dev/vuln/GO-2099-0001\n" +
-					"    magefile.go:49:2: openvox-ca.init calls deb.init, which calls pkg.Reader.Read\n" +
+					"    magefile.go:49:2: vx-cadno.init calls deb.init, which calls pkg.Reader.Read\n" +
 					"    FAILS: not accepted for this scan\n"))
 		})
 
@@ -683,7 +763,7 @@ var _ = Describe("Dev.Vulncheck", func() {
 			Expect(src).To(ContainSubstring("Reachable: the code calls the vulnerable symbol:\n" +
 				"  GO-2099-0001  example.com/vuln@v1.2.3  fixed in: v1.2.4\n"))
 			Expect(src).To(ContainSubstring(
-				"    magefile.go:49:2: openvox-ca.init calls deb.init, which calls pkg.Reader.Read\n"))
+				"    magefile.go:49:2: vx-cadno.init calls deb.init, which calls pkg.Reader.Read\n"))
 			Expect(src).NotTo(ContainSubstring("Imported, not called"))
 			Expect(src).NotTo(ContainSubstring("Required module only"))
 		})
@@ -751,7 +831,7 @@ var _ = Describe("Dev.Vulncheck", func() {
 				report("-", vulncheckReachable("GO-2099-0001"))
 				Expect(vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, accepted)).To(Succeed())
 				Expect(readLog()).To(ContainSubstring(
-					"    magefile.go:49:2: openvox-ca.init calls deb.init, which calls pkg.Reader.Read\n" +
+					"    magefile.go:49:2: vx-cadno.init calls deb.init, which calls pkg.Reader.Read\n" +
 						"    ACCEPTED (vulncheckAccepted): the stated reason\n"))
 			})
 
@@ -2565,7 +2645,7 @@ var _ = Describe("the release-notes skip label", func() {
 	// The other half: Prepare opens both kinds of PR through this one argument
 	// list, so dropping the label from it would put both back in the notes.
 	It("is on the PR release:prepare opens", func() {
-		args := releasePRCreateArgs("voxpupuli/openvox-ca", "release/v1.0.0",
+		args := releasePRCreateArgs("voxpupuli/vx-cadno", "release/v1.0.0",
 			"Release v1.0.0", "body")
 		i := slices.Index(args, "--label")
 		Expect(i).To(BeNumerically(">=", 0), "no --label in %q", args)
@@ -2795,26 +2875,27 @@ var _ = Describe("verifyBackendAliases", func() {
 	})
 
 	// The direction that actually happened: the shell list was narrower, so a
-	// host the server considers a filesystem deployment would not start.
-	It("refuses a spelling the server accepts and provisioning does not", func() {
+	// host vx-cadno considers a filesystem deployment would not start.
+	It("refuses a spelling vx-cadno accepts and provisioning does not", func() {
 		err := verifyBackendAliasesIn(
 			[]byte("FILESYSTEM_BACKEND_ALIASES=\"filesystem file fs disk\"\n"), []byte(goodGo))
 		Expect(err).To(MatchError(And(
-			ContainSubstring("local"),
+			ContainSubstring("vx-cadno accepts [local] as the filesystem backend"),
 			ContainSubstring("RequiredBy=vx-cadno.service"),
 			ContainSubstring(firstBootScriptPath),
 		)))
 	})
 
 	// And the other direction, which is the more dangerous one: provisioning
-	// would bootstrap a filesystem CA for a backend the server reads elsewhere.
-	It("refuses a spelling provisioning accepts and the server does not", func() {
+	// would bootstrap a filesystem CA for a backend vx-cadno reads elsewhere.
+	It("refuses a spelling provisioning accepts and vx-cadno does not", func() {
 		err := verifyBackendAliasesIn(
 			[]byte("FILESYSTEM_BACKEND_ALIASES=\"filesystem file fs disk local etcd\"\n"),
 			[]byte(goodGo))
 		Expect(err).To(MatchError(And(
 			ContainSubstring("etcd"),
-			ContainSubstring("the server will not read it from"),
+			ContainSubstring("but vx-cadno ("),
+			ContainSubstring("vx-cadno will not read it from"),
 			ContainSubstring(storageSpecPath),
 		)))
 	})
@@ -2825,6 +2906,7 @@ var _ = Describe("verifyBackendAliases", func() {
 		err := verifyBackendAliasesIn([]byte("ALIASES=$(compute)\n"), []byte(goodGo))
 		Expect(err).To(MatchError(And(
 			ContainSubstring("no longer sets FILESYSTEM_BACKEND_ALIASES"),
+			ContainSubstring("the ones vx-cadno accepts"),
 			ContainSubstring(firstBootScriptPath),
 		)))
 	})
@@ -2906,7 +2988,7 @@ var _ = Describe("verifyChartBackendAliases", func() {
 				"{{- $_ := set $kinds \"sqlite\" (list \"sqlite\") -}}\n"),
 			[]byte(goodGo))
 		Expect(err).To(MatchError(And(
-			ContainSubstring(`"sqlite3" is sqlite to openvox-ca but unknown to the chart`),
+			ContainSubstring(`"sqlite3" is sqlite to vx-cadno but unknown to the chart`),
 			ContainSubstring("fails open"),
 		)))
 	})
@@ -2916,7 +2998,7 @@ var _ = Describe("verifyChartBackendAliases", func() {
 			tpl("{{- $_ := set $kinds \"filesystem\" (list \"\" \"filesystem\" \"fs\" \"disk\") -}}\n"+
 				"{{- $_ := set $kinds \"sqlite\" (list \"sqlite\" \"sqlite3\") -}}\n"),
 			[]byte(goodGo))
-		Expect(err).To(MatchError(ContainSubstring(`"disk" is filesystem to the chart but not to openvox-ca`)))
+		Expect(err).To(MatchError(ContainSubstring(`"disk" is filesystem to the chart but not to vx-cadno`)))
 	})
 
 	// Same spelling, wrong kind: both sets hold it, so only a per-kind
@@ -2927,8 +3009,8 @@ var _ = Describe("verifyChartBackendAliases", func() {
 				"{{- $_ := set $kinds \"sqlite\" (list \"sqlite\") -}}\n"),
 			[]byte(goodGo))
 		Expect(err).To(MatchError(And(
-			ContainSubstring(`"sqlite3" is sqlite to openvox-ca but unknown to the chart`),
-			ContainSubstring(`"sqlite3" is filesystem to the chart but not to openvox-ca`),
+			ContainSubstring(`"sqlite3" is sqlite to vx-cadno but unknown to the chart`),
+			ContainSubstring(`"sqlite3" is filesystem to the chart but not to vx-cadno`),
 		)))
 	})
 
@@ -4366,7 +4448,7 @@ var _ = Describe("buildVariantPackages", func() {
 
 	// dpkg writes the owner it is given and does not correct one it cannot
 	// resolve, so a wrong owner here is a configuration file the service
-	// cannot read -- and it is 0640, so root:root means openvox-ca exits at
+	// cannot read -- and it is 0640, so root:root means vx-cadno exits at
 	// startup without reading its own cadir.
 	It("gives the deb's configuration file to root:puppet", func() {
 		_, err := buildVariantPackages(distDir, ver, variant)
@@ -5702,7 +5784,7 @@ var _ = Describe("the provisioning oneshot's unit", func() {
 	// RemoveIPC= acts on the UID rather than the unit, and this account is
 	// shared with openvox-agent and openvox-server -- so stopping the CA would
 	// reap IPC objects belonging to a neighbouring service. It protects
-	// nothing here either: openvox-ca's only IPC is an AF_UNIX socketpair,
+	// nothing here either: vx-cadno's only IPC is an AF_UNIX socketpair,
 	// which RemoveIPC= does not cover. Both units must stay without it, and a
 	// hardening sweep that adds it back to either is the regression this
 	// catches.
@@ -9769,7 +9851,7 @@ func stageDistTarball(distDir, ver string, variant distVariantSpec) {
 func stubCALog(binDir string) string { return filepath.Join(binDir, "ca-calls.log") }
 
 // stubCA writes a vx-cadno-ctl whose `setup` bootstraps a cadir, and an
-// openvox-ca whose `generate` writes the cert and key it is told to.
+// vx-cadno whose `generate` writes the cert and key it is told to.
 func stubCA(binDir string) {
 	ctl := `#!/bin/sh
 echo "vx-cadno-ctl $*" >> "$(dirname "$0")/ca-calls.log"
@@ -10660,7 +10742,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 				"a second CA was bootstrapped at the shipped default")
 		})
 
-		// openvox-ca accepts several spellings of the filesystem backend. The
+		// vx-cadno accepts several spellings of the filesystem backend. The
 		// shell used to match "filesystem" alone, so an operator who wrote a
 		// supported alias got a refusal asserting the opposite -- and, because
 		// the oneshot is RequiredBy=, a service that would not start.
@@ -10920,7 +11002,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 			stubCA(binDir)
 		})
 
-		// Without this guard a missing openvox-ca reaches
+		// Without this guard a missing vx-cadno reaches
 		// has_generate_subcommand as a pipeline whose status is grep's -- no
 		// match, so "this build has no generate subcommand", which sends the
 		// reader to #189 for a package that is merely broken.
@@ -11440,7 +11522,7 @@ var _ = Describe("postinstall's ownership and permission hardening", func() {
 	// makes find fail, and the root must then be left rather than taken.
 	It("leaves the ssl root alone when it cannot tell who owns what is in it", func() {
 		Expect(os.MkdirAll(filepath.Join(sslDir, "certs"), 0o755)).To(Succeed())
-		sslOwner = "openvox-ca-no-such-account"
+		sslOwner = "vx-cadno-no-such-account"
 
 		r, calls := run("configure")
 		Expect(r.ok).To(BeTrue(), "an unanswerable check must not fail the install: %s", r.output)
@@ -12830,9 +12912,184 @@ var _ = Describe("verifyMixinPublishedNames", func() {
 	})
 })
 
+// signingIdentityFlag matches a verification flag in a page's examples and
+// the value it is given, quoted or not.
+var signingIdentityFlag = regexp.MustCompile(
+	`--(repo|signer-workflow|certificate-identity|certificate-identity-regexp|certificate-oidc-issuer)[ =]'?([^'\s]+)'?`)
+
+// signingIdentityProblems returns what is wrong with each identity a page's
+// fenced examples pin, and how many it read. Every one must name this
+// repository and a workflow that signs (one of workflows). A regexp must stay
+// anchored with its dots escaped, and end in a release tag's ref:
+// @refs/tags/v, then at most a literal version. That is what keeps it to
+// that workflow's runs on a release tag, where a regexp ending at @refs/, or
+// carrying an alternation or a wildcard after it, would also accept the same
+// workflow dispatched on any branch.
+func signingIdentityProblems(page string, data []byte, workflows map[string]bool) (problems []string, checked int) {
+	const repo = "voxpupuli/vx-cadno"
+	regexpIdentity := regexp.MustCompile(`^\^https://github\\\.com/` + regexp.QuoteMeta(repo) +
+		`/\\\.github/workflows/([a-z-]+)\\\.yml@refs/tags/v(?:[0-9A-Za-z-]|\\\.)*\$?$`)
+	fenced := false
+	for i, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			fenced = !fenced
+			continue
+		}
+		if !fenced {
+			continue
+		}
+		for _, m := range signingIdentityFlag.FindAllStringSubmatch(line, -1) {
+			checked++
+			flag, value := m[1], m[2]
+			at := fmt.Sprintf("%s:%d: --%s %s", page, i+1, flag, value)
+			workflow := ""
+			switch flag {
+			case "repo":
+				if value != repo {
+					problems = append(problems, at+": not "+repo)
+				}
+				continue
+			case "certificate-oidc-issuer":
+				if value != "https://token.actions.githubusercontent.com" {
+					problems = append(problems, at+": not GitHub Actions' issuer")
+				}
+				continue
+			case "signer-workflow":
+				rest, ok := strings.CutPrefix(value, repo+"/.github/workflows/")
+				if !ok {
+					problems = append(problems, at+": not a workflow of "+repo)
+					continue
+				}
+				workflow = rest
+			case "certificate-identity":
+				rest, ok := strings.CutPrefix(value, "https://github.com/"+repo+"/.github/workflows/")
+				workflow, _, _ = strings.Cut(rest, "@refs/")
+				if !ok || !strings.Contains(rest, "@refs/") {
+					problems = append(problems, at+": not a workflow ref of "+repo)
+					continue
+				}
+			case "certificate-identity-regexp":
+				r := regexpIdentity.FindStringSubmatch(value)
+				if r == nil {
+					problems = append(problems, at+": not an anchored regexp, dots escaped, for a release tag of a workflow of "+repo)
+					continue
+				}
+				workflow = r[1] + ".yml"
+			}
+			if !workflows[workflow] {
+				problems = append(problems, at+": "+workflow+" is not a workflow that signs")
+			}
+		}
+	}
+	return problems, checked
+}
+
+var _ = Describe("the signing identities the pages pin", func() {
+	// verifyAttestations reads README.md's gh attestation pins. The cosign
+	// identities beside them, and the copies in the image and chart guides,
+	// were checked by review alone, and the repository rename moved every
+	// one of them. A stale one refuses every release, and a widened regexp
+	// accepts more than this repository's workflows.
+	signers := map[string]bool{}
+	for _, id := range attestationIdentities {
+		signers[id.workflow] = true
+	}
+
+	DescribeTable("refuses an identity that does not pin this repository's signers",
+		func(line, want string) {
+			problems, checked := signingIdentityProblems("p.md", []byte("```\n"+line+"\n```\n"), signers)
+			Expect(checked).To(Equal(1))
+			Expect(problems).To(ConsistOf(ContainSubstring(want)))
+		},
+		Entry("the old repository", "  --repo voxpupuli/openvox-ca", "not voxpupuli/vx-cadno"),
+		Entry("a signer workflow of another repository",
+			"  --signer-workflow voxpupuli/openvox-ca/.github/workflows/release.yml", "not a workflow of"),
+		Entry("a workflow that does not sign",
+			"  --signer-workflow voxpupuli/vx-cadno/.github/workflows/ci.yml", "ci.yml is not a workflow that signs"),
+		Entry("an identity of the old repository",
+			"  --certificate-identity https://github.com/voxpupuli/openvox-ca/.github/workflows/release.yml@refs/tags/v1",
+			"not a workflow ref of"),
+		Entry("an identity with no ref",
+			"  --certificate-identity https://github.com/voxpupuli/vx-cadno/.github/workflows/release.yml",
+			"not a workflow ref of"),
+		Entry("an unanchored regexp",
+			`  --certificate-identity-regexp 'https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/tags/v'`,
+			"not an anchored regexp"),
+		Entry("a regexp with an unescaped dot",
+			`  --certificate-identity-regexp '^https://github.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/tags/v'`,
+			"not an anchored regexp"),
+		Entry("a regexp that stops at the ref",
+			`  --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/'`,
+			"not an anchored regexp"),
+		Entry("a regexp for a branch",
+			`  --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/heads/main'`,
+			"not an anchored regexp"),
+		Entry("a regexp with an alternation after the tag",
+			`  --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/tags/v|.*'`,
+			"not an anchored regexp"),
+		Entry("a regexp with a wildcard after the tag",
+			`  --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/tags/v.*'`,
+			"not an anchored regexp"),
+		Entry("another issuer", "  --certificate-oidc-issuer https://example.com", "not GitHub Actions' issuer"),
+	)
+
+	It("accepts a regexp pinned to a literal release tag", func() {
+		problems, checked := signingIdentityProblems("p.md", []byte("```\n"+
+			`  --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/tags/v1\.0\.0-beta2$'`+
+			"\n```\n"), signers)
+		Expect(checked).To(Equal(1))
+		Expect(problems).To(BeEmpty())
+	})
+
+	It("reads only the examples, not prose that names a flag", func() {
+		_, checked := signingIdentityProblems("p.md",
+			[]byte("`--certificate-identity` where the exact URL is known\n"), signers)
+		Expect(checked).To(BeZero())
+	})
+
+	It("name this repository and a workflow that signs, in every page that shows one", func() {
+		for workflow := range signers {
+			Expect(filepath.Join(".github", "workflows", workflow)).To(BeAnExistingFile())
+		}
+		total := 0
+		for _, page := range []string{"README.md", "docs/container-images.md", "docs/helm-chart.md"} {
+			data, err := os.ReadFile(page)
+			Expect(err).NotTo(HaveOccurred())
+			problems, checked := signingIdentityProblems(page, data, signers)
+			Expect(problems).To(BeEmpty())
+			Expect(checked).To(BeNumerically(">", 0), "%s shows no signing identity any more; drop it from this list", page)
+			total += checked
+		}
+		// A pattern that stopped matching would pass this vacuously.
+		Expect(total).To(BeNumerically(">=", 16))
+	})
+})
+
+var _ = Describe("the tag that cuts a release", func() {
+	// release:prepare's PR tells the maintainer how to tag, and so does
+	// releasing.md. They were renamed separately, and nothing held the two
+	// messages together.
+	It("is annotated the same way in releasing.md as in release:prepare's PR", func() {
+		doc, err := os.ReadFile("docs/development/releasing.md")
+		Expect(err).NotTo(HaveOccurred())
+		tagStep := regexp.MustCompile(`(?m)^\$ git tag -a v(\S+) <commit-sha> -m "([^"]+)"$`)
+		m := tagStep.FindSubmatch(doc)
+		Expect(m).NotTo(BeNil(), "releasing.md no longer shows the release tag step; update this spec")
+		Expect(string(m[2])).To(Equal(releaseTagMessage(string(m[1]))))
+	})
+
+	It("is annotated with releaseTagMessage in the PR release:prepare opens", func() {
+		body := releasePRBody("1.2.3", "upstream")
+		Expect(body).To(ContainSubstring("\n    git fetch upstream\n"))
+		Expect(body).To(ContainSubstring(
+			"\n    git tag -a v1.2.3 upstream/main -m " + strconv.Quote(releaseTagMessage("1.2.3")) + "\n"))
+		Expect(body).To(ContainSubstring("\n    git push upstream v1.2.3\n"))
+	})
+})
+
 var _ = Describe("verifyAttestations", func() {
-	const pin = "--signer-workflow voxpupuli/openvox-ca/.github/workflows/x.yml"
-	readme := []byte("gh attestation verify x --repo voxpupuli/openvox-ca \\\n  " + pin + " \\\n")
+	const pin = "--signer-workflow voxpupuli/vx-cadno/.github/workflows/x.yml"
+	readme := []byte("gh attestation verify x --repo voxpupuli/vx-cadno \\\n  " + pin + " \\\n")
 
 	// workflow builds one attesting job from the given permissions and steps.
 	workflow := func(perms, steps string) []byte {
@@ -12890,7 +13147,7 @@ var _ = Describe("verifyAttestations", func() {
 			"does not grant attestations: write"),
 		Entry("a README that no longer pins the identity",
 			workflow(goodPerms, provenance),
-			[]byte("--signer-workflow voxpupuli/openvox-ca/.github/workflows/publish.yml"), 1, 0,
+			[]byte("--signer-workflow voxpupuli/vx-cadno/.github/workflows/publish.yml"), 1, 0,
 			"README.md no longer pins"),
 	)
 
@@ -12949,8 +13206,9 @@ var _ = Describe("the retired command names", func() {
 	// command after an environment assignment and a bare name ending a line,
 	// and a branch written before the rename can bring any of them back. The
 	// upgrade guide names the old commands on purpose and is the one exception.
-	// Bare "openvox-ca" in prose is the project's name, not a command, so it is
-	// looked for only where it would run: a shell script, or a fenced block.
+	// Bare "openvox-ca" in prose is the project's old name, not a command, so
+	// it is looked for here only where it would run: a shell script, or a
+	// fenced block. "the project's old name" below counts it in prose.
 	oldCtl := oldPackage + "-ctl"
 	anywhere := regexp.MustCompile(regexp.QuoteMeta(oldCtl) + `\b|cmd/` + regexp.QuoteMeta(oldPackage) + `\b|` +
 		// A code span that starts with the old binary and goes on to a
@@ -13049,6 +13307,62 @@ var _ = Describe("the retired image and chart references", func() {
 			}
 		}
 		Expect(unexpected).To(BeEmpty(), "nothing new is published under the old names; use ghcr.io/voxpupuli/vx-cadno and oci://ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno")
+		// An allowance nothing uses any more would let a new mention in.
+		for path, n := range allowed {
+			Expect(counts[path]).To(Equal(n), "%s: update its allowance in this spec", path)
+		}
+	})
+})
+
+var _ = Describe("the project's old name", func() {
+	// v1.0.0-beta2 renamed the project, and the sweep that followed left
+	// openvox-ca in the documentation only where it means what beta1 had: a
+	// path, a release name, an old anchor kept for incoming links. A page
+	// written before the rename and merged after it would bring the old name
+	// back as the program's, and nothing else would notice. So every page is
+	// counted against what it is allowed, and a page that needs a new mention
+	// says so here. The upgrade guide is about the old name throughout and is
+	// left out whole. Counted by line, so a line naming it twice is one.
+	exempt := map[string]bool{"docs/upgrading.md": true}
+	allowed := map[string]int{
+		"README.md": 5, "charts/vx-cadno/README.md": 7, "docs/configuration.md": 2,
+		"docs/container-images.md": 3, "docs/development/publishing-images.md": 1,
+		"docs/development/testing.md": 4, "docs/helm-chart.md": 11, "docs/kubernetes-export.md": 1,
+		"docs/migrating-from-puppet-server.md": 3, "docs/operator-cli.md": 5, "docs/systemd.md": 8,
+	}
+
+	It("is named in the documentation only where beta1 is meant", func() {
+		out, err := gitListFiles([]string{"ls-files", "*.md"})
+		Expect(err).NotTo(HaveOccurred())
+		var hits []string
+		counts := map[string]int{}
+		scanned := 0
+		for _, path := range strings.Split(out, "\n") {
+			if path == "" || exempt[path] || strings.HasPrefix(path, ".claude/") {
+				continue
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				continue // a file deleted in the worktree
+			}
+			scanned++
+			for i, line := range strings.Split(string(data), "\n") {
+				if strings.Contains(line, oldPackage) {
+					counts[path]++
+					hits = append(hits, fmt.Sprintf("%s:%d: %s", path, i+1, strings.TrimSpace(line)))
+				}
+			}
+		}
+		// A listing that came back short would pass this vacuously.
+		Expect(scanned).To(BeNumerically(">", 20))
+		var unexpected []string
+		for _, hit := range hits {
+			if path := strings.SplitN(hit, ":", 2)[0]; counts[path] != allowed[path] {
+				unexpected = append(unexpected, hit)
+			}
+		}
+		Expect(unexpected).To(BeEmpty(), "the project is vx-cadno; name openvox-ca only for what beta1 had, "+
+			"and raise the page's allowance in this spec when you do")
 		// An allowance nothing uses any more would let a new mention in.
 		for path, n := range allowed {
 			Expect(counts[path]).To(Equal(n), "%s: update its allowance in this spec", path)

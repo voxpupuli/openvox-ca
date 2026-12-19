@@ -40,9 +40,9 @@ import (
 	. "github.com/onsi/gomega"
 	"golang.org/x/crypto/ocsp"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // serveOverPipe serves svc over an in-memory connection and returns a
@@ -259,7 +259,7 @@ var _ = Describe("CA signing through the isolated signer", func() {
 	DescribeTable("issues, revokes and answers OCSP for each CA key type",
 		func(keyCfg ca.KeyConfig, want x509.SignatureAlgorithm) {
 			ctx := context.Background()
-			tmpDir, err := os.MkdirTemp("", "openvox-ca-signer-paths")
+			tmpDir, err := os.MkdirTemp("", "vx-cadno-signer-paths")
 			Expect(err).NotTo(HaveOccurred())
 			DeferCleanup(os.RemoveAll, tmpDir)
 			store := storage.New(tmpDir)

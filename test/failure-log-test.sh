@@ -139,24 +139,24 @@ REASON='FATAL: bootstrap aborted: acquiring CA lock: redis: connection pool time
 RESTART_ATTEMPTS=81
 
 {
-    printf 'openvox-ca-1  | Waiting for Redis at redis:6379...\n'
-    printf 'openvox-ca-1  | Redis is reachable.\n'
-    printf 'openvox-ca-1  | Phase 1: bootstrapping CA on loopback to generate TLS cert...\n'
-    printf 'openvox-ca-1  | %s\n' "$REASON"
+    printf 'vx-cadno-1  | Waiting for Redis at redis:6379...\n'
+    printf 'vx-cadno-1  | Redis is reachable.\n'
+    printf 'vx-cadno-1  | Phase 1: bootstrapping CA on loopback to generate TLS cert...\n'
+    printf 'vx-cadno-1  | %s\n' "$REASON"
     for _i in $(seq 2 "$RESTART_ATTEMPTS"); do
-        printf 'openvox-ca-1  | Waiting for Redis at redis:6379...\n'
-        printf 'openvox-ca-1  | Redis is reachable.\n'
-        printf 'openvox-ca-1  | Waiting for loopback CA...\n'
+        printf 'vx-cadno-1  | Waiting for Redis at redis:6379...\n'
+        printf 'vx-cadno-1  | Redis is reachable.\n'
+        printf 'vx-cadno-1  | Waiting for loopback CA...\n'
     done
-} > "$WORK_DIR/logs/openvox-ca.log"
+} > "$WORK_DIR/logs/vx-cadno.log"
 
-LOOP_LINES=$(awk 'END { print NR }' "$WORK_DIR/logs/openvox-ca.log")
+LOOP_LINES=$(awk 'END { print NR }' "$WORK_DIR/logs/vx-cadno.log")
 
 # The fixture is only worth anything if a tail genuinely cannot reach the
 # reason.  Assert that against the fixture itself before asserting anything
 # about the helper: if these two ever coincided, every test below would pass
 # whether or not the helper worked.
-_reason_line=$(grep -n -F -- "$REASON" "$WORK_DIR/logs/openvox-ca.log" | cut -d: -f1)
+_reason_line=$(grep -n -F -- "$REASON" "$WORK_DIR/logs/vx-cadno.log" | cut -d: -f1)
 if [ "$_reason_line" -le $(( LOOP_LINES - FAILURE_LOG_TAIL )) ]; then
     pass "fixture: the reason is out of reach of a ${FAILURE_LOG_TAIL}-line tail (line $_reason_line of $LOOP_LINES)"
 else
@@ -167,7 +167,7 @@ fi
 # ═════════════════════════════════════════════════════════════════════════════
 # The restart loop: what issue #281 is about
 # ═════════════════════════════════════════════════════════════════════════════
-OUT=$(dump openvox-ca)
+OUT=$(dump vx-cadno)
 
 # THE assertion.  Reverting failure_log_dump to a plain tail fails here, and
 # fails for this reason: the marker is absent from the output.
@@ -192,7 +192,7 @@ ok_contains "the first-attempt view ends on the line that explains the failure" 
 # its reason at the end, and dropping the tail would trade one blind spot for
 # another.
 ok_contains "a tail is still shown beneath the first attempt" \
-    "# ---- last $FAILURE_LOG_TAIL of $LOOP_LINES log lines from openvox-ca ----" "$OUT"
+    "# ---- last $FAILURE_LOG_TAIL of $LOOP_LINES log lines from vx-cadno ----" "$OUT"
 
 # The fetch must be unbounded.  The stub honours --tail, so a bounded fetch
 # would already have failed the assertions above; this says so directly, and
@@ -240,17 +240,17 @@ ok_contains "a clamped head view says how much of the attempt it cut" \
 # must be counted against the end of *attempt 1*, not the end of the log.  In
 # the fixture above the two coincide, so `last - shown` and `NR - shown` would
 # both look right; here they differ, and only one of them is.
-SLOW_BANNER='openvox-ca-1  | Waiting for Redis at redis:6379...'
+SLOW_BANNER='vx-cadno-1  | Waiting for Redis at redis:6379...'
 SLOW_ATTEMPT_LINES=130
 {
     printf '%s\n' "$SLOW_BANNER"
     for _i in $(seq 2 "$SLOW_ATTEMPT_LINES"); do
-        printf 'openvox-ca-1  | bootstrap step %d of a slow first attempt\n' "$_i"
+        printf 'vx-cadno-1  | bootstrap step %d of a slow first attempt\n' "$_i"
     done
     for _a in 2 3; do
         printf '%s\n' "$SLOW_BANNER"
-        printf 'openvox-ca-1  | Redis is reachable.\n'
-        printf 'openvox-ca-1  | Waiting for loopback CA...\n'
+        printf 'vx-cadno-1  | Redis is reachable.\n'
+        printf 'vx-cadno-1  | Waiting for loopback CA...\n'
     done
 } > "$WORK_DIR/logs/slow-ca.log"
 

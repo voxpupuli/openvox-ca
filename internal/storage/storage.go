@@ -1274,7 +1274,7 @@ func (s *StorageService) SavePrivateKey(ctx context.Context, subject string, pem
 // generated CA key passphrase, and that file stopped existing without the
 // argument needing to change.
 //
-// This reports; it does not correct. Nothing in openvox-ca changes the mode of a
+// This reports; it does not correct. Nothing in vx-cadno changes the mode of a
 // file it did not create, so a finding here is a condition the operator has to
 // resolve, and the caller decides whether it is fatal. Use
 // KeyPermWarning.WorldAccessible to tell the two severities apart: group access
@@ -1477,7 +1477,7 @@ const lockNameHMACKey = "hmac-key"
 // falls back to a process-local mutex. Read that last tier as single-*process*,
 // not single-node: an in-memory SQLite database really is private to this
 // process, but a filesystem store on a platform without flock(2) (Windows, AIX,
-// Solaris, js/wasm — see filelock_other.go) is not, and two openvox-ca processes
+// Solaris, js/wasm — see filelock_other.go) is not, and two vx-cadno processes
 // over one cadir there can still fork the key. Across hosts the question does
 // not arise for either: shared storage is unsupported for them, as
 // docs/storage-backends.md scopes it.

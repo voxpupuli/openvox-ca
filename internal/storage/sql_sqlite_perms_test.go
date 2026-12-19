@@ -38,7 +38,7 @@ import (
 // the filesystem backend keeps under private/.
 //
 // The invariant these specs pin is narrow and deliberate: **no world bits, ever,
-// on a file openvox-ca creates**. It is not "0600". Group access is permitted so
+// on a file vx-cadno creates**. It is not "0600". Group access is permitted so
 // that a store owned by a Unix group is reachable by that group without
 // anything being widened afterwards, which nothing here would do: this package
 // never chmods a file it did not create. The umask narrows it for anyone who

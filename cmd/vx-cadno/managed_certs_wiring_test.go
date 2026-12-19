@@ -36,8 +36,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // jobNamesForCA is jobNames against a CA the caller supplies, which is what
@@ -64,7 +64,7 @@ var _ = Describe("managed_certs wiring", func() {
 		// The file alone: an ambient malformed VX_CADNO_* variable would
 		// otherwise refuse the load.
 		clearServerEnv()
-		path := filepath.Join(GinkgoT().TempDir(), "openvox-ca.yaml")
+		path := filepath.Join(GinkgoT().TempDir(), "vx-cadno.yaml")
 		Expect(os.WriteFile(path, []byte(body), 0o600)).To(Succeed())
 		cfg, err := loadServerConfig(path)
 		Expect(err).NotTo(HaveOccurred())

@@ -25,8 +25,8 @@ import (
 	. "github.com/onsi/gomega"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/voxpupuli/openvox-ca/internal/certstore/certconfig"
-	"github.com/voxpupuli/openvox-ca/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/certstore/certconfig"
+	"github.com/voxpupuli/vx-cadno/internal/config"
 )
 
 var _ = Describe("DecodeStrict", func() {
@@ -43,7 +43,7 @@ var _ = Describe("DecodeStrict", func() {
 			"marshalled only:\n%s", doc)
 
 		var out config.ServerConfig
-		Expect(config.DecodeStrict(doc, &out, "openvox-ca")).To(Succeed())
+		Expect(config.DecodeStrict(doc, &out, "vx-cadno")).To(Succeed())
 	})
 
 	It("names the program in the remedy", func() {
@@ -64,7 +64,7 @@ var _ = Describe("DecodeStrict", func() {
 			var out struct {
 				A bool `yaml:"a"`
 			}
-			err := config.DecodeStrict([]byte(doc), &out, "openvox-ca")
+			err := config.DecodeStrict([]byte(doc), &out, "vx-cadno")
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring(`unknown key ` + quoted))
 			Expect(err.Error()).NotTo(ContainSubstring(raw))
@@ -82,7 +82,7 @@ var _ = Describe("DecodeStrict", func() {
 		var out struct {
 			D certconfig.Duration `yaml:"d"`
 		}
-		err := config.DecodeStrict([]byte("d: [720h]\n"), &out, "openvox-ca")
+		err := config.DecodeStrict([]byte("d: [720h]\n"), &out, "vx-cadno")
 		Expect(err).To(MatchError(ContainSubstring("a duration must be a scalar")))
 	})
 
@@ -93,7 +93,7 @@ var _ = Describe("DecodeStrict", func() {
 		var out struct {
 			A bool `yaml:"a"`
 		}
-		err := config.DecodeStrict([]byte("a: true\n---\nb: [unclosed\n"), &out, "openvox-ca")
+		err := config.DecodeStrict([]byte("a: true\n---\nb: [unclosed\n"), &out, "vx-cadno")
 		// yaml.v3's own syntax error, returned as it is rather than replaced.
 		Expect(err).To(MatchError(ContainSubstring("did not find expected")))
 	})
@@ -104,7 +104,7 @@ var _ = Describe("DecodeStrict", func() {
 		var out struct {
 			A bool `yaml:"a"`
 		}
-		err := config.DecodeStrict([]byte("a: enabled\nb: 1\n"), &out, "openvox-ca")
+		err := config.DecodeStrict([]byte("a: enabled\nb: 1\n"), &out, "vx-cadno")
 		Expect(err).To(MatchError(And(
 			ContainSubstring("cannot unmarshal !!str `enabled` into bool"),
 			ContainSubstring(`line 2: unknown key "b"`))))
@@ -115,7 +115,7 @@ var _ = Describe("DecodeStrict", func() {
 		var out struct {
 			A bool `yaml:"a"`
 		}
-		err := config.DecodeStrict([]byte("a: enabled\n"), &out, "openvox-ca")
+		err := config.DecodeStrict([]byte("a: enabled\n"), &out, "vx-cadno")
 		Expect(err).To(MatchError(ContainSubstring("cannot unmarshal !!str `enabled` into bool")))
 		Expect(err.Error()).NotTo(ContainSubstring("refuses keys"),
 			"the unknown-key remedy belongs only to unknown keys")
@@ -127,7 +127,7 @@ var _ = Describe("DecodeStrict", func() {
 				Name string `yaml:"name"`
 			} `yaml:"items"`
 		}
-		err := config.DecodeStrict([]byte("items: [{name: a, naem: x}, {name: b, naem: y}]\n"), &out, "openvox-ca")
+		err := config.DecodeStrict([]byte("items: [{name: a, naem: x}, {name: b, naem: y}]\n"), &out, "vx-cadno")
 		Expect(err).To(MatchError(And(
 			ContainSubstring(`unknown key "items[0].naem"`),
 			ContainSubstring(`unknown key "items[1].naem"`))))
@@ -143,7 +143,7 @@ var _ = Describe("DecodeStrict", func() {
 			} `yaml:"inner"`
 		}
 		doc := "base: &b\n  a: x\ninner:\n  <<: *b\n  z: 1\n"
-		err := config.DecodeStrict([]byte(doc), &out, "openvox-ca")
+		err := config.DecodeStrict([]byte(doc), &out, "vx-cadno")
 		Expect(err).To(MatchError(ContainSubstring(`line 5: unknown key "inner.z"`)))
 	})
 })

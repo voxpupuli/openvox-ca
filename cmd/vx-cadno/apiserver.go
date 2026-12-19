@@ -20,7 +20,7 @@ package main
 import (
 	"net/http"
 
-	"github.com/voxpupuli/openvox-ca/internal/httpserver"
+	"github.com/voxpupuli/vx-cadno/internal/httpserver"
 )
 
 // newAPIServer builds the http.Server for the Puppet CA API on addr. It lives

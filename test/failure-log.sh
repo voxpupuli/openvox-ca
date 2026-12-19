@@ -57,7 +57,7 @@ FAILURE_LOG_TAIL=200
 failure_log_first_attempt() {  # service-name  max-lines
     awk -v svc="$1" -v max="$2" '
         # Compose prefixes each line with the container name and a pipe
-        # ("openvox-ca-1  | Waiting for Redis at redis:6379..."). The prefix
+        # ("vx-cadno-1  | Waiting for Redis at redis:6379..."). The prefix
         # is identical across restarts so it would not change the comparison,
         # but strip it anyway so the banner match does not depend on which
         # compose implementation produced the log.
@@ -101,7 +101,7 @@ failure_log_first_attempt() {  # service-name  max-lines
 
 # -- Helper: replay one service's container log, first attempt first -------
 # Usage: failure_log_dump <service> <compose-command>...
-#   e.g. failure_log_dump openvox-ca "${_COMPOSE[@]}" >&2
+#   e.g. failure_log_dump vx-cadno "${_COMPOSE[@]}" >&2
 #
 # Writes to stdout; callers redirect it to stderr so it cannot corrupt the TAP
 # stream a consumer is parsing. Never fails the caller: a dump that cannot run

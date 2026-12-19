@@ -53,7 +53,7 @@ func servePostgresTLS(dsn string, ca *pgTestCA, certHost string) {
 	Expect(db.QueryRowContext(ctx, "SHOW data_directory").Scan(&dataDir)).To(Succeed())
 	// A name unique to this spec, so the wait below cannot be satisfied by an
 	// earlier spec's configuration.
-	stem := filepath.Join(dataDir, fmt.Sprintf("openvox-ca-test-%d", time.Now().UnixNano()))
+	stem := filepath.Join(dataDir, fmt.Sprintf("vx-cadno-test-%d", time.Now().UnixNano()))
 	// Registered before anything changes, so a failure part-way through still
 	// puts the server back. RESET of a setting never set is a no-op, as is
 	// rm -f of a file never written.
@@ -125,7 +125,7 @@ var _ = Describe("Postgres TLS", Serial, func() {
 		host = dsn.Hostname()
 		Expect(host).NotTo(BeEmpty(), "VX_CADNO_TEST_POSTGRES_DSN must name a TCP host for the TLS specs")
 
-		trusted = newPGTestCA("openvox-ca test PostgreSQL CA")
+		trusted = newPGTestCA("vx-cadno test PostgreSQL CA")
 		caFile = filepath.Join(GinkgoT().TempDir(), "pg-ca.pem")
 		Expect(os.WriteFile(caFile, trusted.pem, 0o600)).To(Succeed())
 	})
@@ -271,7 +271,7 @@ var _ = Describe("Postgres TLS", Serial, func() {
 	// load and open without disturbing the handshake.
 	Context("via sql_tls_cert_file alone with sslmode=require", func() {
 		BeforeEach(func() {
-			certPEM, keyPEM := newPGTestCA("client CA").issueServer("openvox-ca")
+			certPEM, keyPEM := newPGTestCA("client CA").issueServer("vx-cadno")
 			dir := GinkgoT().TempDir()
 			certFile := filepath.Join(dir, "client.pem")
 			keyFile := filepath.Join(dir, "client-key.pem")

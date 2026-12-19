@@ -12,7 +12,7 @@
 # configures it itself, and dev mode's single-unseal-key/root-token model
 # needs no extra setup to reach a ready, authenticated server.
 
-name: openvox-ca-backends-openbao
+name: vx-cadno-backends-openbao
 
 services:
   openbao:
@@ -24,7 +24,7 @@ services:
       # Dev-mode only: this is an ephemeral, in-memory OpenBao brought up solely
       # for the integration suite and torn down after it. The fixed root token
       # lets the mage target provision the transit engine and a scoped AppRole;
-      # it is never used by openvox-ca itself (which authenticates via that
+      # it is never used by vx-cadno itself (which authenticates via that
       # AppRole) and must never appear in a non-dev deployment.
       BAO_DEV_ROOT_TOKEN_ID: root
     cap_add:

@@ -43,7 +43,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // Config is the `managed_certs` block: the certificates this CA keeps alive on
@@ -966,7 +966,7 @@ func (r ReservedPath) Covers(path string) bool {
 // for a file, and containment for a tree.
 //
 // The separator is appended before the prefix test so that a cadir of
-// /var/lib/openvox-ca does not reserve /var/lib/openvox-ca-components, which
+// /var/lib/vx-cadno does not reserve /var/lib/vx-cadno-components, which
 // shares its prefix and is a different directory. A root of "/" needs no such
 // suffix, and appending one would give "//", which prefixes nothing cleaned.
 func reservedCovers(root string, tree bool, path string) bool {

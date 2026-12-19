@@ -65,8 +65,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/certstore"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/certstore"
 )
 
 // servingCertStore is a store this file can hold without knowing which flavour
@@ -636,7 +636,7 @@ func requireServerAuth(usages []string) error {
 // certificate this CA issues.
 //
 // That default is deliberate and the opposite of the least-privilege instinct.
-// Running openvox-ca and OpenVox Server on one host sharing one serving
+// Running vx-cadno and OpenVox Server on one host sharing one serving
 // certificate is a normal deployment: the CA needs serverAuth, the Server needs
 // clientAuth because it talks to OpenVoxDB, and vx-cadno-ctl and the
 // puppetserver CLI authenticate with it. A serverAuth-only default breaks that

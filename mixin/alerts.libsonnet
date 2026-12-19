@@ -49,14 +49,14 @@
         rules: [
           {
             alert: 'VxCadnoDestructiveOperationsHigh',
-            // Subjects revoked or cleaned through the API, summed across the
-            // CA's replicas: a compromised administrator credential spreads
-            // across them as easily as across one. By job and namespace so
-            // that two CAs under one selector are judged apart. The log line
-            // naming the client is the server's "High rate of destructive
-            // operations detected" warning, which works per client per
-            // replica; this works on the whole CA, because a label per client
-            // would be unbounded.
+            // Subjects revoked or cleaned through the API, summed across
+            // vx-cadno's replicas: a compromised administrator credential
+            // spreads across them as easily as across one. By job and
+            // namespace so that two deployments under one selector are judged
+            // apart. The log line naming the client is vx-cadno's "High rate
+            // of destructive operations detected" warning, which works per
+            // client per replica; this works on the whole deployment, because
+            // a label per client would be unbounded.
             //
             // No `for`: a burst is an event, and increase() over the window
             // keeps it up for as long as the burst is in range.
@@ -591,7 +591,7 @@
         rules: [
           {
             alert: 'VxCadnoCRLUpdateFailing',
-            // The CA failed to amend the CRL — a CRL it could not re-sign,
+            // vx-cadno failed to amend the CRL — a CRL it could not re-sign,
             // write or read, on any of the eight paths that write one (see
             // crl_update_failures_total in docs/metrics.md: the crl_chain.urls
             // merge and the crl_chain.file refresh among them). Some callers
@@ -601,7 +601,7 @@
             // ones do depends on the backend: one refused at a lock
             // acquisition fails ahead of any CRL work and is not counted here
             // — every backend's cross-node acquisition, and on filesystem/SQLite
-            // a wait for another process on the host. Where the CA swallows
+            // a wait for another process on the host. Where vx-cadno swallows
             // such a failure it is counted elsewhere: the renewal and reissue
             // retire steps on vx_cadno_supersede_failures_total
             // (VxCadnoSupersedeFailing), a clean's revoke step on
@@ -632,7 +632,7 @@
           {
             alert: 'VxCadnoSupersedeFailing',
             // A certificate a renewal or a managed certificate's reissue
-            // replaced is still a valid credential, because the CA could not
+            // replaced is still a valid credential, because vx-cadno could not
             // retire it: an immediate revocation that failed (where
             // superseded_cert_revoke_after_sec, or the entry's revoke_after, is
             // 0), a supersession the renewal path could not record, a
@@ -732,7 +732,7 @@
             alert: 'VxCadnoInventoryTampered',
             // The periodic inventory verification found the stored integrity
             // value (whole-blob HMAC or hash-chain head) no longer matching the
-            // inventory: rows were added, removed or edited behind the CA's
+            // inventory: rows were added, removed or edited behind vx-cadno's
             // back. It runs on every backend whatever enable_ocsp says, which
             // the OCSP index sync never did.
             //
@@ -760,7 +760,7 @@
             // The periodic inventory verification could not read the
             // inventory at all, so nothing is checking it. Its own rule
             // because on the filesystem backend nothing else sees this:
-            // readiness reflects only the CA's key and certificate in memory,
+            // readiness reflects only the CA key and certificate in memory,
             // and the scrape does not read the inventory there. On the
             // structured backends the scrape reads it through the certificate
             // index, so VxCadnoScrapeFailing fires too, but names the gather
@@ -850,7 +850,7 @@
             // What that design cannot see, stated here because understanding
             // why it is right is exactly what stops you noticing: a target
             // that fails and then recovers on retry, every cycle, never fires
-            // this rule. The CA retries a failed cycle after two minutes, so
+            // this rule. vx-cadno retries a failed cycle after two minutes, so
             // last_success overtakes last_error well inside k8sExportFailingFor
             // and the state never holds for 'for'. That silence is deliberate
             // and was ruled on: a failure a retry resolves is transient, and
@@ -900,19 +900,19 @@
             // and, for operators, in docs/metrics.md.
             //
             // Every arm of VxCadnoKubernetesExportFailing has last_error on
-            // its left, so that rule can only speak about a target the CA has
-            // recorded a result for. It is structurally silent when the CA
+            // its left, so that rule can only speak about a target vx-cadno has
+            // recorded a result for. It is structurally silent when vx-cadno
             // records nothing — and no PromQL comparison matches an absence, so
             // no reshaping of that expression can fix it from this side. The
-            // answer has to come from the CA: publish a series for a target
+            // answer has to come from vx-cadno: publish a series for a target
             // that has done nothing, and "nothing has happened" becomes a value
             // that can be tested.
             //
-            // So the CA publishes vx_cadno_k8s_export_applies_total at zero for
+            // So vx-cadno publishes vx_cadno_k8s_export_applies_total at zero for
             // every configured target before the first cycle runs, and also on
             // the path where the export gives up before starting — an
             // in-cluster client it cannot build, a pod namespace it cannot
-            // resolve. That path is the one worth the trouble: the CA stays up,
+            // resolve. That path is the one worth the trouble: vx-cadno stays up,
             // readiness stays green, the exported objects quietly stop being
             // updated, and a single log line is otherwise the only trace.
             //
@@ -923,7 +923,7 @@
             // ServiceMonitor sets honorLabels: false, so Prometheus resolves
             // the collision on `namespace` in the target's favour and renames
             // the exporter's to `exported_namespace`. A `by (… namespace …)`
-            // clause would then group on the CA pod's namespace, identical for
+            // clause would then group on the vx-cadno pod's namespace, identical for
             // every target, and drop the export namespace entirely -- so two
             // targets differing only by namespace, which is the documented way
             // to publish one trust bundle into several, would share a group and
@@ -947,8 +947,8 @@
             // writes staleness markers, the instance stops being returned, and
             // this rule's 'for' clock resets rather than accumulating. That is
             // VxCadnoExporterDown's job (downFor, 5m), and it is the better
-            // alert for it. What this rule covers is the opposite shape: a CA
-            // that stays up, scrapes cleanly, and reports readiness while its
+            // alert for it. What this rule covers is the opposite shape:
+            // vx-cadno staying up, scraping cleanly, and reporting readiness while its
             // export job does nothing.
             expr: |||
               sum without (result) (
@@ -987,9 +987,9 @@
             // filesystem that has stopped answering -- which records no error
             // at all, and which the Kubernetes rules' shape cannot see.
             //
-            // The second arm is a target that has never succeeded since the CA
+            // The second arm is a target that has never succeeded since vx-cadno
             // started, including one whose very first write is still blocked.
-            // It matches because the CA publishes syncs_total at zero for every
+            // It matches because vx-cadno publishes syncs_total at zero for every
             // configured target before the first sync (see initTargets in
             // internal/fileexport/metrics.go); last_success is deliberately not
             // published that way, so its absence means "never".
@@ -1000,7 +1000,7 @@
             // VxCadnoKubernetesExportNotRunning gives at length.
             //
             // fileExportStaleAfterSeconds must stay at least twice the largest
-            // interval the CA accepts (file_export.interval_sec, capped at
+            // interval vx-cadno accepts (file_export.interval_sec, capped at
             // 300s), or one slow sync on a long interval looks like an outage.
             // fileexportconfig.MaxIntervalSec carries the same argument from
             // the other side.
@@ -1040,7 +1040,7 @@
             // cannot reach, and for the same structural reason
             // VxCadnoKubernetesExportNotRunning exists: there is no series for
             // a certificate that does not exist, and no PromQL comparison
-            // matches an absence. The answer has to come from the CA, which
+            // matches an absence. The answer has to come from vx-cadno, which
             // publishes its configuration so that "nothing has happened" is a
             // value.
             //
@@ -1092,16 +1092,16 @@
             // VxCadnoManagedCertificateReissueFailing, below, is the one about
             // the reconcile loop being unhappy.
             //
-            // It does not cover a crashlooping CA and must not be read as
+            // It does not cover a crashlooping vx-cadno and must not be read as
             // doing so -- that is VxCadnoExporterDown's job. What it covers is
-            // a CA that stays up, scrapes cleanly and reports readiness while
+            // vx-cadno staying up, scraping cleanly and reporting readiness while
             // a certificate something else is waiting for never appears.
             //
             // Qualified on a successful scrape, the same way VxCadnoCRLStale
             // is and for the same reason. The two sides of the `unless` come
             // from different places: the configured series is built from the
             // in-process configuration and is published even when the gather
-            // fails, deliberately, so that a CA which cannot reach storage
+            // fails, deliberately, so that a replica which cannot reach storage
             // still reports what it is meant to be keeping alive. The leaf
             // series are read from storage: a failed gather holds them for an
             // hour and then drops them all together. So once the hold runs out
@@ -1143,7 +1143,7 @@
             // until the expiry alerts took over as the predecessor aged.
             //
             // A gauge compared to 1 rather than increase() over a counter,
-            // because after the second consecutive failure the CA withholds
+            // because after the second consecutive failure vx-cadno withholds
             // the entry's passes on a backoff that doubles from 15m to a day.
             // A counter would rise once and sit flat, and any window short
             // enough to be useful would resolve between attempts while the

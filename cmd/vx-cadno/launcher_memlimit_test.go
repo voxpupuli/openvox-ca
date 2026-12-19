@@ -29,7 +29,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/signer"
+	"github.com/voxpupuli/vx-cadno/internal/signer"
 )
 
 // noEnv is a getenv that reports every variable as unset.

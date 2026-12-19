@@ -15,7 +15,7 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-// Package audit names the audit events openvox-ca logs.
+// Package audit names the audit events vx-cadno logs.
 //
 // An audit record is an ordinary log record that carries an `event` attribute.
 // Its message text is for a human and may be reworded in any release; the
@@ -27,7 +27,7 @@
 // Names use the `<subject>.<action>` grammar the webhook event types share, so
 // one convention covers both.
 //
-// The package imports nothing of openvox-ca's, so every process that logs one
+// The package imports nothing of vx-cadno's, so every process that logs one
 // can name it: the frontend, the isolated signer and the offline
 // `vx-cadno generate` alike. None of them needs a metrics endpoint or a
 // webhook to emit one.

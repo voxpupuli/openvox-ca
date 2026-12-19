@@ -30,9 +30,9 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // distributedLockBackend is a real filesystem store that also answers the
@@ -456,7 +456,7 @@ var _ = Describe("vx-cadno rebuild-inventory-hmac", func() {
 				"ca_key_provider: openbao\n"+
 					"openbao:\n"+
 					"  addr: http://127.0.0.1:1\n"+
-					"  key_name: openvox-ca\n"+
+					"  key_name: vx-cadno\n"+
 					"  auth_method: token\n"+
 					"  token_file: "+tokenFile+"\n"), 0o644)).To(Succeed())
 			setEnv(configEnvVar, cfgFile)

@@ -31,9 +31,9 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // --- ValidateKeyConfig ---
@@ -179,7 +179,7 @@ var _ = Describe("CA Bootstrap key algorithms", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-keyalgo-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-keyalgo-test")
 		Expect(err).NotTo(HaveOccurred())
 		store = storage.New(tmpDir)
 		myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "keys.test")
@@ -307,7 +307,7 @@ var _ = Describe("CA Bootstrap subject fields", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-subject-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-subject-test")
 		Expect(err).NotTo(HaveOccurred())
 		store = storage.New(tmpDir)
 		myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "subject.test")
@@ -369,7 +369,7 @@ var _ = Describe("Generate with LeafKeyConfig", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-leafkey-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-leafkey-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -468,7 +468,7 @@ var _ = Describe("CA Bootstrap path length constraint", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-pathlen-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-pathlen-test")
 		Expect(err).NotTo(HaveOccurred())
 		store = storage.New(tmpDir)
 		myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "pathlen.test")
@@ -521,7 +521,7 @@ var _ = Describe("CA certificate validity period", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-cavalid-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-cavalid-test")
 		Expect(err).NotTo(HaveOccurred())
 		store = storage.New(tmpDir)
 		myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "cavalid.test")
@@ -565,7 +565,7 @@ var _ = Describe("Leaf certificate validity period", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-leafvalid-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-leafvalid-test")
 		Expect(err).NotTo(HaveOccurred())
 		store = storage.New(tmpDir)
 		myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "leafvalid.test")
@@ -635,7 +635,7 @@ var _ = Describe("Leaf certificate validity period", func() {
 
 var _ = Describe("loadCA key/cert mismatch", func() {
 	It("Init fails when the CA private key does not match the CA certificate", func() {
-		tmpDir, err := os.MkdirTemp("", "openvox-ca-mismatch-test")
+		tmpDir, err := os.MkdirTemp("", "vx-cadno-mismatch-test")
 		Expect(err).NotTo(HaveOccurred())
 		defer os.RemoveAll(tmpDir)
 
@@ -663,7 +663,7 @@ var _ = Describe("loadCA key/cert mismatch", func() {
 
 var _ = Describe("ImportCA ECDSA", func() {
 	It("imports an ECDSA CA cert/key pair", func() {
-		tmpDir, err := os.MkdirTemp("", "openvox-ca-import-ecdsa-test")
+		tmpDir, err := os.MkdirTemp("", "vx-cadno-import-ecdsa-test")
 		Expect(err).NotTo(HaveOccurred())
 		defer os.RemoveAll(tmpDir)
 
@@ -694,7 +694,7 @@ var _ = Describe("ImportCA ECDSA", func() {
 	})
 
 	It("rejects an ECDSA cert paired with a mismatched key", func() {
-		tmpDir, err := os.MkdirTemp("", "openvox-ca-import-ecdsa-mismatch-test")
+		tmpDir, err := os.MkdirTemp("", "vx-cadno-import-ecdsa-mismatch-test")
 		Expect(err).NotTo(HaveOccurred())
 		defer os.RemoveAll(tmpDir)
 

@@ -756,13 +756,13 @@ var _ = Describe("pinnedImage", func() {
     # image: ghcr.io/openvoxproject/openvoxserver:8.0.0-main
     image: ghcr.io/openvoxproject/openvoxserver:8.14.1-main@sha256:abc
   test-runner:
-    image: openvox-ca-integ:latest
+    image: vx-cadno-integ:latest
 `), 0o600)).To(Succeed())
 		Expect(pinnedImage(compose)).To(Equal("ghcr.io/openvoxproject/openvoxserver:8.14.1-main@sha256:abc"))
 	})
 
 	It("fails when no OpenVox Server image is pinned", func() {
-		Expect(os.WriteFile(compose, []byte("services:\n  x:\n    image: openvox-ca-integ:latest\n"), 0o600)).To(Succeed())
+		Expect(os.WriteFile(compose, []byte("services:\n  x:\n    image: vx-cadno-integ:latest\n"), 0o600)).To(Succeed())
 		_, err := pinnedImage(compose)
 		Expect(err).To(MatchError(ContainSubstring("pins no")))
 	})

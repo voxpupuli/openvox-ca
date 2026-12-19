@@ -22,7 +22,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // runManagedCertReconciler reconciles the CA's managed certificates on a timer

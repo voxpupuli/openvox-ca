@@ -32,10 +32,10 @@ import (
 	. "github.com/onsi/gomega"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/voxpupuli/openvox-ca/internal/api"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/config"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/api"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // setEnv sets an environment variable for the duration of the current spec,
@@ -176,7 +176,7 @@ var _ = Describe("a default config path that cannot be reached", func() {
 		// clearServerEnv keeps VX_CADNO_CONFIG, which would outrank the
 		// default under test.
 		GinkgoT().Setenv(configEnvVar, "")
-		notADir := filepath.Join(GinkgoT().TempDir(), "openvox-ca")
+		notADir := filepath.Join(GinkgoT().TempDir(), "vx-cadno")
 		Expect(os.WriteFile(notADir, []byte("not a directory\n"), 0o600)).To(Succeed())
 		defaultPath := filepath.Join(notADir, "config.yaml")
 
@@ -681,7 +681,7 @@ puppet_server: puppet-master
 puppet_server_file: /etc/vx-cadno/servers.txt
 no_pp_cli_auth: true
 autosign_config: "true"
-logfile: /var/log/openvox-ca.log
+logfile: /var/log/vx-cadno.log
 verbosity: 1
 ocsp_url: http://ocsp.example.com/ocsp
 ca_key_algo: ecdsa
@@ -738,7 +738,7 @@ serial_number_format: hex
 			{"PuppetServerFile", cfg.PuppetServerFile, "/etc/vx-cadno/servers.txt"},
 			{"NoPpCliAuth", cfg.NoPpCliAuth, true},
 			{"AutosignConfig", cfg.AutosignConfig, "true"},
-			{"LogFile", cfg.LogFile, "/var/log/openvox-ca.log"},
+			{"LogFile", cfg.LogFile, "/var/log/vx-cadno.log"},
 			{"Verbosity", cfg.Verbosity, 1},
 			{"OCSPUrl", cfg.OCSPUrl, "http://ocsp.example.com/ocsp"},
 			{"CAKeyAlgo", cfg.CAKeyAlgo, "ecdsa"},
@@ -848,10 +848,10 @@ kubernetes_export:
   targets:
     - kind: Secret
       metadata:
-        name: openvox-ca-trust
+        name: vx-cadno-trust
         namespace: puppet
         labels:
-          app: openvox-ca
+          app: vx-cadno
         annotations:
           owner: platform
       type: Opaque
@@ -863,7 +863,7 @@ kubernetes_export:
       crl_scope: chain
     - kind: configmap
       metadata:
-        name: openvox-ca-crl
+        name: vx-cadno-crl
       crl: true
 `
 		cfgFile := writeTempConfig(content)
@@ -876,11 +876,11 @@ kubernetes_export:
 
 		first := cfg.KubernetesExport.Targets[0]
 		Expect(first.Kind).To(Equal("Secret"))
-		Expect(first.Metadata.Name).To(Equal("openvox-ca-trust"))
+		Expect(first.Metadata.Name).To(Equal("vx-cadno-trust"))
 		Expect(first.Metadata.Namespace).To(Equal("puppet"))
 		Expect(first.Cert).To(BeTrue())
 		Expect(first.CRL).To(BeTrue())
-		Expect(first.Metadata.Labels).To(HaveKeyWithValue("app", "openvox-ca"))
+		Expect(first.Metadata.Labels).To(HaveKeyWithValue("app", "vx-cadno"))
 		Expect(first.Metadata.Annotations).To(HaveKeyWithValue("owner", "platform"))
 
 		Expect(cfg.KubernetesExport.Validate()).To(Succeed())
@@ -941,7 +941,7 @@ kubernetes_export:
   targets:
     - kind: Secret
       metadata:
-        name: openvox-ca-trust
+        name: vx-cadno-trust
         namespace: puppet
 `
 		cfgFile := writeTempConfig(content)

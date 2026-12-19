@@ -86,10 +86,10 @@ type envVariable struct {
 	name string
 	// effect says what the variable does to the signer's connection.
 	effect string
-	// overrides names the openvox-ca setting the variable takes the place
+	// overrides names the vx-cadno setting the variable takes the place
 	// of while it is in effect, or is empty when there is none.
 	overrides string
-	// supersededBy returns the openvox-ca setting that leaves the variable
+	// supersededBy returns the vx-cadno setting that leaves the variable
 	// without effect under cfg, or "" when the variable is in effect. Nil
 	// means the environment always decides.
 	supersededBy func(cfg Config) string
@@ -225,7 +225,7 @@ func clientCertSet(cfg Config) string {
 
 // logEnvironment reports the SDK environment variables behind the client
 // newClient has just built: one warning for each in effect, one info line
-// for each that openvox-ca's configuration supersedes, and a warning of its
+// for each that vx-cadno's configuration supersedes, and a warning of its
 // own, with its own message, when server certificate verification is off.
 // That one stays at warning level rather than error, so it does not trip
 // alerting keyed on errors. It logs variable names only — BAO_TOKEN and the
@@ -291,7 +291,7 @@ func envVariablesSetSuffix() string {
 // itself. *url.Error quotes the whole URL, and the reason it wraps can quote
 // part of it too (an invalid port, an invalid escape), so a proxy or agent
 // address with a credential in it would otherwise reach the log. An empty
-// variable means the URL is openvox-ca's own configuration, which keeps the
+// variable means the URL is vx-cadno's own configuration, which keeps the
 // detail.
 func withholdURL(err error, variable string) error {
 	var urlErr *url.Error

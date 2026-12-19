@@ -32,9 +32,9 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 var _ = Describe("ImportCertificate", func() {
@@ -115,7 +115,7 @@ var _ = Describe("ImportCertificate", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-importcert-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-importcert-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -354,7 +354,7 @@ var _ = Describe("ImportCertificate", func() {
 	})
 
 	It("returns ErrNotInitialized rather than panicking on an un-Init'd CA", func() {
-		rawDir, err := os.MkdirTemp("", "openvox-ca-importcert-uninit-test")
+		rawDir, err := os.MkdirTemp("", "vx-cadno-importcert-uninit-test")
 		Expect(err).NotTo(HaveOccurred())
 		defer os.RemoveAll(rawDir)
 		rawStore := storage.New(rawDir)

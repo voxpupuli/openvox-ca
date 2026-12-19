@@ -24,7 +24,7 @@ import (
 	"strings"
 )
 
-// HTTPClientConfig is the http_config block: how openvox-ca makes outbound
+// HTTPClientConfig is the http_config block: how vx-cadno makes outbound
 // HTTP requests on behalf of a feature that needs them. A feature that fetches
 // from URLs the operator configures takes this block and builds its client
 // with internal/httpclient; AGENTS.md names the clients outside that rule,
@@ -115,7 +115,7 @@ type TLSConfig struct {
 }
 
 // The TLS versions min_version accepts. Prometheus also accepts TLS10 and
-// TLS11; openvox-ca's own listener refuses anything below 1.2, and an outbound
+// TLS11; vx-cadno's own listener refuses anything below 1.2, and an outbound
 // client has no better reason to accept it.
 const (
 	TLSVersion12 = "TLS12"

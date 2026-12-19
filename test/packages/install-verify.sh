@@ -159,7 +159,7 @@ STAGE=$(cd "$STAGE" && pwd)
 VERSION=$(sed -n 's/^const Version = "\([^"]*\)"$/\1/p' internal/version/version.go)
 
 # -- The image ---------------------------------------------------------------
-IMAGE=openvox-ca-pkgtest:$FORMAT
+IMAGE=vx-cadno-pkgtest:$FORMAT
 if [[ $FORMAT == deb ]]; then
     # debconf-utils for debconf-set-selections and debconf-communicate.
     # Pinned by digest, which Renovate moves (see renovate.json).
@@ -212,7 +212,7 @@ in_c() {
 
 # start SCENARIO HOSTNAME boots a fresh container and makes it current.
 start() {
-    C=openvox-ca-pkgtest-$FORMAT-$1-$$
+    C=vx-cadno-pkgtest-$FORMAT-$1-$$
     SCENARIO_FAILURES=0
     CONTAINERS+=("$C")
     printf '# -- %s (hostname %s)\n' "$1" "$2"

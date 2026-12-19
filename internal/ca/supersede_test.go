@@ -31,8 +31,8 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // pendingEntry mirrors the JSON the CA writes to storage.KeySuperseded. It is
@@ -122,7 +122,7 @@ var _ = Describe("Delayed supersession", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-supersede-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-supersede-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)

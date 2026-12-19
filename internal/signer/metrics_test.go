@@ -34,7 +34,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
 
-	"github.com/voxpupuli/openvox-ca/internal/constants"
+	"github.com/voxpupuli/vx-cadno/internal/constants"
 )
 
 // wedgedMetrics accepts a Metrics call and answers only when released.

@@ -38,9 +38,9 @@ import (
 	. "github.com/onsi/gomega"
 	"golang.org/x/crypto/ocsp"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // recordingLockBackend wraps a Backend and implements storage.Locker, recording
@@ -266,7 +266,7 @@ var _ = Describe("CA Generate", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-generate-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-generate-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -555,7 +555,7 @@ var _ = Describe("CA GenerateWithOptions", func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-genopts-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-genopts-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -790,7 +790,7 @@ var _ = Describe("CA GenerateWithOptions replacement", func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-replace-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-replace-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
