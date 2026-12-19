@@ -12832,6 +12832,159 @@ var _ = Describe("verifyMixinPublishedNames", func() {
 	})
 })
 
+// signingIdentityFlag matches a verification flag in a page's examples and
+// the value it is given, quoted or not.
+var signingIdentityFlag = regexp.MustCompile(
+	`--(repo|signer-workflow|certificate-identity|certificate-identity-regexp|certificate-oidc-issuer)[ =]'?([^'\s]+)'?`)
+
+// signingIdentityProblems returns what is wrong with each identity a page's
+// fenced examples pin, and how many it read. Every one must name this
+// repository and a workflow that signs (one of workflows). A regexp must stay
+// anchored with its dots escaped, and end in a release tag's ref:
+// @refs/tags/v, then at most a literal version. That is what keeps it to
+// that workflow's runs on a release tag, where a regexp ending at @refs/, or
+// carrying an alternation or a wildcard after it, would also accept the same
+// workflow dispatched on any branch.
+func signingIdentityProblems(page string, data []byte, workflows map[string]bool) (problems []string, checked int) {
+	const repo = "voxpupuli/vx-cadno"
+	regexpIdentity := regexp.MustCompile(`^\^https://github\\\.com/` + regexp.QuoteMeta(repo) +
+		`/\\\.github/workflows/([a-z-]+)\\\.yml@refs/tags/v(?:[0-9A-Za-z-]|\\\.)*\$?$`)
+	fenced := false
+	for i, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			fenced = !fenced
+			continue
+		}
+		if !fenced {
+			continue
+		}
+		for _, m := range signingIdentityFlag.FindAllStringSubmatch(line, -1) {
+			checked++
+			flag, value := m[1], m[2]
+			at := fmt.Sprintf("%s:%d: --%s %s", page, i+1, flag, value)
+			workflow := ""
+			switch flag {
+			case "repo":
+				if value != repo {
+					problems = append(problems, at+": not "+repo)
+				}
+				continue
+			case "certificate-oidc-issuer":
+				if value != "https://token.actions.githubusercontent.com" {
+					problems = append(problems, at+": not GitHub Actions' issuer")
+				}
+				continue
+			case "signer-workflow":
+				rest, ok := strings.CutPrefix(value, repo+"/.github/workflows/")
+				if !ok {
+					problems = append(problems, at+": not a workflow of "+repo)
+					continue
+				}
+				workflow = rest
+			case "certificate-identity":
+				rest, ok := strings.CutPrefix(value, "https://github.com/"+repo+"/.github/workflows/")
+				workflow, _, _ = strings.Cut(rest, "@refs/")
+				if !ok || !strings.Contains(rest, "@refs/") {
+					problems = append(problems, at+": not a workflow ref of "+repo)
+					continue
+				}
+			case "certificate-identity-regexp":
+				r := regexpIdentity.FindStringSubmatch(value)
+				if r == nil {
+					problems = append(problems, at+": not an anchored regexp, dots escaped, for a release tag of a workflow of "+repo)
+					continue
+				}
+				workflow = r[1] + ".yml"
+			}
+			if !workflows[workflow] {
+				problems = append(problems, at+": "+workflow+" is not a workflow that signs")
+			}
+		}
+	}
+	return problems, checked
+}
+
+var _ = Describe("the signing identities the pages pin", func() {
+	// verifyAttestations reads README.md's gh attestation pins. The cosign
+	// identities beside them, and the copies in the image and chart guides,
+	// were checked by review alone, and the repository rename moved every
+	// one of them. A stale one refuses every release, and a widened regexp
+	// accepts more than this repository's workflows.
+	signers := map[string]bool{}
+	for _, id := range attestationIdentities {
+		signers[id.workflow] = true
+	}
+
+	DescribeTable("refuses an identity that does not pin this repository's signers",
+		func(line, want string) {
+			problems, checked := signingIdentityProblems("p.md", []byte("```\n"+line+"\n```\n"), signers)
+			Expect(checked).To(Equal(1))
+			Expect(problems).To(ConsistOf(ContainSubstring(want)))
+		},
+		Entry("the old repository", "  --repo voxpupuli/openvox-ca", "not voxpupuli/vx-cadno"),
+		Entry("a signer workflow of another repository",
+			"  --signer-workflow voxpupuli/openvox-ca/.github/workflows/release.yml", "not a workflow of"),
+		Entry("a workflow that does not sign",
+			"  --signer-workflow voxpupuli/vx-cadno/.github/workflows/ci.yml", "ci.yml is not a workflow that signs"),
+		Entry("an identity of the old repository",
+			"  --certificate-identity https://github.com/voxpupuli/openvox-ca/.github/workflows/release.yml@refs/tags/v1",
+			"not a workflow ref of"),
+		Entry("an identity with no ref",
+			"  --certificate-identity https://github.com/voxpupuli/vx-cadno/.github/workflows/release.yml",
+			"not a workflow ref of"),
+		Entry("an unanchored regexp",
+			`  --certificate-identity-regexp 'https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/tags/v'`,
+			"not an anchored regexp"),
+		Entry("a regexp with an unescaped dot",
+			`  --certificate-identity-regexp '^https://github.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/tags/v'`,
+			"not an anchored regexp"),
+		Entry("a regexp that stops at the ref",
+			`  --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/'`,
+			"not an anchored regexp"),
+		Entry("a regexp for a branch",
+			`  --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/heads/main'`,
+			"not an anchored regexp"),
+		Entry("a regexp with an alternation after the tag",
+			`  --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/tags/v|.*'`,
+			"not an anchored regexp"),
+		Entry("a regexp with a wildcard after the tag",
+			`  --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/tags/v.*'`,
+			"not an anchored regexp"),
+		Entry("another issuer", "  --certificate-oidc-issuer https://example.com", "not GitHub Actions' issuer"),
+	)
+
+	It("accepts a regexp pinned to a literal release tag", func() {
+		problems, checked := signingIdentityProblems("p.md", []byte("```\n"+
+			`  --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/tags/v1\.0\.0-beta2$'`+
+			"\n```\n"), signers)
+		Expect(checked).To(Equal(1))
+		Expect(problems).To(BeEmpty())
+	})
+
+	It("reads only the examples, not prose that names a flag", func() {
+		_, checked := signingIdentityProblems("p.md",
+			[]byte("`--certificate-identity` where the exact URL is known\n"), signers)
+		Expect(checked).To(BeZero())
+	})
+
+	It("name this repository and a workflow that signs, in every page that shows one", func() {
+		for workflow := range signers {
+			Expect(filepath.Join(".github", "workflows", workflow)).To(BeAnExistingFile())
+		}
+		total := 0
+		for _, page := range []string{"README.md", "docs/container-images.md", "docs/helm-chart.md"} {
+			data, err := os.ReadFile(page)
+			Expect(err).NotTo(HaveOccurred())
+			problems, checked := signingIdentityProblems(page, data, signers)
+			Expect(problems).To(BeEmpty())
+			Expect(checked).To(BeNumerically(">", 0), "%s shows no signing identity any more; drop it from this list", page)
+			total += checked
+		}
+		// A pattern that stopped matching would pass this vacuously.
+		Expect(total).To(BeNumerically(">=", 16))
+	})
+})
+
 var _ = Describe("verifyAttestations", func() {
 	const pin = "--signer-workflow voxpupuli/vx-cadno/.github/workflows/x.yml"
 	readme := []byte("gh attestation verify x --repo voxpupuli/vx-cadno \\\n  " + pin + " \\\n")
