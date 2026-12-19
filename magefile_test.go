@@ -13065,6 +13065,28 @@ var _ = Describe("the signing identities the pages pin", func() {
 	})
 })
 
+var _ = Describe("the tag that cuts a release", func() {
+	// release:prepare's PR tells the maintainer how to tag, and so does
+	// releasing.md. They were renamed separately, and nothing held the two
+	// messages together.
+	It("is annotated the same way in releasing.md as in release:prepare's PR", func() {
+		doc, err := os.ReadFile("docs/development/releasing.md")
+		Expect(err).NotTo(HaveOccurred())
+		tagStep := regexp.MustCompile(`(?m)^\$ git tag -a v(\S+) <commit-sha> -m "([^"]+)"$`)
+		m := tagStep.FindSubmatch(doc)
+		Expect(m).NotTo(BeNil(), "releasing.md no longer shows the release tag step; update this spec")
+		Expect(string(m[2])).To(Equal(releaseTagMessage(string(m[1]))))
+	})
+
+	It("is annotated with releaseTagMessage in the PR release:prepare opens", func() {
+		body := releasePRBody("1.2.3", "upstream")
+		Expect(body).To(ContainSubstring("\n    git fetch upstream\n"))
+		Expect(body).To(ContainSubstring(
+			"\n    git tag -a v1.2.3 upstream/main -m " + strconv.Quote(releaseTagMessage("1.2.3")) + "\n"))
+		Expect(body).To(ContainSubstring("\n    git push upstream v1.2.3\n"))
+	})
+})
+
 var _ = Describe("verifyAttestations", func() {
 	const pin = "--signer-workflow voxpupuli/vx-cadno/.github/workflows/x.yml"
 	readme := []byte("gh attestation verify x --repo voxpupuli/vx-cadno \\\n  " + pin + " \\\n")
