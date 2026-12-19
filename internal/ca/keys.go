@@ -31,7 +31,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // ErrKeyPolicy is wrapped by validatePublicKey when a presented or submitted

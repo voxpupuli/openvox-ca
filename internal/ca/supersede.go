@@ -31,7 +31,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // supersededEntry records one certificate that a renewal has replaced and that

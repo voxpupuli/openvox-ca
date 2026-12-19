@@ -38,10 +38,10 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/metrics"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/metrics"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // The leaf families, which on a backend with a certificate index the collector

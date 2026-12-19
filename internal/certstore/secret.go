@@ -23,7 +23,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/k8sclient"
+	"github.com/voxpupuli/vx-cadno/internal/k8sclient"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"

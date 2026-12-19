@@ -32,10 +32,10 @@ import (
 	. "github.com/onsi/gomega"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/voxpupuli/openvox-ca/internal/api"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/config"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/api"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // setEnv sets an environment variable for the duration of the current spec,

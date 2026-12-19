@@ -30,7 +30,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/signer/openbao"
+	"github.com/voxpupuli/vx-cadno/internal/signer/openbao"
 )
 
 var _ = Describe("Transit public key", func() {

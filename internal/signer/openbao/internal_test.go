@@ -32,7 +32,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 func TestReadFirstLine(t *testing.T) {

@@ -38,9 +38,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/boundedfile"
-	"github.com/voxpupuli/openvox-ca/internal/config"
-	"github.com/voxpupuli/openvox-ca/internal/httpclient"
+	"github.com/voxpupuli/vx-cadno/internal/boundedfile"
+	"github.com/voxpupuli/vx-cadno/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/httpclient"
 )
 
 // MaxBytes bounds one entry's response, checked before anything is parsed. It

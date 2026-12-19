@@ -29,7 +29,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/config"
 )
 
 // What the isolated signer keeps once it is running, which is the whole of

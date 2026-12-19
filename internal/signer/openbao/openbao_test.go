@@ -41,8 +41,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/signer/openbao"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/signer/openbao"
 )
 
 // fakeOpenBao is a minimal in-memory stand-in for the handful of OpenBao HTTP

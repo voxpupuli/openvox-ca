@@ -28,7 +28,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // SHA256ColonFingerprint renders the SHA-256 digest of der as colon-separated

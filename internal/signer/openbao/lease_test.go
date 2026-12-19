@@ -45,8 +45,8 @@ import (
 	"github.com/openbao/openbao/api/v2"
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/voxpupuli/openvox-ca/internal/constants"
-	"github.com/voxpupuli/openvox-ca/internal/signer/openbao"
+	"github.com/voxpupuli/vx-cadno/internal/constants"
+	"github.com/voxpupuli/vx-cadno/internal/signer/openbao"
 )
 
 // revokeMode selects how lifecycleFake answers auth/token/revoke-self.

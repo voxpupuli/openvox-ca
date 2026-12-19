@@ -21,7 +21,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/version"
+	"github.com/voxpupuli/vx-cadno/internal/version"
 )
 
 var _ = Describe("Version", func() {

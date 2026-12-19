@@ -44,7 +44,7 @@ import (
 	"github.com/sassoftware/go-rpmutils"
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/voxpupuli/openvox-ca/internal/version"
+	"github.com/voxpupuli/vx-cadno/internal/version"
 )
 
 var _ = Describe("releaseVersion", func() {
@@ -507,7 +507,7 @@ func vulncheckReachable(id string) string {
 		`{"finding":{"osv":"` + id + `","fixed_version":"v1.2.4","trace":[` +
 		`{"module":"example.com/vuln","version":"v1.2.3","package":"example.com/vuln/pkg","function":"Read","receiver":"*Reader","position":{"filename":"reader.go","line":10,"column":1}},` +
 		`{"module":"example.com/mid","version":"v0.1.0","package":"example.com/mid/deb","function":"init","position":{"filename":"deb/deb.go","line":24,"column":2}},` +
-		`{"module":"github.com/voxpupuli/openvox-ca","package":"github.com/voxpupuli/openvox-ca","function":"init","position":{"filename":"magefile.go","line":49,"column":2}}]}}` + "\n"
+		`{"module":"github.com/voxpupuli/vx-cadno","package":"github.com/voxpupuli/vx-cadno","function":"init","position":{"filename":"magefile.go","line":49,"column":2}}]}}` + "\n"
 }
 
 // vulncheckImported is a stream reporting id as imported but not called.
@@ -665,7 +665,7 @@ var _ = Describe("Dev.Vulncheck", func() {
 					"  GO-2099-0001  example.com/vuln@v1.2.3  fixed in: v1.2.4\n" +
 					"    Summary of GO-2099-0001\n" +
 					"    https://pkg.go.dev/vuln/GO-2099-0001\n" +
-					"    magefile.go:49:2: openvox-ca.init calls deb.init, which calls pkg.Reader.Read\n" +
+					"    magefile.go:49:2: vx-cadno.init calls deb.init, which calls pkg.Reader.Read\n" +
 					"    FAILS: not accepted for this scan\n"))
 		})
 
@@ -683,7 +683,7 @@ var _ = Describe("Dev.Vulncheck", func() {
 			Expect(src).To(ContainSubstring("Reachable: the code calls the vulnerable symbol:\n" +
 				"  GO-2099-0001  example.com/vuln@v1.2.3  fixed in: v1.2.4\n"))
 			Expect(src).To(ContainSubstring(
-				"    magefile.go:49:2: openvox-ca.init calls deb.init, which calls pkg.Reader.Read\n"))
+				"    magefile.go:49:2: vx-cadno.init calls deb.init, which calls pkg.Reader.Read\n"))
 			Expect(src).NotTo(ContainSubstring("Imported, not called"))
 			Expect(src).NotTo(ContainSubstring("Required module only"))
 		})
@@ -751,7 +751,7 @@ var _ = Describe("Dev.Vulncheck", func() {
 				report("-", vulncheckReachable("GO-2099-0001"))
 				Expect(vulncheckWith(logDir, runtime.GOOS, runtime.GOARCH, accepted)).To(Succeed())
 				Expect(readLog()).To(ContainSubstring(
-					"    magefile.go:49:2: openvox-ca.init calls deb.init, which calls pkg.Reader.Read\n" +
+					"    magefile.go:49:2: vx-cadno.init calls deb.init, which calls pkg.Reader.Read\n" +
 						"    ACCEPTED (vulncheckAccepted): the stated reason\n"))
 			})
 
@@ -2565,7 +2565,7 @@ var _ = Describe("the release-notes skip label", func() {
 	// The other half: Prepare opens both kinds of PR through this one argument
 	// list, so dropping the label from it would put both back in the notes.
 	It("is on the PR release:prepare opens", func() {
-		args := releasePRCreateArgs("voxpupuli/openvox-ca", "release/v1.0.0",
+		args := releasePRCreateArgs("voxpupuli/vx-cadno", "release/v1.0.0",
 			"Release v1.0.0", "body")
 		i := slices.Index(args, "--label")
 		Expect(i).To(BeNumerically(">=", 0), "no --label in %q", args)
@@ -12831,8 +12831,8 @@ var _ = Describe("verifyMixinPublishedNames", func() {
 })
 
 var _ = Describe("verifyAttestations", func() {
-	const pin = "--signer-workflow voxpupuli/openvox-ca/.github/workflows/x.yml"
-	readme := []byte("gh attestation verify x --repo voxpupuli/openvox-ca \\\n  " + pin + " \\\n")
+	const pin = "--signer-workflow voxpupuli/vx-cadno/.github/workflows/x.yml"
+	readme := []byte("gh attestation verify x --repo voxpupuli/vx-cadno \\\n  " + pin + " \\\n")
 
 	// workflow builds one attesting job from the given permissions and steps.
 	workflow := func(perms, steps string) []byte {
@@ -12890,7 +12890,7 @@ var _ = Describe("verifyAttestations", func() {
 			"does not grant attestations: write"),
 		Entry("a README that no longer pins the identity",
 			workflow(goodPerms, provenance),
-			[]byte("--signer-workflow voxpupuli/openvox-ca/.github/workflows/publish.yml"), 1, 0,
+			[]byte("--signer-workflow voxpupuli/vx-cadno/.github/workflows/publish.yml"), 1, 0,
 			"README.md no longer pins"),
 	)
 

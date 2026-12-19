@@ -28,7 +28,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/boundedfile"
+	"github.com/voxpupuli/vx-cadno/internal/boundedfile"
 )
 
 // Fetched upstream CRLs (crl_chain.urls).

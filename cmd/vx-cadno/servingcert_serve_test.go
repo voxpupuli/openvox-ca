@@ -39,8 +39,8 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // The serve command, started for real with a serving_cert and no
@@ -553,7 +553,7 @@ func serveCommandGoroutines() []string {
 }
 
 // serveCommandPkg prefixes this package's functions in a stack.
-const serveCommandPkg = "github.com/voxpupuli/openvox-ca/cmd/vx-cadno."
+const serveCommandPkg = "github.com/voxpupuli/vx-cadno/cmd/vx-cadno."
 
 // returnedFromGroupWork reports whether stack is a goroutine started by
 // goroutineGroup.Go that has already returned from the function it was given.

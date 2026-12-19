@@ -33,7 +33,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/voxpupuli/openvox-ca/internal/fileexport"
+	"github.com/voxpupuli/vx-cadno/internal/fileexport"
 )
 
 // Two-block chains, so a narrowing scope is distinguishable from chain. The

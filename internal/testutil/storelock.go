@@ -21,7 +21,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // RecordingBackend notes the order in which a store is given back: its own

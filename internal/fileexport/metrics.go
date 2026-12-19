@@ -20,7 +20,7 @@ package fileexport
 import (
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/voxpupuli/openvox-ca/internal/constants"
+	"github.com/voxpupuli/vx-cadno/internal/constants"
 )
 
 const (

@@ -24,7 +24,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // autosignConfigFrom derives the autosign policy from autosign_config. A path

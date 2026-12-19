@@ -39,9 +39,9 @@ import (
 
 	"golang.org/x/net/http/httpproxy"
 
-	"github.com/voxpupuli/openvox-ca/internal/boundedfile"
-	"github.com/voxpupuli/openvox-ca/internal/config"
-	"github.com/voxpupuli/openvox-ca/internal/version"
+	"github.com/voxpupuli/vx-cadno/internal/boundedfile"
+	"github.com/voxpupuli/vx-cadno/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/version"
 )
 
 // MaxRedirects is how many redirects one request may follow. Enough for a

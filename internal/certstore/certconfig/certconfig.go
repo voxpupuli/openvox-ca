@@ -43,7 +43,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // Config is the `managed_certs` block: the certificates this CA keeps alive on

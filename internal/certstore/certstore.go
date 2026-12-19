@@ -83,8 +83,8 @@ import (
 
 	"k8s.io/client-go/kubernetes"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/certstore/certconfig"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/certstore/certconfig"
 )
 
 // The configuration types live in certconfig, which does not import client-go,

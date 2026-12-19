@@ -31,7 +31,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // ParseCABundle decodes every CERTIFICATE block in bundlePEM, in file order.

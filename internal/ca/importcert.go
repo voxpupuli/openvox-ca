@@ -27,7 +27,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // ErrImportInvalid is returned by ImportCertificate for any client-supplied

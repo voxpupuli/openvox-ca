@@ -65,8 +65,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/certstore"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/certstore"
 )
 
 // servingCertStore is a store this file can hold without knowing which flavour

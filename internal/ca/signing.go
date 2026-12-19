@@ -42,8 +42,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/voxpupuli/openvox-ca/internal/audit"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/audit"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 const (

@@ -44,7 +44,7 @@
 // confirmed current, is what VxCadnoFileExportStale alerts on.
 package fileexport
 
-import "github.com/voxpupuli/openvox-ca/internal/fileexport/fileexportconfig"
+import "github.com/voxpupuli/vx-cadno/internal/fileexport/fileexportconfig"
 
 // The configuration types live in fileexportconfig so that internal/config can
 // declare the block without importing this package. They are aliased here so

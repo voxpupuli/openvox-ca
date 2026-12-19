@@ -31,9 +31,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/sdnotify"
-	"github.com/voxpupuli/openvox-ca/internal/signer"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/sdnotify"
+	"github.com/voxpupuli/vx-cadno/internal/signer"
 )
 
 const (

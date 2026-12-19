@@ -29,7 +29,7 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/openbao/openbao/api/v2"
 
-	"github.com/voxpupuli/openvox-ca/internal/signer/openbao"
+	"github.com/voxpupuli/vx-cadno/internal/signer/openbao"
 )
 
 var _ = Describe("OpenBao token lifecycle against a live server", func() {

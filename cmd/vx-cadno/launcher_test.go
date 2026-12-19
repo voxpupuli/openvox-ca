@@ -45,10 +45,10 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/sdnotify"
-	"github.com/voxpupuli/openvox-ca/internal/signer"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/sdnotify"
+	"github.com/voxpupuli/vx-cadno/internal/signer"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // pskChildEnv selects child mode when the test binary re-execs itself: the

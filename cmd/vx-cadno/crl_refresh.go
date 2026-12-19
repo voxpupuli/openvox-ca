@@ -22,7 +22,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // runCRLRefresher periodically re-signs the CRL before its validity lapses, so

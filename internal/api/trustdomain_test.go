@@ -29,7 +29,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/api"
+	"github.com/voxpupuli/vx-cadno/internal/api"
 )
 
 // testPKI is a root with two sibling intermediates and a leaf under each: the

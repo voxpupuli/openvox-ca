@@ -34,8 +34,8 @@ import (
 	"github.com/openbao/openbao/api/v2"
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/constants"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/constants"
 )
 
 // Signer implements crypto.Signer by proxying every operation to an OpenBao

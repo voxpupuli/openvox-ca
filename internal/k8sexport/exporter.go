@@ -28,7 +28,7 @@ import (
 	accorev1 "k8s.io/client-go/applyconfigurations/core/v1"
 	"k8s.io/client-go/kubernetes"
 
-	"github.com/voxpupuli/openvox-ca/internal/k8sclient"
+	"github.com/voxpupuli/vx-cadno/internal/k8sclient"
 )
 
 // applyTimeout bounds a single server-side apply. The exporter runs on the

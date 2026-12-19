@@ -32,7 +32,7 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // Named lock identifiers used with StorageService.WithLock. These names

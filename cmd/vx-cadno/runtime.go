@@ -23,8 +23,8 @@ import (
 	"io"
 	"path/filepath"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // caRuntime is the storage and key-provider pair described by a resolved
