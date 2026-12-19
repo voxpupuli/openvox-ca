@@ -47,9 +47,9 @@ var _ = Describe("the store instance lock", func() {
 
 	BeforeEach(func() { ctx = context.Background() })
 
-	// The specs below drive real root commands, which resolve OPENVOX_CA_CONFIG
-	// and the OPENVOX_CA_* environment. Without a pin, an exported
-	// OPENVOX_CA_STORAGE_BACKEND (or a host /etc/openvox-ca/config.yaml) sends
+	// The specs below drive real root commands, which resolve VX_CADNO_CONFIG
+	// and the VX_CADNO_* environment. Without a pin, an exported
+	// VX_CADNO_STORAGE_BACKEND (or a host /etc/openvox-ca/config.yaml) sends
 	// them at a store the holdStore flock does not cover. It covers every
 	// command-driving spec in this file, not only the newest: the hazard is the
 	// same for csr and import-ca-cert, and counting them here would go stale
@@ -457,7 +457,7 @@ var _ = Describe("the store instance lock", func() {
 			// would be forked.
 			setEnv(configEnvVar, writeTempConfig(""))
 			clearServerEnv()
-			setEnv("OPENVOX_CA_SERIAL_NUMBER_FORMAT", "hexx")
+			setEnv("VX_CADNO_SERIAL_NUMBER_FORMAT", "hexx")
 			caDir := GinkgoT().TempDir()
 			bootstrapCAInDir(caDir, "puppet.example.com")
 			holdStore(caDir)
@@ -526,7 +526,7 @@ var _ = Describe("the store instance lock", func() {
 
 	Describe("the isolated child roles", func() {
 		// The reason the lock is taken before the role dispatch and not in
-		// resolveRuntime. With OPENVOX_CA_ROLE unset the process is either the
+		// resolveRuntime. With VX_CADNO_ROLE unset the process is either the
 		// launcher, which forks a signer and a frontend that open the store for
 		// themselves, or the single-process server. If a child took the lock
 		// too, the default topology on the default backend would deadlock
@@ -538,7 +538,7 @@ var _ = Describe("the store instance lock", func() {
 				bootstrapCAInDir(caDir, "puppet.example.com")
 				holdStore(caDir)
 
-				GinkgoT().Setenv("OPENVOX_CA_ROLE", role)
+				GinkgoT().Setenv("VX_CADNO_ROLE", role)
 
 				cmd := newRootCmd()
 				cmd.SetOut(GinkgoWriter)

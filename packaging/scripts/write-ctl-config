@@ -59,9 +59,9 @@ info() { echo "openvox-ca write-ctl-config: $*" >&2; }
 
 # Overridable so a test can run this against a scratch tree, as
 # record-environment's are. The unit sets none of them.
-SSLDIR="${OPENVOX_CA_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
-ETCDIR="${OPENVOX_CA_ETCDIR:-/etc/openvox-ca}"
-CONFIG="${OPENVOX_CA_CONFIG:-$ETCDIR/config.yaml}"
+SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
+ETCDIR="${VX_CADNO_ETCDIR:-/etc/openvox-ca}"
+CONFIG="${VX_CADNO_CONFIG:-$ETCDIR/config.yaml}"
 TARGET="$ETCDIR/ctl.yaml"
 
 # The aliases first-boot maintains. ctl.yaml names the aliases rather than
@@ -127,8 +127,8 @@ fi
 # line: systemd lets an EnvironmentFile= value override the same variable set
 # by Environment=, wherever that line sits. A drop-in for openvox-ca.service
 # alone is not in this environment, so systemd is asked for the service's
-# Environment= lines, as record-environment asks it. There, OPENVOX_CA_PORT is
-# the port, and OPENVOX_CA_CONFIG points the service at a configuration file
+# Environment= lines, as record-environment asks it. There, VX_CADNO_PORT is
+# the port, and VX_CADNO_CONFIG points the service at a configuration file
 # whose port this cannot know, so it stops rather than write the wrong one --
 # as it does when systemd cannot be asked. Not seen, by decision rather than
 # oversight, for the reason record-environment gives: a drop-in's own
@@ -141,8 +141,8 @@ fi
 # file is root's (0640 root:puppet in the package), so `puppet` cannot plant a
 # value here.
 port=
-if [ -n "${OPENVOX_CA_PORT:-}" ]; then
-	port=$OPENVOX_CA_PORT
+if [ -n "${VX_CADNO_PORT:-}" ]; then
+	port=$VX_CADNO_PORT
 else
 	if ! command -v systemctl >/dev/null 2>&1; then
 		warn "systemctl is not on PATH, so whether openvox-ca.service sets its port in a drop-in" \
@@ -159,17 +159,27 @@ else
 	# quoted one is a value this cannot read, and the number check below
 	# refuses it.
 	service_config=no
+	retired=no
 	set -f
 	for word in ${env#Environment=}; do
 		case "$word" in
-		OPENVOX_CA_PORT=*) port=${word#OPENVOX_CA_PORT=} ;;
-		\"OPENVOX_CA_PORT=*) port=quoted ;;
-		OPENVOX_CA_CONFIG=* | \"OPENVOX_CA_CONFIG=*) service_config=yes ;;
+		VX_CADNO_PORT=*) port=${word#VX_CADNO_PORT=} ;;
+		\"VX_CADNO_PORT=*) port=quoted ;;
+		VX_CADNO_CONFIG=* | \"VX_CADNO_CONFIG=*) service_config=yes ;;
+		# Under the prefix v1.0.0-beta2 retired: the service refuses to
+		# start on either, and the port it will have once the operator
+		# renames them is not one this can know.
+		OPENVOX_CA_PORT=* | \"OPENVOX_CA_PORT=* | OPENVOX_CA_CONFIG=* | \"OPENVOX_CA_CONFIG=*) retired=yes ;;
 		esac
 	done
 	set +f
+	if [ "$retired" = yes ]; then
+		warn "openvox-ca.service sets its port or its configuration file in a drop-in under the" \
+			"OPENVOX_CA_ prefix, which v1.0.0-beta2 renamed to VX_CADNO_; not writing $TARGET."
+		exit 0
+	fi
 	if [ -z "$port" ] && [ "$service_config" = yes ]; then
-		warn "openvox-ca.service reads its configuration from OPENVOX_CA_CONFIG, set in a drop-in," \
+		warn "openvox-ca.service reads its configuration from VX_CADNO_CONFIG, set in a drop-in," \
 			"so its port is not the one in $CONFIG; not writing $TARGET."
 		exit 0
 	fi
@@ -190,7 +200,7 @@ fi
 [ -n "$port" ] || port=8140
 case "$port" in
 *[!0-9]*)
-	warn "OPENVOX_CA_PORT is not a number; not writing $TARGET."
+	warn "VX_CADNO_PORT is not a number; not writing $TARGET."
 	exit 0
 	;;
 esac

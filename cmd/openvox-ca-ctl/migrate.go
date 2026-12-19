@@ -108,7 +108,7 @@ certificate; pass --force to overwrite it.
 
 The CA key is written as --dest-config says it should be held. With
 encrypt_ca_key set there, the key is encrypted under the destination's
-passphrase (its ca_key_passphrase_file, or OPENVOX_CA_KEY_PASSPHRASE). An
+passphrase (its ca_key_passphrase_file, or VX_CADNO_KEY_PASSPHRASE). An
 encrypted source key is decrypted with the source's passphrase and always
 written encrypted under the destination's, so a migration can change the
 passphrase but never writes a decrypted copy. Without the passphrase each side

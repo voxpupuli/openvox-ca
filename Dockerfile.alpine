@@ -51,7 +51,7 @@ COPY --from=builder /openvox-ca-ctl /usr/local/bin/openvox-ca-ctl
 # serving certificate, so a bare `docker run` starts and serves TLS that agents
 # can verify, without the CA key on the network-facing listener. Root-owned and
 # read-only to the CA; replace it by mounting another file over it, or with
-# OPENVOX_CA_CONFIG or --config. See packaging/container/config.yaml. Staged
+# VX_CADNO_CONFIG or --config. See packaging/container/config.yaml. Staged
 # in the builder rather than copied with --chmod, which BuildKit applies to the
 # directory it creates as well, leaving /etc/openvox-ca untraversable.
 COPY --from=builder /container-config/ /etc/openvox-ca/
@@ -65,7 +65,7 @@ EXPOSE 8140
 # --health-cmd that matches it. It is a subcommand of the server binary rather than curl or wget so the same line
 # works in every image, including one with no shell. It requests
 # /healthz/ready, over HTTPS or plain HTTP as the server speaks, on the port
-# from the server's config file and OPENVOX_CA_* environment; a port set only
+# from the server's config file and VX_CADNO_* environment; a port set only
 # with --port on the server's command line (CMD below, or `docker run`) needs
 # this line overridden. See docs/container-images.md#health-check.
 # --start-period is generous because the first start generates the CA key; a

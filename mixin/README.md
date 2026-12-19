@@ -197,7 +197,7 @@ and can be overridden without editing the rules.
 ## Enabling the exporter
 
 The alerts assume the openvox-ca Prometheus exporter is enabled and scraped. Start
-openvox-ca with `--metrics-listen` (or `OPENVOX_CA_METRICS_LISTEN` /
+openvox-ca with `--metrics-listen` (or `VX_CADNO_METRICS_LISTEN` /
 `metrics_listen:` in the config file):
 
 ```sh

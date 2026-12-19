@@ -168,19 +168,19 @@ var _ = Describe("Global flag precedence", func() {
 	// run the probe without one. Each names one of two files in turn rather
 	// than comparing set with unset: unset falls back to
 	// /etc/openvox-ca/ctl.yaml, which is the host's to decide.
-	DescribeTable("reads the config file named by OPENVOX_CA_CTL_CONFIG",
+	DescribeTable("reads the config file named by VX_CADNO_CTL_CONFIG",
 		func(pick int) {
 			want := []string{"/from/first.pem", "/from/second.pem"}
 			files := []string{
 				writeTempCtlConfig("ca_cert: " + want[0] + "\n"),
 				writeTempCtlConfig("ca_cert: " + want[1] + "\n"),
 			}
-			setCtlEnv("OPENVOX_CA_CTL_CONFIG", files[pick])
+			setCtlEnv("VX_CADNO_CTL_CONFIG", files[pick])
 
 			runProbeArgs()
 
 			Expect(globalCACert).To(Equal(want[pick]),
-				"the CLI did not read the file OPENVOX_CA_CTL_CONFIG names")
+				"the CLI did not read the file VX_CADNO_CTL_CONFIG names")
 		},
 		Entry("naming the first file", 0),
 		Entry("naming the second file", 1),
@@ -188,7 +188,7 @@ var _ = Describe("Global flag precedence", func() {
 
 	It("prefers an explicit --insecure over the env var and config file", func() {
 		cfgFile := writeTempCtlConfig("insecure: true\n")
-		setCtlEnv("OPENVOX_CA_CTL_INSECURE", "true")
+		setCtlEnv("VX_CADNO_CTL_INSECURE", "true")
 
 		runProbe(cfgFile, "--insecure=false")
 
@@ -198,7 +198,7 @@ var _ = Describe("Global flag precedence", func() {
 
 	It("prefers an explicit --ca-cert over the env var and config file", func() {
 		cfgFile := writeTempCtlConfig("ca_cert: /from/file.pem\n")
-		setCtlEnv("OPENVOX_CA_CTL_CA_CERT", "/from/env.pem")
+		setCtlEnv("VX_CADNO_CTL_CA_CERT", "/from/env.pem")
 
 		runProbe(cfgFile, "--ca-cert", "/from/cli.pem")
 
@@ -211,7 +211,7 @@ var _ = Describe("Global flag precedence", func() {
 	// Changed, so the overlay assigns the empty value instead of skipping it.
 	It("lets an empty --ca-cert clear the config file value", func() {
 		cfgFile := writeTempCtlConfig("ca_cert: /from/file.pem\n")
-		setCtlEnv("OPENVOX_CA_CTL_CA_CERT", "/from/env.pem")
+		setCtlEnv("VX_CADNO_CTL_CA_CERT", "/from/env.pem")
 
 		runProbe(cfgFile, "--ca-cert=", "--insecure")
 
@@ -231,8 +231,8 @@ var _ = Describe("Global flag precedence", func() {
 	// flag's zero value would clobber the env var and config file below.
 	It("falls back to the env var when the flag is unset", func() {
 		cfgFile := writeTempCtlConfig("insecure: false\nca_cert: /from/file.pem\n")
-		setCtlEnv("OPENVOX_CA_CTL_INSECURE", "true")
-		setCtlEnv("OPENVOX_CA_CTL_CA_CERT", "/from/env.pem")
+		setCtlEnv("VX_CADNO_CTL_INSECURE", "true")
+		setCtlEnv("VX_CADNO_CTL_CA_CERT", "/from/env.pem")
 
 		runProbe(cfgFile)
 
@@ -249,10 +249,10 @@ var _ = Describe("Global flag precedence", func() {
 	It("prefers the other explicit flags over the env var and config file", func() {
 		cfgFile := writeTempCtlConfig(
 			"server_url: https://from-file:8140\nclient_cert: /from/file.pem\nclient_key: /from/file-key.pem\nverbose: true\n")
-		setCtlEnv("OPENVOX_CA_CTL_SERVER_URL", "https://from-env:8140")
-		setCtlEnv("OPENVOX_CA_CTL_CLIENT_CERT", "/from/env.pem")
-		setCtlEnv("OPENVOX_CA_CTL_CLIENT_KEY", "/from/env-key.pem")
-		setCtlEnv("OPENVOX_CA_CTL_VERBOSE", "true")
+		setCtlEnv("VX_CADNO_CTL_SERVER_URL", "https://from-env:8140")
+		setCtlEnv("VX_CADNO_CTL_CLIENT_CERT", "/from/env.pem")
+		setCtlEnv("VX_CADNO_CTL_CLIENT_KEY", "/from/env-key.pem")
+		setCtlEnv("VX_CADNO_CTL_VERBOSE", "true")
 
 		runProbe(cfgFile,
 			"--server-url", "https://from-cli:8140",
@@ -276,12 +276,12 @@ var _ = Describe("Global flag precedence", func() {
 	// covers the false direction end to end.
 	It("lets the env var switch insecure back off over the config file", func() {
 		cfgFile := writeTempCtlConfig("insecure: true\n")
-		setCtlEnv("OPENVOX_CA_CTL_INSECURE", "false")
+		setCtlEnv("VX_CADNO_CTL_INSECURE", "false")
 
 		runProbe(cfgFile)
 
 		Expect(globalInsecure).To(BeFalse(),
-			"Insecure = true; want OPENVOX_CA_CTL_INSECURE=false to beat the config file")
+			"Insecure = true; want VX_CADNO_CTL_INSECURE=false to beat the config file")
 	})
 
 	It("falls back to the config file when neither the flag nor the env var is set", func() {

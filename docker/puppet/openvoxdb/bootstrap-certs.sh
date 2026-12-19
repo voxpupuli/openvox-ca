@@ -19,8 +19,8 @@ OPENVOXSERVER_HOSTNAME="${OPENVOXSERVER_HOSTNAME:-puppet}"
 OPENVOXSERVER_PORT="${OPENVOXSERVER_PORT:-8140}"
 SSLDIR="${SSLDIR:-/opt/puppetlabs/server/data/puppetdb/certs}"
 
-# OPENVOX_CA_HOST / OPENVOX_CA_PORT are set via docker-compose environment.
-CA_URL="https://${OPENVOX_CA_HOST:-openvox-ca}:${OPENVOX_CA_PORT:-8140}"
+# VX_CADNO_HOST / VX_CADNO_PORT are set via docker-compose environment.
+CA_URL="https://${VX_CADNO_HOST:-openvox-ca}:${VX_CADNO_PORT:-8140}"
 
 CERTDIR="${SSLDIR}/certs"
 PRIVKEYDIR="${SSLDIR}/private_keys"

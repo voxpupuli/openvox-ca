@@ -27,6 +27,49 @@ warn() { echo "openvox-ca first-boot: WARNING: $*" >&2; }
 info() { echo "openvox-ca first-boot: $*" >&2; }
 fail() { echo "openvox-ca first-boot: ERROR: $*" >&2; exit 1; }
 
+# refuse_retired_env stops provisioning while the environment sets a non-empty
+# variable under the prefix v1.0.0-beta2 retired. openvox-ca refuses one, and
+# provisioning has to as well, and first: a step that ignored
+# OPENVOX_CA_CADIR or OPENVOX_CA_CERTNAME would bootstrap a CA in a directory,
+# or under a name, the operator did not choose, before `openvox-ca generate`
+# got the chance to refuse.
+#
+# The server's rule, less what cannot reach this unit: OPENVOX_CA_CTL_* is
+# openvox-ca-ctl's, and an empty variable counts as unset; Kubernetes service
+# links never reach a systemd unit. Each name is read back through the shell
+# rather than trusted from env's output, where a value holding a newline could
+# have put it, and the names are checked as identifiers before eval sees them.
+#
+# The prefix is spelt once, here. This file also holds the shell variables
+# OPENVOX_CA and OPENVOX_CA_CTL, which name binaries rather than a prefix, and
+# a sweep that renamed those by substring would otherwise reach the patterns
+# below as well.
+OLD_ENV_PREFIX=OPENVOX_CA_ # the old prefix; VX_CADNO_ replaced it
+refuse_retired_env() {
+	retired=
+	renames=
+	for name in $(env | sed -n "s/^\(${OLD_ENV_PREFIX}[A-Z0-9_]*\)=.*/\1/p" | LC_ALL=C sort -u); do
+		case "$name" in
+		"${OLD_ENV_PREFIX}CTL_"*) continue ;;
+		esac
+		eval "value=\${$name:-}"
+		[ -n "$value" ] || continue
+		retired="$retired $name"
+		renames="$renames
+    $name to VX_CADNO_${name#"$OLD_ENV_PREFIX"}"
+	done
+	[ -n "$retired" ] || return 0
+	fail "the environment sets$retired, which is no longer read: v1.0.0-beta2 renamed the
+${OLD_ENV_PREFIX}* variables to VX_CADNO_* (see /usr/share/doc/openvox-ca/docs/upgrading.md).
+Nothing has been provisioned. Rename them wherever they are set -- a drop-in for
+openvox-ca-first-boot.service, or the package's environment file:
+$renames
+
+then start both units again:
+
+    systemctl restart openvox-ca-first-boot openvox-ca"
+}
+
 # The two roots. Both are overridable from the environment so this script can
 # be exercised against a scratch directory -- and it is: magefile_test.go's
 # "first-boot's certname allow-list" specs run the functions below directly,
@@ -34,21 +77,21 @@ fail() { echo "openvox-ca first-boot: ERROR: $*" >&2; exit 1; }
 # Nothing in the packages sets either. The unit's only environment is the
 # install-time file -- /etc/sysconfig/openvox-ca on EL, which provisioning
 # writes, or /etc/default/openvox-ca on Debian, which the package renders --
-# holding OPENVOX_CA_CERTNAME and OPENVOX_CA_PUPPET_SERVER and nothing else,
+# holding VX_CADNO_CERTNAME and VX_CADNO_PUPPET_SERVER and nothing else,
 # and RUNTIME_DIRECTORY; so an installed system takes the defaults.
-SSLDIR="${OPENVOX_CA_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
+SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
 
 # The configuration file the SERVER reads. Provisioning has to resolve the same
 # one, because everything it creates is only useful where openvox-ca will look
 # for it -- so it resolves it the way the binary does. `openvox-ca` reads
-# OPENVOX_CA_CONFIG (resolveConfigFile in cmd/openvox-ca/main.go, and generate's
+# VX_CADNO_CONFIG (resolveConfigFile in cmd/openvox-ca/main.go, and generate's
 # own call), the packaged unit deliberately passes no --config so that a drop-in
-# setting OPENVOX_CA_CONFIG still works, and packaging/config/config.yaml
+# setting VX_CADNO_CONFIG still works, and packaging/config/config.yaml
 # advertises exactly that. The same variable is this script's test seam, so
 # whatever points it elsewhere moves the server's file and provisioning's
 # together -- which is what every guard below relies on, since a guard that
 # checked a file nothing else uses would check nothing.
-CONFIG="${OPENVOX_CA_CONFIG:-/etc/openvox-ca/config.yaml}"
+CONFIG="${VX_CADNO_CONFIG:-/etc/openvox-ca/config.yaml}"
 
 # read_config_key prints the value of a top-level scalar key from $CONFIG, or
 # nothing if the file, the key or a readable value is absent.
@@ -217,7 +260,7 @@ config_has_unreadable_structure() {
 # require_filesystem_backend exists to refuse.
 #
 # It is not hypothetical: nothing the package installs sets it, but this script
-# honours OPENVOX_CA_CONFIG so a drop-in can redirect it, and nothing chowns a
+# honours VX_CADNO_CONFIG so a drop-in can redirect it, and nothing chowns a
 # file named that way. The postinstall also declines to chmod $CONFIG when it
 # is a symlink, and treats a failed chown or chmod as a warning.
 #
@@ -267,11 +310,11 @@ Fix the ownership or the mode, then start again:
 # otherwise still write here -- bootstrapping a second CA and pointing the
 # serving credential at a leaf no agent's trust anchor verifies.
 #
-# OPENVOX_CA_CADIR is read first because the server reads it first: config.go
+# VX_CADNO_CADIR is read first because the server reads it first: config.go
 # lets it override whatever the file said. A drop-in that moves the cadir for
 # openvox-ca.service and not for this one is precisely the two-CA split the
 # paragraph above is about, so provisioning has to see the same layers.
-CADIR="${OPENVOX_CA_CADIR:-$(read_config_key cadir)}"
+CADIR="${VX_CADNO_CADIR:-$(read_config_key cadir)}"
 if [ -z "$CADIR" ]; then
 	# "Absent" and "present but unreadable" are different answers and only one
 	# of them permits the default. Falling back on a cadir the operator DID
@@ -306,7 +349,7 @@ fi
 # /usr/local/bin/openvox-ca ahead of /usr/bin on the default systemd PATH, and
 # provisioning must use the build it ships with, not the one that happens to
 # sort first.
-BINDIR="${OPENVOX_CA_BINDIR:-/usr/bin}"
+BINDIR="${VX_CADNO_BINDIR:-/usr/bin}"
 OPENVOX_CA="$BINDIR/openvox-ca"
 OPENVOX_CA_CTL="$BINDIR/openvox-ca-ctl"
 
@@ -401,7 +444,7 @@ puppet_conf_certname() {
 	# importantly -- so a spec exercising the *other* tiers is isolated from
 	# whatever puppet.conf this machine happens to have. A test that silently
 	# reads the developer's own certname passes for the wrong reason.
-	conf="${OPENVOX_CA_PUPPET_CONF:-/etc/puppetlabs/puppet/puppet.conf}"
+	conf="${VX_CADNO_PUPPET_CONF:-/etc/puppetlabs/puppet/puppet.conf}"
 	[ -r "$conf" ] || return 1
 	sed -n 's/^[[:space:]]*certname[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$conf" |
 		tail -n 1 | grep . || return 1
@@ -411,7 +454,7 @@ puppet_conf_certname() {
 # wins. The last two are failure states that still produce a running CA, so
 # they say what will not work rather than stopping.
 resolve_certname() {
-	# 1. An explicit answer. OPENVOX_CA_CERTNAME is the operator's override,
+	# 1. An explicit answer. VX_CADNO_CERTNAME is the operator's override,
 	#    set through a systemd drop-in (Environment= or EnvironmentFile=) or
 	#    recorded in the install-time file (/etc/sysconfig/openvox-ca on EL,
 	#    /etc/default/openvox-ca from debconf on Debian), which outranks a
@@ -424,16 +467,16 @@ resolve_certname() {
 	#    An unsafe explicit answer stops rather than falls through. It is a
 	#    mistake in a file someone wrote by hand, and silently provisioning
 	#    under a different name than the one they set would hide it.
-	if [ -n "${OPENVOX_CA_CERTNAME:-}" ]; then
+	if [ -n "${VX_CADNO_CERTNAME:-}" ]; then
 		# Said, because on EL it is usually /etc/sysconfig/openvox-ca that set
 		# it, an earlier provisioning's record that outranks puppet.conf and
 		# the host's name from then on. To stderr: this runs in a command
 		# substitution, and stdout is the answer.
-		info "taking the name from OPENVOX_CA_CERTNAME (/etc/sysconfig/openvox-ca, /etc/default/openvox-ca or a drop-in)"
-		is_safe_certname "$OPENVOX_CA_CERTNAME" ||
-			fail "OPENVOX_CA_CERTNAME=\"$OPENVOX_CA_CERTNAME\" is not a usable certificate name.
+		info "taking the name from VX_CADNO_CERTNAME (/etc/sysconfig/openvox-ca, /etc/default/openvox-ca or a drop-in)"
+		is_safe_certname "$VX_CADNO_CERTNAME" ||
+			fail "VX_CADNO_CERTNAME=\"$VX_CADNO_CERTNAME\" is not a usable certificate name.
 Names may contain only letters, digits, dots, dashes and underscores, and may not begin with a dash."
-		echo "$OPENVOX_CA_CERTNAME"
+		echo "$VX_CADNO_CERTNAME"
 		return 0
 	fi
 	if name="$(puppet_conf_certname)"; then
@@ -609,10 +652,10 @@ not own. Two ways forward:
 FILESYSTEM_BACKEND_ALIASES="filesystem file fs disk local"
 
 require_filesystem_backend() {
-	# OPENVOX_CA_STORAGE_BACKEND overrides the file for the server
+	# VX_CADNO_STORAGE_BACKEND overrides the file for the server
 	# (cmd/openvox-ca/config.go), so it overrides it here. A guard that read
 	# only the file would pass on a host whose service runs against etcd.
-	backend="${OPENVOX_CA_STORAGE_BACKEND:-$(read_config_key storage_backend)}"
+	backend="${VX_CADNO_STORAGE_BACKEND:-$(read_config_key storage_backend)}"
 	if [ -z "$backend" ] && config_key_set storage_backend; then
 		backend_line=$(config_key_lineno storage_backend)
 		fail "$CONFIG mentions storage_backend on line $backend_line, but not in a form this script can read.
@@ -882,7 +925,7 @@ link_serving_credential() {
 #    host, since a re-mint is another run that creates the link. And only
 #    for a name from an explicit tier or a usable FQDN: the short-hostname and
 #    localhost tiers are failure states, their warnings tell the operator to
-#    set the right name in puppet.conf, and a recorded OPENVOX_CA_CERTNAME
+#    set the right name in puppet.conf, and a recorded VX_CADNO_CERTNAME
 #    would outrank puppet.conf and pin the wrong one.
 #
 #    A marker and nothing more. record-environment reads only that it exists,
@@ -906,7 +949,7 @@ mark_serving_credential_linked() {
 # substitution and cannot set a variable here; both read the same two sources
 # in the same order, so they cannot disagree.
 name_is_explicit() {
-	[ -n "${OPENVOX_CA_CERTNAME:-}" ] && return 0
+	[ -n "${VX_CADNO_CERTNAME:-}" ] && return 0
 	n="$(puppet_conf_certname)" && is_safe_certname "$n"
 }
 
@@ -967,6 +1010,9 @@ write_unresolved_marker() {
 
 # -- Run ---------------------------------------------------------------------
 
+# Before anything else, since every step below reads the environment.
+refuse_retired_env
+
 # Both binaries, before anything reads their output. Without this, a missing
 # openvox-ca reaches has_generate_subcommand as a pipeline whose exit status is
 # grep's -- no match, so "this build has no generate subcommand" -- and the
@@ -998,7 +1044,7 @@ $SSLDIR/certs/$NAME.pem, which is an alias this script maintains rather than a n
 Provisioning under it would leave that path holding a node certificate where every agent on this
 host looks for the CA certificate.
 
-Set a different name -- certname in /etc/puppetlabs/puppet/puppet.conf, or OPENVOX_CA_CERTNAME in
+Set a different name -- certname in /etc/puppetlabs/puppet/puppet.conf, or VX_CADNO_CERTNAME in
 a drop-in for openvox-ca-first-boot.service -- and run 'systemctl restart openvox-ca-first-boot'.
 The fully qualified name is the right answer where there is one. Reserved names: $RESERVED_CERTNAMES"
 fi

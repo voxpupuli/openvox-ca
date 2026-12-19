@@ -34,6 +34,7 @@ import (
 
 	"github.com/voxpupuli/openvox-ca/internal/api"
 	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/openvox-ca/internal/config"
 	"github.com/voxpupuli/openvox-ca/internal/storage"
 )
 
@@ -54,19 +55,20 @@ func setEnv(key, value string) {
 	Expect(os.Setenv(key, value)).To(Succeed())
 }
 
-// clearServerEnv unsets every OPENVOX_CA_* var and restores them after the spec.
-// It clears PUPPET_CA_* as well. The server reads none of those names, but a
-// developer's shell may still export them, and a spec that pins that they are
-// ignored must not be decided by what the host happened to leave behind.
+// clearServerEnv unsets every VX_CADNO_* var and restores them after the spec.
+// It clears PUPPET_CA_* and the old prefix, OPENVOX_CA_*, as well. The server
+// reads none of those names (and refuses a non-empty one under the old prefix),
+// but a developer's shell may still export them, and a spec must not be decided
+// by what the host happened to leave behind.
 //
 // Enumerated from the live environment rather than from a list of the names
 // the server reads. A hand-written list once did this job and had fallen well
 // short of them. serverEnvBindings is complete, but it covers applyServerEnv
-// alone, not OPENVOX_CA_KEY_PASSPHRASE or the old names. The gap mattered once
+// alone, not VX_CADNO_KEY_PASSPHRASE or the old names. The gap mattered once
 // specs began driving whole commands through resolveRuntime:
-// OPENVOX_CA_STORAGE_BACKEND or OPENVOX_CA_SQL_DSN exported on a developer box
+// VX_CADNO_STORAGE_BACKEND or VX_CADNO_SQL_DSN exported on a developer box
 // would silently point them at a real database instead of the --cadir
-// filesystem backend, and OPENVOX_CA_ENCRYPT_CA_KEY would make the "encrypts
+// filesystem backend, and VX_CADNO_ENCRYPT_CA_KEY would make the "encrypts
 // the created key at rest when configured" spec pass without its config file
 // doing anything — a test that can no longer fail. Reading the environment
 // cannot drift from what the server reads.
@@ -74,10 +76,11 @@ func clearServerEnv() {
 	GinkgoHelper()
 	for _, entry := range os.Environ() {
 		key, _, found := strings.Cut(entry, "=")
-		if !found || (!strings.HasPrefix(key, "OPENVOX_CA_") && !strings.HasPrefix(key, "PUPPET_CA_")) {
+		if !found || (!strings.HasPrefix(key, "VX_CADNO_") && !strings.HasPrefix(key, "PUPPET_CA_") &&
+			!strings.HasPrefix(key, config.RetiredServerEnvPrefix)) {
 			continue
 		}
-		// OPENVOX_CA_CONFIG is the pin, not ambient state: callers set it to a
+		// VX_CADNO_CONFIG is the pin, not ambient state: callers set it to a
 		// fixture config immediately before calling this, and clearing it would
 		// send them to the host's /etc/openvox-ca/config.yaml instead.
 		if key == configEnvVar {
@@ -85,6 +88,19 @@ func clearServerEnv() {
 		}
 		setEnv(key, "") // empty string is treated as unset by applyServerEnv
 	}
+}
+
+// withoutRetiredEnv returns env without the variables under the old prefix, which
+// a child of this test binary would refuse to start on. For the specs that
+// hand a process the developer's environment rather than clearing it.
+func withoutRetiredEnv(env []string) []string {
+	var kept []string
+	for _, e := range env {
+		if !strings.HasPrefix(e, config.RetiredServerEnvPrefix) {
+			kept = append(kept, e)
+		}
+	}
+	return kept
 }
 
 // writeTempConfig writes content to a config.yaml in a fresh temp dir and
@@ -100,7 +116,7 @@ func writeTempConfig(content string) string {
 // --- resolveConfigFile ---
 
 var _ = Describe("resolveConfigFile", func() {
-	const envKey = "OPENVOX_CA_CONFIG_TEST_RESOLVE"
+	const envKey = "VX_CADNO_CONFIG_TEST_RESOLVE"
 
 	var (
 		existing string
@@ -157,7 +173,7 @@ var _ = Describe("resolveConfigFile", func() {
 var _ = Describe("a default config path that cannot be reached", func() {
 	It("is refused by the loader, naming the path", func() {
 		clearServerEnv()
-		// clearServerEnv keeps OPENVOX_CA_CONFIG, which would outrank the
+		// clearServerEnv keeps VX_CADNO_CONFIG, which would outrank the
 		// default under test.
 		GinkgoT().Setenv(configEnvVar, "")
 		notADir := filepath.Join(GinkgoT().TempDir(), "openvox-ca")
@@ -221,7 +237,7 @@ var _ = Describe("shutdownDrain", func() {
 
 	It("honours the env override", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_SHUTDOWN_TIMEOUT_SEC", "45")
+		setEnv("VX_CADNO_SHUTDOWN_TIMEOUT_SEC", "45")
 
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -234,7 +250,7 @@ var _ = Describe("shutdownDrain", func() {
 	// immediately).
 	It("falls back to the default for a non-positive value", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_SHUTDOWN_TIMEOUT_SEC", "0")
+		setEnv("VX_CADNO_SHUTDOWN_TIMEOUT_SEC", "0")
 
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -256,7 +272,7 @@ var _ = Describe("crlRefreshInterval", func() {
 
 	It("honours the env override", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_CRL_REFRESH_INTERVAL_SEC", "900")
+		setEnv("VX_CADNO_CRL_REFRESH_INTERVAL_SEC", "900")
 
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -266,7 +282,7 @@ var _ = Describe("crlRefreshInterval", func() {
 
 	It("falls back to the default for a non-positive value", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_CRL_REFRESH_INTERVAL_SEC", "0")
+		setEnv("VX_CADNO_CRL_REFRESH_INTERVAL_SEC", "0")
 
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -292,7 +308,7 @@ var _ = Describe("ocspIndexSyncInterval", func() {
 
 	It("honours the env override", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_OCSP_INDEX_SYNC_INTERVAL_SEC", "30")
+		setEnv("VX_CADNO_OCSP_INDEX_SYNC_INTERVAL_SEC", "30")
 
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -302,7 +318,7 @@ var _ = Describe("ocspIndexSyncInterval", func() {
 
 	It("falls back to the default for a non-positive value", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_OCSP_INDEX_SYNC_INTERVAL_SEC", "0")
+		setEnv("VX_CADNO_OCSP_INDEX_SYNC_INTERVAL_SEC", "0")
 
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -316,7 +332,7 @@ var _ = Describe("ocspIndexSyncInterval", func() {
 	// no reason to lengthen the other. Setting one must not move the other.
 	It("is independent of crl_sync_interval_sec", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_CRL_SYNC_INTERVAL_SEC", "15")
+		setEnv("VX_CADNO_CRL_SYNC_INTERVAL_SEC", "15")
 
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -357,7 +373,7 @@ var _ = Describe("rate_limit_ipv6_prefix_length", func() {
 	)
 
 	It("refuses the same values from the environment", func() {
-		setEnv("OPENVOX_CA_RATE_LIMIT_IPV6_PREFIX_LENGTH", "0")
+		setEnv("VX_CADNO_RATE_LIMIT_IPV6_PREFIX_LENGTH", "0")
 		_, err := loadServerConfig("")
 		Expect(err).To(MatchError(ContainSubstring("rate_limit_ipv6_prefix_length must be between 1 and 128")))
 	})
@@ -447,7 +463,7 @@ var _ = Describe("crlSyncInterval", func() {
 
 	It("honours the env override", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_CRL_SYNC_INTERVAL_SEC", "15")
+		setEnv("VX_CADNO_CRL_SYNC_INTERVAL_SEC", "15")
 
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -457,7 +473,7 @@ var _ = Describe("crlSyncInterval", func() {
 
 	It("falls back to the default for a non-positive value", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_CRL_SYNC_INTERVAL_SEC", "0")
+		setEnv("VX_CADNO_CRL_SYNC_INTERVAL_SEC", "0")
 
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -471,7 +487,7 @@ var _ = Describe("crlSyncInterval", func() {
 	// that configuration is pinned separately, against backgroundJobs.
 	It("is unaffected by disable_crl_refresh", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_DISABLE_CRL_REFRESH", "true")
+		setEnv("VX_CADNO_DISABLE_CRL_REFRESH", "true")
 
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -498,9 +514,9 @@ var _ = Describe("expired-cert cleanup resolvers", func() {
 
 	It("honours the env overrides", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_ENABLE_EXPIRED_CERT_CLEANUP", "true")
-		setEnv("OPENVOX_CA_EXPIRED_CERT_RETENTION_SEC", "3600")
-		setEnv("OPENVOX_CA_EXPIRED_CERT_CLEANUP_INTERVAL_SEC", "900")
+		setEnv("VX_CADNO_ENABLE_EXPIRED_CERT_CLEANUP", "true")
+		setEnv("VX_CADNO_EXPIRED_CERT_RETENTION_SEC", "3600")
+		setEnv("VX_CADNO_EXPIRED_CERT_CLEANUP_INTERVAL_SEC", "900")
 
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -564,8 +580,8 @@ var _ = Describe("expired-cert cleanup resolvers", func() {
 		Expect(cfg.supersededCertSweepInterval()).To(BeNumerically(">", 0))
 
 		clearServerEnv()
-		setEnv("OPENVOX_CA_SUPERSEDED_CERT_REVOKE_AFTER_SEC", "3600")
-		setEnv("OPENVOX_CA_SUPERSEDED_CERT_SWEEP_INTERVAL_SEC", "60")
+		setEnv("VX_CADNO_SUPERSEDED_CERT_REVOKE_AFTER_SEC", "3600")
+		setEnv("VX_CADNO_SUPERSEDED_CERT_SWEEP_INTERVAL_SEC", "60")
 		cfg, err = loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
 		Expect(cfg.supersededCertRevokeAfter()).To(Equal(time.Hour))
@@ -604,7 +620,7 @@ var _ = Describe("expired-cert cleanup resolvers", func() {
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
 		Expect(cfg.supersededCertRevokeAfter()).To(Equal(time.Hour), "precondition: the file sets a window")
 
-		setEnv("OPENVOX_CA_SUPERSEDED_CERT_REVOKE_AFTER_SEC", "0")
+		setEnv("VX_CADNO_SUPERSEDED_CERT_REVOKE_AFTER_SEC", "0")
 		cfg, err = loadServerConfig(path)
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
 		Expect(cfg.supersededCertRevokeAfter()).To(BeZero(),
@@ -614,7 +630,7 @@ var _ = Describe("expired-cert cleanup resolvers", func() {
 		// file value: an operator who wants immediate revocation and sets
 		// nothing else hits exactly this case.
 		clearServerEnv()
-		setEnv("OPENVOX_CA_SUPERSEDED_CERT_REVOKE_AFTER_SEC", "0")
+		setEnv("VX_CADNO_SUPERSEDED_CERT_REVOKE_AFTER_SEC", "0")
 		cfg, err = loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
 		Expect(cfg.supersededCertRevokeAfter()).To(BeZero(),
@@ -626,7 +642,7 @@ var _ = Describe("expired-cert cleanup resolvers", func() {
 		// default — only to some other explicit number.
 		clearServerEnv()
 		Expect(os.WriteFile(path, []byte("superseded_cert_revoke_after_sec: 3600\n"), 0o600)).To(Succeed())
-		setEnv("OPENVOX_CA_SUPERSEDED_CERT_REVOKE_AFTER_SEC", "-1")
+		setEnv("VX_CADNO_SUPERSEDED_CERT_REVOKE_AFTER_SEC", "-1")
 		cfg, err = loadServerConfig(path)
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
 		Expect(cfg.supersededCertRevokeAfter()).To(Equal(defaultSupersededCertRevokeAfter),
@@ -635,8 +651,8 @@ var _ = Describe("expired-cert cleanup resolvers", func() {
 
 	It("falls back to defaults for non-positive values", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_EXPIRED_CERT_RETENTION_SEC", "0")
-		setEnv("OPENVOX_CA_EXPIRED_CERT_CLEANUP_INTERVAL_SEC", "-5")
+		setEnv("VX_CADNO_EXPIRED_CERT_RETENTION_SEC", "0")
+		setEnv("VX_CADNO_EXPIRED_CERT_CLEANUP_INTERVAL_SEC", "-5")
 
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -1132,8 +1148,8 @@ var _ = Describe("loadServerConfig env overrides YAML", func() {
 		clearServerEnv()
 
 		cfgFile := writeTempConfig("host: 10.0.0.1\nport: 9090\n")
-		setEnv("OPENVOX_CA_HOST", "192.168.1.1")
-		setEnv("OPENVOX_CA_PORT", "7777")
+		setEnv("VX_CADNO_HOST", "192.168.1.1")
+		setEnv("VX_CADNO_PORT", "7777")
 
 		cfg, err := loadServerConfig(cfgFile)
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -1145,7 +1161,7 @@ var _ = Describe("loadServerConfig env overrides YAML", func() {
 		clearServerEnv()
 
 		cfgFile := writeTempConfig("ca_key_provider: file\n")
-		setEnv("OPENVOX_CA_CA_KEY_PROVIDER", "openbao")
+		setEnv("VX_CADNO_CA_KEY_PROVIDER", "openbao")
 
 		cfg, err := loadServerConfig(cfgFile)
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -1171,8 +1187,10 @@ var _ = Describe("loadServerConfig error cases", func() {
 
 // --- applyServerEnv: each variable ---
 
-// #349 renamed every variable from PUPPET_CA_* to OPENVOX_CA_* as a hard break:
-// an old name is ignored, not read as a fallback and not warned about. The
+// #349 renamed every variable from PUPPET_CA_* to OPENVOX_CA_* as a hard break,
+// and v1.0.0-beta2 renamed them again, to VX_CADNO_*. A PUPPET_CA_* name is
+// ignored, not read as a fallback and not warned about; the OPENVOX_CA_* names
+// are refused instead, which the specs for that refusal cover. The
 // entries are the settings whose silent loss would weaken the CA most. Each
 // sets the old name and requires the config to stay untouched, then sets the
 // same value under the new name and requires it to change. That second half is
@@ -1187,9 +1205,9 @@ var _ = Describe("applyServerEnv ignores the pre-rename variable names", func() 
 			Expect(applyServerEnv(cfg)).To(Succeed())
 			Expect(*cfg).To(Equal(serverConfig{}), "PUPPET_CA_%s=%s changed the config; old names must be ignored", suffix, value)
 
-			setEnv("OPENVOX_CA_"+suffix, value)
+			setEnv("VX_CADNO_"+suffix, value)
 			Expect(applyServerEnv(cfg)).To(Succeed())
-			Expect(*cfg).NotTo(Equal(serverConfig{}), "OPENVOX_CA_%s=%s did not change the config, so the first half asserted nothing", suffix, value)
+			Expect(*cfg).NotTo(Equal(serverConfig{}), "VX_CADNO_%s=%s did not change the config, so the first half asserted nothing", suffix, value)
 		},
 		Entry("ENCRYPT_CA_KEY, which would otherwise leave the CA key unencrypted", "ENCRYPT_CA_KEY", "true"),
 		Entry("CADIR", "CADIR", "/some/dir"),
@@ -1223,149 +1241,149 @@ type serverEnvBinding struct {
 // a leak in a CI log.
 func serverEnvBindings() []serverEnvBinding {
 	return []serverEnvBinding{
-		{"OPENVOX_CA_CADIR", "/some/dir", func(c *serverConfig) any { return &c.CADir }, "/some/dir"},
-		{"OPENVOX_CA_AUTOSIGN_CONFIG", "true", func(c *serverConfig) any { return &c.AutosignConfig }, "true"},
-		{"OPENVOX_CA_HOST", "1.2.3.4", func(c *serverConfig) any { return &c.Host }, "1.2.3.4"},
-		{"OPENVOX_CA_PORT", "9999", func(c *serverConfig) any { return &c.Port }, 9999},
-		{"OPENVOX_CA_HOSTNAME", "puppet.test", func(c *serverConfig) any { return &c.Hostname }, "puppet.test"},
-		{"OPENVOX_CA_VERBOSITY", "2", func(c *serverConfig) any { return &c.Verbosity }, 2},
-		{"OPENVOX_CA_LOGFILE", "/var/log/puppet.log", func(c *serverConfig) any { return &c.LogFile }, "/var/log/puppet.log"},
-		{"OPENVOX_CA_TLS_CERT", "/etc/tls/cert.pem", func(c *serverConfig) any { return &c.TLSCert }, "/etc/tls/cert.pem"},
-		{"OPENVOX_CA_TLS_KEY", "/etc/tls/key.pem", func(c *serverConfig) any { return &c.TLSKey }, "/etc/tls/key.pem"},
-		{"OPENVOX_CA_CRL_CHAIN_FILE", "/etc/tls/chain.crl", func(c *serverConfig) any { return &c.CRLChain.File }, "/etc/tls/chain.crl"},
-		{"OPENVOX_CA_CRL_CHAIN_REFRESH_INTERVAL_SEC", "600", func(c *serverConfig) any { return &c.CRLChain.RefreshIntervalSec }, 600},
-		{"OPENVOX_CA_CRL_CHAIN_URLS", "https://a.test/r.crl, file:///b.crl", func(c *serverConfig) any { return &c.CRLChain.URLs }, []string{"https://a.test/r.crl", "file:///b.crl"}},
-		{"OPENVOX_CA_CRL_CHAIN_FETCH_TIMEOUT_SEC", "45", func(c *serverConfig) any { return &c.CRLChain.FetchTimeoutSec }, 45},
-		{"OPENVOX_CA_PUPPET_SERVER", "puppet-master", func(c *serverConfig) any { return &c.PuppetServer }, "puppet-master"},
-		{"OPENVOX_CA_PUPPET_SERVER_FILE", "/etc/openvox-ca/servers.txt", func(c *serverConfig) any { return &c.PuppetServerFile }, "/etc/openvox-ca/servers.txt"},
-		{"OPENVOX_CA_NO_PP_CLI_AUTH", "true", func(c *serverConfig) any { return &c.NoPpCliAuth }, true},
-		{"OPENVOX_CA_NO_TLS_REQUIRED", "true", func(c *serverConfig) any { return &c.NoTLSRequired }, true},
-		{"OPENVOX_CA_CLIENT_REVOCATION_POLICY", "check", func(c *serverConfig) any { return &c.ClientRevocationPolicy }, "check"},
-		{"OPENVOX_CA_CLIENT_CRL_REFRESH_INTERVAL_SEC", "300", func(c *serverConfig) any { return &c.ClientCRLRefreshIntervalSec }, 300},
-		{"OPENVOX_CA_ALLOW_PUBLIC_STATUS", "true", func(c *serverConfig) any { return &c.AllowPublicStatus }, true},
-		{"OPENVOX_CA_OCSP_URL", "http://ocsp.example.com", func(c *serverConfig) any { return &c.OCSPUrl }, "http://ocsp.example.com"},
-		{"OPENVOX_CA_CRL_URL", "http://crl.example.com", func(c *serverConfig) any { return &c.CRLUrl }, "http://crl.example.com"},
-		{"OPENVOX_CA_METRICS_LISTEN", "127.0.0.1:9090", func(c *serverConfig) any { return &c.MetricsListen }, "127.0.0.1:9090"},
-		{"OPENVOX_CA_SHUTDOWN_TIMEOUT_SEC", "45", func(c *serverConfig) any { return &c.ShutdownTimeoutSec }, 45},
+		{"VX_CADNO_CADIR", "/some/dir", func(c *serverConfig) any { return &c.CADir }, "/some/dir"},
+		{"VX_CADNO_AUTOSIGN_CONFIG", "true", func(c *serverConfig) any { return &c.AutosignConfig }, "true"},
+		{"VX_CADNO_HOST", "1.2.3.4", func(c *serverConfig) any { return &c.Host }, "1.2.3.4"},
+		{"VX_CADNO_PORT", "9999", func(c *serverConfig) any { return &c.Port }, 9999},
+		{"VX_CADNO_HOSTNAME", "puppet.test", func(c *serverConfig) any { return &c.Hostname }, "puppet.test"},
+		{"VX_CADNO_VERBOSITY", "2", func(c *serverConfig) any { return &c.Verbosity }, 2},
+		{"VX_CADNO_LOGFILE", "/var/log/puppet.log", func(c *serverConfig) any { return &c.LogFile }, "/var/log/puppet.log"},
+		{"VX_CADNO_TLS_CERT", "/etc/tls/cert.pem", func(c *serverConfig) any { return &c.TLSCert }, "/etc/tls/cert.pem"},
+		{"VX_CADNO_TLS_KEY", "/etc/tls/key.pem", func(c *serverConfig) any { return &c.TLSKey }, "/etc/tls/key.pem"},
+		{"VX_CADNO_CRL_CHAIN_FILE", "/etc/tls/chain.crl", func(c *serverConfig) any { return &c.CRLChain.File }, "/etc/tls/chain.crl"},
+		{"VX_CADNO_CRL_CHAIN_REFRESH_INTERVAL_SEC", "600", func(c *serverConfig) any { return &c.CRLChain.RefreshIntervalSec }, 600},
+		{"VX_CADNO_CRL_CHAIN_URLS", "https://a.test/r.crl, file:///b.crl", func(c *serverConfig) any { return &c.CRLChain.URLs }, []string{"https://a.test/r.crl", "file:///b.crl"}},
+		{"VX_CADNO_CRL_CHAIN_FETCH_TIMEOUT_SEC", "45", func(c *serverConfig) any { return &c.CRLChain.FetchTimeoutSec }, 45},
+		{"VX_CADNO_PUPPET_SERVER", "puppet-master", func(c *serverConfig) any { return &c.PuppetServer }, "puppet-master"},
+		{"VX_CADNO_PUPPET_SERVER_FILE", "/etc/openvox-ca/servers.txt", func(c *serverConfig) any { return &c.PuppetServerFile }, "/etc/openvox-ca/servers.txt"},
+		{"VX_CADNO_NO_PP_CLI_AUTH", "true", func(c *serverConfig) any { return &c.NoPpCliAuth }, true},
+		{"VX_CADNO_NO_TLS_REQUIRED", "true", func(c *serverConfig) any { return &c.NoTLSRequired }, true},
+		{"VX_CADNO_CLIENT_REVOCATION_POLICY", "check", func(c *serverConfig) any { return &c.ClientRevocationPolicy }, "check"},
+		{"VX_CADNO_CLIENT_CRL_REFRESH_INTERVAL_SEC", "300", func(c *serverConfig) any { return &c.ClientCRLRefreshIntervalSec }, 300},
+		{"VX_CADNO_ALLOW_PUBLIC_STATUS", "true", func(c *serverConfig) any { return &c.AllowPublicStatus }, true},
+		{"VX_CADNO_OCSP_URL", "http://ocsp.example.com", func(c *serverConfig) any { return &c.OCSPUrl }, "http://ocsp.example.com"},
+		{"VX_CADNO_CRL_URL", "http://crl.example.com", func(c *serverConfig) any { return &c.CRLUrl }, "http://crl.example.com"},
+		{"VX_CADNO_METRICS_LISTEN", "127.0.0.1:9090", func(c *serverConfig) any { return &c.MetricsListen }, "127.0.0.1:9090"},
+		{"VX_CADNO_SHUTDOWN_TIMEOUT_SEC", "45", func(c *serverConfig) any { return &c.ShutdownTimeoutSec }, 45},
 		// Distinct values for the two reservations: they are adjacent
 		// same-typed fields with near-identical names, so a transposition would
 		// leave both "working" and silently make the documented remedy for a
 		// large fleet raise the launcher's share instead of the signer's.
-		{"OPENVOX_CA_MEMORY_RESERVE_LAUNCHER", "16MiB", func(c *serverConfig) any { return &c.MemoryReserveLauncher }, "16MiB"},
-		{"OPENVOX_CA_MEMORY_RESERVE_SIGNER", "64MiB", func(c *serverConfig) any { return &c.MemoryReserveSigner }, "64MiB"},
-		{"OPENVOX_CA_MEMORY_BUDGET_PERCENT", "75", func(c *serverConfig) any { return &c.MemoryBudgetPercent }, 75},
-		{"OPENVOX_CA_CA_KEY_ALGO", "ecdsa", func(c *serverConfig) any { return &c.CAKeyAlgo }, "ecdsa"},
-		{"OPENVOX_CA_CA_KEY_SIZE", "384", func(c *serverConfig) any { return &c.CAKeySize }, 384},
-		{"OPENVOX_CA_LEAF_KEY_ALGO", "rsa", func(c *serverConfig) any { return &c.LeafKeyAlgo }, "rsa"},
-		{"OPENVOX_CA_LEAF_KEY_SIZE", "3072", func(c *serverConfig) any { return &c.LeafKeySize }, 3072},
-		{"OPENVOX_CA_CA_SUBJECT_ORG", "Example Org", func(c *serverConfig) any { return &c.CASubjectOrg }, "Example Org"},
-		{"OPENVOX_CA_CA_SUBJECT_OU", "IT", func(c *serverConfig) any { return &c.CASubjectOU }, "IT"},
-		{"OPENVOX_CA_CA_SUBJECT_COUNTRY", "US", func(c *serverConfig) any { return &c.CASubjectCountry }, "US"},
-		{"OPENVOX_CA_CA_SUBJECT_LOCALITY", "Springfield", func(c *serverConfig) any { return &c.CASubjectLocality }, "Springfield"},
-		{"OPENVOX_CA_CA_SUBJECT_PROVINCE", "IL", func(c *serverConfig) any { return &c.CASubjectProvince }, "IL"},
-		{"OPENVOX_CA_CA_PATH_LENGTH", "1", func(c *serverConfig) any { return &c.CAPathLength }, 1},
-		{"OPENVOX_CA_CA_VALIDITY_DAYS", "3650", func(c *serverConfig) any { return &c.CAValidityDays }, 3650},
-		{"OPENVOX_CA_LEAF_VALIDITY_DAYS", "1825", func(c *serverConfig) any { return &c.LeafValidityDays }, 1825},
-		{"OPENVOX_CA_CRL_VALIDITY_DAYS", "7", func(c *serverConfig) any { return &c.CRLValidityDays }, 7},
-		{"OPENVOX_CA_DISABLE_CRL_REFRESH", "true", func(c *serverConfig) any { return &c.DisableCRLRefresh }, true},
-		{"OPENVOX_CA_CRL_REFRESH_INTERVAL_SEC", "900", func(c *serverConfig) any { return &c.CRLRefreshIntervalSec }, 900},
-		{"OPENVOX_CA_CRL_REFRESH_BEFORE_SEC", "86400", func(c *serverConfig) any { return &c.CRLRefreshBeforeSec }, 86400},
-		{"OPENVOX_CA_CRL_SYNC_INTERVAL_SEC", "15", func(c *serverConfig) any { return &c.CRLSyncIntervalSec }, 15},
-		{"OPENVOX_CA_OCSP_INDEX_SYNC_INTERVAL_SEC", "300", func(c *serverConfig) any { return &c.OCSPIndexSyncIntervalSec }, 300},
-		{"OPENVOX_CA_ENABLE_OCSP", "true", func(c *serverConfig) any { return &c.EnableOCSP }, true},
-		{"OPENVOX_CA_INVENTORY_VERIFY_INTERVAL_SEC", "45", func(c *serverConfig) any { return &c.InventoryVerifyIntervalSec }, 45},
-		{"OPENVOX_CA_OCSP_RATE_LIMIT", "17", func(c *serverConfig) any { return &c.OCSPRateLimit }, 17},
-		{"OPENVOX_CA_RATE_LIMIT_IPV6_PREFIX_LENGTH", "56", func(c *serverConfig) any { return &c.RateLimitIPv6PrefixLength }, 56},
-		{"OPENVOX_CA_ENABLE_EXPIRED_CERT_CLEANUP", "true", func(c *serverConfig) any { return &c.EnableExpiredCertCleanup }, true},
-		{"OPENVOX_CA_EXPIRED_CERT_RETENTION_SEC", "2592000", func(c *serverConfig) any { return &c.ExpiredCertRetentionSec }, 2592000},
-		{"OPENVOX_CA_EXPIRED_CERT_CLEANUP_INTERVAL_SEC", "3600", func(c *serverConfig) any { return &c.ExpiredCertCleanupIntervalSec }, 3600},
-		{"OPENVOX_CA_CSR_RATE_LIMIT", "20", func(c *serverConfig) any { return &c.CSRRateLimit }, 20},
-		{"OPENVOX_CA_SIGNING_CONCURRENCY", "4", func(c *serverConfig) any { return &c.CASigningConcurrency }, 4},
-		{"OPENVOX_CA_ENCRYPT_CA_KEY", "true", func(c *serverConfig) any { return &c.EncryptCAKey }, true},
+		{"VX_CADNO_MEMORY_RESERVE_LAUNCHER", "16MiB", func(c *serverConfig) any { return &c.MemoryReserveLauncher }, "16MiB"},
+		{"VX_CADNO_MEMORY_RESERVE_SIGNER", "64MiB", func(c *serverConfig) any { return &c.MemoryReserveSigner }, "64MiB"},
+		{"VX_CADNO_MEMORY_BUDGET_PERCENT", "75", func(c *serverConfig) any { return &c.MemoryBudgetPercent }, 75},
+		{"VX_CADNO_CA_KEY_ALGO", "ecdsa", func(c *serverConfig) any { return &c.CAKeyAlgo }, "ecdsa"},
+		{"VX_CADNO_CA_KEY_SIZE", "384", func(c *serverConfig) any { return &c.CAKeySize }, 384},
+		{"VX_CADNO_LEAF_KEY_ALGO", "rsa", func(c *serverConfig) any { return &c.LeafKeyAlgo }, "rsa"},
+		{"VX_CADNO_LEAF_KEY_SIZE", "3072", func(c *serverConfig) any { return &c.LeafKeySize }, 3072},
+		{"VX_CADNO_CA_SUBJECT_ORG", "Example Org", func(c *serverConfig) any { return &c.CASubjectOrg }, "Example Org"},
+		{"VX_CADNO_CA_SUBJECT_OU", "IT", func(c *serverConfig) any { return &c.CASubjectOU }, "IT"},
+		{"VX_CADNO_CA_SUBJECT_COUNTRY", "US", func(c *serverConfig) any { return &c.CASubjectCountry }, "US"},
+		{"VX_CADNO_CA_SUBJECT_LOCALITY", "Springfield", func(c *serverConfig) any { return &c.CASubjectLocality }, "Springfield"},
+		{"VX_CADNO_CA_SUBJECT_PROVINCE", "IL", func(c *serverConfig) any { return &c.CASubjectProvince }, "IL"},
+		{"VX_CADNO_CA_PATH_LENGTH", "1", func(c *serverConfig) any { return &c.CAPathLength }, 1},
+		{"VX_CADNO_CA_VALIDITY_DAYS", "3650", func(c *serverConfig) any { return &c.CAValidityDays }, 3650},
+		{"VX_CADNO_LEAF_VALIDITY_DAYS", "1825", func(c *serverConfig) any { return &c.LeafValidityDays }, 1825},
+		{"VX_CADNO_CRL_VALIDITY_DAYS", "7", func(c *serverConfig) any { return &c.CRLValidityDays }, 7},
+		{"VX_CADNO_DISABLE_CRL_REFRESH", "true", func(c *serverConfig) any { return &c.DisableCRLRefresh }, true},
+		{"VX_CADNO_CRL_REFRESH_INTERVAL_SEC", "900", func(c *serverConfig) any { return &c.CRLRefreshIntervalSec }, 900},
+		{"VX_CADNO_CRL_REFRESH_BEFORE_SEC", "86400", func(c *serverConfig) any { return &c.CRLRefreshBeforeSec }, 86400},
+		{"VX_CADNO_CRL_SYNC_INTERVAL_SEC", "15", func(c *serverConfig) any { return &c.CRLSyncIntervalSec }, 15},
+		{"VX_CADNO_OCSP_INDEX_SYNC_INTERVAL_SEC", "300", func(c *serverConfig) any { return &c.OCSPIndexSyncIntervalSec }, 300},
+		{"VX_CADNO_ENABLE_OCSP", "true", func(c *serverConfig) any { return &c.EnableOCSP }, true},
+		{"VX_CADNO_INVENTORY_VERIFY_INTERVAL_SEC", "45", func(c *serverConfig) any { return &c.InventoryVerifyIntervalSec }, 45},
+		{"VX_CADNO_OCSP_RATE_LIMIT", "17", func(c *serverConfig) any { return &c.OCSPRateLimit }, 17},
+		{"VX_CADNO_RATE_LIMIT_IPV6_PREFIX_LENGTH", "56", func(c *serverConfig) any { return &c.RateLimitIPv6PrefixLength }, 56},
+		{"VX_CADNO_ENABLE_EXPIRED_CERT_CLEANUP", "true", func(c *serverConfig) any { return &c.EnableExpiredCertCleanup }, true},
+		{"VX_CADNO_EXPIRED_CERT_RETENTION_SEC", "2592000", func(c *serverConfig) any { return &c.ExpiredCertRetentionSec }, 2592000},
+		{"VX_CADNO_EXPIRED_CERT_CLEANUP_INTERVAL_SEC", "3600", func(c *serverConfig) any { return &c.ExpiredCertCleanupIntervalSec }, 3600},
+		{"VX_CADNO_CSR_RATE_LIMIT", "20", func(c *serverConfig) any { return &c.CSRRateLimit }, 20},
+		{"VX_CADNO_SIGNING_CONCURRENCY", "4", func(c *serverConfig) any { return &c.CASigningConcurrency }, 4},
+		{"VX_CADNO_ENCRYPT_CA_KEY", "true", func(c *serverConfig) any { return &c.EncryptCAKey }, true},
 		// true is the distinguishing value for these: false is the default, so
 		// an entry asserting false would pass with the variable unread.
-		{"OPENVOX_CA_INSECURE_ALLOW_WORLD_READABLE_KEYS", "true", func(c *serverConfig) any { return &c.InsecureAllowWorldReadableKeys }, true},
-		{"OPENVOX_CA_INSECURE_ALLOW_UNSAFE_AUTOSIGN_PATH", "true", func(c *serverConfig) any { return &c.InsecureAllowUnsafeAutosignPath }, true},
-		{"OPENVOX_CA_INSECURE_ALLOW_PLAIN_HTTP_GENERATE", "true", func(c *serverConfig) any { return &c.InsecureAllowPlainHTTPGenerate }, true},
+		{"VX_CADNO_INSECURE_ALLOW_WORLD_READABLE_KEYS", "true", func(c *serverConfig) any { return &c.InsecureAllowWorldReadableKeys }, true},
+		{"VX_CADNO_INSECURE_ALLOW_UNSAFE_AUTOSIGN_PATH", "true", func(c *serverConfig) any { return &c.InsecureAllowUnsafeAutosignPath }, true},
+		{"VX_CADNO_INSECURE_ALLOW_PLAIN_HTTP_GENERATE", "true", func(c *serverConfig) any { return &c.InsecureAllowPlainHTTPGenerate }, true},
 		// And false for this one, which defaults to true.
-		{"OPENVOX_CA_PROMOTE_CN_TO_SAN", "false", func(c *serverConfig) any { return &c.PromoteCNToSAN }, false},
-		{"OPENVOX_CA_ALLOW_SUBJECT_ALT_NAMES", "true", func(c *serverConfig) any { return &c.AllowSubjectAltNames }, true},
-		{"OPENVOX_CA_ALLOW_DUPLICATE_CERTS", "true", func(c *serverConfig) any { return &c.AllowDuplicateCerts }, true},
-		{"OPENVOX_CA_PUPPET_DATETIME_FORMAT", "true", func(c *serverConfig) any { return &c.PuppetDateTimeFormat }, true},
-		{"OPENVOX_CA_SERIAL_NUMBER_FORMAT", "hex", func(c *serverConfig) any { return &c.SerialNumberFormat }, "hex"},
-		{"OPENVOX_CA_STATUS_FINGERPRINT_ALGORITHMS", "SHA1, sha512,", func(c *serverConfig) any { return &c.StatusFingerprintAlgorithms }, []string{"SHA1", "sha512"}},
+		{"VX_CADNO_PROMOTE_CN_TO_SAN", "false", func(c *serverConfig) any { return &c.PromoteCNToSAN }, false},
+		{"VX_CADNO_ALLOW_SUBJECT_ALT_NAMES", "true", func(c *serverConfig) any { return &c.AllowSubjectAltNames }, true},
+		{"VX_CADNO_ALLOW_DUPLICATE_CERTS", "true", func(c *serverConfig) any { return &c.AllowDuplicateCerts }, true},
+		{"VX_CADNO_PUPPET_DATETIME_FORMAT", "true", func(c *serverConfig) any { return &c.PuppetDateTimeFormat }, true},
+		{"VX_CADNO_SERIAL_NUMBER_FORMAT", "hex", func(c *serverConfig) any { return &c.SerialNumberFormat }, "hex"},
+		{"VX_CADNO_STATUS_FINGERPRINT_ALGORITHMS", "SHA1, sha512,", func(c *serverConfig) any { return &c.StatusFingerprintAlgorithms }, []string{"SHA1", "sha512"}},
 		// Defaults to true, so false is the value that tells.
-		{"OPENVOX_CA_REVOKE_ON_AUTO_RENEW", "false", func(c *serverConfig) any { return &c.RevokeOnAutoRenew }, false},
+		{"VX_CADNO_REVOKE_ON_AUTO_RENEW", "false", func(c *serverConfig) any { return &c.RevokeOnAutoRenew }, false},
 		// Distinct values, because these two are adjacent ints with adjacent
 		// names: swapping the destinations would turn a 12-hour overlap window
 		// into a 12-hour sweep interval on a 90-second delay, and both would
 		// still "work".
-		{"OPENVOX_CA_SUPERSEDED_CERT_REVOKE_AFTER_SEC", "43200", func(c *serverConfig) any { return &c.SupersededCertRevokeAfterSec }, 43200},
-		{"OPENVOX_CA_SUPERSEDED_CERT_SWEEP_INTERVAL_SEC", "90", func(c *serverConfig) any { return &c.SupersededCertSweepIntervalSec }, 90},
-		{"OPENVOX_CA_LEAF_BACKDATE_SEC", "120", func(c *serverConfig) any { return &c.LeafBackdateSec }, 120},
-		{"OPENVOX_CA_MANAGED_CERT_INTERVAL_SEC", "1800", func(c *serverConfig) any { return &c.ManagedCertIntervalSec }, 1800},
-		{"OPENVOX_CA_KEY_PASSPHRASE_FILE", "/creds/passphrase", func(c *serverConfig) any { return &c.CAKeyPassphraseFile }, "/creds/passphrase"},
-		{"OPENVOX_CA_STORAGE_BACKEND", "postgres", func(c *serverConfig) any { return &c.StorageBackend }, "postgres"},
+		{"VX_CADNO_SUPERSEDED_CERT_REVOKE_AFTER_SEC", "43200", func(c *serverConfig) any { return &c.SupersededCertRevokeAfterSec }, 43200},
+		{"VX_CADNO_SUPERSEDED_CERT_SWEEP_INTERVAL_SEC", "90", func(c *serverConfig) any { return &c.SupersededCertSweepIntervalSec }, 90},
+		{"VX_CADNO_LEAF_BACKDATE_SEC", "120", func(c *serverConfig) any { return &c.LeafBackdateSec }, 120},
+		{"VX_CADNO_MANAGED_CERT_INTERVAL_SEC", "1800", func(c *serverConfig) any { return &c.ManagedCertIntervalSec }, 1800},
+		{"VX_CADNO_KEY_PASSPHRASE_FILE", "/creds/passphrase", func(c *serverConfig) any { return &c.CAKeyPassphraseFile }, "/creds/passphrase"},
+		{"VX_CADNO_STORAGE_BACKEND", "postgres", func(c *serverConfig) any { return &c.StorageBackend }, "postgres"},
 		// The list variables also pin splitAndTrim: spaces after the commas
 		// are trimmed and the empty element is dropped.
-		{"OPENVOX_CA_ETCD_ENDPOINTS", "https://etcd-1:2379, https://etcd-2:2379,", func(c *serverConfig) any { return &c.EtcdEndpoints }, []string{"https://etcd-1:2379", "https://etcd-2:2379"}},
-		{"OPENVOX_CA_ETCD_KEY_PREFIX", "/ca-etcd/", func(c *serverConfig) any { return &c.EtcdKeyPrefix }, "/ca-etcd/"},
-		{"OPENVOX_CA_ETCD_USERNAME", "etcd-user", func(c *serverConfig) any { return &c.EtcdUsername }, "etcd-user"},
-		{"OPENVOX_CA_ETCD_PASSWORD", "fake-etcd-password", func(c *serverConfig) any { return &c.EtcdPassword }, "fake-etcd-password"},
-		{"OPENVOX_CA_ETCD_DIAL_TIMEOUT_SEC", "11", func(c *serverConfig) any { return &c.EtcdDialTimeoutSec }, 11},
-		{"OPENVOX_CA_ETCD_REQUEST_TIMEOUT_SEC", "12", func(c *serverConfig) any { return &c.EtcdRequestTimeoutSec }, 12},
+		{"VX_CADNO_ETCD_ENDPOINTS", "https://etcd-1:2379, https://etcd-2:2379,", func(c *serverConfig) any { return &c.EtcdEndpoints }, []string{"https://etcd-1:2379", "https://etcd-2:2379"}},
+		{"VX_CADNO_ETCD_KEY_PREFIX", "/ca-etcd/", func(c *serverConfig) any { return &c.EtcdKeyPrefix }, "/ca-etcd/"},
+		{"VX_CADNO_ETCD_USERNAME", "etcd-user", func(c *serverConfig) any { return &c.EtcdUsername }, "etcd-user"},
+		{"VX_CADNO_ETCD_PASSWORD", "fake-etcd-password", func(c *serverConfig) any { return &c.EtcdPassword }, "fake-etcd-password"},
+		{"VX_CADNO_ETCD_DIAL_TIMEOUT_SEC", "11", func(c *serverConfig) any { return &c.EtcdDialTimeoutSec }, 11},
+		{"VX_CADNO_ETCD_REQUEST_TIMEOUT_SEC", "12", func(c *serverConfig) any { return &c.EtcdRequestTimeoutSec }, 12},
 		// The three TLS files of each client get distinct values, so a CA
 		// bundle and a client key swapped between fields fails.
-		{"OPENVOX_CA_ETCD_TLS_CA_FILE", "/tls/etcd-ca.pem", func(c *serverConfig) any { return &c.EtcdTLSCAFile }, "/tls/etcd-ca.pem"},
-		{"OPENVOX_CA_ETCD_TLS_CERT_FILE", "/tls/etcd-cert.pem", func(c *serverConfig) any { return &c.EtcdTLSCertFile }, "/tls/etcd-cert.pem"},
-		{"OPENVOX_CA_ETCD_TLS_KEY_FILE", "/tls/etcd-key.pem", func(c *serverConfig) any { return &c.EtcdTLSKeyFile }, "/tls/etcd-key.pem"},
-		{"OPENVOX_CA_REDIS_ADDRS", "redis-1:6379, redis-2:6379", func(c *serverConfig) any { return &c.RedisAddrs }, []string{"redis-1:6379", "redis-2:6379"}},
-		{"OPENVOX_CA_REDIS_SENTINEL_MASTER_NAME", "ca-primary", func(c *serverConfig) any { return &c.RedisSentinelMasterName }, "ca-primary"},
-		{"OPENVOX_CA_REDIS_SENTINEL_ADDRS", "sentinel-1:26379, sentinel-2:26379", func(c *serverConfig) any { return &c.RedisSentinelAddrs }, []string{"sentinel-1:26379", "sentinel-2:26379"}},
-		{"OPENVOX_CA_REDIS_SENTINEL_USERNAME", "sentinel-user", func(c *serverConfig) any { return &c.RedisSentinelUsername }, "sentinel-user"},
-		{"OPENVOX_CA_REDIS_SENTINEL_PASSWORD", "fake-sentinel-password", func(c *serverConfig) any { return &c.RedisSentinelPassword }, "fake-sentinel-password"},
-		{"OPENVOX_CA_REDIS_DB", "3", func(c *serverConfig) any { return &c.RedisDB }, 3},
-		{"OPENVOX_CA_REDIS_USERNAME", "redis-user", func(c *serverConfig) any { return &c.RedisUsername }, "redis-user"},
-		{"OPENVOX_CA_REDIS_PASSWORD", "fake-redis-password", func(c *serverConfig) any { return &c.RedisPassword }, "fake-redis-password"},
-		{"OPENVOX_CA_REDIS_KEY_PREFIX", "ca-redis:", func(c *serverConfig) any { return &c.RedisKeyPrefix }, "ca-redis:"},
-		{"OPENVOX_CA_REDIS_DIAL_TIMEOUT_SEC", "13", func(c *serverConfig) any { return &c.RedisDialTimeoutSec }, 13},
-		{"OPENVOX_CA_REDIS_REQUEST_TIMEOUT_SEC", "14", func(c *serverConfig) any { return &c.RedisRequestTimeoutSec }, 14},
-		{"OPENVOX_CA_REDIS_LOCK_TTL_SEC", "15", func(c *serverConfig) any { return &c.RedisLockTTLSec }, 15},
-		{"OPENVOX_CA_REDIS_TLS_CA_FILE", "/tls/redis-ca.pem", func(c *serverConfig) any { return &c.RedisTLSCAFile }, "/tls/redis-ca.pem"},
-		{"OPENVOX_CA_REDIS_TLS_CERT_FILE", "/tls/redis-cert.pem", func(c *serverConfig) any { return &c.RedisTLSCertFile }, "/tls/redis-cert.pem"},
-		{"OPENVOX_CA_REDIS_TLS_KEY_FILE", "/tls/redis-key.pem", func(c *serverConfig) any { return &c.RedisTLSKeyFile }, "/tls/redis-key.pem"},
-		{"OPENVOX_CA_SQL_DSN", "postgres://ca:fake-sql-password@db.invalid/ca", func(c *serverConfig) any { return &c.SQLDSN }, "postgres://ca:fake-sql-password@db.invalid/ca"},
-		{"OPENVOX_CA_SQL_DSN_FILE", "/creds/sql-dsn", func(c *serverConfig) any { return &c.SQLDSNFile }, "/creds/sql-dsn"},
-		{"OPENVOX_CA_SQL_REQUEST_TIMEOUT_SEC", "16", func(c *serverConfig) any { return &c.SQLRequestTimeoutSec }, 16},
-		{"OPENVOX_CA_SQL_MIGRATION_TIMEOUT_SEC", "17", func(c *serverConfig) any { return &c.SQLMigrationTimeoutSec }, 17},
+		{"VX_CADNO_ETCD_TLS_CA_FILE", "/tls/etcd-ca.pem", func(c *serverConfig) any { return &c.EtcdTLSCAFile }, "/tls/etcd-ca.pem"},
+		{"VX_CADNO_ETCD_TLS_CERT_FILE", "/tls/etcd-cert.pem", func(c *serverConfig) any { return &c.EtcdTLSCertFile }, "/tls/etcd-cert.pem"},
+		{"VX_CADNO_ETCD_TLS_KEY_FILE", "/tls/etcd-key.pem", func(c *serverConfig) any { return &c.EtcdTLSKeyFile }, "/tls/etcd-key.pem"},
+		{"VX_CADNO_REDIS_ADDRS", "redis-1:6379, redis-2:6379", func(c *serverConfig) any { return &c.RedisAddrs }, []string{"redis-1:6379", "redis-2:6379"}},
+		{"VX_CADNO_REDIS_SENTINEL_MASTER_NAME", "ca-primary", func(c *serverConfig) any { return &c.RedisSentinelMasterName }, "ca-primary"},
+		{"VX_CADNO_REDIS_SENTINEL_ADDRS", "sentinel-1:26379, sentinel-2:26379", func(c *serverConfig) any { return &c.RedisSentinelAddrs }, []string{"sentinel-1:26379", "sentinel-2:26379"}},
+		{"VX_CADNO_REDIS_SENTINEL_USERNAME", "sentinel-user", func(c *serverConfig) any { return &c.RedisSentinelUsername }, "sentinel-user"},
+		{"VX_CADNO_REDIS_SENTINEL_PASSWORD", "fake-sentinel-password", func(c *serverConfig) any { return &c.RedisSentinelPassword }, "fake-sentinel-password"},
+		{"VX_CADNO_REDIS_DB", "3", func(c *serverConfig) any { return &c.RedisDB }, 3},
+		{"VX_CADNO_REDIS_USERNAME", "redis-user", func(c *serverConfig) any { return &c.RedisUsername }, "redis-user"},
+		{"VX_CADNO_REDIS_PASSWORD", "fake-redis-password", func(c *serverConfig) any { return &c.RedisPassword }, "fake-redis-password"},
+		{"VX_CADNO_REDIS_KEY_PREFIX", "ca-redis:", func(c *serverConfig) any { return &c.RedisKeyPrefix }, "ca-redis:"},
+		{"VX_CADNO_REDIS_DIAL_TIMEOUT_SEC", "13", func(c *serverConfig) any { return &c.RedisDialTimeoutSec }, 13},
+		{"VX_CADNO_REDIS_REQUEST_TIMEOUT_SEC", "14", func(c *serverConfig) any { return &c.RedisRequestTimeoutSec }, 14},
+		{"VX_CADNO_REDIS_LOCK_TTL_SEC", "15", func(c *serverConfig) any { return &c.RedisLockTTLSec }, 15},
+		{"VX_CADNO_REDIS_TLS_CA_FILE", "/tls/redis-ca.pem", func(c *serverConfig) any { return &c.RedisTLSCAFile }, "/tls/redis-ca.pem"},
+		{"VX_CADNO_REDIS_TLS_CERT_FILE", "/tls/redis-cert.pem", func(c *serverConfig) any { return &c.RedisTLSCertFile }, "/tls/redis-cert.pem"},
+		{"VX_CADNO_REDIS_TLS_KEY_FILE", "/tls/redis-key.pem", func(c *serverConfig) any { return &c.RedisTLSKeyFile }, "/tls/redis-key.pem"},
+		{"VX_CADNO_SQL_DSN", "postgres://ca:fake-sql-password@db.invalid/ca", func(c *serverConfig) any { return &c.SQLDSN }, "postgres://ca:fake-sql-password@db.invalid/ca"},
+		{"VX_CADNO_SQL_DSN_FILE", "/creds/sql-dsn", func(c *serverConfig) any { return &c.SQLDSNFile }, "/creds/sql-dsn"},
+		{"VX_CADNO_SQL_REQUEST_TIMEOUT_SEC", "16", func(c *serverConfig) any { return &c.SQLRequestTimeoutSec }, 16},
+		{"VX_CADNO_SQL_MIGRATION_TIMEOUT_SEC", "17", func(c *serverConfig) any { return &c.SQLMigrationTimeoutSec }, 17},
 		// Distinct for the transposition reason above: idle above open is a
 		// pool that never keeps what it opens.
-		{"OPENVOX_CA_SQL_MAX_OPEN_CONNS", "18", func(c *serverConfig) any { return &c.SQLMaxOpenConns }, 18},
-		{"OPENVOX_CA_SQL_MAX_IDLE_CONNS", "9", func(c *serverConfig) any { return &c.SQLMaxIdleConns }, 9},
-		{"OPENVOX_CA_SQL_TLS_CA_FILE", "/tls/sql-ca.pem", func(c *serverConfig) any { return &c.SQLTLSCAFile }, "/tls/sql-ca.pem"},
-		{"OPENVOX_CA_SQL_TLS_CERT_FILE", "/tls/sql-cert.pem", func(c *serverConfig) any { return &c.SQLTLSCertFile }, "/tls/sql-cert.pem"},
-		{"OPENVOX_CA_SQL_TLS_KEY_FILE", "/tls/sql-key.pem", func(c *serverConfig) any { return &c.SQLTLSKeyFile }, "/tls/sql-key.pem"},
-		{"OPENVOX_CA_CA_CERT_FILE", "/ca/ca_crt.pem", func(c *serverConfig) any { return &c.CACertFile }, "/ca/ca_crt.pem"},
-		{"OPENVOX_CA_CA_KEY_FILE", "/ca/ca_key.pem", func(c *serverConfig) any { return &c.CAKeyFile }, "/ca/ca_key.pem"},
+		{"VX_CADNO_SQL_MAX_OPEN_CONNS", "18", func(c *serverConfig) any { return &c.SQLMaxOpenConns }, 18},
+		{"VX_CADNO_SQL_MAX_IDLE_CONNS", "9", func(c *serverConfig) any { return &c.SQLMaxIdleConns }, 9},
+		{"VX_CADNO_SQL_TLS_CA_FILE", "/tls/sql-ca.pem", func(c *serverConfig) any { return &c.SQLTLSCAFile }, "/tls/sql-ca.pem"},
+		{"VX_CADNO_SQL_TLS_CERT_FILE", "/tls/sql-cert.pem", func(c *serverConfig) any { return &c.SQLTLSCertFile }, "/tls/sql-cert.pem"},
+		{"VX_CADNO_SQL_TLS_KEY_FILE", "/tls/sql-key.pem", func(c *serverConfig) any { return &c.SQLTLSKeyFile }, "/tls/sql-key.pem"},
+		{"VX_CADNO_CA_CERT_FILE", "/ca/ca_crt.pem", func(c *serverConfig) any { return &c.CACertFile }, "/ca/ca_crt.pem"},
+		{"VX_CADNO_CA_KEY_FILE", "/ca/ca_key.pem", func(c *serverConfig) any { return &c.CAKeyFile }, "/ca/ca_key.pem"},
 		// CA key provider selection and OpenBao settings. Distinct values
 		// throughout, so a wrong target (role-id <-> secret-id, or tls_cert <->
 		// tls_key, both security-relevant) fails rather than passing silently.
-		{"OPENVOX_CA_CA_KEY_PROVIDER", "openbao", func(c *serverConfig) any { return &c.CAKeyProvider }, "openbao"},
-		{"OPENVOX_CA_OPENBAO_ADDR", "https://bao:8200", func(c *serverConfig) any { return &c.OpenBao.Addr }, "https://bao:8200"},
-		{"OPENVOX_CA_OPENBAO_TRANSIT_MOUNT", "transit-x", func(c *serverConfig) any { return &c.OpenBao.TransitMount }, "transit-x"},
-		{"OPENVOX_CA_OPENBAO_KEY_NAME", "ca-key", func(c *serverConfig) any { return &c.OpenBao.KeyName }, "ca-key"},
-		{"OPENVOX_CA_OPENBAO_TLS_CA_FILE", "/tls/ca.pem", func(c *serverConfig) any { return &c.OpenBao.TLSCAFile }, "/tls/ca.pem"},
-		{"OPENVOX_CA_OPENBAO_TLS_CERT_FILE", "/tls/cert.pem", func(c *serverConfig) any { return &c.OpenBao.TLSCertFile }, "/tls/cert.pem"},
-		{"OPENVOX_CA_OPENBAO_TLS_KEY_FILE", "/tls/key.pem", func(c *serverConfig) any { return &c.OpenBao.TLSKeyFile }, "/tls/key.pem"},
-		{"OPENVOX_CA_OPENBAO_AUTH_METHOD", "kubernetes", func(c *serverConfig) any { return &c.OpenBao.AuthMethod }, "kubernetes"},
-		{"OPENVOX_CA_OPENBAO_APPROLE_MOUNT", "approle-x", func(c *serverConfig) any { return &c.OpenBao.AppRoleMount }, "approle-x"},
-		{"OPENVOX_CA_OPENBAO_APPROLE_ROLE_ID", "role-id-val", func(c *serverConfig) any { return &c.OpenBao.AppRoleRoleID }, "role-id-val"},
-		{"OPENVOX_CA_OPENBAO_APPROLE_ROLE_ID_FILE", "/creds/role-id", func(c *serverConfig) any { return &c.OpenBao.AppRoleRoleIDFile }, "/creds/role-id"},
-		{"OPENVOX_CA_OPENBAO_APPROLE_SECRET_ID_FILE", "/creds/secret-id", func(c *serverConfig) any { return &c.OpenBao.AppRoleSecretIDFile }, "/creds/secret-id"},
-		{"OPENVOX_CA_OPENBAO_TOKEN_FILE", "/creds/token", func(c *serverConfig) any { return &c.OpenBao.TokenFile }, "/creds/token"},
-		{"OPENVOX_CA_OPENBAO_KUBERNETES_MOUNT", "k8s-x", func(c *serverConfig) any { return &c.OpenBao.KubernetesMount }, "k8s-x"},
-		{"OPENVOX_CA_OPENBAO_KUBERNETES_ROLE", "k8s-role", func(c *serverConfig) any { return &c.OpenBao.KubernetesRole }, "k8s-role"},
-		{"OPENVOX_CA_OPENBAO_KUBERNETES_JWT_FILE", "/creds/sa.jwt", func(c *serverConfig) any { return &c.OpenBao.KubernetesJWTFile }, "/creds/sa.jwt"},
+		{"VX_CADNO_CA_KEY_PROVIDER", "openbao", func(c *serverConfig) any { return &c.CAKeyProvider }, "openbao"},
+		{"VX_CADNO_OPENBAO_ADDR", "https://bao:8200", func(c *serverConfig) any { return &c.OpenBao.Addr }, "https://bao:8200"},
+		{"VX_CADNO_OPENBAO_TRANSIT_MOUNT", "transit-x", func(c *serverConfig) any { return &c.OpenBao.TransitMount }, "transit-x"},
+		{"VX_CADNO_OPENBAO_KEY_NAME", "ca-key", func(c *serverConfig) any { return &c.OpenBao.KeyName }, "ca-key"},
+		{"VX_CADNO_OPENBAO_TLS_CA_FILE", "/tls/ca.pem", func(c *serverConfig) any { return &c.OpenBao.TLSCAFile }, "/tls/ca.pem"},
+		{"VX_CADNO_OPENBAO_TLS_CERT_FILE", "/tls/cert.pem", func(c *serverConfig) any { return &c.OpenBao.TLSCertFile }, "/tls/cert.pem"},
+		{"VX_CADNO_OPENBAO_TLS_KEY_FILE", "/tls/key.pem", func(c *serverConfig) any { return &c.OpenBao.TLSKeyFile }, "/tls/key.pem"},
+		{"VX_CADNO_OPENBAO_AUTH_METHOD", "kubernetes", func(c *serverConfig) any { return &c.OpenBao.AuthMethod }, "kubernetes"},
+		{"VX_CADNO_OPENBAO_APPROLE_MOUNT", "approle-x", func(c *serverConfig) any { return &c.OpenBao.AppRoleMount }, "approle-x"},
+		{"VX_CADNO_OPENBAO_APPROLE_ROLE_ID", "role-id-val", func(c *serverConfig) any { return &c.OpenBao.AppRoleRoleID }, "role-id-val"},
+		{"VX_CADNO_OPENBAO_APPROLE_ROLE_ID_FILE", "/creds/role-id", func(c *serverConfig) any { return &c.OpenBao.AppRoleRoleIDFile }, "/creds/role-id"},
+		{"VX_CADNO_OPENBAO_APPROLE_SECRET_ID_FILE", "/creds/secret-id", func(c *serverConfig) any { return &c.OpenBao.AppRoleSecretIDFile }, "/creds/secret-id"},
+		{"VX_CADNO_OPENBAO_TOKEN_FILE", "/creds/token", func(c *serverConfig) any { return &c.OpenBao.TokenFile }, "/creds/token"},
+		{"VX_CADNO_OPENBAO_KUBERNETES_MOUNT", "k8s-x", func(c *serverConfig) any { return &c.OpenBao.KubernetesMount }, "k8s-x"},
+		{"VX_CADNO_OPENBAO_KUBERNETES_ROLE", "k8s-role", func(c *serverConfig) any { return &c.OpenBao.KubernetesRole }, "k8s-role"},
+		{"VX_CADNO_OPENBAO_KUBERNETES_JWT_FILE", "/creds/sa.jwt", func(c *serverConfig) any { return &c.OpenBao.KubernetesJWTFile }, "/creds/sa.jwt"},
 	}
 }
 
@@ -1412,23 +1430,23 @@ var _ = Describe("applyServerEnv each variable", func() {
 			Expect(applyServerEnv(cfg)).To(Succeed())
 			Expect(check(cfg)).To(BeTrue(), "%s not applied from %s=%s", desc, envKey, envVal)
 		},
-		Entry("NO_TLS_REQUIRED_1", "OPENVOX_CA_NO_TLS_REQUIRED", "1",
+		Entry("NO_TLS_REQUIRED_1", "VX_CADNO_NO_TLS_REQUIRED", "1",
 			func(c *serverConfig) bool { return c.NoTLSRequired }, "NoTLSRequired=1"),
 	)
 
 	// A value that does not parse refuses startup, naming the variable. It
-	// used to be dropped without a word, which for OPENVOX_CA_ENCRYPT_CA_KEY
+	// used to be dropped without a word, which for VX_CADNO_ENCRYPT_CA_KEY
 	// meant a CA meant to encrypt its key bootstrapping with a plaintext one
 	// (#436). ParseBool does not accept "on", "yes" or "enabled", though YAML
 	// does, so each is exactly the mistake an operator makes.
 	DescribeTable("refuses an encrypt_ca_key value that is not a boolean",
 		func(value string) {
 			clearServerEnv()
-			setEnv("OPENVOX_CA_ENCRYPT_CA_KEY", value)
+			setEnv("VX_CADNO_ENCRYPT_CA_KEY", value)
 
 			cfg, err := loadServerConfig("")
 			Expect(err).To(MatchError(And(
-				ContainSubstring("OPENVOX_CA_ENCRYPT_CA_KEY"),
+				ContainSubstring("VX_CADNO_ENCRYPT_CA_KEY"),
 				ContainSubstring("%q", value),
 				ContainSubstring("not a boolean"),
 				ContainSubstring("set it to true or false"))))
@@ -1443,11 +1461,11 @@ var _ = Describe("applyServerEnv each variable", func() {
 		clearServerEnv()
 		// 0s reads as "revoke immediately" to a person and as nothing to
 		// Atoi; dropped, it would leave the default 24h overlap window open.
-		setEnv("OPENVOX_CA_SUPERSEDED_CERT_REVOKE_AFTER_SEC", "0s")
+		setEnv("VX_CADNO_SUPERSEDED_CERT_REVOKE_AFTER_SEC", "0s")
 
 		_, err := loadServerConfig("")
 		Expect(err).To(MatchError(And(
-			ContainSubstring("OPENVOX_CA_SUPERSEDED_CERT_REVOKE_AFTER_SEC"),
+			ContainSubstring("VX_CADNO_SUPERSEDED_CERT_REVOKE_AFTER_SEC"),
 			ContainSubstring(`"0s"`),
 			ContainSubstring("not an integer"))))
 	})
@@ -1465,41 +1483,41 @@ var _ = Describe("applyServerEnv each variable", func() {
 			Expect(applyServerEnv(cfg)).To(Succeed())
 			Expect(*field(cfg)).To(Equal(want))
 		},
-		Entry("REDIS_DB applies 0 (NonNegative)", "OPENVOX_CA_REDIS_DB", "0",
+		Entry("REDIS_DB applies 0 (NonNegative)", "VX_CADNO_REDIS_DB", "0",
 			func(c *serverConfig) *int { return &c.RedisDB }, 0),
-		Entry("REDIS_DB ignores -1 (NonNegative)", "OPENVOX_CA_REDIS_DB", "-1",
+		Entry("REDIS_DB ignores -1 (NonNegative)", "VX_CADNO_REDIS_DB", "-1",
 			func(c *serverConfig) *int { return &c.RedisDB }, 5),
-		Entry("SQL_MAX_OPEN_CONNS ignores 0 (Positive)", "OPENVOX_CA_SQL_MAX_OPEN_CONNS", "0",
+		Entry("SQL_MAX_OPEN_CONNS ignores 0 (Positive)", "VX_CADNO_SQL_MAX_OPEN_CONNS", "0",
 			func(c *serverConfig) *int { return &c.SQLMaxOpenConns }, 5),
-		Entry("SUPERSEDED_CERT_REVOKE_AFTER_SEC applies 0 (no gate)", "OPENVOX_CA_SUPERSEDED_CERT_REVOKE_AFTER_SEC", "0",
+		Entry("SUPERSEDED_CERT_REVOKE_AFTER_SEC applies 0 (no gate)", "VX_CADNO_SUPERSEDED_CERT_REVOKE_AFTER_SEC", "0",
 			func(c *serverConfig) *int { return &c.SupersededCertRevokeAfterSec }, 0),
-		Entry("LEAF_BACKDATE_SEC applies -1 (no gate)", "OPENVOX_CA_LEAF_BACKDATE_SEC", "-1",
+		Entry("LEAF_BACKDATE_SEC applies -1 (no gate)", "VX_CADNO_LEAF_BACKDATE_SEC", "-1",
 			func(c *serverConfig) *int { return &c.LeafBackdateSec }, -1),
 		// 0 is a leaf-only CA and -1 an unconstrained one, so a gate that
 		// dropped either would quietly change what the CA may sign.
-		Entry("CA_PATH_LENGTH applies 0 (no gate)", "OPENVOX_CA_CA_PATH_LENGTH", "0",
+		Entry("CA_PATH_LENGTH applies 0 (no gate)", "VX_CADNO_CA_PATH_LENGTH", "0",
 			func(c *serverConfig) *int { return &c.CAPathLength }, 0),
-		Entry("CA_PATH_LENGTH applies -1 (no gate)", "OPENVOX_CA_CA_PATH_LENGTH", "-1",
+		Entry("CA_PATH_LENGTH applies -1 (no gate)", "VX_CADNO_CA_PATH_LENGTH", "-1",
 			func(c *serverConfig) *int { return &c.CAPathLength }, -1),
 	)
 
 	It("reports every malformed variable, not only the first", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_PORT", "not-a-number")
-		setEnv("OPENVOX_CA_NO_TLS_REQUIRED", "maybe")
-		setEnv("OPENVOX_CA_CA_VALIDITY_DAYS", "bad")
+		setEnv("VX_CADNO_PORT", "not-a-number")
+		setEnv("VX_CADNO_NO_TLS_REQUIRED", "maybe")
+		setEnv("VX_CADNO_CA_VALIDITY_DAYS", "bad")
 
 		err := applyServerEnv(&serverConfig{})
 		Expect(err).To(MatchError(And(
-			ContainSubstring("OPENVOX_CA_PORT"),
-			ContainSubstring("OPENVOX_CA_NO_TLS_REQUIRED"),
-			ContainSubstring("OPENVOX_CA_CA_VALIDITY_DAYS"))))
+			ContainSubstring("VX_CADNO_PORT"),
+			ContainSubstring("VX_CADNO_NO_TLS_REQUIRED"),
+			ContainSubstring("VX_CADNO_CA_VALIDITY_DAYS"))))
 	})
 
 	DescribeTable("still accepts the spellings strconv.ParseBool does",
 		func(value string) {
 			clearServerEnv()
-			setEnv("OPENVOX_CA_ENCRYPT_CA_KEY", value)
+			setEnv("VX_CADNO_ENCRYPT_CA_KEY", value)
 			cfg := &serverConfig{}
 			Expect(applyServerEnv(cfg)).To(Succeed())
 			Expect(cfg.EncryptCAKey).To(BeTrue())
@@ -1508,13 +1526,13 @@ var _ = Describe("applyServerEnv each variable", func() {
 		Entry("TRUE", "TRUE"), Entry("true", "true"), Entry("True", "True"),
 	)
 
-	// A zero or negative value for OPENVOX_CA_CA_VALIDITY_DAYS and
-	// OPENVOX_CA_LEAF_VALIDITY_DAYS is silently ignored (only positive values are
+	// A zero or negative value for VX_CADNO_CA_VALIDITY_DAYS and
+	// VX_CADNO_LEAF_VALIDITY_DAYS is silently ignored (only positive values are
 	// applied).
 	It("ignores zero or negative validity-day values", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_CA_VALIDITY_DAYS", "0")
-		setEnv("OPENVOX_CA_LEAF_VALIDITY_DAYS", "-5")
+		setEnv("VX_CADNO_CA_VALIDITY_DAYS", "0")
+		setEnv("VX_CADNO_LEAF_VALIDITY_DAYS", "-5")
 
 		cfg := &serverConfig{}
 		Expect(applyServerEnv(cfg)).To(Succeed())
@@ -1624,7 +1642,7 @@ var _ = Describe("crlChainRefreshInterval", func() {
 
 	It("treats 0 from the environment as the default", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_CRL_CHAIN_REFRESH_INTERVAL_SEC", "0")
+		setEnv("VX_CADNO_CRL_CHAIN_REFRESH_INTERVAL_SEC", "0")
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
 		Expect(cfg.crlChainRefreshInterval()).To(Equal(defaultCRLChainRefreshInterval))
@@ -1639,7 +1657,7 @@ var _ = Describe("crlChainRefreshInterval", func() {
 			clearServerEnv()
 			path := ""
 			if fromEnv {
-				setEnv("OPENVOX_CA_CRL_CHAIN_REFRESH_INTERVAL_SEC", v)
+				setEnv("VX_CADNO_CRL_CHAIN_REFRESH_INTERVAL_SEC", v)
 			} else {
 				path = writeTempConfig("crl_chain:\n  refresh_interval_sec: " + v + "\n")
 			}
@@ -1654,7 +1672,7 @@ var _ = Describe("crlChainRefreshInterval", func() {
 
 	It("honours the env override", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_CRL_CHAIN_REFRESH_INTERVAL_SEC", "15")
+		setEnv("VX_CADNO_CRL_CHAIN_REFRESH_INTERVAL_SEC", "15")
 
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -1667,7 +1685,7 @@ var _ = Describe("crlChainRefreshInterval", func() {
 	// nothing else to notice.
 	It("is independent of crl_sync_interval_sec", func() {
 		clearServerEnv()
-		setEnv("OPENVOX_CA_CRL_SYNC_INTERVAL_SEC", "15")
+		setEnv("VX_CADNO_CRL_SYNC_INTERVAL_SEC", "15")
 
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -1706,7 +1724,7 @@ var _ = Describe("insecure_allow_world_readable_keys wiring", func() {
 
 	It("is read from the environment, which outranks the file", func() {
 		path := writeTempConfig("insecure_allow_world_readable_keys: false\n")
-		setEnv("OPENVOX_CA_INSECURE_ALLOW_WORLD_READABLE_KEYS", "true")
+		setEnv("VX_CADNO_INSECURE_ALLOW_WORLD_READABLE_KEYS", "true")
 		cfg, err := loadServerConfig(path)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cfg.InsecureAllowWorldReadableKeys).To(BeTrue())
@@ -1827,7 +1845,7 @@ var _ = Describe("ocsp_rate_limit wiring", func() {
 	// must not, or the documented way to hand limiting to a proxy would
 	// silently leave the default in force.
 	It("reads an explicit zero from the environment, and resolves it to off", func() {
-		setEnv("OPENVOX_CA_OCSP_RATE_LIMIT", "0")
+		setEnv("VX_CADNO_OCSP_RATE_LIMIT", "0")
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cfg.OCSPRateLimit).To(Equal(0))
@@ -1860,7 +1878,7 @@ var _ = Describe("allow_subject_alt_names wiring", func() {
 
 	It("is read from the environment, which outranks the file", func() {
 		path := writeTempConfig("allow_subject_alt_names: false\n")
-		setEnv("OPENVOX_CA_ALLOW_SUBJECT_ALT_NAMES", "true")
+		setEnv("VX_CADNO_ALLOW_SUBJECT_ALT_NAMES", "true")
 		cfg, err := loadServerConfig(path)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cfg.AllowSubjectAltNames).To(BeTrue())
@@ -1904,7 +1922,7 @@ var _ = Describe("allow_duplicate_certs wiring", func() {
 
 	It("is read from the environment, which outranks the file", func() {
 		path := writeTempConfig("allow_duplicate_certs: false\n")
-		setEnv("OPENVOX_CA_ALLOW_DUPLICATE_CERTS", "true")
+		setEnv("VX_CADNO_ALLOW_DUPLICATE_CERTS", "true")
 		cfg, err := loadServerConfig(path)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cfg.AllowDuplicateCerts).To(BeTrue())
@@ -1979,7 +1997,7 @@ var _ = Describe("crlChainFetchTimeout", func() {
 	})
 
 	It("is read from the environment", func() {
-		setEnv("OPENVOX_CA_CRL_CHAIN_FETCH_TIMEOUT_SEC", "9")
+		setEnv("VX_CADNO_CRL_CHAIN_FETCH_TIMEOUT_SEC", "9")
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cfg.crlChainFetchTimeout()).To(Equal(9 * time.Second))
@@ -2009,7 +2027,7 @@ var _ = Describe("crl_chain wiring", func() {
 
 	It("is read from the environment, which outranks the file", func() {
 		path := writeTempConfig("crl_chain:\n  file: /from/file.pem\n")
-		setEnv("OPENVOX_CA_CRL_CHAIN_FILE", "/from/env.pem")
+		setEnv("VX_CADNO_CRL_CHAIN_FILE", "/from/env.pem")
 		cfg, err := loadServerConfig(path)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cfg.CRLChain.File).To(Equal("/from/env.pem"))
@@ -2033,7 +2051,7 @@ var _ = Describe("crl_chain wiring", func() {
 	})
 
 	It("refuses a negative fetch timeout from the environment as from the file", func() {
-		setEnv("OPENVOX_CA_CRL_CHAIN_FETCH_TIMEOUT_SEC", "-5")
+		setEnv("VX_CADNO_CRL_CHAIN_FETCH_TIMEOUT_SEC", "-5")
 		_, err := loadServerConfig("")
 		Expect(err).To(MatchError(ContainSubstring("fetch_timeout_sec must be between 0")))
 	})
@@ -2072,7 +2090,7 @@ var _ = Describe("serial_number_format at startup", func() {
 		// Pinned to an empty file so a host config cannot influence the run.
 		setEnv(configEnvVar, writeTempConfig(""))
 		clearServerEnv()
-		setEnv("OPENVOX_CA_SERIAL_NUMBER_FORMAT", "hexx")
+		setEnv("VX_CADNO_SERIAL_NUMBER_FORMAT", "hexx")
 		caDir = GinkgoT().TempDir()
 	})
 
@@ -2172,7 +2190,7 @@ var _ = Describe("status_fingerprint_algorithms", func() {
 		BeforeEach(func() {
 			setEnv(configEnvVar, writeTempConfig(""))
 			clearServerEnv()
-			setEnv("OPENVOX_CA_STATUS_FINGERPRINT_ALGORITHMS", "SHA1,MD5")
+			setEnv("VX_CADNO_STATUS_FINGERPRINT_ALGORITHMS", "SHA1,MD5")
 			caDir = GinkgoT().TempDir()
 		})
 

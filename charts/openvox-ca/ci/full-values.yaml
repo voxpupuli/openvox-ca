@@ -126,9 +126,9 @@ kubernetesExport:
       - monitoring
 
 env:
-  OPENVOX_CA_HOSTNAME: ca.example.com
+  VX_CADNO_HOSTNAME: ca.example.com
 extraEnv:
-  - name: OPENVOX_CA_ETCD_PASSWORD
+  - name: VX_CADNO_ETCD_PASSWORD
     valueFrom:
       secretKeyRef:
         name: etcd-auth
@@ -136,7 +136,7 @@ extraEnv:
 envFrom:
   - configMapRef:
       name: openvox-ca-extra
-    prefix: OPENVOX_CA_
+    prefix: VX_CADNO_
 
 extraVolumes:
   - name: etcd-tls

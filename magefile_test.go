@@ -417,7 +417,8 @@ fi
 printf '%s\n' "$*" >> '`+ghLog+`'
 `), 0o755)).To(Succeed())
 		GinkgoT().Setenv("PATH", bin)
-		GinkgoT().Setenv("OPENVOX_CA_RELEASE_REMOTE", "")
+		GinkgoT().Setenv("VX_CADNO_RELEASE_REMOTE", "")
+		GinkgoT().Setenv(oldEnvPrefix+"RELEASE_REMOTE", "")
 
 		err := Release{}.Prepare("0.9.0")
 		Expect(err).To(MatchError(ContainSubstring(
@@ -430,6 +431,53 @@ printf '%s\n' "$*" >> '`+ghLog+`'
 		ghCalls, err := os.ReadFile(ghLog)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(ghCalls)).To(HavePrefix("label list --repo example/openvox-ca "))
+	})
+
+	// The same fakes, with the remote a fork rehearsal names. Every other spec
+	// leaves the variable empty, so a misspelt read would pass them all and
+	// send the rehearsal to origin.
+	It("prepares against the remote VX_CADNO_RELEASE_REMOTE names", func() {
+		bin := GinkgoT().TempDir()
+		gitLog := filepath.Join(bin, "git.log")
+		ghLog := filepath.Join(bin, "gh.log")
+		Expect(os.WriteFile(filepath.Join(bin, "git"), []byte(`#!/bin/sh
+printf '%s\n' "$*" >> '`+gitLog+`'
+case "$1 $2 $3" in
+"remote get-url fork") echo git@github.com:someone/openvox-ca.git ;;
+"remote get-url origin") echo git@github.com:example/openvox-ca.git ;;
+esac
+`), 0o755)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(bin, "gh"), []byte(`#!/bin/sh
+printf '%s\n' "$*" >> '`+ghLog+`'
+`), 0o755)).To(Succeed())
+		GinkgoT().Setenv("PATH", bin)
+		GinkgoT().Setenv("VX_CADNO_RELEASE_REMOTE", "fork")
+		GinkgoT().Setenv(oldEnvPrefix+"RELEASE_REMOTE", "")
+
+		err := Release{}.Prepare("0.9.0")
+		Expect(err).To(MatchError(ContainSubstring(
+			"gh label create skip-changelog --repo someone/openvox-ca")))
+
+		gitCalls, err := os.ReadFile(gitLog)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(strings.Split(strings.TrimSpace(string(gitCalls)), "\n")).To(Equal(
+			[]string{"remote get-url fork", "status --porcelain"}))
+		ghCalls, err := os.ReadFile(ghLog)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(ghCalls)).To(HavePrefix("label list --repo someone/openvox-ca "))
+	})
+
+	// Ignored, the old name would send a fork rehearsal to origin.
+	It("refuses the remote under its old name before it runs git", func() {
+		bin := GinkgoT().TempDir()
+		gitLog := filepath.Join(bin, "git.log")
+		Expect(os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '"+gitLog+"'\n"),
+			0o755)).To(Succeed())
+		GinkgoT().Setenv("PATH", bin)
+		GinkgoT().Setenv(oldEnvPrefix+"RELEASE_REMOTE", "fork")
+
+		Expect(Release{}.Prepare("0.9.0")).To(MatchError(ContainSubstring("renamed it to VX_CADNO_RELEASE_REMOTE")))
+		Expect(gitLog).NotTo(BeAnExistingFile())
 	})
 })
 
@@ -4120,7 +4168,7 @@ var _ = Describe("buildVariantPackages", func() {
 		It("does not set the port anywhere that would outrank the file", func() {
 			unit := contents["/usr/lib/systemd/system/openvox-ca.service"]
 			Expect(unit).NotTo(ContainSubstring("--port"))
-			Expect(unit).NotTo(ContainSubstring("OPENVOX_CA_PORT"))
+			Expect(unit).NotTo(ContainSubstring("VX_CADNO_PORT"))
 			Expect(contents).NotTo(HaveKey("/usr/lib/systemd/system/openvox-ca.service.d/port.conf"))
 		})
 	})
@@ -4825,7 +4873,7 @@ func runFirstBootFunc(expr string) (bool, error) {
 
 	script := defs + "\n" + expr + "\n"
 	cmd := exec.Command("sh", "-c", script)
-	cmd.Env = append(os.Environ(), "OPENVOX_CA_SSLDIR=/nonexistent", "OPENVOX_CA_BINDIR=/nonexistent")
+	cmd.Env = append(os.Environ(), "VX_CADNO_SSLDIR=/nonexistent", "VX_CADNO_BINDIR=/nonexistent")
 	cmd.Env = append(cmd.Env, firstBootHostPins()...)
 	if err := cmd.Run(); err != nil {
 		var exit *exec.ExitError
@@ -5294,13 +5342,13 @@ func firstBootDefs() (string, error) {
 // a spec asserts.
 //
 // The server's own overrides are the ones that matter and the ones that are
-// easiest to miss: first-boot honours OPENVOX_CA_CONFIG, OPENVOX_CA_CADIR and
-// OPENVOX_CA_STORAGE_BACKEND because the SERVER honours them, so a maintainer
-// who happens to export OPENVOX_CA_STORAGE_BACKEND=redis in their shell would
+// easiest to miss: first-boot honours VX_CADNO_CONFIG, VX_CADNO_CADIR and
+// VX_CADNO_STORAGE_BACKEND because the SERVER honours them, so a maintainer
+// who happens to export VX_CADNO_STORAGE_BACKEND=redis in their shell would
 // watch the backend-refusal specs fail against a script that is behaving
-// exactly as designed. OPENVOX_CA_CADIR and OPENVOX_CA_STORAGE_BACKEND are
+// exactly as designed. VX_CADNO_CADIR and VX_CADNO_STORAGE_BACKEND are
 // pinned empty rather than absent, because every read site uses ${VAR:-...}
-// and treats empty as unset; OPENVOX_CA_CONFIG is redirected instead, for the
+// and treats empty as unset; VX_CADNO_CONFIG is redirected instead, for the
 // reason given in the list below.
 func firstBootHostPins() []string {
 	GinkgoHelper()
@@ -5308,18 +5356,18 @@ func firstBootHostPins() []string {
 	return []string{
 		// Cleared, not redirected: these are the server's own environment
 		// overrides, and a spec that wants one sets it in extraEnv.
-		// OPENVOX_CA_CONFIG is redirected below instead: it is also the
+		// VX_CADNO_CONFIG is redirected below instead: it is also the
 		// script's own test seam, and its default is a real path.
-		"OPENVOX_CA_CADIR=",
-		"OPENVOX_CA_STORAGE_BACKEND=",
+		"VX_CADNO_CADIR=",
+		"VX_CADNO_STORAGE_BACKEND=",
 
 		// Redirected, not cleared. Each of these two names a path the
 		// script falls back to when the variable is unset, and both
 		// defaults are REAL paths on a developer's machine or a host with a
 		// packaged CA:
 		//
-		//   OPENVOX_CA_CONFIG       /etc/openvox-ca/config.yaml
-		//   OPENVOX_CA_PUPPET_CONF  /etc/puppetlabs/puppet/puppet.conf
+		//   VX_CADNO_CONFIG       /etc/openvox-ca/config.yaml
+		//   VX_CADNO_PUPPET_CONF  /etc/puppetlabs/puppet/puppet.conf
 		//
 		// Clearing them would therefore hand the script the host's own files,
 		// which is the opposite of isolation, so each points into an empty
@@ -5345,8 +5393,8 @@ func firstBootHostPins() []string {
 		// Every runner now takes this list -- first, in the in-spec ones, so a
 		// setting the spec makes itself (a puppet.conf it built) still wins.
 		// One list, every caller, no drift.
-		"OPENVOX_CA_CONFIG=" + filepath.Join(pin, "no-config.yaml"),
-		"OPENVOX_CA_PUPPET_CONF=" + filepath.Join(pin, "no-puppet.conf"),
+		"VX_CADNO_CONFIG=" + filepath.Join(pin, "no-config.yaml"),
+		"VX_CADNO_PUPPET_CONF=" + filepath.Join(pin, "no-puppet.conf"),
 
 		// Cleared, like the first two: systemd sets it for the unit, and a
 		// suite run from inside one (a CI runner's service, a developer's
@@ -5372,8 +5420,8 @@ func runFirstBootIn(sslDir, binDir, expr string, extraEnv ...string) (firstBootR
 	}
 	cmd := exec.Command("sh", "-c", defs+"\n"+expr+"\n")
 	cmd.Env = append(os.Environ(),
-		"OPENVOX_CA_SSLDIR="+sslDir,
-		"OPENVOX_CA_BINDIR="+binDir,
+		"VX_CADNO_SSLDIR="+sslDir,
+		"VX_CADNO_BINDIR="+binDir,
 	)
 	cmd.Env = append(cmd.Env, firstBootHostPins()...)
 	cmd.Env = append(cmd.Env, extraEnv...)
@@ -5505,8 +5553,8 @@ var _ = Describe("the provisioning oneshot's unit", func() {
 	})
 
 	// The environment file has to reach both units or it records nothing
-	// useful: the oneshot reads OPENVOX_CA_CERTNAME from it as its first name
-	// tier, and the service reads OPENVOX_CA_PUPPET_SERVER. The leading "-" is
+	// useful: the oneshot reads VX_CADNO_CERTNAME from it as its first name
+	// tier, and the service reads VX_CADNO_PUPPET_SERVER. The leading "-" is
 	// what lets a host without the file start -- every Debian host, every
 	// tarball install, and every EL host before its first provisioning.
 	DescribeTable("reads the EL environment file, and starts without it",
@@ -5690,15 +5738,15 @@ var _ = Describe("record-environment", func() {
 		cmd := exec.Command("sh", "packaging/scripts/record-environment")
 		cmd.Env = append(os.Environ(),
 			"PATH="+stubBin+":/usr/bin:/bin",
-			"OPENVOX_CA_SSLDIR="+sslDir,
-			"OPENVOX_CA_SYSCONFIG_DIR="+sysconfigDir,
-			"OPENVOX_CA_STATEDIR="+stateDir,
+			"VX_CADNO_SSLDIR="+sslDir,
+			"VX_CADNO_SYSCONFIG_DIR="+sysconfigDir,
+			"VX_CADNO_STATEDIR="+stateDir,
 			"RUNTIME_DIRECTORY="+runtimeDir,
 			// Cleared: the script reads it as "a drop-in set this".
-			"OPENVOX_CA_CERTNAME=",
+			"VX_CADNO_CERTNAME=",
 			// Redirected, not cleared: its default is a real path on any
 			// machine with a packaged CA, and the script reads it.
-			"OPENVOX_CA_CONFIG="+filepath.Join(GinkgoT().TempDir(), "no-config.yaml"),
+			"VX_CADNO_CONFIG="+filepath.Join(GinkgoT().TempDir(), "no-config.yaml"),
 		)
 		cmd.Env = append(cmd.Env, extraEnv...)
 		out, err := cmd.CombinedOutput()
@@ -5739,8 +5787,8 @@ var _ = Describe("record-environment", func() {
 		r := run()
 		Expect(r.ok).To(BeTrue(), r.output)
 		Expect(assignments()).To(Equal([]string{
-			"OPENVOX_CA_CERTNAME=ca.example.com",
-			"OPENVOX_CA_PUPPET_SERVER=ca.example.com",
+			"VX_CADNO_CERTNAME=ca.example.com",
+			"VX_CADNO_PUPPET_SERVER=ca.example.com",
 		}))
 
 		// The temporary file it hard-links from is gone, so a dot-file is not
@@ -5752,7 +5800,7 @@ var _ = Describe("record-environment", func() {
 
 	// Root-only. systemd reads it as root before dropping to `puppet`, so
 	// nothing else needs it -- and on EL /etc/sysconfig/<service> is where an
-	// operator puts OPENVOX_CA_SQL_DSN and the other credentials the server
+	// operator puts VX_CADNO_SQL_DSN and the other credentials the server
 	// reads from its environment.
 	It("creates the file readable by root alone", func() {
 		Expect(run().ok).To(BeTrue())
@@ -5764,7 +5812,7 @@ var _ = Describe("record-environment", func() {
 	// Once means once per host. A re-mint removes the serving link, so the run
 	// after it leaves the marker again; keyed on the file's absence alone, that
 	// run would bring back a file the operator deleted -- and an
-	// OPENVOX_CA_PUPPET_SERVER replacing the puppet_server list they had moved
+	// VX_CADNO_PUPPET_SERVER replacing the puppet_server list they had moved
 	// back into config.yaml.
 	Describe("deciding once per host", func() {
 		It("leaves a record when it writes the file", func() {
@@ -5785,10 +5833,10 @@ var _ = Describe("record-environment", func() {
 		// it is how one keeps a puppet_server list in config.yaml from the
 		// outset, and deleting it later must not invite a write.
 		It("never rewrites a file that is already there, and counts it as the decision", func() {
-			Expect(os.WriteFile(target, []byte("OPENVOX_CA_PUPPET_SERVER=mine.example.com\n"), 0o644)).To(Succeed())
+			Expect(os.WriteFile(target, []byte("VX_CADNO_PUPPET_SERVER=mine.example.com\n"), 0o644)).To(Succeed())
 			r := run()
 			Expect(r.ok).To(BeTrue(), r.output)
-			Expect(os.ReadFile(target)).To(Equal([]byte("OPENVOX_CA_PUPPET_SERVER=mine.example.com\n")))
+			Expect(os.ReadFile(target)).To(Equal([]byte("VX_CADNO_PUPPET_SERVER=mine.example.com\n")))
 			Expect(recorded).To(BeAnExistingFile())
 		})
 
@@ -5885,9 +5933,9 @@ var _ = Describe("record-environment", func() {
 	// the next start on. What a drop-in already sets is left out.
 	Describe("what a drop-in already sets", func() {
 		It("leaves out the certname a drop-in gives the oneshot", func() {
-			r := run("OPENVOX_CA_CERTNAME=chosen.example.com")
+			r := run("VX_CADNO_CERTNAME=chosen.example.com")
 			Expect(r.ok).To(BeTrue(), r.output)
-			Expect(assignments()).To(Equal([]string{"OPENVOX_CA_PUPPET_SERVER=ca.example.com"}))
+			Expect(assignments()).To(Equal([]string{"VX_CADNO_PUPPET_SERVER=ca.example.com"}))
 		})
 
 		DescribeTable("leaves out the admin list when the service's drop-ins set one",
@@ -5895,20 +5943,26 @@ var _ = Describe("record-environment", func() {
 				stubSystemctl(environment, true)
 				r := run()
 				Expect(r.ok).To(BeTrue(), r.output)
-				Expect(assignments()).To(Equal([]string{"OPENVOX_CA_CERTNAME=ca.example.com"}))
+				Expect(assignments()).To(Equal([]string{"VX_CADNO_CERTNAME=ca.example.com"}))
 			},
-			Entry("the list itself", "OPENVOX_CA_PUPPET_SERVER=puppet1.example.com"),
-			Entry("the list among others", "OPENVOX_CA_PORT=8141 OPENVOX_CA_PUPPET_SERVER=a,b"),
+			Entry("the list itself", "VX_CADNO_PUPPET_SERVER=puppet1.example.com"),
+			Entry("the list among others", "VX_CADNO_PORT=8141 VX_CADNO_PUPPET_SERVER=a,b"),
 			// systemd quotes an assignment whose value holds a space.
-			Entry("a quoted list", `"OPENVOX_CA_PUPPET_SERVER=a, b"`),
-			Entry("a list file", "OPENVOX_CA_PUPPET_SERVER_FILE=/etc/openvox-ca/admins"),
+			Entry("a quoted list", `"VX_CADNO_PUPPET_SERVER=a, b"`),
+			Entry("a list file", "VX_CADNO_PUPPET_SERVER_FILE=/etc/openvox-ca/admins"),
+			// The service refuses each of these until it is renamed, and a
+			// list recorded meanwhile would outrank the renamed one.
+			Entry("the list under the old prefix", oldEnvPrefix+"PUPPET_SERVER=puppet1.example.com"),
+			Entry("a quoted list under the old prefix", `"`+oldEnvPrefix+`PUPPET_SERVER=a, b"`),
+			Entry("a list file under the old prefix", oldEnvPrefix+"PUPPET_SERVER_FILE=/etc/openvox-ca/admins"),
+			Entry("a configuration file under the old prefix", oldEnvPrefix+"CONFIG=/etc/openvox-ca/site.yaml"),
 		)
 
 		// Another variable whose name merely starts the same way is not one.
 		It("still records the admin list when the drop-ins set only unrelated variables", func() {
-			stubSystemctl("OPENVOX_CA_PUPPET_SERVERS_NOTE=x OPENVOX_CA_PORT=8141", true)
+			stubSystemctl("VX_CADNO_PUPPET_SERVERS_NOTE=x VX_CADNO_PORT=8141", true)
 			Expect(run().ok).To(BeTrue())
-			Expect(assignments()).To(ContainElement("OPENVOX_CA_PUPPET_SERVER=ca.example.com"))
+			Expect(assignments()).To(ContainElement("VX_CADNO_PUPPET_SERVER=ca.example.com"))
 		})
 
 		// Granting CA administration on a guess is the wrong way to fail.
@@ -5917,12 +5971,12 @@ var _ = Describe("record-environment", func() {
 			r := run()
 			Expect(r.ok).To(BeTrue(), r.output)
 			Expect(r.output).To(ContainSubstring("could not ask systemd"))
-			Expect(assignments()).To(Equal([]string{"OPENVOX_CA_CERTNAME=ca.example.com"}))
+			Expect(assignments()).To(Equal([]string{"VX_CADNO_CERTNAME=ca.example.com"}))
 		})
 
 		It("writes no file when both are set, and counts that as the decision", func() {
-			stubSystemctl("OPENVOX_CA_PUPPET_SERVER=a", true)
-			r := run("OPENVOX_CA_CERTNAME=chosen.example.com")
+			stubSystemctl("VX_CADNO_PUPPET_SERVER=a", true)
+			r := run("VX_CADNO_CERTNAME=chosen.example.com")
 			Expect(r.ok).To(BeTrue(), r.output)
 			absent()
 			Expect(recorded).To(BeAnExistingFile())
@@ -5943,7 +5997,7 @@ var _ = Describe("record-environment", func() {
 		r := run()
 		Expect(r.ok).To(BeTrue(), "a failed record failed the unit: %s", r.output)
 		Expect(r.output).To(ContainSubstring("could not record at"))
-		Expect(assignments()).To(ContainElement("OPENVOX_CA_PUPPET_SERVER=ca.example.com"))
+		Expect(assignments()).To(ContainElement("VX_CADNO_PUPPET_SERVER=ca.example.com"))
 	})
 
 	// The last write can fail too, after the temporary file exists: that is
@@ -5968,12 +6022,12 @@ var _ = Describe("record-environment", func() {
 		func(body string, recorded bool) {
 			config := filepath.Join(GinkgoT().TempDir(), "config.yaml")
 			Expect(os.WriteFile(config, []byte(body), 0o640)).To(Succeed())
-			r := run("OPENVOX_CA_CONFIG=" + config)
+			r := run("VX_CADNO_CONFIG=" + config)
 			Expect(r.ok).To(BeTrue(), r.output)
 			if recorded {
-				Expect(assignments()).To(ContainElement("OPENVOX_CA_PUPPET_SERVER=ca.example.com"))
+				Expect(assignments()).To(ContainElement("VX_CADNO_PUPPET_SERVER=ca.example.com"))
 			} else {
-				Expect(assignments()).To(Equal([]string{"OPENVOX_CA_CERTNAME=ca.example.com"}))
+				Expect(assignments()).To(Equal([]string{"VX_CADNO_CERTNAME=ca.example.com"}))
 			}
 		},
 		Entry("puppet_server", "port: 8141\npuppet_server: admin.example.com\n", false),
@@ -6001,9 +6055,9 @@ var _ = Describe("record-environment", func() {
 		}
 		config := filepath.Join(GinkgoT().TempDir(), "config.yaml")
 		Expect(os.WriteFile(config, []byte("port: 8141\n"), 0o000)).To(Succeed())
-		r := run("OPENVOX_CA_CONFIG=" + config)
+		r := run("VX_CADNO_CONFIG=" + config)
 		Expect(r.ok).To(BeTrue(), r.output)
-		Expect(assignments()).To(Equal([]string{"OPENVOX_CA_CERTNAME=ca.example.com"}))
+		Expect(assignments()).To(Equal([]string{"VX_CADNO_CERTNAME=ca.example.com"}))
 		Expect(r.output).To(ContainSubstring("cannot read " + config))
 	})
 
@@ -6011,19 +6065,19 @@ var _ = Describe("record-environment", func() {
 	// is what decides whether the node certificate becomes an admin, and an
 	// uncommented example added to it later would silently stop that.
 	It("records the admin list against the shipped config.yaml", func() {
-		r := run("OPENVOX_CA_CONFIG=packaging/config/config.yaml")
+		r := run("VX_CADNO_CONFIG=packaging/config/config.yaml")
 		Expect(r.ok).To(BeTrue(), r.output)
-		Expect(assignments()).To(ContainElement("OPENVOX_CA_PUPPET_SERVER=ca.example.com"))
+		Expect(assignments()).To(ContainElement("VX_CADNO_PUPPET_SERVER=ca.example.com"))
 	})
 
 	// A drop-in that points the SERVICE at another configuration file names
 	// one this script cannot see from the oneshot, so its admin list is
 	// unknown -- and unknown is not recorded over.
 	It("leaves out the admin list when the service's drop-ins move its configuration file", func() {
-		stubSystemctl("OPENVOX_CA_CONFIG=/etc/openvox-ca/site.yaml", true)
+		stubSystemctl("VX_CADNO_CONFIG=/etc/openvox-ca/site.yaml", true)
 		r := run()
 		Expect(r.ok).To(BeTrue(), r.output)
-		Expect(assignments()).To(Equal([]string{"OPENVOX_CA_CERTNAME=ca.example.com"}))
+		Expect(assignments()).To(Equal([]string{"VX_CADNO_CERTNAME=ca.example.com"}))
 	})
 
 	// "Cannot ask" covers "nothing to ask with". The PATH holds only the
@@ -6039,13 +6093,13 @@ var _ = Describe("record-environment", func() {
 		r := run("PATH=" + minimal)
 		Expect(r.ok).To(BeTrue(), r.output)
 		Expect(r.output).To(ContainSubstring("systemctl is not on PATH"))
-		Expect(assignments()).To(Equal([]string{"OPENVOX_CA_CERTNAME=ca.example.com"}))
+		Expect(assignments()).To(Equal([]string{"VX_CADNO_CERTNAME=ca.example.com"}))
 	})
 
 	// The value lands in a file systemd parses as KEY=VALUE lines, as root,
 	// for a service whose environment decides its configuration file. A name
 	// with a newline in it would set a second variable of `puppet`'s choosing
-	// -- OPENVOX_CA_CONFIG, say -- so the allow-list is first-boot's, applied
+	// -- VX_CADNO_CONFIG, say -- so the allow-list is first-boot's, applied
 	// again here rather than trusted. Each entry carries exactly one thing the
 	// allow-list refuses, so each pins one arm: an entry with two would pass
 	// for a rule that caught only the other.
@@ -6082,7 +6136,7 @@ var _ = Describe("record-environment", func() {
 			[]byte("evil.example.com\n"), 0o644)).To(Succeed())
 		r := run()
 		Expect(r.ok).To(BeTrue(), r.output)
-		Expect(assignments()).To(ContainElement("OPENVOX_CA_CERTNAME=ca.example.com"))
+		Expect(assignments()).To(ContainElement("VX_CADNO_CERTNAME=ca.example.com"))
 	})
 })
 
@@ -6130,13 +6184,13 @@ var _ = Describe("write-ctl-config", func() {
 		cmd := exec.Command("sh", "packaging/scripts/write-ctl-config")
 		cmd.Env = append(os.Environ(),
 			"PATH="+stubBin+":/usr/bin:/bin",
-			"OPENVOX_CA_SSLDIR="+sslDir,
-			"OPENVOX_CA_ETCDIR="+etcDir,
+			"VX_CADNO_SSLDIR="+sslDir,
+			"VX_CADNO_ETCDIR="+etcDir,
 			"RUNTIME_DIRECTORY="+runtimeDir,
 			// The shipped file, which is what a default install reads.
-			"OPENVOX_CA_CONFIG=packaging/config/config.yaml",
+			"VX_CADNO_CONFIG=packaging/config/config.yaml",
 			// Cleared: the script reads it as the oneshot's environment.
-			"OPENVOX_CA_PORT=",
+			"VX_CADNO_PORT=",
 		)
 		cmd.Env = append(cmd.Env, extraEnv...)
 		out, err := cmd.CombinedOutput()
@@ -6203,7 +6257,7 @@ var _ = Describe("write-ctl-config", func() {
 			if config != "" {
 				path := filepath.Join(GinkgoT().TempDir(), "config.yaml")
 				Expect(os.WriteFile(path, []byte(config), 0o640)).To(Succeed())
-				env = append(env, "OPENVOX_CA_CONFIG="+path)
+				env = append(env, "VX_CADNO_CONFIG="+path)
 			}
 			r := run(env...)
 			Expect(r.ok).To(BeTrue(), r.output)
@@ -6216,8 +6270,8 @@ var _ = Describe("write-ctl-config", func() {
 		Entry("a commented-out one is not one", "# port: 9140\n", nil, "https://ca.example.com:8140"),
 		// Indented, it belongs to some other block, not to the server.
 		Entry("a nested one is not the server's", "metrics:\n  port: 9100\n", nil, "https://ca.example.com:8140"),
-		Entry("the environment's over the file's", "port: 9140\n", []string{"OPENVOX_CA_PORT=9443"}, "https://ca.example.com:9443"),
-		Entry("the binary's default with no file at all", "", []string{"OPENVOX_CA_CONFIG=/nonexistent/config.yaml"}, "https://ca.example.com:8140"),
+		Entry("the environment's over the file's", "port: 9140\n", []string{"VX_CADNO_PORT=9443"}, "https://ca.example.com:9443"),
+		Entry("the binary's default with no file at all", "", []string{"VX_CADNO_CONFIG=/nonexistent/config.yaml"}, "https://ca.example.com:8140"),
 	)
 
 	// A port it cannot read is a port it would have to guess, and a guess
@@ -6226,7 +6280,7 @@ var _ = Describe("write-ctl-config", func() {
 		func(config string, env []string, says string) {
 			path := filepath.Join(GinkgoT().TempDir(), "config.yaml")
 			Expect(os.WriteFile(path, []byte(config), 0o640)).To(Succeed())
-			r := run(append(env, "OPENVOX_CA_CONFIG="+path)...)
+			r := run(append(env, "VX_CADNO_CONFIG="+path)...)
 			Expect(r.ok).To(BeTrue(), "a refusal failed the unit: %s", r.output)
 			Expect(r.output).To(ContainSubstring(says))
 			absent()
@@ -6234,7 +6288,7 @@ var _ = Describe("write-ctl-config", func() {
 		Entry("a quoted port", "port: \"9140\"\n", nil, "cannot read"),
 		Entry("an empty port", "port:\n", nil, "cannot read"),
 		Entry("a port spelt with a space before the colon", "port : 9140\n", nil, "cannot read"),
-		Entry("an environment value that is not a number", "port: 8141\n", []string{"OPENVOX_CA_PORT=81 41"}, "not a number"),
+		Entry("an environment value that is not a number", "port: 8141\n", []string{"VX_CADNO_PORT=81 41"}, "not a number"),
 	)
 
 	// A drop-in for openvox-ca.service alone is not in this script's
@@ -6248,14 +6302,14 @@ var _ = Describe("write-ctl-config", func() {
 			Expect(r.ok).To(BeTrue(), r.output)
 			Expect(settings()).To(HaveKeyWithValue("server_url", want))
 		},
-		Entry("over config.yaml's", "OPENVOX_CA_PORT=9440", nil, "https://ca.example.com:9440"),
-		Entry("among other variables", "OPENVOX_CA_LOG_LEVEL=debug OPENVOX_CA_PORT=9440", nil, "https://ca.example.com:9440"),
-		Entry("but not over the environment file's", "OPENVOX_CA_PORT=9440", []string{"OPENVOX_CA_PORT=9443"}, "https://ca.example.com:9443"),
+		Entry("over config.yaml's", "VX_CADNO_PORT=9440", nil, "https://ca.example.com:9440"),
+		Entry("among other variables", "VX_CADNO_LOG_LEVEL=debug VX_CADNO_PORT=9440", nil, "https://ca.example.com:9440"),
+		Entry("but not over the environment file's", "VX_CADNO_PORT=9440", []string{"VX_CADNO_PORT=9443"}, "https://ca.example.com:9443"),
 		// It names the port, so the configuration file no longer matters.
 		Entry("even when the drop-in also moves the configuration file",
-			"OPENVOX_CA_CONFIG=/etc/openvox-ca/site.yaml OPENVOX_CA_PORT=9440", nil, "https://ca.example.com:9440"),
+			"VX_CADNO_CONFIG=/etc/openvox-ca/site.yaml VX_CADNO_PORT=9440", nil, "https://ca.example.com:9440"),
 		Entry("and ignores a variable that merely starts the same way",
-			"OPENVOX_CA_PORTAL=9440", nil, "https://ca.example.com:8141"),
+			"VX_CADNO_PORTAL=9440", nil, "https://ca.example.com:8141"),
 	)
 
 	// A port it cannot know is a port it would have to guess.
@@ -6267,18 +6321,27 @@ var _ = Describe("write-ctl-config", func() {
 			Expect(r.output).To(ContainSubstring(says))
 			absent()
 		},
-		Entry("a drop-in moves its configuration file", "OPENVOX_CA_CONFIG=/etc/openvox-ca/site.yaml", true, "reads its configuration from OPENVOX_CA_CONFIG"),
-		Entry("a quoted one", `"OPENVOX_CA_CONFIG=/etc/openvox ca/site.yaml"`, true, "reads its configuration from OPENVOX_CA_CONFIG"),
+		Entry("a drop-in moves its configuration file", "VX_CADNO_CONFIG=/etc/openvox-ca/site.yaml", true, "reads its configuration from VX_CADNO_CONFIG"),
+		Entry("a quoted one", `"VX_CADNO_CONFIG=/etc/openvox ca/site.yaml"`, true, "reads its configuration from VX_CADNO_CONFIG"),
 		// systemd quotes a value holding a space, and a port never holds one.
-		Entry("a drop-in's port is quoted", `"OPENVOX_CA_PORT=94 40"`, true, "not a number"),
+		Entry("a drop-in's port is quoted", `"VX_CADNO_PORT=94 40"`, true, "not a number"),
 		Entry("systemd cannot be asked", "", false, "could not ask systemd"),
+		// The service refuses to start on these until they are renamed, and
+		// the port it has afterwards is not one this can know.
+		Entry("a drop-in's port is under the old prefix", oldEnvPrefix+"PORT=9440", true, "under the OPENVOX_CA_ prefix"),
+		Entry("a drop-in's configuration file is under the old prefix",
+			`"`+oldEnvPrefix+`CONFIG=/etc/openvox ca/site.yaml"`, true, "under the OPENVOX_CA_ prefix"),
+		Entry("even beside a port under the new one", "VX_CADNO_PORT=9440 "+oldEnvPrefix+"PORT=9441", true, "under the OPENVOX_CA_ prefix"),
+		Entry("a quoted port under the old prefix", `"`+oldEnvPrefix+`PORT=94 40"`, true, "under the OPENVOX_CA_ prefix"),
+		Entry("an unquoted configuration file under the old prefix",
+			oldEnvPrefix+"CONFIG=/etc/openvox-ca/site.yaml", true, "under the OPENVOX_CA_ prefix"),
 	)
 
 	// The environment file decides the port before systemd would be asked,
 	// so a host where it cannot be asked still gets a file.
 	It("does not need systemd when the environment file sets the port", func() {
 		stubSystemctl("", false)
-		r := run("OPENVOX_CA_PORT=9443")
+		r := run("VX_CADNO_PORT=9443")
 		Expect(r.ok).To(BeTrue(), r.output)
 		Expect(settings()).To(HaveKeyWithValue("server_url", "https://ca.example.com:9443"))
 	})
@@ -6305,7 +6368,7 @@ var _ = Describe("write-ctl-config", func() {
 		}
 		config := filepath.Join(GinkgoT().TempDir(), "config.yaml")
 		Expect(os.WriteFile(config, []byte("port: 8141\n"), 0o000)).To(Succeed())
-		r := run("OPENVOX_CA_CONFIG=" + config)
+		r := run("VX_CADNO_CONFIG=" + config)
 		Expect(r.ok).To(BeTrue(), r.output)
 		Expect(r.output).To(ContainSubstring("cannot read " + config))
 		absent()
@@ -6405,7 +6468,7 @@ var _ = Describe("write-ctl-config", func() {
 	// message is what tells this guard from the mktemp failure behind it.
 	It("writes nothing, and creates nothing, when /etc/openvox-ca is not there", func() {
 		missing := filepath.Join(GinkgoT().TempDir(), "absent")
-		r := run("OPENVOX_CA_ETCDIR=" + missing)
+		r := run("VX_CADNO_ETCDIR=" + missing)
 		Expect(r.ok).To(BeTrue(), "a refusal failed the unit: %s", r.output)
 		Expect(r.output).To(ContainSubstring("is not a directory"))
 		absentAt(missing)
@@ -6711,7 +6774,7 @@ var _ = Describe("first-boot's node-certificate step", func() {
 		It("takes an explicit answer ahead of anything the resolver says", func() {
 			stubOpenvoxCA(binDir, true)
 			r, err := runFirstBootIn(sslDir, binDir, "resolve_certname 2>/dev/null",
-				"OPENVOX_CA_CERTNAME=explicit.example.com")
+				"VX_CADNO_CERTNAME=explicit.example.com")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(r.ok).To(BeTrue())
 			Expect(strings.TrimSpace(r.output)).To(Equal("explicit.example.com"))
@@ -6723,7 +6786,7 @@ var _ = Describe("first-boot's node-certificate step", func() {
 		It("stops on an unsafe explicit answer rather than falling through", func() {
 			stubOpenvoxCA(binDir, true)
 			r, err := runFirstBootIn(sslDir, binDir, "resolve_certname",
-				"OPENVOX_CA_CERTNAME=../../../etc/evil.example.com")
+				"VX_CADNO_CERTNAME=../../../etc/evil.example.com")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(r.ok).To(BeFalse())
 			Expect(r.output).To(ContainSubstring("not a usable certificate name"))
@@ -6783,8 +6846,8 @@ var _ = Describe("the packages' maintainer scripts", func() {
 		// of the table below could not be asserted at all.
 		cmd.Env = append(append(os.Environ(), debHostPins()...),
 			"PATH="+stubBin+":/usr/bin:/bin",
-			"OPENVOX_CA_SYSTEMD_RUNTIME="+systemdRuntime,
-			"OPENVOX_CA_STATEDIR="+stateDir,
+			"VX_CADNO_SYSTEMD_RUNTIME="+systemdRuntime,
+			"VX_CADNO_STATEDIR="+stateDir,
 		)
 		out, err := cmd.CombinedOutput()
 		res := firstBootResult{ok: true, output: string(out)}
@@ -6937,8 +7000,8 @@ var _ = Describe("the packages' maintainer scripts", func() {
 		cmd := exec.Command("/bin/sh", "packaging/scripts/postinstall", "1")
 		cmd.Env = append(append(os.Environ(), debHostPins()...),
 			"PATH="+stubBin,
-			"OPENVOX_CA_SYSTEMD_RUNTIME="+absent,
-			"OPENVOX_CA_STATEDIR="+stateDir,
+			"VX_CADNO_SYSTEMD_RUNTIME="+absent,
+			"VX_CADNO_STATEDIR="+stateDir,
 		)
 		out, err := cmd.CombinedOutput()
 		Expect(err).NotTo(HaveOccurred(), "postinstall failed: %s", out)
@@ -7002,8 +7065,8 @@ var _ = Describe("the packages' maintainer scripts", func() {
 		// enable.
 		cmd.Env = append(append(os.Environ(), debHostPins()...),
 			"PATH="+stubBin,
-			"OPENVOX_CA_SYSTEMD_RUNTIME="+absent,
-			"OPENVOX_CA_STATEDIR="+stateDir,
+			"VX_CADNO_SYSTEMD_RUNTIME="+absent,
+			"VX_CADNO_STATEDIR="+stateDir,
 		)
 		out, err := cmd.CombinedOutput()
 		Expect(err).NotTo(HaveOccurred(), "postinstall failed: %s", out)
@@ -7049,8 +7112,8 @@ var _ = Describe("the packages' maintainer scripts", func() {
 		cmd := exec.Command("/bin/sh", "packaging/scripts/postinstall", "configure")
 		cmd.Env = append(append(os.Environ(), debHostPins()...),
 			"PATH="+stubBin,
-			"OPENVOX_CA_SYSTEMD_RUNTIME="+systemdRuntime,
-			"OPENVOX_CA_STATEDIR="+blocked,
+			"VX_CADNO_SYSTEMD_RUNTIME="+systemdRuntime,
+			"VX_CADNO_STATEDIR="+blocked,
 		)
 		out, err := cmd.CombinedOutput()
 		Expect(err).NotTo(HaveOccurred(), "a marker that cannot be written must not fail the install: %s", out)
@@ -7249,8 +7312,8 @@ var _ = Describe("the packages' maintainer scripts", func() {
 		cmd := exec.Command("/bin/sh", "packaging/scripts/preremove", "0")
 		cmd.Env = append(os.Environ(),
 			"PATH="+stubBin,
-			"OPENVOX_CA_SYSTEMD_RUNTIME="+absent,
-			"OPENVOX_CA_STATEDIR="+stateDir,
+			"VX_CADNO_SYSTEMD_RUNTIME="+absent,
+			"VX_CADNO_STATEDIR="+stateDir,
 		)
 		out, err := cmd.CombinedOutput()
 		Expect(err).NotTo(HaveOccurred(), "preremove failed: %s", out)
@@ -7273,7 +7336,7 @@ var _ = Describe("the packages' maintainer scripts", func() {
 		cmd := exec.Command("/bin/sh", "packaging/scripts/postremove", "0")
 		cmd.Env = append(append(os.Environ(), debHostPins()...),
 			"PATH="+stubBin,
-			"OPENVOX_CA_SYSTEMD_RUNTIME="+absent,
+			"VX_CADNO_SYSTEMD_RUNTIME="+absent,
 		)
 		out, err := cmd.CombinedOutput()
 		Expect(err).NotTo(HaveOccurred(), "postremove failed: %s", out)
@@ -7334,18 +7397,18 @@ esac
 		Expect(err).NotTo(HaveOccurred())
 		cmd := exec.Command("sh", "-c", defs+"\nresolve_certname\n")
 		cmd.Env = append(append(os.Environ(), firstBootHostPins()...),
-			"OPENVOX_CA_SSLDIR="+sslDir,
-			"OPENVOX_CA_BINDIR="+binDir,
+			"VX_CADNO_SSLDIR="+sslDir,
+			"VX_CADNO_BINDIR="+binDir,
 			// puppet.conf is the tier above the hostname tiers, and it
 			// defaults to /etc/puppetlabs/puppet/puppet.conf -- a real path on
 			// any machine that has run an agent, this developer's and a CI
 			// runner's alike. Left unset, a host with a certname in it would
 			// answer every case below from that file and none of the tiers
 			// this block exists to exercise would run.
-			"OPENVOX_CA_PUPPET_CONF="+filepath.Join(GinkgoT().TempDir(), "no-puppet.conf"),
-			"OPENVOX_CA_CONFIG="+filepath.Join(GinkgoT().TempDir(), "no-config.yaml"),
+			"VX_CADNO_PUPPET_CONF="+filepath.Join(GinkgoT().TempDir(), "no-puppet.conf"),
+			"VX_CADNO_CONFIG="+filepath.Join(GinkgoT().TempDir(), "no-config.yaml"),
 			"PATH="+stubBin+":/usr/bin:/bin",
-			"OPENVOX_CA_CERTNAME=",
+			"VX_CADNO_CERTNAME=",
 		)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
@@ -7448,8 +7511,8 @@ esac
 			Expect(err).NotTo(HaveOccurred())
 			cmd := exec.Command("sh", "-c", defs+"\nNAME=localhost\nwrite_unresolved_marker\n")
 			cmd.Env = append(append(os.Environ(), firstBootHostPins()...),
-				"OPENVOX_CA_SSLDIR="+sslDir,
-				"OPENVOX_CA_BINDIR="+binDir,
+				"VX_CADNO_SSLDIR="+sslDir,
+				"VX_CADNO_BINDIR="+binDir,
 			)
 			Expect(cmd.Run()).To(Succeed())
 
@@ -7475,8 +7538,8 @@ esac
 			Expect(err).NotTo(HaveOccurred())
 			cmd := exec.Command("sh", "-c", defs+"\nNAME=localhost\nwrite_unresolved_marker\n")
 			cmd.Env = append(append(os.Environ(), firstBootHostPins()...),
-				"OPENVOX_CA_SSLDIR="+sslDir,
-				"OPENVOX_CA_BINDIR="+binDir,
+				"VX_CADNO_SSLDIR="+sslDir,
+				"VX_CADNO_BINDIR="+binDir,
 			)
 			Expect(cmd.Run()).To(Succeed())
 
@@ -7511,8 +7574,8 @@ esac
 			Expect(err).NotTo(HaveOccurred())
 			cmd := exec.Command("sh", "-c", defs+"\nNAME=localhost\nwrite_unresolved_marker\n")
 			cmd.Env = append(append(os.Environ(), firstBootHostPins()...),
-				"OPENVOX_CA_SSLDIR="+sslDir,
-				"OPENVOX_CA_BINDIR="+binDir,
+				"VX_CADNO_SSLDIR="+sslDir,
+				"VX_CADNO_BINDIR="+binDir,
 			)
 			out, err := cmd.CombinedOutput()
 			Expect(err).NotTo(HaveOccurred(), "a marker that cannot be written failed the run: %s", out)
@@ -7540,7 +7603,7 @@ func lastLine(s string) string {
 var _ = Describe("first-boot's marker for record-environment", func() {
 	// The marker is what tells record-environment, running as root after this
 	// script, that this run's name is worth writing to /etc/sysconfig. Once
-	// written there, OPENVOX_CA_CERTNAME is the first name tier for good, so
+	// written there, VX_CADNO_CERTNAME is the first name tier for good, so
 	// leaving the marker for the wrong run pins the wrong name -- and for a
 	// fallback name it would outrank the puppet.conf fix the warnings
 	// prescribe. Driven through the whole script, because the decision depends
@@ -7585,7 +7648,7 @@ esac
 			if puppetConfCertname != "" {
 				conf := filepath.Join(GinkgoT().TempDir(), "puppet.conf")
 				Expect(os.WriteFile(conf, []byte("[main]\ncertname = "+puppetConfCertname+"\n"), 0o644)).To(Succeed())
-				env = append(env, "OPENVOX_CA_PUPPET_CONF="+conf)
+				env = append(env, "VX_CADNO_PUPPET_CONF="+conf)
 			}
 			provision(certname, env...)
 			if want {
@@ -7612,24 +7675,24 @@ esac
 		Entry("localhost", "", "", "", "", false),
 	)
 
-	// The name in OPENVOX_CA_CERTNAME may be one the operator never typed --
+	// The name in VX_CADNO_CERTNAME may be one the operator never typed --
 	// record-environment wrote it on an earlier run -- so provisioning says
 	// where it came from, and says it only for that tier.
-	DescribeTable("names OPENVOX_CA_CERTNAME as the source only when it is",
+	DescribeTable("names VX_CADNO_CERTNAME as the source only when it is",
 		func(certname, puppetConfCertname string, want bool) {
 			stubHostname("", "")
 			env := []string{"RUNTIME_DIRECTORY=" + runtimeDir, "PATH=" + stubBin + ":/usr/bin:/bin"}
 			if puppetConfCertname != "" {
 				conf := filepath.Join(GinkgoT().TempDir(), "puppet.conf")
 				Expect(os.WriteFile(conf, []byte("[main]\ncertname = "+puppetConfCertname+"\n"), 0o644)).To(Succeed())
-				env = append(env, "OPENVOX_CA_PUPPET_CONF="+conf)
+				env = append(env, "VX_CADNO_PUPPET_CONF="+conf)
 			}
 			r := runFirstBootScript(sslDir, binDir, certname, env...)
 			Expect(r.ok).To(BeTrue(), "provisioning failed: %s", r.output)
 			if want {
-				Expect(r.output).To(ContainSubstring("taking the name from OPENVOX_CA_CERTNAME"))
+				Expect(r.output).To(ContainSubstring("taking the name from VX_CADNO_CERTNAME"))
 			} else {
-				Expect(r.output).NotTo(ContainSubstring("taking the name from OPENVOX_CA_CERTNAME"))
+				Expect(r.output).NotTo(ContainSubstring("taking the name from VX_CADNO_CERTNAME"))
 			}
 		},
 		Entry("the environment's", "ca.example.com", "", true),
@@ -7684,12 +7747,12 @@ esac
 		cmd := exec.Command("sh", "packaging/scripts/record-environment")
 		cmd.Env = append(os.Environ(),
 			"PATH="+systemctlBin+":/usr/bin:/bin",
-			"OPENVOX_CA_SSLDIR="+sslDir,
-			"OPENVOX_CA_SYSCONFIG_DIR="+sysconfigDir,
-			"OPENVOX_CA_STATEDIR="+filepath.Join(GinkgoT().TempDir(), "state"),
-			"OPENVOX_CA_CONFIG="+filepath.Join(GinkgoT().TempDir(), "no-config.yaml"),
+			"VX_CADNO_SSLDIR="+sslDir,
+			"VX_CADNO_SYSCONFIG_DIR="+sysconfigDir,
+			"VX_CADNO_STATEDIR="+filepath.Join(GinkgoT().TempDir(), "state"),
+			"VX_CADNO_CONFIG="+filepath.Join(GinkgoT().TempDir(), "no-config.yaml"),
 			"RUNTIME_DIRECTORY="+runtimeDir,
-			"OPENVOX_CA_CERTNAME=",
+			"VX_CADNO_CERTNAME=",
 		)
 		out, err := cmd.CombinedOutput()
 		Expect(err).NotTo(HaveOccurred(), string(out))
@@ -7697,8 +7760,8 @@ esac
 		body, err := os.ReadFile(filepath.Join(sysconfigDir, "openvox-ca"))
 		Expect(err).NotTo(HaveOccurred(), "nothing was recorded: %s", out)
 		Expect(string(body)).To(And(
-			ContainSubstring("\nOPENVOX_CA_CERTNAME=ca.example.com\n"),
-			ContainSubstring("\nOPENVOX_CA_PUPPET_SERVER=ca.example.com\n"),
+			ContainSubstring("\nVX_CADNO_CERTNAME=ca.example.com\n"),
+			ContainSubstring("\nVX_CADNO_PUPPET_SERVER=ca.example.com\n"),
 		))
 		Expect(filepath.Join(sslDir, "certs", "ca.example.com.pem")).To(BeAnExistingFile(),
 			"the name recorded is not the one provisioning minted under")
@@ -7728,18 +7791,19 @@ func debHostPins() []string {
 	GinkgoHelper()
 	pin := GinkgoT().TempDir()
 	return []string{
-		"OPENVOX_CA_CONFMODULE=" + filepath.Join(pin, "no-confmodule"),
-		"OPENVOX_CA_DEFAULT_FILE=" + filepath.Join(pin, "default-openvox-ca"),
-		"OPENVOX_CA_DROPIN_ROOT=" + filepath.Join(pin, "etc-systemd"),
-		"OPENVOX_CA_VENDOR_UNIT_ROOT=" + filepath.Join(pin, "usr-lib-systemd"),
-		"OPENVOX_CA_LEGACY_UNIT_ROOT=" + filepath.Join(pin, "lib-systemd"),
-		"OPENVOX_CA_SERVER_CADIR=" + filepath.Join(pin, "puppetserver-ca"),
-		"OPENVOX_CA_SSLDIR=" + filepath.Join(pin, "ssl"),
-		"OPENVOX_CA_CONFIG=" + filepath.Join(pin, "config.yaml"),
-		"OPENVOX_CA_STATEDIR=" + filepath.Join(pin, "state"),
-		"OPENVOX_CA_SYSTEMD_RUNTIME=" + filepath.Join(pin, "no-systemd"),
-		"OPENVOX_CA_PUPPET_CONF=" + filepath.Join(pin, "puppet.conf"),
-		"OPENVOX_CA_ETCDIR=" + filepath.Join(pin, "etc-openvox-ca"),
+		"VX_CADNO_CONFMODULE=" + filepath.Join(pin, "no-confmodule"),
+		"VX_CADNO_DEFAULT_FILE=" + filepath.Join(pin, "default-openvox-ca"),
+		"VX_CADNO_DROPIN_ROOT=" + filepath.Join(pin, "etc-systemd"),
+		"VX_CADNO_VENDOR_UNIT_ROOT=" + filepath.Join(pin, "usr-lib-systemd"),
+		"VX_CADNO_LEGACY_UNIT_ROOT=" + filepath.Join(pin, "lib-systemd"),
+		"VX_CADNO_SERVER_CADIR=" + filepath.Join(pin, "puppetserver-ca"),
+		"VX_CADNO_SSLDIR=" + filepath.Join(pin, "ssl"),
+		"VX_CADNO_CONFIG=" + filepath.Join(pin, "config.yaml"),
+		"VX_CADNO_STATEDIR=" + filepath.Join(pin, "state"),
+		"VX_CADNO_SYSTEMD_RUNTIME=" + filepath.Join(pin, "no-systemd"),
+		"VX_CADNO_PUPPET_CONF=" + filepath.Join(pin, "puppet.conf"),
+		"VX_CADNO_ETCDIR=" + filepath.Join(pin, "etc-openvox-ca"),
+		"VX_CADNO_SYSCONFIG_FILE=" + filepath.Join(pin, "sysconfig-openvox-ca"),
 	}
 }
 
@@ -7753,7 +7817,7 @@ var _ = Describe("debHostPins", func() {
 		for _, kv := range debHostPins() {
 			pinned[strings.SplitN(kv, "=", 2)[0]] = true
 		}
-		seam := regexp.MustCompile(`\$\{(OPENVOX_CA_[A-Z_]+):-/`)
+		seam := regexp.MustCompile(`\$\{(VX_CADNO_[A-Z_]+):-/`)
 		var found int
 		for _, script := range []string{"postinstall", "postremove", "preremove", "debian-config"} {
 			body, err := os.ReadFile(filepath.Join("packaging/scripts", script))
@@ -7846,9 +7910,9 @@ var _ = Describe("the deb's debconf config script", func() {
 		cmd := exec.Command("sh", "packaging/scripts/debian-config")
 		cmd.Env = append(os.Environ(),
 			"PATH="+stubBin+":/usr/bin:/bin",
-			"OPENVOX_CA_CONFMODULE="+debconfStub(dir, db, log),
-			"OPENVOX_CA_PUPPET_CONF="+filepath.Join(GinkgoT().TempDir(), "no-puppet.conf"),
-			"OPENVOX_CA_SYSTEMD_RUNTIME="+systemdRuntime,
+			"VX_CADNO_CONFMODULE="+debconfStub(dir, db, log),
+			"VX_CADNO_PUPPET_CONF="+filepath.Join(GinkgoT().TempDir(), "no-puppet.conf"),
+			"VX_CADNO_SYSTEMD_RUNTIME="+systemdRuntime,
 		)
 		cmd.Env = append(cmd.Env, extraEnv...)
 		out, err := cmd.CombinedOutput()
@@ -7872,7 +7936,7 @@ var _ = Describe("the deb's debconf config script", func() {
 		stubHostnameF("host.example.com")
 		conf := filepath.Join(GinkgoT().TempDir(), "puppet.conf")
 		Expect(os.WriteFile(conf, []byte("[main]\ncertname = agent.example.com\n"), 0o644)).To(Succeed())
-		r, value, _ := run("OPENVOX_CA_PUPPET_CONF=" + conf)
+		r, value, _ := run("VX_CADNO_PUPPET_CONF=" + conf)
 		Expect(r.ok).To(BeTrue(), r.output)
 		Expect(value).To(Equal("agent.example.com"))
 	})
@@ -8037,16 +8101,16 @@ var _ = Describe("the deb's postinstall", func() {
 		cmd := exec.Command("sh", append([]string{"packaging/scripts/postinstall"}, args...)...)
 		cmd.Env = append(os.Environ(),
 			"PATH="+stubBin+":/usr/bin:/bin",
-			"OPENVOX_CA_CONFMODULE="+debconfStub(dir, db, log),
-			"OPENVOX_CA_SYSTEMD_RUNTIME="+systemdRuntime,
-			"OPENVOX_CA_STATEDIR="+stateDir,
-			"OPENVOX_CA_DROPIN_ROOT="+dropinRoot,
-			"OPENVOX_CA_VENDOR_UNIT_ROOT="+vendorRoot,
-			"OPENVOX_CA_LEGACY_UNIT_ROOT="+legacyRoot,
-			"OPENVOX_CA_SERVER_CADIR="+serverCADir,
-			"OPENVOX_CA_DEFAULT_FILE="+defaultFile,
-			"OPENVOX_CA_CONFIG="+config,
-			"OPENVOX_CA_SSLDIR="+sslDir,
+			"VX_CADNO_CONFMODULE="+debconfStub(dir, db, log),
+			"VX_CADNO_SYSTEMD_RUNTIME="+systemdRuntime,
+			"VX_CADNO_STATEDIR="+stateDir,
+			"VX_CADNO_DROPIN_ROOT="+dropinRoot,
+			"VX_CADNO_VENDOR_UNIT_ROOT="+vendorRoot,
+			"VX_CADNO_LEGACY_UNIT_ROOT="+legacyRoot,
+			"VX_CADNO_SERVER_CADIR="+serverCADir,
+			"VX_CADNO_DEFAULT_FILE="+defaultFile,
+			"VX_CADNO_CONFIG="+config,
+			"VX_CADNO_SSLDIR="+sslDir,
 		)
 		out, err := cmd.CombinedOutput()
 		calls, _ := os.ReadFile(log)
@@ -8081,8 +8145,8 @@ var _ = Describe("the deb's postinstall", func() {
 			r, calls := run("configure")
 			Expect(r.ok).To(BeTrue(), r.output)
 			Expect(assignments()).To(Equal([]string{
-				"OPENVOX_CA_CERTNAME=ca.example.com",
-				"OPENVOX_CA_PUPPET_SERVER=ca.example.com",
+				"VX_CADNO_CERTNAME=ca.example.com",
+				"VX_CADNO_PUPPET_SERVER=ca.example.com",
 			}))
 			// --three-way: without it ucf cannot merge an operator's edit with a
 			// changed rendering, and keeps one or the other wholesale.
@@ -8119,7 +8183,7 @@ var _ = Describe("the deb's postinstall", func() {
 				Expect(r.ok).To(BeTrue(), r.output)
 				Expect(assignments()).To(BeEmpty())
 			},
-			Entry("a second variable", "ca.example.com\nOPENVOX_CA_CONFIG=x"),
+			Entry("a second variable", "ca.example.com\nVX_CADNO_CONFIG=x"),
 			Entry("a path", "../x.example.com"),
 			Entry("the CA alias", "ca"),
 		)
@@ -8129,7 +8193,7 @@ var _ = Describe("the deb's postinstall", func() {
 				setup()
 				r, _ := run("configure")
 				Expect(r.ok).To(BeTrue(), r.output)
-				Expect(assignments()).To(Equal([]string{"OPENVOX_CA_CERTNAME=ca.example.com"}))
+				Expect(assignments()).To(Equal([]string{"VX_CADNO_CERTNAME=ca.example.com"}))
 			},
 			Entry("puppet_server in config.yaml", func() {
 				Expect(os.WriteFile(config, []byte("puppet_server: admin.example.com\n"), 0o640)).To(Succeed())
@@ -8151,39 +8215,51 @@ var _ = Describe("the deb's postinstall", func() {
 				Expect(os.WriteFile(config, []byte("port: 8141\n"), 0o000)).To(Succeed())
 			}),
 			Entry("the list in a service drop-in", func() {
-				dropIn("openvox-ca.service", "Environment=OPENVOX_CA_PUPPET_SERVER=a,b")
+				dropIn("openvox-ca.service", "Environment=VX_CADNO_PUPPET_SERVER=a,b")
 			}),
 			Entry("a quoted list among others", func() {
-				dropIn("openvox-ca.service", `Environment=OPENVOX_CA_PORT=8141 "OPENVOX_CA_PUPPET_SERVER=a, b"`)
+				dropIn("openvox-ca.service", `Environment=VX_CADNO_PORT=8141 "VX_CADNO_PUPPET_SERVER=a, b"`)
 			}),
 			Entry("the service's configuration file moved", func() {
-				dropIn("openvox-ca.service", "Environment=OPENVOX_CA_CONFIG=/etc/openvox-ca/site.yaml")
+				dropIn("openvox-ca.service", "Environment=VX_CADNO_CONFIG=/etc/openvox-ca/site.yaml")
 			}),
 			// The forms a parser would miss, and the reason the check is a
 			// mention rather than a parse: each one is something systemd
 			// accepts, and a miss records an admin grant over the list.
 			Entry("a single-quoted list", func() {
-				dropIn("openvox-ca.service", `Environment='OPENVOX_CA_PUPPET_SERVER=a, b'`)
+				dropIn("openvox-ca.service", `Environment='VX_CADNO_PUPPET_SERVER=a, b'`)
 			}),
 			Entry("a list on a continuation line", func() {
-				dropIn("openvox-ca.service", "Environment=OPENVOX_CA_PORT=8141 \\\n  OPENVOX_CA_PUPPET_SERVER=a")
+				dropIn("openvox-ca.service", "Environment=VX_CADNO_PORT=8141 \\\n  VX_CADNO_PUPPET_SERVER=a")
 			}),
 			Entry("a list after a tab", func() {
-				dropIn("openvox-ca.service", "Environment=OPENVOX_CA_PORT=8141\tOPENVOX_CA_PUPPET_SERVER=a")
+				dropIn("openvox-ca.service", "Environment=VX_CADNO_PORT=8141\tVX_CADNO_PUPPET_SERVER=a")
 			}),
 			Entry("the list in a prefix drop-in directory", func() {
-				dropInAt(dropinRoot, "openvox-.service.d", "Environment=OPENVOX_CA_PUPPET_SERVER=a")
+				dropInAt(dropinRoot, "openvox-.service.d", "Environment=VX_CADNO_PUPPET_SERVER=a")
 			}),
 			Entry("the list in service.d", func() {
-				dropInAt(dropinRoot, "service.d", "Environment=OPENVOX_CA_PUPPET_SERVER=a")
+				dropInAt(dropinRoot, "service.d", "Environment=VX_CADNO_PUPPET_SERVER=a")
 			}),
 			Entry("the list in a vendor drop-in", func() {
-				dropInAt(vendorRoot, "openvox-ca.service.d", "Environment=OPENVOX_CA_PUPPET_SERVER=a")
+				dropInAt(vendorRoot, "openvox-ca.service.d", "Environment=VX_CADNO_PUPPET_SERVER=a")
+			}),
+			// An upgrade from beta1 finds the operator's drop-ins under the old
+			// prefix. The server refuses them until they are renamed, and a
+			// list recorded here then would outrank the one they rename.
+			Entry("the list in a drop-in under the old prefix", func() {
+				dropIn("openvox-ca.service", "Environment="+oldEnvPrefix+"PUPPET_SERVER=a,b")
+			}),
+			Entry("the list's file in a drop-in under the old prefix", func() {
+				dropIn("openvox-ca.service", "Environment="+oldEnvPrefix+"PUPPET_SERVER_FILE=/x")
+			}),
+			Entry("the configuration file moved by a drop-in under the old prefix", func() {
+				dropIn("openvox-ca.service", "Environment="+oldEnvPrefix+"CONFIG=/etc/openvox-ca/site.yaml")
 			}),
 		)
 
 		// A comment is not a setting -- and the deb's own vendor drop-in
-		// names OPENVOX_CA_CERTNAME in one, so a check that read comments
+		// names VX_CADNO_CERTNAME in one, so a check that read comments
 		// would never record the name.
 		It("records both values past the deb's own drop-ins and a comment", func() {
 			for unit, src := range map[string]string{
@@ -8196,20 +8272,20 @@ var _ = Describe("the deb's postinstall", func() {
 				Expect(os.MkdirAll(d, 0o755)).To(Succeed())
 				Expect(os.WriteFile(filepath.Join(d, "00-debian.conf"), body, 0o644)).To(Succeed())
 			}
-			dropIn("openvox-ca.service", "# OPENVOX_CA_PUPPET_SERVER is set elsewhere")
+			dropIn("openvox-ca.service", "# VX_CADNO_PUPPET_SERVER is set elsewhere")
 			r, _ := run("configure")
 			Expect(r.ok).To(BeTrue(), r.output)
 			Expect(assignments()).To(Equal([]string{
-				"OPENVOX_CA_CERTNAME=ca.example.com",
-				"OPENVOX_CA_PUPPET_SERVER=ca.example.com",
+				"VX_CADNO_CERTNAME=ca.example.com",
+				"VX_CADNO_PUPPET_SERVER=ca.example.com",
 			}))
 		})
 
 		It("says so, sanitised, when it discards a preseeded name", func() {
-			answer("bad name\nOPENVOX_CA_CONFIG=x")
+			answer("bad name\nVX_CADNO_CONFIG=x")
 			r, _ := run("configure")
 			Expect(r.ok).To(BeTrue(), r.output)
-			Expect(r.output).To(ContainSubstring(`ignoring openvox-ca/ca-name "bad name?OPENVOX_CA_CONFIG=x"`))
+			Expect(r.output).To(ContainSubstring(`ignoring openvox-ca/ca-name "bad name?VX_CADNO_CONFIG=x"`))
 		})
 
 		It("still records the list against the shipped config.yaml", func() {
@@ -8218,25 +8294,30 @@ var _ = Describe("the deb's postinstall", func() {
 			Expect(os.WriteFile(config, shipped, 0o640)).To(Succeed())
 			r, _ := run("configure")
 			Expect(r.ok).To(BeTrue(), r.output)
-			Expect(assignments()).To(ContainElement("OPENVOX_CA_PUPPET_SERVER=ca.example.com"))
+			Expect(assignments()).To(ContainElement("VX_CADNO_PUPPET_SERVER=ca.example.com"))
 		})
 
-		It("leaves out the certname a drop-in gives the oneshot", func() {
-			dropIn("openvox-ca-first-boot.service", "Environment=OPENVOX_CA_CERTNAME=chosen.example.com")
-			r, _ := run("configure")
-			Expect(r.ok).To(BeTrue(), r.output)
-			Expect(assignments()).To(Equal([]string{"OPENVOX_CA_PUPPET_SERVER=ca.example.com"}))
-		})
+		DescribeTable("leaves out the certname a drop-in gives the oneshot",
+			func(setting string) {
+				dropIn("openvox-ca-first-boot.service", "Environment="+setting)
+				r, _ := run("configure")
+				Expect(r.ok).To(BeTrue(), r.output)
+				Expect(assignments()).To(Equal([]string{"VX_CADNO_PUPPET_SERVER=ca.example.com"}))
+			},
+			Entry("under the current prefix", "VX_CADNO_CERTNAME=chosen.example.com"),
+			// An upgrade from beta1, as for the admin list above.
+			Entry("under the old prefix", oldEnvPrefix+"CERTNAME=chosen.example.com"),
+		)
 
 		// /run drop-ins are local too, and systemd reads them.
 		It("reads drop-ins under /run as well as /etc", func() {
 			d := filepath.Join(systemdRuntime, "openvox-ca.service.d")
 			Expect(os.MkdirAll(d, 0o755)).To(Succeed())
 			Expect(os.WriteFile(filepath.Join(d, "x.conf"),
-				[]byte("[Service]\nEnvironment=OPENVOX_CA_PUPPET_SERVER_FILE=/x\n"), 0o644)).To(Succeed())
+				[]byte("[Service]\nEnvironment=VX_CADNO_PUPPET_SERVER_FILE=/x\n"), 0o644)).To(Succeed())
 			r, _ := run("configure")
 			Expect(r.ok).To(BeTrue(), r.output)
-			Expect(assignments()).To(Equal([]string{"OPENVOX_CA_CERTNAME=ca.example.com"}))
+			Expect(assignments()).To(Equal([]string{"VX_CADNO_CERTNAME=ca.example.com"}))
 		})
 
 		It("warns rather than failing when ucf cannot install it", func() {
@@ -8468,7 +8549,7 @@ var _ = Describe("the deb's purge", func() {
 		Expect(os.Symlink("ca.example.com.pem", filepath.Join(sslDir, "certs", "openvox-ca-server.pem"))).To(Succeed())
 		// The operator's own serving key: a regular file, not provisioning's link.
 		write("private_keys/openvox-ca-server.pem", "MINE\n")
-		Expect(os.WriteFile(defaultFile, []byte("OPENVOX_CA_CERTNAME=ca.example.com\n"), 0o600)).To(Succeed())
+		Expect(os.WriteFile(defaultFile, []byte("VX_CADNO_CERTNAME=ca.example.com\n"), 0o600)).To(Succeed())
 	})
 
 	run := func(purge string, args ...string) (firstBootResult, string) {
@@ -8479,11 +8560,11 @@ var _ = Describe("the deb's purge", func() {
 		cmd := exec.Command("sh", append([]string{"packaging/scripts/postremove"}, args...)...)
 		cmd.Env = append(os.Environ(),
 			"PATH="+stubBin+":/usr/bin:/bin",
-			"OPENVOX_CA_CONFMODULE="+debconfStub(dir, db, log),
-			"OPENVOX_CA_SYSTEMD_RUNTIME="+filepath.Join(GinkgoT().TempDir(), "no-systemd"),
-			"OPENVOX_CA_SSLDIR="+sslDir,
-			"OPENVOX_CA_DEFAULT_FILE="+defaultFile,
-			"OPENVOX_CA_ETCDIR="+etcDir,
+			"VX_CADNO_CONFMODULE="+debconfStub(dir, db, log),
+			"VX_CADNO_SYSTEMD_RUNTIME="+filepath.Join(GinkgoT().TempDir(), "no-systemd"),
+			"VX_CADNO_SSLDIR="+sslDir,
+			"VX_CADNO_DEFAULT_FILE="+defaultFile,
+			"VX_CADNO_ETCDIR="+etcDir,
 		)
 		out, err := cmd.CombinedOutput()
 		calls, _ := os.ReadFile(log)
@@ -8787,9 +8868,9 @@ var _ = Describe("the certname allow-list's copies", func() {
 			Expect(os.WriteFile(filepath.Join(db, "openvox-ca_ca-name.value"), []byte(name), 0o644)).To(Succeed())
 			cmd := exec.Command("sh", "packaging/scripts/debian-config")
 			cmd.Env = append(os.Environ(),
-				"OPENVOX_CA_CONFMODULE="+debconfStub(GinkgoT().TempDir(), db, filepath.Join(GinkgoT().TempDir(), "log")),
-				"OPENVOX_CA_PUPPET_CONF="+filepath.Join(GinkgoT().TempDir(), "none"),
-				"OPENVOX_CA_SYSTEMD_RUNTIME="+filepath.Join(GinkgoT().TempDir(), "none"),
+				"VX_CADNO_CONFMODULE="+debconfStub(GinkgoT().TempDir(), db, filepath.Join(GinkgoT().TempDir(), "log")),
+				"VX_CADNO_PUPPET_CONF="+filepath.Join(GinkgoT().TempDir(), "none"),
+				"VX_CADNO_SYSTEMD_RUNTIME="+filepath.Join(GinkgoT().TempDir(), "none"),
 			)
 			out, err := cmd.CombinedOutput()
 			Expect(err).NotTo(HaveOccurred(), string(out))
@@ -8818,21 +8899,21 @@ var _ = Describe("the certname allow-list's copies", func() {
 			cmd.Env = append(os.Environ(), debHostPins()...)
 			cmd.Env = append(cmd.Env,
 				"PATH="+stubBin+":/usr/bin:/bin",
-				"OPENVOX_CA_CONFMODULE="+debconfStub(GinkgoT().TempDir(), db, filepath.Join(GinkgoT().TempDir(), "log")),
-				"OPENVOX_CA_DEFAULT_FILE="+defaultFile,
-				"OPENVOX_CA_SYSTEMD_RUNTIME="+filepath.Join(GinkgoT().TempDir(), "none"),
-				"OPENVOX_CA_STATEDIR="+GinkgoT().TempDir(),
-				"OPENVOX_CA_CONFIG="+filepath.Join(GinkgoT().TempDir(), "none.yaml"),
-				"OPENVOX_CA_SSLDIR="+filepath.Join(GinkgoT().TempDir(), "none"),
+				"VX_CADNO_CONFMODULE="+debconfStub(GinkgoT().TempDir(), db, filepath.Join(GinkgoT().TempDir(), "log")),
+				"VX_CADNO_DEFAULT_FILE="+defaultFile,
+				"VX_CADNO_SYSTEMD_RUNTIME="+filepath.Join(GinkgoT().TempDir(), "none"),
+				"VX_CADNO_STATEDIR="+GinkgoT().TempDir(),
+				"VX_CADNO_CONFIG="+filepath.Join(GinkgoT().TempDir(), "none.yaml"),
+				"VX_CADNO_SSLDIR="+filepath.Join(GinkgoT().TempDir(), "none"),
 			)
 			out, err := cmd.CombinedOutput()
 			Expect(err).NotTo(HaveOccurred(), string(out))
 			body, err := os.ReadFile(defaultFile)
 			Expect(err).NotTo(HaveOccurred())
 			if ok {
-				Expect(string(body)).To(ContainSubstring("\nOPENVOX_CA_CERTNAME=" + name + "\n"))
+				Expect(string(body)).To(ContainSubstring("\nVX_CADNO_CERTNAME=" + name + "\n"))
 			} else {
-				Expect(string(body)).NotTo(ContainSubstring("OPENVOX_CA_CERTNAME="))
+				Expect(string(body)).NotTo(ContainSubstring("VX_CADNO_CERTNAME="))
 			}
 		},
 		allowListEntries,
@@ -8878,10 +8959,12 @@ var _ = Describe("Build.Packages", func() {
 // they run it once per scenario, against the real CA under systemd.
 func runFirstBootScript(sslDir, binDir, certname string, extraEnv ...string) firstBootResult {
 	cmd := exec.Command("sh", firstBootScriptPath)
-	cmd.Env = append(os.Environ(),
-		"OPENVOX_CA_SSLDIR="+sslDir,
-		"OPENVOX_CA_BINDIR="+binDir,
-		"OPENVOX_CA_CERTNAME="+certname,
+	// Without the developer's own old-prefix variables, which the script
+	// refuses before it provisions anything.
+	cmd.Env = append(withoutOldEnvPrefix(os.Environ()),
+		"VX_CADNO_SSLDIR="+sslDir,
+		"VX_CADNO_BINDIR="+binDir,
+		"VX_CADNO_CERTNAME="+certname,
 	)
 	// The host-path pins -- config.yaml and puppet.conf --
 	// come from firstBootHostPins, which every runner shares. A spec that
@@ -9002,6 +9085,48 @@ var _ = Describe("first-boot's provisioning steps", func() {
 		// The package ships these two; the script refuses without them.
 		Expect(os.MkdirAll(filepath.Join(sslDir, "ca"), 0o755)).To(Succeed())
 		stubCA(binDir)
+	})
+
+	Describe("a variable under the prefix v1.0.0-beta2 retired", func() {
+		// The server refuses one, but only once `openvox-ca generate` runs,
+		// and by then openvox-ca-ctl setup has bootstrapped a CA wherever the
+		// variables provisioning does read pointed. So the script refuses
+		// first.
+		It("refuses before provisioning anything, naming the variable and its new name", func() {
+			res := runFirstBootScript(sslDir, binDir, "ca.example.com",
+				oldEnvPrefix+"CADIR="+filepath.Join(sslDir, "elsewhere"))
+			Expect(res.ok).To(BeFalse(), "it provisioned: %s", res.output)
+			Expect(res.output).To(ContainSubstring(oldEnvPrefix + "CADIR to VX_CADNO_CADIR"))
+			Expect(stubCALog(binDir)).NotTo(BeAnExistingFile(), "a binary ran before the refusal")
+			Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())
+		})
+
+		// The refusal goes to journald. A DSN or a password is exactly what
+		// these variables hold, so it names them and never echoes a value.
+		// Given out of order, so the list is also pinned to its sort.
+		It("names every variable it refuses, in order, and none of their values", func() {
+			const secret = "s3cr3t-never-logged"
+			res := runFirstBootScript(sslDir, binDir, "ca.example.com",
+				oldEnvPrefix+"SQL_DSN=postgres://ca:"+secret+"@db/ca",
+				oldEnvPrefix+"ETCD_PASSWORD="+secret)
+			Expect(res.ok).To(BeFalse(), "it provisioned: %s", res.output)
+			Expect(res.output).To(ContainSubstring(
+				"the environment sets " + oldEnvPrefix + "ETCD_PASSWORD " + oldEnvPrefix + "SQL_DSN, which is no longer read"))
+			Expect(res.output).To(ContainSubstring(oldEnvPrefix + "ETCD_PASSWORD to VX_CADNO_ETCD_PASSWORD"))
+			Expect(res.output).To(ContainSubstring(oldEnvPrefix + "SQL_DSN to VX_CADNO_SQL_DSN"))
+			Expect(res.output).NotTo(ContainSubstring(secret))
+		})
+
+		DescribeTable("provisions as usual when the variable is not one it refuses",
+			func(extra string) {
+				res := runFirstBootScript(sslDir, binDir, "ca.example.com", extra)
+				Expect(res.ok).To(BeTrue(), res.output)
+				Expect(res.output).NotTo(ContainSubstring("no longer read"))
+			},
+			Entry("an empty one, which counts as unset", oldEnvPrefix+"CADIR="),
+			Entry("openvox-ca-ctl's old prefix, which the server leaves to it", oldEnvPrefix+"CTL_SERVER_URL=https://x"),
+			Entry("one only a value's second line names", "OTHER=x\n"+oldEnvPrefix+"CADIR=/elsewhere"),
+		)
 	})
 
 	// The whole script, run twice against one tree. Every spec on the
@@ -9182,7 +9307,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 			stubCA(binDir)
 		})
 
-		withCfg := func() string { return "OPENVOX_CA_CONFIG=" + cfg }
+		withCfg := func() string { return "VX_CADNO_CONFIG=" + cfg }
 
 		// A refusal about KEY names its line by number and prints the sed
 		// command that shows it; it never repeats the line itself, since
@@ -9657,7 +9782,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 		It("provisions normally when there is no configuration file at all", func() {
 			missing := filepath.Join(GinkgoT().TempDir(), "absent.yaml")
 			r := runFirstBootScript(sslDir, binDir, "ca.example.com",
-				"OPENVOX_CA_CONFIG="+missing)
+				"VX_CADNO_CONFIG="+missing)
 			Expect(r.ok).To(BeTrue(), "provisioning failed: %s", r.output)
 			Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).To(BeAnExistingFile())
 		})
@@ -9776,7 +9901,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 			Entry("surrounding whitespace", "  filesystem  "),
 		)
 
-		It("lets OPENVOX_CA_CADIR override the file, as it does for the server", func() {
+		It("lets VX_CADNO_CADIR override the file, as it does for the server", func() {
 			fromEnv := filepath.Join(GinkgoT().TempDir(), "env-cadir")
 			fromFile := filepath.Join(GinkgoT().TempDir(), "file-cadir")
 			Expect(os.MkdirAll(fromEnv, 0o755)).To(Succeed())
@@ -9784,7 +9909,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 			Expect(os.WriteFile(cfg, []byte("cadir: "+fromFile+"\n"), 0o644)).To(Succeed())
 
 			r := runFirstBootScript(sslDir, binDir, "ca.example.com",
-				withCfg(), "OPENVOX_CA_CADIR="+fromEnv)
+				withCfg(), "VX_CADNO_CADIR="+fromEnv)
 			Expect(r.ok).To(BeTrue(), "provisioning failed: %s", r.output)
 			Expect(filepath.Join(fromEnv, "ca_crt.pem")).To(BeAnExistingFile(),
 				"the environment did not override the file, so the service and "+
@@ -9792,7 +9917,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 			Expect(filepath.Join(fromFile, "ca_crt.pem")).NotTo(BeAnExistingFile())
 		})
 
-		It("refuses when OPENVOX_CA_STORAGE_BACKEND names another backend", func() {
+		It("refuses when VX_CADNO_STORAGE_BACKEND names another backend", func() {
 			// The file says nothing, so only the environment can make this
 			// refuse -- which is the whole point: a drop-in that moves the
 			// service to etcd must not leave provisioning bootstrapping a
@@ -9800,7 +9925,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 			Expect(os.WriteFile(cfg, []byte("port: 8141\n"), 0o644)).To(Succeed())
 
 			r := runFirstBootScript(sslDir, binDir, "ca.example.com",
-				withCfg(), "OPENVOX_CA_STORAGE_BACKEND=etcd")
+				withCfg(), "VX_CADNO_STORAGE_BACKEND=etcd")
 			Expect(r.ok).To(BeFalse(), "provisioning should have refused: %s", r.output)
 			Expect(r.output).To(ContainSubstring("only supports"))
 			Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())
@@ -10186,11 +10311,11 @@ var _ = Describe("postinstall's ownership and permission hardening", func() {
 		// host's idea of which tools exist.
 		cmd.Env = append(append(os.Environ(), debHostPins()...),
 			"PATH="+stubBin,
-			"OPENVOX_CA_SYSTEMD_RUNTIME="+systemdRuntime,
-			"OPENVOX_CA_SSLDIR="+sslDir,
-			"OPENVOX_CA_CONFIG="+configPath,
-			"OPENVOX_CA_STATEDIR="+stateDir,
-			"OPENVOX_CA_SSL_OWNER="+sslOwner,
+			"VX_CADNO_SYSTEMD_RUNTIME="+systemdRuntime,
+			"VX_CADNO_SSLDIR="+sslDir,
+			"VX_CADNO_CONFIG="+configPath,
+			"VX_CADNO_STATEDIR="+stateDir,
+			"VX_CADNO_SSL_OWNER="+sslOwner,
 		)
 		out, err := cmd.CombinedOutput()
 		res := firstBootResult{ok: true, output: string(out)}
@@ -10692,11 +10817,11 @@ var _ = Describe("first-boot's puppet.conf certname tier", func() {
 		Expect(err).NotTo(HaveOccurred())
 		cmd := exec.Command("sh", "-c", defs+"\nresolve_certname\n")
 		cmd.Env = append(append(os.Environ(), firstBootHostPins()...),
-			"OPENVOX_CA_SSLDIR="+sslDir,
-			"OPENVOX_CA_BINDIR="+binDir,
-			"OPENVOX_CA_PUPPET_CONF="+puppetConf,
+			"VX_CADNO_SSLDIR="+sslDir,
+			"VX_CADNO_BINDIR="+binDir,
+			"VX_CADNO_PUPPET_CONF="+puppetConf,
 			"PATH="+stubBin+":/usr/bin:/bin",
-			"OPENVOX_CA_CERTNAME=",
+			"VX_CADNO_CERTNAME=",
 		)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
@@ -11986,5 +12111,169 @@ var _ = Describe("verifyAttestations", func() {
 			Expect(rows).To(ContainElement(w), "README.md verifies attestations from "+w+
 				", which attestationIdentities has no row for")
 		}
+	})
+})
+
+// oldEnvPrefix is the environment prefix v1.0.0-beta1 read, spelt once so the
+// fixtures in this file that hold it are not renamed with the rest of the tree.
+const oldEnvPrefix = "OPENVOX_CA_" // the old prefix
+
+// withoutOldEnvPrefix returns environ without the variables under oldEnvPrefix,
+// so a spec that runs a packaging script is not refused by whatever the
+// developer's shell still sets.
+func withoutOldEnvPrefix(environ []string) []string {
+	return slices.DeleteFunc(slices.Clone(environ), func(kv string) bool {
+		return strings.HasPrefix(kv, oldEnvPrefix)
+	})
+}
+
+var _ = Describe("postinstall's rename of the environment file", func() {
+	// v1.0.0-beta2 renamed the environment prefix, and the server refuses to
+	// start on the old one. The rpm's environment file is written once, at
+	// first boot, and the deb's is kept whole by ucf once edited, so an upgrade
+	// must rename what each holds or the restart right after leaves the
+	// service down.
+	var stubBin, envFile string
+
+	// The seam that points postinstall at each package's file.
+	const rpmFile, debFile = "VX_CADNO_SYSCONFIG_FILE", "VX_CADNO_DEFAULT_FILE"
+
+	run := func(arg, seam string) string {
+		cmd := exec.Command("/bin/sh", "packaging/scripts/postinstall", arg)
+		// The stubs first, then the host's own tools: the rename needs sed,
+		// grep, mktemp and cat for real, and everything that would act on the
+		// host is a stub.
+		cmd.Env = append(append(os.Environ(), debHostPins()...),
+			"PATH="+stubBin+":/usr/bin:/bin",
+			seam+"="+envFile,
+		)
+		out, err := cmd.CombinedOutput()
+		Expect(err).NotTo(HaveOccurred(), string(out))
+		return string(out)
+	}
+
+	stub := func(name, body string) {
+		GinkgoHelper()
+		Expect(os.WriteFile(filepath.Join(stubBin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755)).To(Succeed())
+	}
+
+	BeforeEach(func() {
+		stubBin = GinkgoT().TempDir()
+		for _, name := range []string{
+			"systemctl", "systemd-sysusers", "getent", "groupadd", "useradd", "chown", "chmod",
+			"ucf", "ucfr", "deb-systemd-helper", "deb-systemd-invoke",
+		} {
+			stub(name, "exit 0")
+		}
+		envFile = filepath.Join(GinkgoT().TempDir(), "openvox-ca")
+	})
+
+	const beta1 = "# Install-time values for openvox-ca.\n" +
+		"# " + oldEnvPrefix + "CERTNAME is the name provisioning mints this host's certificate under.\n" +
+		oldEnvPrefix + "CERTNAME=ca.example.com\n" +
+		oldEnvPrefix + "PUPPET_SERVER=ca.example.com\n" +
+		"  " + oldEnvPrefix + "SQL_DSN=postgres://ca@db/ca\n" +
+		"OTHER=keeps " + oldEnvPrefix + "IN_A_VALUE\n"
+
+	const renamed = "# Install-time values for openvox-ca.\n" +
+		"# VX_CADNO_CERTNAME is the name provisioning mints this host's certificate under.\n" +
+		"VX_CADNO_CERTNAME=ca.example.com\n" +
+		"VX_CADNO_PUPPET_SERVER=ca.example.com\n" +
+		"  VX_CADNO_SQL_DSN=postgres://ca@db/ca\n" +
+		"OTHER=keeps " + oldEnvPrefix + "IN_A_VALUE\n"
+
+	DescribeTable("renames each assignment and the comments",
+		func(arg, seam string) {
+			Expect(os.WriteFile(envFile, []byte(beta1), 0o640)).To(Succeed())
+			Expect(run(arg, seam)).To(ContainSubstring("renamed the variables in " + envFile))
+			Expect(os.ReadFile(envFile)).To(BeEquivalentTo(renamed))
+		},
+		Entry("the rpm's, on an upgrade", "2", rpmFile),
+		// An edited /etc/default/openvox-ca is the one ucf keeps whole, and
+		// the stub ucf here leaves it exactly as an unattended upgrade would.
+		Entry("the deb's, on a configure", "configure", debFile),
+	)
+
+	DescribeTable("keeps the file's inode and mode, rather than replacing it",
+		func(arg, seam string) {
+			Expect(os.WriteFile(envFile, []byte(beta1), 0o640)).To(Succeed())
+			before, err := os.Stat(envFile)
+			Expect(err).NotTo(HaveOccurred())
+			run(arg, seam)
+			after, err := os.Stat(envFile)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(os.SameFile(before, after)).To(BeTrue(), "the file was replaced, not rewritten in place")
+			Expect(after.Mode().Perm()).To(Equal(os.FileMode(0o640)))
+		},
+		Entry("the rpm's", "2", rpmFile),
+		Entry("the deb's", "configure", debFile),
+	)
+
+	DescribeTable("leaves a file alone that is not the one this package renames",
+		func(arg, seam string) {
+			Expect(os.WriteFile(envFile, []byte(beta1), 0o640)).To(Succeed())
+			run(arg, seam)
+			Expect(os.ReadFile(envFile)).To(BeEquivalentTo(beta1))
+		},
+		Entry("the rpm's file, on an rpm install", "1", rpmFile),
+		Entry("the rpm's file, on a deb configure", "configure", rpmFile),
+		Entry("the deb's file, on an rpm install", "1", debFile),
+		Entry("the deb's file, on an rpm upgrade", "2", debFile),
+	)
+
+	// On the deb this is what keeps ucf's record of a file it replaced true.
+	DescribeTable("says nothing, and changes nothing, when no assignment or comment has the old prefix",
+		func(arg, seam, content string) {
+			Expect(os.WriteFile(envFile, []byte(content), 0o640)).To(Succeed())
+			before, err := os.Stat(envFile)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(run(arg, seam)).NotTo(ContainSubstring("renamed the variables"))
+			Expect(os.ReadFile(envFile)).To(BeEquivalentTo(content))
+			after, err := os.Stat(envFile)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(after.ModTime()).To(Equal(before.ModTime()), "the file was rewritten")
+		},
+		Entry("the rpm's, with nothing under it at all", "2", rpmFile, "VX_CADNO_CERTNAME=ca.example.com\n"),
+		Entry("the rpm's, with the old prefix only inside a value", "2", rpmFile, "OTHER=keeps "+oldEnvPrefix+"IN_A_VALUE\n"),
+		Entry("the deb's, with nothing under it at all", "configure", debFile, "VX_CADNO_CERTNAME=ca.example.com\n"),
+		Entry("the deb's, with the old prefix only inside a value", "configure", debFile, "OTHER=keeps "+oldEnvPrefix+"IN_A_VALUE\n"),
+	)
+
+	// Beside it, so the copy shares its filesystem and survives a reboot, and
+	// gone once the rename has succeeded.
+	It("makes the renamed copy beside the file, and removes it", func() {
+		mktemp, err := exec.LookPath("mktemp")
+		Expect(err).NotTo(HaveOccurred())
+		argsLog := filepath.Join(GinkgoT().TempDir(), "mktemp-args")
+		stub("mktemp", "printf '%s\\n' \"$*\" >>"+argsLog+"\nexec "+mktemp+" \"$@\"")
+		Expect(os.WriteFile(envFile, []byte(beta1), 0o640)).To(Succeed())
+		run("2", rpmFile)
+		Expect(os.ReadFile(argsLog)).To(BeEquivalentTo(envFile + ".XXXXXX\n"))
+		entries, err := os.ReadDir(filepath.Dir(envFile))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(entries).To(HaveLen(1), "a renamed copy was left beside the file")
+	})
+
+	It("leaves the file whole, warns, and succeeds when the renamed copy cannot be made", func() {
+		stub("mktemp", "exit 1")
+		Expect(os.WriteFile(envFile, []byte(beta1), 0o640)).To(Succeed())
+		out := run("2", rpmFile)
+		Expect(out).To(ContainSubstring("could not rename the variables in " + envFile))
+		Expect(out).NotTo(ContainSubstring("renamed the variables in"))
+		Expect(os.ReadFile(envFile)).To(BeEquivalentTo(beta1))
+	})
+
+	It("keeps the renamed copy, and names it, when the file cannot be rewritten", func() {
+		// The shell truncates the file before cat runs, so this is the state
+		// a failed write leaves: the file empty, and the copy the only whole
+		// one.
+		stub("cat", "exit 1")
+		tmpDir := GinkgoT().TempDir()
+		stub("mktemp", "f="+tmpDir+"/renamed; : >\"$f\" && echo \"$f\"")
+		Expect(os.WriteFile(envFile, []byte(beta1), 0o640)).To(Succeed())
+		out := run("2", rpmFile)
+		Expect(out).To(ContainSubstring("The renamed contents are in " + tmpDir + "/renamed"))
+		Expect(out).NotTo(ContainSubstring("renamed the variables in"))
+		Expect(os.ReadFile(filepath.Join(tmpDir, "renamed"))).To(BeEquivalentTo(renamed))
 	})
 })

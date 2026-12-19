@@ -4404,14 +4404,20 @@ func repoSlugFromURL(url string) (string, error) {
 // `gh pr create` would otherwise refuse only after the push, stranding a
 // branch that blocks a re-run.
 //
-// The remote defaults to origin; set OPENVOX_CA_RELEASE_REMOTE to prepare a
+// The remote defaults to origin; set VX_CADNO_RELEASE_REMOTE to prepare a
 // release elsewhere (e.g. a fork rehearsal). Requires a clean working tree
 // and an authenticated `gh`.
 func (Release) Prepare(ver string) error {
 	if !bareSemverRe.MatchString(ver) {
 		return fmt.Errorf("version %q is not bare semver (expected e.g. 0.9.0, 0.9.0-rc1, or 0.10.0-dev, without a v prefix)", ver)
 	}
-	remote := os.Getenv("OPENVOX_CA_RELEASE_REMOTE")
+	// Before any side effect: ignored, the old name would prepare a fork
+	// rehearsal against origin.
+	if os.Getenv("OPENVOX_CA_RELEASE_REMOTE") != "" {
+		return errors.New("OPENVOX_CA_RELEASE_REMOTE is no longer read: v1.0.0-beta2 renamed it to " +
+			"VX_CADNO_RELEASE_REMOTE")
+	}
+	remote := os.Getenv("VX_CADNO_RELEASE_REMOTE")
 	if remote == "" {
 		remote = "origin"
 	}
@@ -5298,7 +5304,7 @@ var inlineCredentialSources = []string{"internal/config/*.go"}
 // inlineCredentialKeyRe matches a yaml tag whose name says it holds a secret,
 // with or without tag options such as ",omitempty". The words include
 // passphrase because this tree already uses it (ca_key_passphrase_file, and
-// OPENVOX_CA_KEY_PASSPHRASE inline). A key ending _file names a path to the
+// VX_CADNO_KEY_PASSPHRASE inline). A key ending _file names a path to the
 // secret rather than the secret, and inlineCredentialKeys drops those.
 var inlineCredentialKeyRe = regexp.MustCompile(`yaml:"([a-z0-9_]*(?:password|passphrase|secret|token|credential|dsn)[a-z0-9_]*)[",]`)
 
@@ -5607,10 +5613,24 @@ func (Chart) Test() error {
 			wants: []string{"scheme: HTTPS"},
 		},
 		{
-			// The twin of the service-links reject case: a Service named
-			// anything else sets a variable the server never reads.
-			name:  "service links when the Service would not set OPENVOX_CA_PORT",
-			sets:  []string{tls, "enableServiceLinks=true", "fullnameOverride=ca"},
+			// The twins of the retired-prefix reject cases: what the startup
+			// check itself leaves alone under OPENVOX_CA_ -- a service link, by its
+			// name or by its URL value, and the CLI's prefix -- installs.
+			name: "old-prefix variables the startup check leaves alone",
+			sets: []string{tls,
+				"env.OPENVOX_CA_SERVICE_HOST=10.0.0.1",
+				"env.OPENVOX_CA_PORT=tcp://10.0.0.1:8140",
+				"extraEnv[0].name=OPENVOX_CA_PORT_8140_SCTP_ADDR", "extraEnv[0].value=10.0.0.1",
+				"extraEnv[1].name=OPENVOX_CA_CTL_SERVER_URL", "extraEnv[1].value=https://ca:8140",
+				"envFrom[0].configMapRef.name=ctl", "envFrom[0].prefix=OPENVOX_CA_CTL_"},
+			wants: []string{"OPENVOX_CA_SERVICE_HOST", "OPENVOX_CA_PORT_8140_SCTP_ADDR", "OPENVOX_CA_CTL_SERVER_URL", "prefix: OPENVOX_CA_CTL_"},
+		},
+		{
+			// The twin of the service-links reject case. A Service named
+			// openvox-ca, so the links are OPENVOX_CA_*, which openvox-ca
+			// never reads and skips when it refuses the old prefix.
+			name:  "service links when the Service would not set VX_CADNO_PORT",
+			sets:  []string{tls, "enableServiceLinks=true", "fullnameOverride=openvox-ca"},
 			wants: []string{"enableServiceLinks: true"},
 		},
 		{
@@ -5765,17 +5785,17 @@ func (Chart) Test() error {
 			// what a valueFrom resolves to, so it assumes TLS rather than refusing
 			// an install that is probably fine.
 			name:     "a TLS certificate fed in by valueFrom counts as configured",
-			sets:     []string{"extraEnv[0].name=OPENVOX_CA_TLS_CERT", "extraEnv[0].valueFrom.secretKeyRef.name=tls", "extraEnv[0].valueFrom.secretKeyRef.key=tls.crt", "extraEnv[1].name=OPENVOX_CA_TLS_KEY", "extraEnv[1].valueFrom.secretKeyRef.name=tls", "extraEnv[1].valueFrom.secretKeyRef.key=tls.key"},
+			sets:     []string{"extraEnv[0].name=VX_CADNO_TLS_CERT", "extraEnv[0].valueFrom.secretKeyRef.name=tls", "extraEnv[0].valueFrom.secretKeyRef.key=tls.crt", "extraEnv[1].name=VX_CADNO_TLS_KEY", "extraEnv[1].valueFrom.secretKeyRef.name=tls", "extraEnv[1].valueFrom.secretKeyRef.key=tls.key"},
 			wants:    []string{"scheme: HTTPS"},
 			notWants: []string{"scheme: HTTP\n"},
 		},
 		{
-			// The server ignores an empty OPENVOX_CA_* variable and keeps what
+			// The server ignores an empty VX_CADNO_* variable and keeps what
 			// the config file said (applyServerEnv in cmd/openvox-ca/config.go).
 			// The chart used to treat one as a deletion and then refuse the
 			// install for having no certificate.
 			name:     "an empty TLS env var does not unset a configured certificate",
-			sets:     []string{tls, "env.OPENVOX_CA_TLS_CERT=", "env.OPENVOX_CA_TLS_KEY="},
+			sets:     []string{tls, "env.VX_CADNO_TLS_CERT=", "env.VX_CADNO_TLS_KEY="},
 			wants:    []string{"scheme: HTTPS"},
 			notWants: []string{"scheme: HTTP\n"},
 		},
@@ -5889,7 +5909,7 @@ func (Chart) Test() error {
 			// The must-not-refuse twin for the conflict scan. Every other case
 			// around it asserts that a second certificate source IS detected;
 			// none asserted that a non-source is not. The server discards an
-			// empty OPENVOX_CA_* variable, and Kubernetes renders a sourceless
+			// empty VX_CADNO_* variable, and Kubernetes renders a sourceless
 			// extraEnv entry as the empty string, so neither supplies a
 			// certificate -- but both are the shape the scan looks at, and a
 			// scan testing presence rather than a usable value would refuse
@@ -5900,8 +5920,8 @@ func (Chart) Test() error {
 			name: "empty and sourceless TLS variables are not a second certificate source",
 			sets: []string{
 				"serviceAccount.create=true",
-				"env.OPENVOX_CA_TLS_CERT=",
-				"extraEnv[0].name=OPENVOX_CA_TLS_KEY",
+				"env.VX_CADNO_TLS_CERT=",
+				"extraEnv[0].name=VX_CADNO_TLS_KEY",
 			},
 			valuesYAML: `
 config:
@@ -6588,13 +6608,13 @@ config:
 			// Environment variables outrank the config file, so this is a
 			// documented remedy; the helper has to notice it or the install is
 			// refused and the probes pick the wrong scheme.
-			sets:     []string{"env.OPENVOX_CA_TLS_CERT=/run/tls/tls.crt", "env.OPENVOX_CA_TLS_KEY=/run/tls/tls.key"},
+			sets:     []string{"env.VX_CADNO_TLS_CERT=/run/tls/tls.crt", "env.VX_CADNO_TLS_KEY=/run/tls/tls.key"},
 			wants:    []string{"kind: Deployment", "scheme: HTTPS"},
 			notWants: []string{"scheme: HTTP\n"},
 		},
 		{
 			name:     "a certificate supplied through extraEnv satisfies it as well",
-			sets:     []string{"extraEnv[0].name=OPENVOX_CA_TLS_CERT", "extraEnv[0].value=/run/tls/tls.crt", "extraEnv[1].name=OPENVOX_CA_TLS_KEY", "extraEnv[1].value=/run/tls/tls.key"},
+			sets:     []string{"extraEnv[0].name=VX_CADNO_TLS_CERT", "extraEnv[0].value=/run/tls/tls.crt", "extraEnv[1].name=VX_CADNO_TLS_KEY", "extraEnv[1].value=/run/tls/tls.key"},
 			wants:    []string{"kind: Deployment", "scheme: HTTPS"},
 			notWants: []string{"scheme: HTTP\n"},
 		},
@@ -6968,13 +6988,13 @@ networkPolicy:
 			name: "an OpenBao auth method supplied through env still mounts the token",
 			// The chart can read env and extraEnv, so unlike args/envFrom this
 			// is not an uncertainty case — it must be detected outright, the way
-			// tlsConfigured detects OPENVOX_CA_TLS_CERT there.
-			sets:  []string{tls, "config.ca_key_provider=openbao", "env.OPENVOX_CA_OPENBAO_AUTH_METHOD=kubernetes"},
+			// tlsConfigured detects VX_CADNO_TLS_CERT there.
+			sets:  []string{tls, "config.ca_key_provider=openbao", "env.VX_CADNO_OPENBAO_AUTH_METHOD=kubernetes"},
 			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
 		},
 		{
 			name:     "a non-Kubernetes auth method through env does not",
-			sets:     []string{tls, "config.ca_key_provider=openbao", "env.OPENVOX_CA_OPENBAO_AUTH_METHOD=approle"},
+			sets:     []string{tls, "config.ca_key_provider=openbao", "env.VX_CADNO_OPENBAO_AUTH_METHOD=approle"},
 			wants:    []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: false"},
 			notWants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
 		},
@@ -6983,13 +7003,13 @@ networkPolicy:
 			// The readable arm of the extraEnv scan, distinct from the valueFrom
 			// arm below: only that one is reached by `not .value`.
 			sets: []string{tls, "config.ca_key_provider=openbao",
-				"extraEnv[0].name=OPENVOX_CA_OPENBAO_AUTH_METHOD", "extraEnv[0].value=kubernetes"},
+				"extraEnv[0].name=VX_CADNO_OPENBAO_AUTH_METHOD", "extraEnv[0].value=kubernetes"},
 			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
 		},
 		{
 			name: "a non-Kubernetes auth method through extraEnv does not",
 			sets: []string{tls, "config.ca_key_provider=openbao",
-				"extraEnv[0].name=OPENVOX_CA_OPENBAO_AUTH_METHOD", "extraEnv[0].value=approle"},
+				"extraEnv[0].name=VX_CADNO_OPENBAO_AUTH_METHOD", "extraEnv[0].value=approle"},
 			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: false"},
 		},
 		{
@@ -7050,7 +7070,7 @@ networkPolicy:
 			// unguarded assignment here would withhold the token from a
 			// correctly configured pod.
 			sets: []string{tls, "config.ca_key_provider=openbao", "config.openbao.auth_method=kubernetes",
-				"env.OPENVOX_CA_OPENBAO_AUTH_METHOD="},
+				"env.VX_CADNO_OPENBAO_AUTH_METHOD="},
 			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
 		},
 		{
@@ -7077,7 +7097,7 @@ networkPolicy:
 		{
 			name: "an auth method fed from a Secret mounts the token, since the chart cannot read it",
 			sets: []string{tls, "config.ca_key_provider=openbao",
-				"extraEnv[0].name=OPENVOX_CA_OPENBAO_AUTH_METHOD",
+				"extraEnv[0].name=VX_CADNO_OPENBAO_AUTH_METHOD",
 				"extraEnv[0].valueFrom.secretKeyRef.name=openbao", "extraEnv[0].valueFrom.secretKeyRef.key=method"},
 			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
 		},
@@ -7177,7 +7197,7 @@ config:
 		},
 		{
 			name: "envFrom stops the TLS precondition firing",
-			// envFrom can carry OPENVOX_CA_TLS_CERT/KEY from a Secret the chart
+			// envFrom can carry VX_CADNO_TLS_CERT/KEY from a Secret the chart
 			// never reads, so the guard has to stand down — with no tls block
 			// set, this rendering succeeding *is* the assertion.
 			sets:  []string{"envFrom[0].secretRef.name=openvox-ca-env"},
@@ -7292,7 +7312,7 @@ config:
 			name:  "NOTES warns about several replicas when the backend is out of sight",
 			notes: true,
 			sets: []string{tls, "autoscaling.enabled=true", "autoscaling.maxReplicas=3",
-				"extraEnv[0].name=OPENVOX_CA_STORAGE_BACKEND",
+				"extraEnv[0].name=VX_CADNO_STORAGE_BACKEND",
 				"extraEnv[0].valueFrom.secretKeyRef.name=backend", "extraEnv[0].valueFrom.secretKeyRef.key=kind"},
 			wants: []string{"autoscaling may run up to 3 replicas", "cannot see the backend the server will actually use"},
 		},
@@ -7316,7 +7336,7 @@ config:
 			// stays on one line however the paragraph below it wraps.
 			name:     "NOTES says nothing about replicas on a backend that supports them",
 			notes:    true,
-			sets:     []string{tls, "replicaCount=2", "env.OPENVOX_CA_STORAGE_BACKEND=etcd"},
+			sets:     []string{tls, "replicaCount=2", "env.VX_CADNO_STORAGE_BACKEND=etcd"},
 			wants:    []string{"Storage backend: etcd"},
 			notWants: []string{"WARNING: replicaCount is 2"},
 		},
@@ -7327,7 +7347,7 @@ config:
 			// that its CA lived on an emptyDir.
 			name:     "NOTES reads the backend from the environment when it is set there",
 			notes:    true,
-			sets:     []string{tls, "persistence.enabled=false", "env.OPENVOX_CA_STORAGE_BACKEND=postgres"},
+			sets:     []string{tls, "persistence.enabled=false", "env.VX_CADNO_STORAGE_BACKEND=postgres"},
 			wants:    []string{"Storage backend: postgres"},
 			notWants: []string{"persistence is disabled"},
 		},
@@ -7348,7 +7368,7 @@ config:
 			// The environment outranks the config file, so a filesystem
 			// default overridden there is not a filesystem CA.
 			name:  "several replicas render when the environment names an external backend",
-			sets:  []string{tls, "replicaCount=2", "env.OPENVOX_CA_STORAGE_BACKEND=etcd"},
+			sets:  []string{tls, "replicaCount=2", "env.VX_CADNO_STORAGE_BACKEND=etcd"},
 			wants: []string{"replicas: 2"},
 		},
 		{
@@ -7356,7 +7376,7 @@ config:
 			// must not refuse; the NOTES case above pins the warning instead.
 			name: "several replicas render when the backend comes from a Secret",
 			sets: []string{tls, "replicaCount=2",
-				"extraEnv[0].name=OPENVOX_CA_STORAGE_BACKEND",
+				"extraEnv[0].name=VX_CADNO_STORAGE_BACKEND",
 				"extraEnv[0].valueFrom.secretKeyRef.name=backend", "extraEnv[0].valueFrom.secretKeyRef.key=kind"},
 			wants: []string{"replicas: 2"},
 		},
@@ -7371,22 +7391,22 @@ config:
 			// The server ignores an empty variable, so it defers to the config
 			// file rather than reading as the filesystem default.
 			name:  "several replicas render when an empty env variable leaves the config's backend",
-			sets:  []string{tls, "replicaCount=2", "config.storage_backend=postgres", "env.OPENVOX_CA_STORAGE_BACKEND="},
+			sets:  []string{tls, "replicaCount=2", "config.storage_backend=postgres", "env.VX_CADNO_STORAGE_BACKEND="},
 			wants: []string{"replicas: 2"},
 		},
 		{
 			// An extraEnv entry with neither value nor source is the empty
 			// string to Kubernetes, and so the same as the case above.
 			name:  "several replicas render when a sourceless extraEnv variable leaves the config's backend",
-			sets:  []string{tls, "replicaCount=2", "config.storage_backend=postgres", "extraEnv[0].name=OPENVOX_CA_STORAGE_BACKEND"},
+			sets:  []string{tls, "replicaCount=2", "config.storage_backend=postgres", "extraEnv[0].name=VX_CADNO_STORAGE_BACKEND"},
 			wants: []string{"replicas: 2"},
 		},
 		{
 			// env is rendered before extraEnv and Kubernetes keeps the last
 			// entry of a name, so extraEnv wins.
 			name: "several replicas render when extraEnv overrides an env backend",
-			sets: []string{tls, "replicaCount=2", "env.OPENVOX_CA_STORAGE_BACKEND=sqlite",
-				"extraEnv[0].name=OPENVOX_CA_STORAGE_BACKEND", "extraEnv[0].value=postgres"},
+			sets: []string{tls, "replicaCount=2", "env.VX_CADNO_STORAGE_BACKEND=sqlite",
+				"extraEnv[0].name=VX_CADNO_STORAGE_BACKEND", "extraEnv[0].value=postgres"},
 			wants: []string{"replicas: 2"},
 		},
 		{
@@ -7409,7 +7429,7 @@ config:
 		},
 		{
 			// envFrom is the half of configFullyKnown that configFileKnown
-			// lacks; a Secret named there can carry OPENVOX_CA_STORAGE_BACKEND,
+			// lacks; a Secret named there can carry VX_CADNO_STORAGE_BACKEND,
 			// so the chart cannot judge and must not refuse.
 			name:  "several replicas render when envFrom may carry the backend",
 			sets:  []string{tls, "replicaCount=2", "envFrom[0].secretRef.name=ca-env"},
@@ -7443,7 +7463,7 @@ config:
 			sets: []string{tls, "replicaCount=2",
 				"extraEnv[0].name=BACKEND",
 				"extraEnv[0].valueFrom.secretKeyRef.name=backend", "extraEnv[0].valueFrom.secretKeyRef.key=kind",
-				"extraEnv[1].name=OPENVOX_CA_STORAGE_BACKEND", "extraEnv[1].value=$(BACKEND)"},
+				"extraEnv[1].name=VX_CADNO_STORAGE_BACKEND", "extraEnv[1].value=$(BACKEND)"},
 			wants: []string{"WARNING: replicaCount is 2", "cannot see the backend the server will actually use"},
 		},
 		{
@@ -7451,7 +7471,7 @@ config:
 			// before the reference to it and the kubelet expands it.
 			name:  "NOTES warns when an env backend carries a $(NAME) reference",
 			notes: true,
-			sets:  []string{tls, "replicaCount=2", "env.BACKEND=sqlite", "env.OPENVOX_CA_STORAGE_BACKEND=$(BACKEND)"},
+			sets:  []string{tls, "replicaCount=2", "env.BACKEND=sqlite", "env.VX_CADNO_STORAGE_BACKEND=$(BACKEND)"},
 			wants: []string{"WARNING: replicaCount is 2", "cannot see the backend the server will actually use"},
 		},
 		{
@@ -7647,13 +7667,40 @@ networkPolicy:
 			wantErr: "nothing to scrape",
 		},
 		{
-			// Rendered as release "openvox-ca", so the Service's link variable
-			// is OPENVOX_CA_PORT, which the server reads as its port and
-			// refuses as not a number. The render case of the same name with a
-			// fullnameOverride is its must-fail twin.
-			name:    "service links when the Service would set OPENVOX_CA_PORT",
-			sets:    []string{tls, "enableServiceLinks=true"},
-			wantErr: "OPENVOX_CA_PORT=tcp://",
+			// A values file carried over from beta1: the startup check
+			// refuses the old prefix, so the chart refuses it at install.
+			name:    "a setting under the retired prefix in env",
+			sets:    []string{tls, "env.OPENVOX_CA_STORAGE_BACKEND=postgres"},
+			wantErr: "Rename OPENVOX_CA_STORAGE_BACKEND to VX_CADNO_STORAGE_BACKEND",
+		},
+		{
+			// A valueFrom has no value to read, so it counts as set.
+			name: "a setting under the retired prefix in extraEnv, from a Secret",
+			sets: []string{tls, "extraEnv[0].name=OPENVOX_CA_SQL_DSN",
+				"extraEnv[0].valueFrom.secretKeyRef.name=db", "extraEnv[0].valueFrom.secretKeyRef.key=dsn"},
+			wantErr: "Rename OPENVOX_CA_SQL_DSN to VX_CADNO_SQL_DSN",
+		},
+		{
+			// The port by number, not a service link's URL: the shape the
+			// server refuses, unlike the twin's tcp:// value.
+			name:    "the listen port under the retired prefix",
+			sets:    []string{tls, "env.OPENVOX_CA_PORT=8140"},
+			wantErr: "Rename OPENVOX_CA_PORT to VX_CADNO_PORT",
+		},
+		{
+			name:    "an envFrom prefix the rename retired",
+			sets:    []string{tls, "envFrom[0].configMapRef.name=extra", "envFrom[0].prefix=OPENVOX_CA_"},
+			wantErr: `Use "VX_CADNO_"`,
+		},
+		{
+			// A Service named vx-cadno, so its link variable is
+			// VX_CADNO_PORT, which openvox-ca reads as its port and refuses
+			// as not a number. Its twin, the render case "service links when
+			// the Service would not set VX_CADNO_PORT", differs only in its
+			// fullnameOverride.
+			name:    "service links when the Service would set VX_CADNO_PORT",
+			sets:    []string{tls, "enableServiceLinks=true", "fullnameOverride=vx-cadno"},
+			wantErr: "VX_CADNO_PORT=tcp://",
 		},
 		{
 			// Worse to hand out by accident than the export's, which this
@@ -7720,14 +7767,14 @@ config:
 			// variable to "" and the server discards it. Counting it was the
 			// fail-open mirror of the env defect fixed alongside.
 			name:    "a TLS certificate supplied through extraEnv as an explicit empty value",
-			sets:    []string{"extraEnv[0].name=OPENVOX_CA_TLS_CERT", "extraEnv[0].value=", "extraEnv[1].name=OPENVOX_CA_TLS_KEY", "extraEnv[1].value=/run/tls/tls.key"},
+			sets:    []string{"extraEnv[0].name=VX_CADNO_TLS_CERT", "extraEnv[0].value=", "extraEnv[1].name=VX_CADNO_TLS_KEY", "extraEnv[1].value=/run/tls/tls.key"},
 			wantErr: "refuse to start",
 		},
 		{
 			// Neither value nor valueFrom: Kubernetes still renders the variable
 			// empty, so this is no more a certificate than the case above.
 			name:    "an extraEnv entry naming no source at all",
-			sets:    []string{"extraEnv[0].name=OPENVOX_CA_TLS_CERT", "extraEnv[1].name=OPENVOX_CA_TLS_KEY"},
+			sets:    []string{"extraEnv[0].name=VX_CADNO_TLS_CERT", "extraEnv[1].name=VX_CADNO_TLS_KEY"},
 			wantErr: "refuse to start",
 		},
 		{
@@ -7777,7 +7824,7 @@ config:
 			// The environment outranks the config file in both directions: here
 			// it turns an etcd config back into a single-instance CA.
 			name:    "several replicas when the environment overrides the backend to sqlite",
-			sets:    []string{tls, "replicaCount=2", "config.storage_backend=etcd", "env.OPENVOX_CA_STORAGE_BACKEND=sqlite"},
+			sets:    []string{tls, "replicaCount=2", "config.storage_backend=etcd", "env.VX_CADNO_STORAGE_BACKEND=sqlite"},
 			wantErr: "the sqlite storage backend",
 		},
 		{
@@ -7791,7 +7838,7 @@ config:
 			// The extraEnv literal outranks the config file like env's does.
 			name: "several replicas when an extraEnv value overrides the backend to sqlite",
 			sets: []string{tls, "replicaCount=2", "config.storage_backend=postgres",
-				"extraEnv[0].name=OPENVOX_CA_STORAGE_BACKEND", "extraEnv[0].value=sqlite"},
+				"extraEnv[0].name=VX_CADNO_STORAGE_BACKEND", "extraEnv[0].value=sqlite"},
 			wantErr: "the sqlite storage backend",
 		},
 		{
@@ -7800,10 +7847,10 @@ config:
 			// filesystem default. Taking each non-empty value as it came kept
 			// the earlier postgres and passed two replicas of an emptyDir CA.
 			name: "several replicas when an empty extraEnv duplicate discards an env backend",
-			sets: []string{tls, "replicaCount=2", "env.OPENVOX_CA_STORAGE_BACKEND=postgres"},
+			sets: []string{tls, "replicaCount=2", "env.VX_CADNO_STORAGE_BACKEND=postgres"},
 			valuesYAML: `
 extraEnv:
-  - name: OPENVOX_CA_STORAGE_BACKEND
+  - name: VX_CADNO_STORAGE_BACKEND
     value: ""
 `,
 			wantErr: "the filesystem storage backend",
@@ -7813,9 +7860,9 @@ extraEnv:
 			// the chart can judge the backend again.
 			name: "several replicas when a literal extraEnv entry follows a Secret-fed one",
 			sets: []string{tls, "replicaCount=2",
-				"extraEnv[0].name=OPENVOX_CA_STORAGE_BACKEND",
+				"extraEnv[0].name=VX_CADNO_STORAGE_BACKEND",
 				"extraEnv[0].valueFrom.secretKeyRef.name=backend", "extraEnv[0].valueFrom.secretKeyRef.key=kind",
-				"extraEnv[1].name=OPENVOX_CA_STORAGE_BACKEND", "extraEnv[1].value=sqlite"},
+				"extraEnv[1].name=VX_CADNO_STORAGE_BACKEND", "extraEnv[1].value=sqlite"},
 			wantErr: "the sqlite storage backend",
 		},
 		{
@@ -7878,7 +7925,7 @@ extraEnv:
 			// environment feeds it from a Secret, because the flag wins.
 			name: "several replicas when a backend flag overrides a Secret-fed variable",
 			sets: []string{tls, "replicaCount=2",
-				"extraEnv[0].name=OPENVOX_CA_STORAGE_BACKEND",
+				"extraEnv[0].name=VX_CADNO_STORAGE_BACKEND",
 				"extraEnv[0].valueFrom.secretKeyRef.name=backend", "extraEnv[0].valueFrom.secretKeyRef.key=kind",
 				"extraArgs[0]=--storage-backend=sqlite"},
 			wantErr: "the sqlite storage backend",
@@ -8026,8 +8073,8 @@ config:
 		{
 			// And by the environment, which outranks the config file and which
 			// tlsConfigured already knows how to read.
-			name: "config.serving_cert alongside OPENVOX_CA_TLS_KEY in env",
-			sets: []string{"env.OPENVOX_CA_TLS_KEY=/etc/tls.key"},
+			name: "config.serving_cert alongside VX_CADNO_TLS_KEY in env",
+			sets: []string{"env.VX_CADNO_TLS_KEY=/etc/tls.key"},
 			valuesYAML: `
 config:
   serving_cert:
@@ -8037,13 +8084,13 @@ config:
     store:
       secret: {name: ca-tls}
 `,
-			wantErr: "OPENVOX_CA_TLS_KEY",
+			wantErr: "VX_CADNO_TLS_KEY",
 		},
 		{
 			// Both names in the env arm, because each is an independent route
 			// to the same refusal and the `or` had a case for only one of them.
-			name: "config.serving_cert alongside OPENVOX_CA_TLS_CERT in env",
-			sets: []string{"env.OPENVOX_CA_TLS_CERT=/etc/tls.crt"},
+			name: "config.serving_cert alongside VX_CADNO_TLS_CERT in env",
+			sets: []string{"env.VX_CADNO_TLS_CERT=/etc/tls.crt"},
 			valuesYAML: `
 config:
   serving_cert:
@@ -8053,7 +8100,7 @@ config:
     store:
       secret: {name: ca-tls}
 `,
-			wantErr: "OPENVOX_CA_TLS_CERT",
+			wantErr: "VX_CADNO_TLS_CERT",
 		},
 		{
 			// The trap the chart's own default creates: cadir is the mount, so
@@ -8076,8 +8123,8 @@ config:
 			// The extraEnv arm of the conflict scan, which reads .name/.value
 			// off a list rather than a map and is the most fragile of the four
 			// routes to the same refusal.
-			name: "config.serving_cert alongside OPENVOX_CA_TLS_CERT in extraEnv",
-			sets: []string{"extraEnv[0].name=OPENVOX_CA_TLS_CERT", "extraEnv[0].value=/run/tls/tls.crt"},
+			name: "config.serving_cert alongside VX_CADNO_TLS_CERT in extraEnv",
+			sets: []string{"extraEnv[0].name=VX_CADNO_TLS_CERT", "extraEnv[0].value=/run/tls/tls.crt"},
 			valuesYAML: `
 config:
   serving_cert:
@@ -8094,7 +8141,7 @@ config:
 			// must assume supplies a certificate.
 			name: "config.serving_cert alongside an extraEnv valueFrom for the TLS key",
 			sets: []string{
-				"extraEnv[0].name=OPENVOX_CA_TLS_KEY",
+				"extraEnv[0].name=VX_CADNO_TLS_KEY",
 				"extraEnv[0].valueFrom.secretKeyRef.name=tls",
 				"extraEnv[0].valueFrom.secretKeyRef.key=path",
 			},
@@ -8348,19 +8395,19 @@ config:
 		{
 			name:     "an etcd password in config, which would land in the ConfigMap",
 			sets:     []string{tls, "config.etcd_password=ETCDSECRET"},
-			wantErr:  "config.etcd_password: set OPENVOX_CA_ETCD_PASSWORD instead",
+			wantErr:  "config.etcd_password: set VX_CADNO_ETCD_PASSWORD instead",
 			notWants: []string{"ETCDSECRET"},
 		},
 		{
 			name:     "a Redis password in config, which would land in the ConfigMap",
 			sets:     []string{tls, "config.redis_password=HUNTER2"},
-			wantErr:  "config.redis_password: set OPENVOX_CA_REDIS_PASSWORD instead",
+			wantErr:  "config.redis_password: set VX_CADNO_REDIS_PASSWORD instead",
 			notWants: []string{"HUNTER2"},
 		},
 		{
 			name:     "a Redis Sentinel password in config, which would land in the ConfigMap",
 			sets:     []string{tls, "config.redis_sentinel_password=SENTINELSECRET"},
-			wantErr:  "config.redis_sentinel_password: set OPENVOX_CA_REDIS_SENTINEL_PASSWORD instead",
+			wantErr:  "config.redis_sentinel_password: set VX_CADNO_REDIS_SENTINEL_PASSWORD instead",
 			notWants: []string{"SENTINELSECRET"},
 		},
 		{
@@ -8368,14 +8415,14 @@ config:
 			// Sorted, because the helper ranges over a dict.
 			name:     "two credentials in config, both named in one refusal",
 			sets:     []string{tls, "config.etcd_password=ETCDSECRET", "config.redis_password=HUNTER2"},
-			wantErr:  "config.etcd_password: set OPENVOX_CA_ETCD_PASSWORD instead\n  config.redis_password: set OPENVOX_CA_REDIS_PASSWORD instead",
+			wantErr:  "config.etcd_password: set VX_CADNO_ETCD_PASSWORD instead\n  config.redis_password: set VX_CADNO_REDIS_PASSWORD instead",
 			notWants: []string{"ETCDSECRET", "HUNTER2"},
 		},
 		{
 			name:       "a postgres sql_dsn carrying a password",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'postgres://ca:PGSECRET@db:5432/ca?sslmode=verify-full'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"PGSECRET"},
 		},
 		{
@@ -8389,7 +8436,7 @@ config:
 			name:       "a MySQL sql_dsn carrying a password",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'ca:MYSECRET@tcp(db:3306)/ca'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"MYSECRET"},
 		},
 		{
@@ -8398,7 +8445,7 @@ config:
 			name:       "a MySQL sql_dsn whose password contains a slash",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'ca:MY/SECRET@tcp(db:3306)/ca'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"MY/SECRET"},
 		},
 		{
@@ -8407,7 +8454,7 @@ config:
 			name:       "a MySQL sql_dsn whose password begins with //",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'ca://MYSECRET@tcp(db:3306)/ca'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"MYSECRET"},
 		},
 		{
@@ -8416,7 +8463,7 @@ config:
 			name:       "a sql_dsn carrying a password= parameter",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'postgres://ca@db/ca?password=PGSECRET'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"PGSECRET"},
 		},
 		{
@@ -8425,14 +8472,14 @@ config:
 			name:       "a sql_dsn carrying an sslpassword= parameter",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'postgres://ca@db/ca?sslpassword=KEYSECRET'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"KEYSECRET"},
 		},
 		{
 			name:       "a sql_dsn carrying an upper-case PASSWORD= parameter",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'postgres://ca@db/ca?PASSWORD=PGSECRET'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"PGSECRET"},
 		},
 		{
@@ -8443,7 +8490,7 @@ config:
 			name:       "a postgres sql_dsn whose password contains an unescaped slash",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'postgres://ca:PG/SECRET@db/ca'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"PG/SECRET"},
 		},
 		{
@@ -8452,7 +8499,7 @@ config:
 			name:       "a postgres sql_dsn whose password contains an unescaped question mark",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'postgres://ca:PG?SECRET@db/ca'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"PG?SECRET"},
 		},
 		{
@@ -8460,7 +8507,7 @@ config:
 			name:       "a postgres sql_dsn whose password contains an unescaped hash",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'postgres://ca:PG#SECRET@db/ca'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"PG#SECRET"},
 		},
 		{
@@ -8470,14 +8517,14 @@ config:
 			name:       "a postgresql sql_dsn carrying a password",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'postgresql://ca:PGSECRET@db/ca'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"PGSECRET"},
 		},
 		{
 			name:       "a unix-socket sql_dsn carrying a password",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'unix://ca:PGSECRET@ca/var/run/postgresql/.s.PGSQL.5432'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"PGSECRET"},
 		},
 		{
@@ -8488,7 +8535,7 @@ config:
 			name:       "a working sql_dsn with an @ in a query value after a port, refused by design",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'postgres://ca@db:5432/ca?application_name=a@b'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 		},
 		{
 			// With no database path the last / falls inside the password, so
@@ -8496,7 +8543,7 @@ config:
 			name:       "a pathless postgres sql_dsn whose password contains an unescaped slash",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'postgres://ca:PG/SECRET@db?sslmode=verify-full'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"PG/SECRET"},
 		},
 		{
@@ -8504,7 +8551,7 @@ config:
 			name:       "a pathless postgres sql_dsn whose password contains an unescaped question mark",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'postgres://ca:PG?SECRET@db:5432'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"PG?SECRET"},
 		},
 		{
@@ -8514,7 +8561,7 @@ config:
 			name:       "a pathless MySQL sql_dsn whose password contains a slash",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'ca:MY/SECRET@tcp(db:3306)'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"MY/SECRET"},
 		},
 		{
@@ -8524,7 +8571,7 @@ config:
 			name:       "a postgres sql_dsn with an @ in its user part and a slash in its password",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'postgres://ca@tenant:PG/SECRET@db/ca'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"PG/SECRET"},
 		},
 		{
@@ -8533,7 +8580,7 @@ config:
 			name:       "a pathless MySQL sql_dsn with an @ in its user part and a slash in its password",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'ca@tenant:MY/SECRET@tcp(db:3306)'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"MY/SECRET"},
 		},
 		{
@@ -8543,17 +8590,17 @@ config:
 			name:       "a postgres-looking sql_dsn under a mysql backend, read as MySQL",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  storage_backend: mysql\n  sql_dsn: 'postgres://MYSECRET@tcp(db:3306)/ca'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"MYSECRET"},
 		},
 		{
 			// The SQLite exemption needs the DSN to look like a SQLite path as
 			// well: the backend comes from config, which
-			// OPENVOX_CA_STORAGE_BACKEND outranks, so this password may be live.
+			// VX_CADNO_STORAGE_BACKEND outranks, so this password may be live.
 			name:       "a postgres sql_dsn with a password under a sqlite backend",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  storage_backend: sqlite\n  sql_dsn: 'postgres://ca:PGSECRET@db/ca'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"PGSECRET"},
 		},
 		{
@@ -8563,7 +8610,7 @@ config:
 			name:       "an upper-case FILE: sql_dsn with an @ under a sqlite backend",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  storage_backend: sqlite\n  sql_dsn: 'FILE:ca:SQLSECRET@db/ca'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"SQLSECRET"},
 		},
 		{
@@ -8573,7 +8620,7 @@ config:
 			name:       "a file: sql_dsn with a password under a mysql backend",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  storage_backend: mysql\n  sql_dsn: 'file:SQLSECRET@tcp(db:3306)/ca'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"SQLSECRET"},
 		},
 		{
@@ -8581,7 +8628,7 @@ config:
 			name:       "a file: sql_dsn with an @ and no storage_backend",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'file:SQLSECRET@tcp(db:3306)/ca'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"SQLSECRET"},
 		},
 		{
@@ -8590,7 +8637,7 @@ config:
 			name:       "a keyword/value sql_dsn with spaces around password =",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  sql_dsn: 'host=db user=ca password = PGSECRET'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"PGSECRET"},
 		},
 		{
@@ -8598,7 +8645,7 @@ config:
 			name:       "a SQLite sql_dsn carrying a password= parameter under a sqlite backend",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  storage_backend: sqlite\n  sql_dsn: 'file:/srv/ca.db?password=SQLSECRET'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"SQLSECRET"},
 		},
 		{
@@ -8607,7 +8654,7 @@ config:
 			name:       "a postgres-looking sql_dsn under a padded mysql backend, read as MySQL",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  storage_backend: ' mysql '\n  sql_dsn: 'postgres://MYSECRET@tcp(db:3306)/ca'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"MYSECRET"},
 		},
 		{
@@ -8615,7 +8662,7 @@ config:
 			name:       "a postgres-looking sql_dsn under a MariaDB backend, read as MySQL",
 			sets:       []string{tls},
 			valuesYAML: "config:\n  storage_backend: MariaDB\n  sql_dsn: 'postgres://MYSECRET@tcp(db:3306)/ca'\n",
-			wantErr:    "config.sql_dsn: set OPENVOX_CA_SQL_DSN",
+			wantErr:    "config.sql_dsn: set VX_CADNO_SQL_DSN",
 			notWants:   []string{"MYSECRET"},
 		},
 		{
@@ -8623,7 +8670,7 @@ config:
 			// strings alone would wave through.
 			name:     "a numeric Redis password in config",
 			sets:     []string{tls, "config.redis_password=123456"},
-			wantErr:  "config.redis_password: set OPENVOX_CA_REDIS_PASSWORD instead",
+			wantErr:  "config.redis_password: set VX_CADNO_REDIS_PASSWORD instead",
 			notWants: []string{"123456"},
 		},
 		{
@@ -9509,7 +9556,7 @@ func (Test) BackendsRedisGo() error {
 	// needs cgo, hence the explicit CGO_ENABLED override of the repository's
 	// CGO_ENABLED=0 default.
 	return sh.RunWithV(
-		map[string]string{"OPENVOX_CA_TEST_REDIS_ADDR": addr, "CGO_ENABLED": "1"},
+		map[string]string{"VX_CADNO_TEST_REDIS_ADDR": addr, "CGO_ENABLED": "1"},
 		"go", "test", "-tags", "redis_integration", "-race", "-count=1", "./internal/storage/...",
 	)
 }
@@ -9552,7 +9599,7 @@ func (Test) BackendsPostgres() error {
 
 	fmt.Println("Running PostgreSQL-backend integration tests...")
 	return sh.RunWithV(
-		map[string]string{"OPENVOX_CA_TEST_POSTGRES_DSN": dsn, "CGO_ENABLED": "1"},
+		map[string]string{"VX_CADNO_TEST_POSTGRES_DSN": dsn, "CGO_ENABLED": "1"},
 		"go", "test", "-tags", "postgres_integration", "-race", "-count=1", "./internal/storage/...",
 	)
 }
@@ -9590,7 +9637,7 @@ func (Test) BackendsMySQL() error {
 
 	fmt.Println("Running MySQL-backend integration tests...")
 	return sh.RunWithV(
-		map[string]string{"OPENVOX_CA_TEST_MYSQL_DSN": dsn, "CGO_ENABLED": "1"},
+		map[string]string{"VX_CADNO_TEST_MYSQL_DSN": dsn, "CGO_ENABLED": "1"},
 		"go", "test", "-tags", "mysql_integration", "-race", "-count=1", "./internal/storage/...",
 	)
 }
@@ -9652,10 +9699,10 @@ func (Test) BackendsOpenBao() error {
 	fmt.Println("Running OpenBao-backend integration tests...")
 	return sh.RunWithV(
 		map[string]string{
-			"OPENVOX_CA_TEST_OPENBAO_ADDR":           addr,
-			"OPENVOX_CA_TEST_OPENBAO_ROLE_ID":        roleID,
-			"OPENVOX_CA_TEST_OPENBAO_SECRET_ID_FILE": secretIDFile,
-			"OPENVOX_CA_TEST_OPENBAO_KEY_NAME":       keyName,
+			"VX_CADNO_TEST_OPENBAO_ADDR":           addr,
+			"VX_CADNO_TEST_OPENBAO_ROLE_ID":        roleID,
+			"VX_CADNO_TEST_OPENBAO_SECRET_ID_FILE": secretIDFile,
+			"VX_CADNO_TEST_OPENBAO_KEY_NAME":       keyName,
 		},
 		"go", "test", "-tags", "openbao_integration", "-count=1", "./internal/signer/openbao/...",
 	)

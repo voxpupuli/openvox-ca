@@ -43,7 +43,7 @@ var _ = Describe("the frontend role's start", func() {
 		// touched the store first fails on it, and one that does not gets as
 		// far as the signer, which is stubbed to refuse.
 		clearServerEnv()
-		setEnv("OPENVOX_CA_ROLE", "frontend")
+		setEnv("VX_CADNO_ROLE", "frontend")
 		// The role installs its own default logger; put the suite's back.
 		DeferCleanup(slog.SetDefault, slog.Default())
 		caDir := GinkgoT().TempDir()

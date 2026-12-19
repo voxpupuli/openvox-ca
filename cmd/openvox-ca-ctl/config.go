@@ -21,7 +21,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
+	"github.com/voxpupuli/openvox-ca/internal/ca"
 	"github.com/voxpupuli/openvox-ca/internal/config"
 )
 
@@ -38,10 +40,34 @@ type ctlConfig struct {
 	Insecure   bool   `yaml:"insecure"`
 }
 
+// retiredCtlEnv refuses the variables openvox-ca-ctl read under the prefixes
+// v1.0.0-beta2 retired: its own, and the one server variable it reads too, the
+// CA key passphrase that import and migrate take by default. The server's
+// other old variables are the server's to refuse.
+func retiredCtlEnv(environ []string) error {
+	oldPassphrase := config.RetiredServerEnvPrefix + strings.TrimPrefix(ca.DefaultPassphraseEnvVar, "VX_CADNO_")
+	var passphrase []string
+	for _, kv := range environ {
+		if strings.HasPrefix(kv, oldPassphrase+"=") {
+			passphrase = append(passphrase, kv)
+		}
+	}
+	return errors.Join(
+		config.RetiredEnv(environ, config.RetiredCtlEnvPrefix, "VX_CADNO_CTL_"),
+		config.RetiredEnv(passphrase, config.RetiredServerEnvPrefix, "VX_CADNO_"),
+	)
+}
+
 // loadCtlConfig applies built-in defaults, optionally loads a YAML config
 // file, then overlays environment variables. configFile may be "" to skip file
 // loading.
 func loadCtlConfig(configFile string) (*ctlConfig, error) {
+	// Before the file, so that a retired OPENVOX_CA_CTL_CONFIG is reported
+	// for what it is rather than as whatever the default path then does.
+	if err := retiredCtlEnv(os.Environ()); err != nil {
+		return nil, err
+	}
+
 	cfg := &ctlConfig{
 		ServerURL: "https://localhost:8140",
 	}
@@ -64,24 +90,24 @@ func loadCtlConfig(configFile string) (*ctlConfig, error) {
 	return cfg, nil
 }
 
-// applyCtlEnv overlays OPENVOX_CA_CTL_* environment variables onto cfg. A
+// applyCtlEnv overlays VX_CADNO_CTL_* environment variables onto cfg. A
 // boolean variable whose value does not parse is an error naming it.
 func applyCtlEnv(cfg *ctlConfig) error {
-	if v := os.Getenv("OPENVOX_CA_CTL_SERVER_URL"); v != "" {
+	if v := os.Getenv("VX_CADNO_CTL_SERVER_URL"); v != "" {
 		cfg.ServerURL = v
 	}
-	if v := os.Getenv("OPENVOX_CA_CTL_CA_CERT"); v != "" {
+	if v := os.Getenv("VX_CADNO_CTL_CA_CERT"); v != "" {
 		cfg.CACert = v
 	}
-	if v := os.Getenv("OPENVOX_CA_CTL_CLIENT_CERT"); v != "" {
+	if v := os.Getenv("VX_CADNO_CTL_CLIENT_CERT"); v != "" {
 		cfg.ClientCert = v
 	}
-	if v := os.Getenv("OPENVOX_CA_CTL_CLIENT_KEY"); v != "" {
+	if v := os.Getenv("VX_CADNO_CTL_CLIENT_KEY"); v != "" {
 		cfg.ClientKey = v
 	}
 	return errors.Join(
-		config.EnvBool("OPENVOX_CA_CTL_VERBOSE", &cfg.Verbose),
-		config.EnvBool("OPENVOX_CA_CTL_INSECURE", &cfg.Insecure),
+		config.EnvBool("VX_CADNO_CTL_VERBOSE", &cfg.Verbose),
+		config.EnvBool("VX_CADNO_CTL_INSECURE", &cfg.Insecure),
 	)
 }
 
@@ -89,7 +115,7 @@ func applyCtlEnv(cfg *ctlConfig) error {
 var resolveConfigFile = config.ResolveConfigFile
 
 // defaultCtlConfigFile is the file openvox-ca-ctl reads when neither --config
-// nor OPENVOX_CA_CTL_CONFIG names one. It sits beside the server's own
+// nor VX_CADNO_CTL_CONFIG names one. It sits beside the server's own
 // config.yaml; mage test:magefile checks that it does, and that it is spelt
 // out only here.
 const defaultCtlConfigFile = "/etc/openvox-ca/ctl.yaml"

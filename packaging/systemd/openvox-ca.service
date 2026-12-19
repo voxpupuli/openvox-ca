@@ -37,7 +37,7 @@ NotifyAccess=all
 ExecReload=/bin/kill -HUP $MAINPID
 
 # No --config: the binary already auto-detects /etc/openvox-ca/config.yaml when
-# it exists, and pinning the path here would make OPENVOX_CA_CONFIG inert and
+# it exists, and pinning the path here would make VX_CADNO_CONFIG inert and
 # turn an env-only deployment (no YAML on disk) into a start failure.
 ExecStart=@BINDIR@/openvox-ca
 
@@ -102,7 +102,7 @@ RestartSec=5s
 TimeoutStartSec=900s
 
 # Values provisioning recorded on EL: the certificate name and the admin
-# allow-list (OPENVOX_CA_PUPPET_SERVER), which outranks puppet_server in
+# allow-list (VX_CADNO_PUPPET_SERVER), which outranks puppet_server in
 # /etc/openvox-ca/config.yaml -- and, because systemd lets EnvironmentFile=
 # outrank Environment=, the same variable set with Environment= in any drop-in
 # (a drop-in's own EnvironmentFile= is read after this one and wins). Written

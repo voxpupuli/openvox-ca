@@ -16,14 +16,14 @@ set -eu
 # systemd. Duplicated rather than sourced, deliberately -- see the comment on
 # this line in packaging/scripts/postinstall for why a maintainer script must
 # be self-contained.
-SYSTEMD_RUNTIME="${OPENVOX_CA_SYSTEMD_RUNTIME:-/run/systemd/system}"
+SYSTEMD_RUNTIME="${VX_CADNO_SYSTEMD_RUNTIME:-/run/systemd/system}"
 
 # The deb's purge, overridable for the same reason: a spec supplies a stand-in
 # for debconf and a scratch ssl tree. Nothing in the packages sets these.
-CONFMODULE="${OPENVOX_CA_CONFMODULE:-/usr/share/debconf/confmodule}"
-SSLDIR="${OPENVOX_CA_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
-DEFAULT_FILE="${OPENVOX_CA_DEFAULT_FILE:-/etc/default/openvox-ca}"
-ETCDIR="${OPENVOX_CA_ETCDIR:-/etc/openvox-ca}"
+CONFMODULE="${VX_CADNO_CONFMODULE:-/usr/share/debconf/confmodule}"
+SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
+DEFAULT_FILE="${VX_CADNO_DEFAULT_FILE:-/etc/default/openvox-ca}"
+ETCDIR="${VX_CADNO_ETCDIR:-/etc/openvox-ca}"
 
 # Loaded before anything with an effect: the confmodule re-executes this script
 # under debconf's frontend. Only on a deb purge, and only while debconf is

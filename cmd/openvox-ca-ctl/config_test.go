@@ -20,19 +20,22 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	"github.com/voxpupuli/openvox-ca/internal/config"
 )
 
 // ctlEnvVars is the full list of env vars read by applyCtlEnv.
 var ctlEnvVars = []string{
-	"OPENVOX_CA_CTL_SERVER_URL",
-	"OPENVOX_CA_CTL_CA_CERT",
-	"OPENVOX_CA_CTL_CLIENT_CERT",
-	"OPENVOX_CA_CTL_CLIENT_KEY",
-	"OPENVOX_CA_CTL_VERBOSE",
-	"OPENVOX_CA_CTL_INSECURE",
+	"VX_CADNO_CTL_SERVER_URL",
+	"VX_CADNO_CTL_CA_CERT",
+	"VX_CADNO_CTL_CLIENT_CERT",
+	"VX_CADNO_CTL_CLIENT_KEY",
+	"VX_CADNO_CTL_VERBOSE",
+	"VX_CADNO_CTL_INSECURE",
 }
 
 // setCtlEnv saves the current value of key, sets it to val, and registers a
@@ -49,11 +52,19 @@ func setCtlEnv(key, val string) {
 	})
 }
 
-// clearCtlEnv unsets all OPENVOX_CA_CTL_* vars and restores them after the spec.
+// clearCtlEnv unsets all VX_CADNO_CTL_* vars, and any under the old prefixes
+// (OPENVOX_CA_CTL_* and the server's OPENVOX_CA_*, whose passphrase variable
+// the CLI refuses) that a developer's shell still exports, and restores them
+// after the spec.
 func clearCtlEnv() {
 	for _, key := range ctlEnvVars {
 		// Empty string is treated as unset by applyCtlEnv; restored via DeferCleanup.
 		setCtlEnv(key, "")
+	}
+	for _, entry := range os.Environ() {
+		if key, _, _ := strings.Cut(entry, "="); strings.HasPrefix(key, config.RetiredServerEnvPrefix) {
+			setCtlEnv(key, "")
+		}
 	}
 }
 
@@ -71,7 +82,7 @@ func writeTempCtlConfig(content string) string {
 // falling back to https://localhost:8140. ENOTDIR, so it runs under root too.
 var _ = Describe("a default ctl config path that cannot be reached", func() {
 	It("is refused by the loader, naming the path", func() {
-		const envKey = "OPENVOX_CA_CTL_CONFIG_TEST_UNREACHABLE"
+		const envKey = "VX_CADNO_CTL_CONFIG_TEST_UNREACHABLE"
 		setCtlEnv(envKey, "")
 		notADir := filepath.Join(GinkgoT().TempDir(), "openvox-ca")
 		Expect(os.WriteFile(notADir, []byte("not a directory\n"), 0o600)).To(Succeed())
@@ -87,7 +98,7 @@ var _ = Describe("a default ctl config path that cannot be reached", func() {
 // --- resolveConfigFile ---
 
 var _ = Describe("resolveConfigFile", func() {
-	const envKey = "OPENVOX_CA_CTL_CONFIG_TEST_RESOLVE"
+	const envKey = "VX_CADNO_CTL_CONFIG_TEST_RESOLVE"
 
 	var (
 		dir      string
@@ -217,7 +228,7 @@ verbose: true
 
 		It("prefers the env value over the file value", func() {
 			cfgFile := writeTempCtlConfig("server_url: https://from-file:8140\n")
-			setCtlEnv("OPENVOX_CA_CTL_SERVER_URL", "https://from-env:9999")
+			setCtlEnv("VX_CADNO_CTL_SERVER_URL", "https://from-env:9999")
 
 			cfg, err := loadCtlConfig(cfgFile)
 			Expect(err).NotTo(HaveOccurred(), "unexpected error")
@@ -263,28 +274,28 @@ var _ = Describe("applyCtlEnv", func() {
 			Expect(check(cfg)).To(BeTrue(),
 				"%s not applied from %s=%s", desc, envKey, envVal)
 		},
-		Entry("SERVER_URL", "OPENVOX_CA_CTL_SERVER_URL", "https://myhost:8140",
+		Entry("SERVER_URL", "VX_CADNO_CTL_SERVER_URL", "https://myhost:8140",
 			func(c *ctlConfig) bool { return c.ServerURL == "https://myhost:8140" },
 			"ServerURL"),
-		Entry("CA_CERT", "OPENVOX_CA_CTL_CA_CERT", "/etc/ssl/ca.pem",
+		Entry("CA_CERT", "VX_CADNO_CTL_CA_CERT", "/etc/ssl/ca.pem",
 			func(c *ctlConfig) bool { return c.CACert == "/etc/ssl/ca.pem" },
 			"CACert"),
-		Entry("CLIENT_CERT", "OPENVOX_CA_CTL_CLIENT_CERT", "/etc/ssl/cert.pem",
+		Entry("CLIENT_CERT", "VX_CADNO_CTL_CLIENT_CERT", "/etc/ssl/cert.pem",
 			func(c *ctlConfig) bool { return c.ClientCert == "/etc/ssl/cert.pem" },
 			"ClientCert"),
-		Entry("CLIENT_KEY", "OPENVOX_CA_CTL_CLIENT_KEY", "/etc/ssl/key.pem",
+		Entry("CLIENT_KEY", "VX_CADNO_CTL_CLIENT_KEY", "/etc/ssl/key.pem",
 			func(c *ctlConfig) bool { return c.ClientKey == "/etc/ssl/key.pem" },
 			"ClientKey"),
-		Entry("VERBOSE_true", "OPENVOX_CA_CTL_VERBOSE", "true",
+		Entry("VERBOSE_true", "VX_CADNO_CTL_VERBOSE", "true",
 			func(c *ctlConfig) bool { return c.Verbose },
 			"Verbose=true"),
-		Entry("VERBOSE_1", "OPENVOX_CA_CTL_VERBOSE", "1",
+		Entry("VERBOSE_1", "VX_CADNO_CTL_VERBOSE", "1",
 			func(c *ctlConfig) bool { return c.Verbose },
 			"Verbose=1"),
-		Entry("INSECURE_true", "OPENVOX_CA_CTL_INSECURE", "true",
+		Entry("INSECURE_true", "VX_CADNO_CTL_INSECURE", "true",
 			func(c *ctlConfig) bool { return c.Insecure },
 			"Insecure=true"),
-		Entry("INSECURE_1", "OPENVOX_CA_CTL_INSECURE", "1",
+		Entry("INSECURE_1", "VX_CADNO_CTL_INSECURE", "1",
 			func(c *ctlConfig) bool { return c.Insecure },
 			"Insecure=1"),
 	)
@@ -293,18 +304,18 @@ var _ = Describe("applyCtlEnv", func() {
 	// variable, rather than dropped (#436).
 	It("refuses a malformed VERBOSE value, naming the variable", func() {
 		clearCtlEnv()
-		setCtlEnv("OPENVOX_CA_CTL_VERBOSE", "maybe")
+		setCtlEnv("VX_CADNO_CTL_VERBOSE", "maybe")
 
 		Expect(applyCtlEnv(&ctlConfig{})).To(MatchError(And(
-			ContainSubstring("OPENVOX_CA_CTL_VERBOSE"),
+			ContainSubstring("VX_CADNO_CTL_VERBOSE"),
 			ContainSubstring(`"maybe"`),
 			ContainSubstring("not a boolean"))))
 	})
 
-	// OPENVOX_CA_CTL_INSECURE=false does not set Insecure.
+	// VX_CADNO_CTL_INSECURE=false does not set Insecure.
 	It("does not set Insecure when env is 'false'", func() {
 		clearCtlEnv()
-		setCtlEnv("OPENVOX_CA_CTL_INSECURE", "false")
+		setCtlEnv("VX_CADNO_CTL_INSECURE", "false")
 
 		cfg := &ctlConfig{}
 		Expect(applyCtlEnv(cfg)).To(Succeed())
@@ -319,11 +330,11 @@ var _ = Describe("applyCtlEnv", func() {
 	It("refuses a malformed INSECURE value rather than keeping the file's", func() {
 		clearCtlEnv()
 		cfgFile := writeTempCtlConfig("insecure: true\n")
-		setCtlEnv("OPENVOX_CA_CTL_INSECURE", "off")
+		setCtlEnv("VX_CADNO_CTL_INSECURE", "off")
 
 		cfg, err := loadCtlConfig(cfgFile)
 		Expect(err).To(MatchError(And(
-			ContainSubstring("OPENVOX_CA_CTL_INSECURE"),
+			ContainSubstring("VX_CADNO_CTL_INSECURE"),
 			ContainSubstring(`"off"`),
 			ContainSubstring("set it to true or false"))))
 		Expect(cfg).To(BeNil())

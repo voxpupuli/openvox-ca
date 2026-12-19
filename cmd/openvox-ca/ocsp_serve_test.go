@@ -45,7 +45,7 @@ var _ = Describe("the serve command's /ocsp", func() {
 	var caDir, logPath string
 
 	BeforeEach(func() {
-		// Ambient OPENVOX_CA_* would outrank the fixture config.
+		// Ambient VX_CADNO_* would outrank the fixture config.
 		clearServerEnv()
 		caDir = GinkgoT().TempDir()
 		logPath = filepath.Join(GinkgoT().TempDir(), "server.log")

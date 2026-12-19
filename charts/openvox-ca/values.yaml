@@ -490,10 +490,10 @@ extraArgs: []
 # Extra environment variables. Map form for literals, list form for anything
 # needing valueFrom.
 env: {}
-# OPENVOX_CA_HOSTNAME: ca.example.com
+# VX_CADNO_HOSTNAME: ca.example.com
 
 extraEnv: []
-# Simplest is the whole DSN in a Secret, with OPENVOX_CA_SQL_DSN given a
+# Simplest is the whole DSN in a Secret, with VX_CADNO_SQL_DSN given a
 # valueFrom.secretKeyRef of its own. Spliced in as below, $(POSTGRES_PASSWORD)
 # is substituted verbatim, so for a URL DSN the Secret must hold the password
 # percent-encoded: every character other than a letter, a digit or -._~
@@ -502,14 +502,14 @@ extraEnv: []
 #     secretKeyRef:
 #       name: openvox-ca-db
 #       key: password
-# - name: OPENVOX_CA_SQL_DSN
+# - name: VX_CADNO_SQL_DSN
 #   value: postgres://openvox-ca:$(POSTGRES_PASSWORD)@db-rw:5432/openvox-ca?sslmode=verify-full&sslrootcert=/run/secrets/openvox-ca-db-ca/ca.crt
 # (mount the database's CA there with extraVolumes; see docs/helm-chart.md)
 
 envFrom: []
 # - configMapRef:
 #     name: openvox-ca-extra
-#   prefix: OPENVOX_CA_
+#   prefix: VX_CADNO_
 
 # 128Mi is a hard cap, and the server's footprint grows with the size of the
 # fleet: it holds a serial index and a cache of pre-signed OCSP responses, one
@@ -697,7 +697,7 @@ dnsConfig: {}
 hostAliases: []
 
 # Keep false. Service links set a variable per Service in the namespace, and a
-# Service named openvox-ca sets OPENVOX_CA_PORT=tcp://..., which the server
+# Service named vx-cadno sets VX_CADNO_PORT=tcp://..., which the server
 # reads as its listen port and refuses as not a number. The chart refuses
 # true when its own Service has that name; one elsewhere in the namespace it
 # cannot see.
@@ -708,7 +708,7 @@ enableServiceLinks: false
 # `config.kubernetes_export.targets`), a managed certificate in a Secret (from
 # `config.managed_certs` or `config.serving_cert` with a `store.secret`; a file
 # store needs nothing), or OpenBao Kubernetes auth (from
-# `config.openbao.auth_method`, OPENVOX_CA_OPENBAO_AUTH_METHOD in `env` or
+# `config.openbao.auth_method`, VX_CADNO_OPENBAO_AUTH_METHOD in `env` or
 # `extraEnv`, or `--openbao-auth-method` in `extraArgs`) — and also whenever the
 # chart cannot see the whole configuration, because `existingConfigMap`, `args`,
 # `envFrom` and a `--config` in `extraArgs` can each carry those settings
@@ -733,7 +733,7 @@ extraVolumeMounts: []
 # With config.sql_dsn_file: /run/secrets/openvox-ca-db/dsn, the server reads the
 # whole SQL DSN from that Secret key, keeping the password out of the
 # environment as well as the arguments — an alternative to the
-# OPENVOX_CA_SQL_DSN example under extraEnv.
+# VX_CADNO_SQL_DSN example under extraEnv.
 
 serviceAccount:
   create: true
@@ -795,7 +795,7 @@ service:
 #
 # If you deliberately terminate TLS at the ingress, set
 # config.no_tls_required: true and remove every TLS source (tls.existingSecret,
-# config.tls_cert/tls_key, config.serving_cert, OPENVOX_CA_TLS_CERT/_KEY):
+# config.tls_cert/tls_key, config.serving_cert, VX_CADNO_TLS_CERT/_KEY):
 # while any of them is set the listener keeps serving HTTPS and the server only
 # warns. Understand that the pod then serves plain HTTP with no client
 # authentication: the admin API answers anything that reaches the pod's port,

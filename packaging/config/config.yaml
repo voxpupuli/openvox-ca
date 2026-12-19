@@ -1,6 +1,6 @@
 # Configuration for a packaged openvox-ca, installed as
 # /etc/openvox-ca/config.yaml -- the path the server auto-detects, which is why
-# the unit passes no --config and OPENVOX_CA_CONFIG still works in a drop-in.
+# the unit passes no --config and VX_CADNO_CONFIG still works in a drop-in.
 #
 # Yours to edit. Both packages mark it as a configuration file, so neither
 # `apt upgrade` nor `dnf update` will overwrite your changes; an upgrade whose
@@ -62,8 +62,8 @@ cadir: /etc/puppetlabs/puppet/ssl/ca
 # warning and the unresolved-certname marker both say so.
 #
 # On EL, if /etc/sysconfig/openvox-ca exists (on Debian, /etc/default/openvox-ca:
-# use dpkg-reconfigure openvox-ca for the name), set OPENVOX_CA_CERTNAME and
-# OPENVOX_CA_PUPPET_SERVER in it to the new name first: that file outranks
+# use dpkg-reconfigure openvox-ca for the name), set VX_CADNO_CERTNAME and
+# VX_CADNO_PUPPET_SERVER in it to the new name first: that file outranks
 # puppet.conf and this one, and provisioning never rewrites it, so otherwise the
 # oneshot re-mints under the name it recorded and the new certificate is not an
 # admin. (Deleting those lines also fixes the name, but then the certificate is
@@ -88,7 +88,7 @@ tls_key: /etc/puppetlabs/puppet/ssl/private_keys/openvox-ca-server.pem
 # on this file rather than each declaring it, so there is one number to change.
 #
 # It is set HERE, in a configuration file, rather than as `--port` in the unit
-# or OPENVOX_CA_PORT in the environment, and that is not a stylistic choice.
+# or VX_CADNO_PORT in the environment, and that is not a stylistic choice.
 # The server resolves the port as config file, then environment, then flag
 # (cmd/openvox-ca/config.go applyServerEnv, then the Changed("port") override
 # in main.go), so a value in the unit or the environment would beat this file
@@ -100,7 +100,7 @@ port: 8141
 # the API. NOT set here.
 #
 # On EL, first-boot provisioning writes /etc/sysconfig/openvox-ca once, setting
-# OPENVOX_CA_PUPPET_SERVER to the name it provisioned this host under, so this
+# VX_CADNO_PUPPET_SERVER to the name it provisioned this host under, so this
 # host's own certificate is an openvox-ca admin -- unless this file already sets
 # puppet_server or puppet_server_file by then, in which case it leaves that
 # line out. So a list set here before the first start is the one that applies.

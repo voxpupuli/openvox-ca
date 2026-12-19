@@ -34,7 +34,7 @@ import (
 // unbounded signing to everyone who never set the key, which is the exposure
 // this bound exists to close.
 var _ = Describe("CA signing-concurrency resolution", func() {
-	// Each layer alone: an ambient OPENVOX_CA_* variable would overlay the
+	// Each layer alone: an ambient VX_CADNO_* variable would overlay the
 	// file, and a malformed one now refuses the load outright.
 	BeforeEach(func() { clearServerEnv() })
 
@@ -97,12 +97,12 @@ var _ = Describe("CA signing-concurrency resolution", func() {
 	})
 
 	Describe("environment layer", func() {
-		It("overlays OPENVOX_CA_SIGNING_CONCURRENCY over the file", func() {
+		It("overlays VX_CADNO_SIGNING_CONCURRENCY over the file", func() {
 			dir := GinkgoT().TempDir()
 			path := filepath.Join(dir, "openvox-ca.yaml")
 			Expect(os.WriteFile(path, []byte("ca_signing_concurrency: 6\n"), 0o600)).To(Succeed())
 
-			GinkgoT().Setenv("OPENVOX_CA_SIGNING_CONCURRENCY", "3")
+			GinkgoT().Setenv("VX_CADNO_SIGNING_CONCURRENCY", "3")
 			cfg, err := loadServerConfig(path)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg.CASigningConcurrency).To(Equal(3))

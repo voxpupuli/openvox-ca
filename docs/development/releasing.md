@@ -55,7 +55,7 @@ rule wins.
    to standard output and its message to standard error, so `> cert.pem` yields
    a usable file.
 3. **Configuration.** Every key in `config.yaml` and `ctl.yaml`, every
-   `OPENVOX_CA_*` and `OPENVOX_CA_CTL_*` environment variable, the meaning of
+   `VX_CADNO_*` and `VX_CADNO_CTL_*` environment variable, the meaning of
    each value, where the files are read from by default
    (`/etc/openvox-ca/config.yaml` and `/etc/openvox-ca/ctl.yaml`), and the
    values the shipped configuration files set: the packages' port 8141 and
@@ -656,7 +656,7 @@ process end to end — version-bump PR, merge, green CI, tag:
 
 ```console
 $ git push <fork-remote> main            # fork main must match what you'll tag
-$ OPENVOX_CA_RELEASE_REMOTE=<fork-remote> mage release:prepare 0.9.0-test1
+$ VX_CADNO_RELEASE_REMOTE=<fork-remote> mage release:prepare 0.9.0-test1
 # merge the PR it opens on the fork, wait for CI on the fork's main to go
 # green (the verify gate checks for passing "CI success" and "Container
 # images success" runs), then:

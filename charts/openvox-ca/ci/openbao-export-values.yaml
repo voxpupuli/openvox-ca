@@ -52,7 +52,7 @@ config:
   leaf_key_size: 256
 
 extraEnv:
-  - name: OPENVOX_CA_SQL_DSN
+  - name: VX_CADNO_SQL_DSN
     valueFrom:
       secretKeyRef:
         name: openvox-ca-db

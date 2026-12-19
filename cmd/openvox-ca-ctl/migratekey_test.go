@@ -180,13 +180,13 @@ var _ = Describe("migrate command CA key encryption", func() {
 	// The two ends are told apart only by their files: the server's
 	// environment overrides would apply to both. One spec per variable, each
 	// with a fixture where honouring that variable alone changes the outcome.
-	It("ignores OPENVOX_CA_KEY_PASSPHRASE_FILE", func() {
+	It("ignores VX_CADNO_KEY_PASSPHRASE_FILE", func() {
 		seedSource(true)
 		writeFile(srcCfg, "storage_backend: filesystem\ncadir: "+srcDir+
 			"\nca_key_passphrase_file: "+ppA+"\n")
 		writeFile(dstCfg, "storage_backend: filesystem\ncadir: "+dstDir+
 			"\nca_key_passphrase_file: "+ppA+"\n")
-		GinkgoT().Setenv("OPENVOX_CA_KEY_PASSPHRASE_FILE", ppB)
+		GinkgoT().Setenv("VX_CADNO_KEY_PASSPHRASE_FILE", ppB)
 
 		out, err := migrate()
 
@@ -197,11 +197,11 @@ var _ = Describe("migrate command CA key encryption", func() {
 		Expect(destStarts(ppAConfig)).To(Succeed())
 	})
 
-	It("ignores OPENVOX_CA_ENCRYPT_CA_KEY", func() {
+	It("ignores VX_CADNO_ENCRYPT_CA_KEY", func() {
 		seedSource(false)
 		fsConfig(srcCfg, srcDir)
 		fsConfig(dstCfg, dstDir)
-		GinkgoT().Setenv("OPENVOX_CA_ENCRYPT_CA_KEY", "true")
+		GinkgoT().Setenv("VX_CADNO_ENCRYPT_CA_KEY", "true")
 		GinkgoT().Setenv(ca.DefaultPassphraseEnvVar, "passphrase-from-env")
 
 		out, err := migrate()

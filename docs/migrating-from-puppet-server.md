@@ -436,7 +436,7 @@ directory afterwards; it holds a copy of the CA key.
 Under `encrypt_ca_key` the key stays encrypted all the way round, and every leg
 needs the passphrase: give `scratch.yaml` and `backup.yaml` the same
 `ca_key_passphrase_file` as `live.yaml`, and pass it to `import` as
-`--ca-key-passphrase-file` (or set `OPENVOX_CA_KEY_PASSPHRASE` for all four
+`--ca-key-passphrase-file` (or set `VX_CADNO_KEY_PASSPHRASE` for all four
 commands). `migrate` refuses an end that has none rather than write the key
 decrypted.
 
@@ -451,7 +451,7 @@ openvox-ca-ctl migrate --source-config live.yaml --dest-config scratch.yaml
 # --cert-bundle and --private-key are the copies the first leg just wrote there.
 # Under encrypt_ca_key the copied key is encrypted: add
 # --ca-key-passphrase-file <the file live.yaml names>, unless
-# OPENVOX_CA_KEY_PASSPHRASE is set.
+# VX_CADNO_KEY_PASSPHRASE is set.
 openvox-ca-ctl import --cadir "$SCRATCH" \
   --cert-bundle "$SCRATCH/ca_crt.pem" \
   --private-key "$SCRATCH/ca_key.pem" \
@@ -482,7 +482,7 @@ nothing reconciles what two processes would each hold in memory (see
 
 > **Re-import rewrites the CA key.** `import` writes the key it is given. Under
 > `encrypt_ca_key`, give it the stored `ENCRYPTED PRIVATE KEY` block and the
-> passphrase (`--ca-key-passphrase-file`, or `OPENVOX_CA_KEY_PASSPHRASE`): it
+> passphrase (`--ca-key-passphrase-file`, or `VX_CADNO_KEY_PASSPHRASE`): it
 > decrypts the key to check it against the certificate and writes it back
 > encrypted. A plaintext key over the encrypted one is refused unless you pass
 > `--encrypt-ca-key`, which encrypts it, or `--allow-plaintext-ca-key`, which

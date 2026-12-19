@@ -123,7 +123,7 @@ const (
 )
 
 // processRole names the role this server process is running as, from the
-// OPENVOX_CA_ROLE the launcher handed it and --single-process. envRole has
+// VX_CADNO_ROLE the launcher handed it and --single-process. envRole has
 // already been checked against the three values the dispatch accepts; an
 // unset one is the process the operator started, which is the launcher unless
 // it was told to do everything itself.
@@ -183,7 +183,7 @@ func setupLogger(cfg *serverConfig, role string) (*os.File, error) {
 //
 // Nothing else makes that reachable. The child is this same binary re-executed
 // with os.Args, and under `go test` os.Args are the *test* binary's arguments,
-// so a real fork re-runs the whole suite inside itself -- with OPENVOX_CA_DAEMON
+// so a real fork re-runs the whole suite inside itself -- with VX_CADNO_DAEMON
 // set, which is the one thing that would stop it forking again. The pre-fork
 // sequence is where every refusal an operator can actually see is decided, so
 // leaving it uncoverable was the worse trade.
@@ -482,7 +482,7 @@ func buildBackendSpec(cfg *serverConfig, absCADir string) (storage.BackendSpec, 
 	var bse *config.BackendSettingsError
 	if errors.As(err, &bse) {
 		named := *bse
-		named.EnvPrefix = "OPENVOX_CA_" // applyServerEnv's prefix for every one of them
+		named.EnvPrefix = "VX_CADNO_" // applyServerEnv's prefix for every one of them
 		return spec, &named
 	}
 	return spec, err
@@ -1189,7 +1189,7 @@ func newRootCmd() *cobra.Command {
 			applyOpenBaoFlagOverrides(cmd, cfg, &obFlags)
 			// --- Validation ---
 			if cfg.CADir == "" {
-				return fmt.Errorf("--cadir is required (or set OPENVOX_CA_CADIR / cadir in config file)")
+				return fmt.Errorf("--cadir is required (or set VX_CADNO_CADIR / cadir in config file)")
 			}
 			if err := cfg.CAKeyProviderConfig.Validate(); err != nil {
 				return err
@@ -1218,8 +1218,8 @@ func newRootCmd() *cobra.Command {
 
 			// Daemonise only when explicitly requested AND we aren't already the daemon child.
 			// Note: --daemon is intentionally excluded from config file / env var support
-			// because OPENVOX_CA_DAEMON is used internally as the fork signal.
-			if daemon && os.Getenv("OPENVOX_CA_DAEMON") != "1" {
+			// because VX_CADNO_DAEMON is used internally as the fork signal.
+			if daemon && os.Getenv("VX_CADNO_DAEMON") != "1" {
 				// The child's stderr is discarded below, so this is the only
 				// place the operator's terminal can see the warning. The child
 				// repeats it into the log it configures.
@@ -1284,7 +1284,7 @@ func newRootCmd() *cobra.Command {
 					return fmt.Errorf("failed to determine executable: %w", err)
 				}
 				c := exec.Command(exe, os.Args[1:]...) //nolint:gosec // G204: re-execs this same binary (os.Executable) with the operator's own os.Args to daemonize
-				c.Env = append(daemonEnv(os.Environ()), "OPENVOX_CA_DAEMON=1")
+				c.Env = append(daemonEnv(os.Environ()), "VX_CADNO_DAEMON=1")
 				c.Stdin = nil
 				c.Stdout = nil
 				c.Stderr = nil
@@ -1296,7 +1296,7 @@ func newRootCmd() *cobra.Command {
 			}
 
 			// --- Role dispatch (key isolation) ---
-			role := os.Getenv("OPENVOX_CA_ROLE")
+			role := os.Getenv("VX_CADNO_ROLE")
 
 			// SECURITY: an unrecognised role must not fall through. Without this,
 			// a typo -- a stale Environment= line, "fronted", "Frontend" -- skips
@@ -1311,7 +1311,7 @@ func newRootCmd() *cobra.Command {
 			switch role {
 			case "", "signer", "frontend":
 			default:
-				return fmt.Errorf("unrecognised OPENVOX_CA_ROLE %q: expected \"signer\", \"frontend\", or unset", role)
+				return fmt.Errorf("unrecognised VX_CADNO_ROLE %q: expected \"signer\", \"frontend\", or unset", role)
 			}
 
 			// --- One running instance, unless the backend can coordinate more ---
@@ -1324,7 +1324,7 @@ func newRootCmd() *cobra.Command {
 			//
 			// Taken here, before the role dispatch below, because the unit of
 			// exclusion is the *instance* and not the process. With
-			// OPENVOX_CA_ROLE unset this is either the launcher, which forks a
+			// VX_CADNO_ROLE unset this is either the launcher, which forks a
 			// signer and a frontend that each open the store for themselves, or
 			// the single-process server. Both are one instance. Taking it any
 			// deeper -- in resolveRuntime, the obvious shared place -- would put
@@ -1957,7 +1957,7 @@ func newRootCmd() *cobra.Command {
 
 	f := cmd.Flags()
 	f.StringVar(&configFile, "config", "", "Path to YAML config file (default: "+defaultConfigFile+" if it exists)")
-	f.StringVar(&caDir, "cadir", "", "Directory for CA storage (or set OPENVOX_CA_CADIR)")
+	f.StringVar(&caDir, "cadir", "", "Directory for CA storage (or set VX_CADNO_CADIR)")
 	f.StringVar(&autosignVal, "autosign-config", "", "Autosign configuration: 'true', 'false', or path to file/executable")
 	f.StringVar(&host, "host", "0.0.0.0", "Address to listen on")
 	f.IntVar(&port, "port", 8140, "Port to listen on")
@@ -1981,7 +1981,7 @@ func newRootCmd() *cobra.Command {
 	f.IntVar(&rateLimitIPv6Prefix, "rate-limit-ipv6-prefix-length", 128, "Leading bits of an IPv6 client address that csr_rate_limit and ocsp_rate_limit count as one client (1-128; 128, the default, is per address; 64 shares one budget across a /64)")
 	f.IntVar(&ocspRateLimit, "ocsp-rate-limit", -1, "Max OCSP requests per IP per minute while --enable-ocsp serves /ocsp; the excess gets RFC 6960 tryLater over HTTP 429 (0 disables; unset uses the default of 300)")
 	f.IntVar(&caSigningConcurrency, "ca-signing-concurrency", -1, "Max concurrent CA-key signatures across issuance, CRL re-signing and the OCSP responder (0 disables the bound; unset uses max(4, GOMAXPROCS)). Lower it to a remote signer's capacity")
-	f.BoolVar(&encryptCAKey, "encrypt-ca-key", false, "Encrypt the CA private key at rest (AES-256-GCM + Argon2id). Requires a passphrase source: --ca-key-passphrase-file or OPENVOX_CA_KEY_PASSPHRASE")
+	f.BoolVar(&encryptCAKey, "encrypt-ca-key", false, "Encrypt the CA private key at rest (AES-256-GCM + Argon2id). Requires a passphrase source: --ca-key-passphrase-file or VX_CADNO_KEY_PASSPHRASE")
 	f.BoolVar(&insecureAllowWorldKeys, "insecure-allow-world-readable-keys", false,
 		"Start even when CA key material is readable by every local account, warning loudly instead of refusing. Treat the key as compromised if you need this")
 	f.BoolVar(&insecureAutosignPath, "insecure-allow-unsafe-autosign-path", false,
@@ -1997,7 +1997,7 @@ func newRootCmd() *cobra.Command {
 	f.StringVar(&redisSentinelMasterName, "redis-sentinel-master-name", "", "Redis Sentinel primary name; set to enable Sentinel-managed failover")
 	f.StringSliceVar(&redisSentinelAddrs, "redis-sentinel-addrs", nil, "Comma-separated Redis Sentinel addresses (e.g. sentinel-0:26379,sentinel-1:26379)")
 	f.StringVar(&redisKeyPrefix, "redis-key-prefix", "", "Redis key namespace for openvox-ca (default: puppet-ca)")
-	f.StringVar(&sqlDSN, "sql-dsn", "", "SQL data source name: a SQLite path ('file:/srv/openvox-ca/ca.db') or a PostgreSQL or MySQL connection string (for PostgreSQL over TLS, sslmode=verify-full with sslrootcert). Every local user can read the command line, so give a DSN with a password via --sql-dsn-file, OPENVOX_CA_SQL_DSN or sql_dsn in the config file instead")
+	f.StringVar(&sqlDSN, "sql-dsn", "", "SQL data source name: a SQLite path ('file:/srv/openvox-ca/ca.db') or a PostgreSQL or MySQL connection string (for PostgreSQL over TLS, sslmode=verify-full with sslrootcert). Every local user can read the command line, so give a DSN with a password via --sql-dsn-file, VX_CADNO_SQL_DSN or sql_dsn in the config file instead")
 	f.StringVar(&sqlDSNFile, "sql-dsn-file", "", "Path to a file containing the SQL data source name (first line used), keeping a database password off the command line. Mutually exclusive with --sql-dsn")
 	f.StringVar(&caCertFile, "ca-cert-file", "", "Keep the CA certificate at this local path regardless of storage backend")
 	f.StringVar(&caKeyFile, "ca-key-file", "", "Keep the CA private key at this local path regardless of storage backend")
@@ -2059,7 +2059,7 @@ func warnSQLDSNPasswordOnCommandLine(flags *pflag.FlagSet) {
 		return
 	}
 	slog.Warn("--sql-dsn contains a database password, which any local user can read from the process list; " +
-		"use --sql-dsn-file, OPENVOX_CA_SQL_DSN or sql_dsn in the config file instead")
+		"use --sql-dsn-file, VX_CADNO_SQL_DSN or sql_dsn in the config file instead")
 }
 
 // registerOpenBaoFlags registers the --ca-key-provider and --openbao-* flags

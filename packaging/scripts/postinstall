@@ -20,12 +20,12 @@ set -eu
 # ownership and permission branch is unreachable outside a container, and the
 # hardening it applies -- --no-dereference, the symlink refusal, mode 0640 on a
 # file that can hold credentials -- would go untested. Nothing in the packages
-# sets either. OPENVOX_CA_CONFIG is also the variable the server reads its
+# sets either. VX_CADNO_CONFIG is also the variable the server reads its
 # configuration file from, so whatever sets it -- a drop-in, or a root shell
 # that exported it -- points this script at the file the service will read,
 # which is the one it has to secure.
-SSLDIR="${OPENVOX_CA_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
-CONFIG="${OPENVOX_CA_CONFIG:-/etc/openvox-ca/config.yaml}"
+SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
+CONFIG="${VX_CADNO_CONFIG:-/etc/openvox-ca/config.yaml}"
 
 # The account the ssl-root check below compares owners against. Overridable for
 # the same reason and with the same caveat as the two above: a spec runs as an
@@ -33,12 +33,12 @@ CONFIG="${OPENVOX_CA_CONFIG:-/etc/openvox-ca/config.yaml}"
 # branch that decides whether the ssl root is ours to take is reachable only in
 # a container. It changes what the check COMPARES, never what is chowned --
 # the chown below names puppet:puppet literally.
-SSL_OWNER="${OPENVOX_CA_SSL_OWNER:-puppet}"
+SSL_OWNER="${VX_CADNO_SSL_OWNER:-puppet}"
 
 # Records that this package has enabled the provisioning oneshot at least once.
 # See the enable block at the foot of this file for why the alternative --
 # inferring it from dpkg's $2 -- gets a remove-then-reinstall wrong.
-STATEDIR="${OPENVOX_CA_STATEDIR:-/var/lib/openvox-ca}"
+STATEDIR="${VX_CADNO_STATEDIR:-/var/lib/openvox-ca}"
 ENABLED_MARKER="$STATEDIR/first-boot-enabled"
 
 # Where systemd's runtime directory lives. Overridable from the environment for
@@ -56,7 +56,7 @@ ENABLED_MARKER="$STATEDIR/first-boot-enabled"
 # package ships would make removal depend on the very files being removed. One
 # assignment repeated three times is cheaper than that failure. This comment is
 # the canonical explanation; the other two point here.
-SYSTEMD_RUNTIME="${OPENVOX_CA_SYSTEMD_RUNTIME:-/run/systemd/system}"
+SYSTEMD_RUNTIME="${VX_CADNO_SYSTEMD_RUNTIME:-/run/systemd/system}"
 
 
 # Failures here are reported and not fatal. Reported, because the previous
@@ -89,14 +89,15 @@ esac
 #
 # Overridable for the reason the other paths are: a spec supplies a stand-in.
 # `set +u` around it: the confmodule is debconf's code, not written for -u.
-CONFMODULE="${OPENVOX_CA_CONFMODULE:-/usr/share/debconf/confmodule}"
-DEFAULT_FILE="${OPENVOX_CA_DEFAULT_FILE:-/etc/default/openvox-ca}"
-DROPIN_ROOT="${OPENVOX_CA_DROPIN_ROOT:-/etc/systemd/system}"
-VENDOR_UNIT_ROOT="${OPENVOX_CA_VENDOR_UNIT_ROOT:-/usr/lib/systemd/system}"
+CONFMODULE="${VX_CADNO_CONFMODULE:-/usr/share/debconf/confmodule}"
+DEFAULT_FILE="${VX_CADNO_DEFAULT_FILE:-/etc/default/openvox-ca}"
+SYSCONFIG_FILE="${VX_CADNO_SYSCONFIG_FILE:-/etc/sysconfig/openvox-ca}"
+DROPIN_ROOT="${VX_CADNO_DROPIN_ROOT:-/etc/systemd/system}"
+VENDOR_UNIT_ROOT="${VX_CADNO_VENDOR_UNIT_ROOT:-/usr/lib/systemd/system}"
 # Where a host that has not merged /usr keeps packaged units, and OpenVox
 # Server 6+'s own CA directory: both only looked at for a takeover, below.
-LEGACY_UNIT_ROOT="${OPENVOX_CA_LEGACY_UNIT_ROOT:-/lib/systemd/system}"
-SERVER_CADIR="${OPENVOX_CA_SERVER_CADIR:-/etc/puppetlabs/puppetserver/ca}"
+LEGACY_UNIT_ROOT="${VX_CADNO_LEGACY_UNIT_ROOT:-/lib/systemd/system}"
+SERVER_CADIR="${VX_CADNO_SERVER_CADIR:-/etc/puppetlabs/puppetserver/ca}"
 debconf=no
 if [ "${1:-}" = configure ] && [ -r "$CONFMODULE" ]; then
 	set +u
@@ -260,8 +261,8 @@ fi
 #
 # The same rule as EL's record-environment for what is left out, kept in step
 # with it by hand: a value the operator has already chosen.
-# OPENVOX_CA_CERTNAME when a drop-in for the oneshot mentions it;
-# OPENVOX_CA_PUPPET_SERVER when config.yaml mentions puppet_server or
+# VX_CADNO_CERTNAME when a drop-in for the oneshot mentions it;
+# VX_CADNO_PUPPET_SERVER when config.yaml mentions puppet_server or
 # puppet_server_file outside a comment, or cannot be read, or a drop-in for the
 # service mentions the list, its file or its configuration file. Mentions, not
 # parsed keys, here as there: the server's YAML parser accepts a flow mapping
@@ -323,7 +324,10 @@ render_default_file() {
 	record_admin=no
 	if [ -n "$name" ]; then
 		record_certname=yes
-		if dropins_mention openvox-ca-first-boot.service OPENVOX_CA_CERTNAME; then
+		# The old prefix's names count too: a drop-in an upgrade finds still
+		# setting one is the operator's choice, about to be renamed when the
+		# server refuses it, and recording over it here would outrank it then.
+		if dropins_mention openvox-ca-first-boot.service VX_CADNO_CERTNAME OPENVOX_CA_CERTNAME; then
 			record_certname=no
 		fi
 		record_admin=yes
@@ -334,7 +338,8 @@ render_default_file() {
 			grep -Eq '(^|[^A-Za-z0-9_])puppet_server(_file)?([^A-Za-z0-9_]|$)'; then
 			record_admin=no
 		elif dropins_mention openvox-ca.service \
-			OPENVOX_CA_PUPPET_SERVER OPENVOX_CA_PUPPET_SERVER_FILE OPENVOX_CA_CONFIG; then
+			VX_CADNO_PUPPET_SERVER VX_CADNO_PUPPET_SERVER_FILE VX_CADNO_CONFIG \
+			OPENVOX_CA_PUPPET_SERVER OPENVOX_CA_PUPPET_SERVER_FILE OPENVOX_CA_CONFIG; then # the old prefix too
 			record_admin=no
 		fi
 	fi
@@ -355,15 +360,15 @@ render_default_file() {
 			"# replaced. To change the name, run 'dpkg-reconfigure openvox-ca'." \
 			"#" \
 			"# These outrank /etc/openvox-ca/config.yaml and Environment= in any drop-in." \
-			"# OPENVOX_CA_PUPPET_SERVER replaces puppet_server in config.yaml rather than" \
+			"# VX_CADNO_PUPPET_SERVER replaces puppet_server in config.yaml rather than" \
 			"# adding to it, and takes effect on 'systemctl restart openvox-ca'." \
-			"# OPENVOX_CA_CERTNAME takes effect only when openvox-ca re-provisions: see the" \
+			"# VX_CADNO_CERTNAME takes effect only when openvox-ca re-provisions: see the" \
 			"# re-mint steps in the documentation below. Keep this file root-only (0600)" \
 			"# if you add credentials to it." \
 			"#" \
 			"# See /usr/share/doc/openvox-ca/docs/systemd.md." &&
-			if [ "$record_certname" = yes ]; then printf 'OPENVOX_CA_CERTNAME=%s\n' "$name"; fi &&
-			if [ "$record_admin" = yes ]; then printf 'OPENVOX_CA_PUPPET_SERVER=%s\n' "$name"; fi
+			if [ "$record_certname" = yes ]; then printf 'VX_CADNO_CERTNAME=%s\n' "$name"; fi &&
+			if [ "$record_admin" = yes ]; then printf 'VX_CADNO_PUPPET_SERVER=%s\n' "$name"; fi
 	} >"$tmp" && ucf --three-way --debconf-ok "$tmp" "$DEFAULT_FILE" && ucfr openvox-ca "$DEFAULT_FILE"; then
 		:
 	else
@@ -377,6 +382,67 @@ render_default_file() {
 if [ "$debconf" = yes ]; then
 	render_default_file
 fi
+
+# -- The environment file after the prefix rename ----------------------------
+
+# v1.0.0-beta2 renamed the environment prefix, and the server refuses to start
+# while a non-empty variable under the old prefix is set, so an upgrade that
+# left one in the package's environment file would leave the service refusing
+# the restart below. Each package renames what its own file holds, before that
+# restart: the name at the start of each assignment, and the comments.
+#
+# On the rpm, $SYSCONFIG_FILE is written once, at first boot, by
+# record-environment, and it is where an operator adds the rest of the
+# server's environment: nothing re-renders it. On the deb, $DEFAULT_FILE was
+# re-rendered through ucf above, which replaces an unedited file but keeps an
+# edited one whole -- including the lines the beta1 package itself wrote there
+# under the old prefix -- so it is renamed after ucf, on every configure. A
+# file that holds nothing under the old prefix is not touched, so ucf's record
+# of a file it replaced stays true.
+#
+# In place, through a temporary file and `cat >`, so the file keeps its inode,
+# and with it the mode, owner and SELinux label it had: this package never
+# changes the mode of a file it finds. Drop-ins, and any other file an
+# operator wrote, are left alone; the server's refusal names what they still
+# set.
+OLD_ENV_PREFIX=OPENVOX_CA_ # the old prefix; VX_CADNO_ replaced it
+
+# rename_env_file renames the variables in the environment file $1. Only an
+# assignment or a comment counts as something to rename: the prefix inside a
+# value is left as it is, and alone it is not reported as a rename.
+rename_env_file() {
+	file=$1
+	[ -f "$file" ] || return 0
+	grep -Eq "^[[:space:]]*${OLD_ENV_PREFIX}[A-Z0-9_]*=|^[[:space:]]*#.*${OLD_ENV_PREFIX}" "$file" || return 0
+	# The renamed copy is made beside the file: on the same filesystem, so a
+	# full /etc fails here, before the file is touched, and somewhere that
+	# survives a reboot, since it may yet be the only whole copy. mktemp
+	# creates it 0600, and the file may hold credentials.
+	if ! tmp=$(mktemp "$file.XXXXXX") ||
+		! sed -e "s/^\([[:space:]]*\)${OLD_ENV_PREFIX}\([A-Z0-9_]*=\)/\1VX_CADNO_\2/" \
+			-e "/^[[:space:]]*#/s/${OLD_ENV_PREFIX}/VX_CADNO_/g" "$file" >"$tmp"; then
+		rm -f "${tmp:-}"
+		warn "could not rename the variables in $file to the VX_CADNO_ prefix. The service" \
+			"refuses to start until they are renamed; see" \
+			"/usr/share/doc/openvox-ca/docs/upgrading.md."
+		return 0
+	fi
+	# Once `cat >` has started, $file may be truncated, and $tmp is the only
+	# whole copy of it: kept, and named, rather than removed.
+	if cat "$tmp" >"$file"; then
+		rm -f "$tmp"
+		echo "openvox-ca: renamed the variables in $file to the VX_CADNO_ prefix." >&2
+	else
+		warn "could not rewrite $file with its variables renamed to the VX_CADNO_ prefix, and it" \
+			"may now be incomplete. The renamed contents are in $tmp: check them and copy them" \
+			"over $file. The service refuses to start until its variables are renamed."
+	fi
+}
+
+case "${1:-}" in
+2) rename_env_file "$SYSCONFIG_FILE" ;;
+configure) rename_env_file "$DEFAULT_FILE" ;;
+esac
 
 # -- systemd -----------------------------------------------------------------
 

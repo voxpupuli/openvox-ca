@@ -61,7 +61,7 @@ var _ = Describe("managed_certs wiring", func() {
 
 	loadCfg := func(body string) *serverConfig {
 		GinkgoHelper()
-		// The file alone: an ambient malformed OPENVOX_CA_* variable would
+		// The file alone: an ambient malformed VX_CADNO_* variable would
 		// otherwise refuse the load.
 		clearServerEnv()
 		path := filepath.Join(GinkgoT().TempDir(), "openvox-ca.yaml")

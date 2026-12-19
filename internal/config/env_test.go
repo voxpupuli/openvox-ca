@@ -25,7 +25,7 @@ import (
 )
 
 // A name no real binding uses, so the specs depend on nothing the host exports.
-const envHelperVar = "OPENVOX_CA_TEST_ENV_HELPER"
+const envHelperVar = "VX_CADNO_TEST_ENV_HELPER"
 
 var _ = Describe("EnvBool", func() {
 	// Seeded with the opposite of what is set, so a helper that only ever

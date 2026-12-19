@@ -173,10 +173,10 @@ var _ = Describe("StorageConfig.ToBackendSpec on the filesystem backend", func()
 		var bse *config.BackendSettingsError
 		Expect(errors.As(err, &bse)).To(BeTrue())
 		Expect(bse.Keys).To(Equal([]string{"redis_addrs", "sql_dsn"}))
-		Expect(err.Error()).NotTo(ContainSubstring("OPENVOX_CA_"), "no prefix unless a caller sets one")
+		Expect(err.Error()).NotTo(ContainSubstring("VX_CADNO_"), "no prefix unless a caller sets one")
 
-		bse.EnvPrefix = "OPENVOX_CA_"
-		Expect(bse.Error()).To(ContainSubstring("(redis_addrs or OPENVOX_CA_REDIS_ADDRS, sql_dsn or OPENVOX_CA_SQL_DSN)"))
+		bse.EnvPrefix = "VX_CADNO_"
+		Expect(bse.Error()).To(ContainSubstring("(redis_addrs or VX_CADNO_REDIS_ADDRS, sql_dsn or VX_CADNO_SQL_DSN)"))
 	})
 
 	It("accepts the settings every backend reads", func() {

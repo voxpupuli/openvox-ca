@@ -42,7 +42,7 @@ import (
 
 // lockHelperEnv carries "<cadir>|<lock name>" to a re-executed copy of this
 // test binary. Empty in a normal run.
-const lockHelperEnv = "OPENVOX_CA_TEST_SAMEHOST_LOCK"
+const lockHelperEnv = "VX_CADNO_TEST_SAMEHOST_LOCK"
 
 // lockHelperReady is written to the helper's stdout once the lock is held, so
 // the parent waits on the lock rather than on a guess about process start-up.

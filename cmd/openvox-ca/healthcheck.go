@@ -57,7 +57,7 @@ const defaultHealthcheckTimeout = 3 * time.Second
 // port, but it cannot see the flags the server was started with, so it does
 // not take TLS from configuration: TLS can be enabled where it cannot look,
 // such as --tls-cert on the server's command line under
-// OPENVOX_CA_CONFIG=/dev/null. It tries HTTPS and falls back to plain HTTP
+// VX_CADNO_CONFIG=/dev/null. It tries HTTPS and falls back to plain HTTP
 // only when the server answers in plain HTTP.
 func newHealthcheckCmd() *cobra.Command {
 	var (
@@ -75,7 +75,7 @@ func newHealthcheckCmd() *cobra.Command {
 or 1 with a one-line reason if it does not. Meant for a container HEALTHCHECK.
 
 The port and listen address come from the server's configuration file and
-OPENVOX_CA_* environment, as the server reads them; --port and --host override
+VX_CADNO_* environment, as the server reads them; --port and --host override
 them. A wildcard listen address is checked over loopback. Flags given to the
 server itself are not visible here, so a port set only on the server's command
 line has to be repeated with --port.

@@ -482,7 +482,7 @@ var _ = Describe("openvox-ca csr", func() {
 
 	It("leaves the created key unencrypted when encrypt_ca_key is not set", func() {
 		// The counterpart the spec above needs in order to mean anything.
-		// Without it, an ambient OPENVOX_CA_ENCRYPT_CA_KEY=true makes that
+		// Without it, an ambient VX_CADNO_ENCRYPT_CA_KEY=true makes that
 		// assertion one that cannot fail: the key comes out encrypted either
 		// way, and the config file it exists to prove has no bearing on the
 		// result. This one fails in that environment, which is the point.

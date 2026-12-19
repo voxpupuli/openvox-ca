@@ -100,14 +100,14 @@ All global flags can be set via a YAML config file or environment variables. Pre
 The config file is located by checking, in order:
 
 1. `--config /path/to/ctl.yaml` (explicit flag)
-2. `OPENVOX_CA_CTL_CONFIG` environment variable
+2. `VX_CADNO_CTL_CONFIG` environment variable
 3. `/etc/openvox-ca/ctl.yaml` (auto-detected if the file exists)
 
 As for the server, only a default path that does not exist means "no config
 file": one the CLI cannot reach, such as a `ctl.yaml` in a directory your user
 cannot enter, is refused with `reading config file /etc/openvox-ca/ctl.yaml`
 and the reason, rather than ignored. Pass `--config` or set
-`OPENVOX_CA_CTL_CONFIG` to use another file.
+`VX_CADNO_CTL_CONFIG` to use another file.
 
 The `.deb` and `.rpm` write `/etc/openvox-ca/ctl.yaml` when they provision
 openvox-ca, so on a packaged host `openvox-ca-ctl` reaches the local openvox-ca
@@ -134,12 +134,12 @@ verbose:     false
 
 | Flag | Environment variable |
 | --- | --- |
-| `--server-url` | `OPENVOX_CA_CTL_SERVER_URL` |
-| `--ca-cert` | `OPENVOX_CA_CTL_CA_CERT` |
-| `--client-cert` | `OPENVOX_CA_CTL_CLIENT_CERT` |
-| `--client-key` | `OPENVOX_CA_CTL_CLIENT_KEY` |
-| `--insecure` | `OPENVOX_CA_CTL_INSECURE` |
-| `--verbose` | `OPENVOX_CA_CTL_VERBOSE` |
+| `--server-url` | `VX_CADNO_CTL_SERVER_URL` |
+| `--ca-cert` | `VX_CADNO_CTL_CA_CERT` |
+| `--client-cert` | `VX_CADNO_CTL_CLIENT_CERT` |
+| `--client-key` | `VX_CADNO_CTL_CLIENT_KEY` |
+| `--insecure` | `VX_CADNO_CTL_INSECURE` |
+| `--verbose` | `VX_CADNO_CTL_VERBOSE` |
 
 As with the server, a key `ctl.yaml` does not recognise is refused, naming the
 key and its line, and so is a boolean variable set to anything other than `1`,
@@ -348,7 +348,7 @@ openvox-ca-ctl import \
 #
 # --encrypt-ca-key writes the key encrypted at rest, exactly as bootstrapping
 # with encrypt_ca_key would store it. The passphrase comes from
-# --ca-key-passphrase-file or OPENVOX_CA_KEY_PASSPHRASE, the sources openvox-ca
+# --ca-key-passphrase-file or VX_CADNO_KEY_PASSPHRASE, the sources openvox-ca
 # reads, and is required. --private-key may itself be encrypted in openvox-ca's
 # own form (the form encrypt_ca_key stores, whether written by a bootstrap,
 # import or migrate): import decrypts it with the same passphrase to check it
@@ -457,7 +457,7 @@ See [running a second process against a live
 store](storage-backends.md#running-a-second-process-against-a-live-store).
 
 All four read the **server's** configuration, not `openvox-ca-ctl`'s: `--config`, or
-`OPENVOX_CA_CONFIG`, defaulting to `/etc/openvox-ca/config.yaml`. A working
+`VX_CADNO_CONFIG`, defaulting to `/etc/openvox-ca/config.yaml`. A working
 `ctl.yaml` has no effect on them. `--cadir` overrides the configured storage
 directory for a one-off run.
 
@@ -507,7 +507,7 @@ than bootstrap over the key your parent CA is in the middle of signing. This
 holds for every `ca_key_provider`, including the default. Run the two steps
 together, or stop the service while you do.
 
-> **These subcommands read the config file and `OPENVOX_CA_*` environment only.**
+> **These subcommands read the config file and `VX_CADNO_*` environment only.**
 > The server's storage and key-provider flags (`--storage-backend`, `--sql-dsn`,
 > `--ca-key-provider`, `--openbao-*`, `--encrypt-ca-key`, …) belong to the server
 > command itself and are not available here, so a server configured entirely by
@@ -518,7 +518,7 @@ together, or stop the service while you do.
 > key. All four commands therefore print the config file, storage backend and
 > key provider they resolved before doing anything — check those lines match the
 > server. If your server is configured by flags, mirror the storage and
-> key-provider settings into the config file or `OPENVOX_CA_*` environment for
+> key-provider settings into the config file or `VX_CADNO_*` environment for
 > these commands.
 >
 > `generate` extends this to the settings that shape or record what it issues:
@@ -535,7 +535,7 @@ together, or stop the service while you do.
 > shipped container `CMD` included — mirror `logfile` before running it.
 >
 > `promote_cn_to_san` needs no mirroring: it has no flag, so the config file and
-> `OPENVOX_CA_*` are its only sources — the same two this command reads, and it
+> `VX_CADNO_*` are its only sources — the same two this command reads, and it
 > cannot diverge from the server. It is still printed in the pre-flight, because
 > it decides what a run without `--dns` produces.
 >

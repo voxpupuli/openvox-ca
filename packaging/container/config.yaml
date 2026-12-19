@@ -1,6 +1,6 @@
 # Configuration for the published container images, baked in as
 # /etc/openvox-ca/config.yaml -- the path the server reads when neither
-# --config nor OPENVOX_CA_CONFIG names another.
+# --config nor VX_CADNO_CONFIG names another.
 #
 # It exists so that the image's default command starts an openvox-ca that
 # agents can talk to. Without it the default command can only refuse: the
@@ -14,7 +14,7 @@
 # from the image's CMD.
 #
 # Replace it rather than edit it: mount your own file over
-# /etc/openvox-ca/config.yaml, or point OPENVOX_CA_CONFIG or --config at one.
+# /etc/openvox-ca/config.yaml, or point VX_CADNO_CONFIG or --config at one.
 # While this file is in place, --tls-cert/--tls-key are refused at startup,
 # because serving_cert and tls_cert/tls_key are two answers to the same
 # question. See docs/container-images.md.

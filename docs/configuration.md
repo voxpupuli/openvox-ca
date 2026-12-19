@@ -68,12 +68,12 @@ are two settings, so neither overrides the other: setting both, from any mix of
 sources, is refused at startup. See
 [keeping the database password private](storage-backends.md#keeping-the-database-password-private).
 
-Key generation and CA subject options are intentionally **not** exposed as CLI flags. They are one-time bootstrap decisions that belong in a config file or environment variable. Use the config file or `OPENVOX_CA_CA_KEY_ALGO` / `OPENVOX_CA_CA_SUBJECT_*` env vars to set them.
+Key generation and CA subject options are intentionally **not** exposed as CLI flags. They are one-time bootstrap decisions that belong in a config file or environment variable. Use the config file or `VX_CADNO_CA_KEY_ALGO` / `VX_CADNO_CA_SUBJECT_*` env vars to set them.
 
 The config file is located by checking, in order:
 
 1. `--config /path/to/config.yaml` (explicit flag)
-2. `OPENVOX_CA_CONFIG` environment variable
+2. `VX_CADNO_CONFIG` environment variable
 3. `/etc/openvox-ca/config.yaml` (auto-detected if the file exists)
 
 Only a default path that does not exist means "no config file". If it is
@@ -83,7 +83,7 @@ server refuses to start with `reading config file /etc/openvox-ca/config.yaml`
 and the reason, rather than starting on built-in defaults. Every `openvox-ca`
 subcommand that reads the configuration, `healthcheck` included, does the same.
 Fix the path's permissions, or name another file with `--config` or
-`OPENVOX_CA_CONFIG`.
+`VX_CADNO_CONFIG`.
 
 ## Config file
 
@@ -289,50 +289,50 @@ Environment variables mirror the CLI flags:
 
 | Flag | Environment variable |
 | --- | --- |
-| `--cadir` | `OPENVOX_CA_CADIR` |
-| `--autosign-config` | `OPENVOX_CA_AUTOSIGN_CONFIG` |
-| `--host` | `OPENVOX_CA_HOST` |
-| `--port` | `OPENVOX_CA_PORT` |
-| `--hostname` | `OPENVOX_CA_HOSTNAME` |
-| `--verbosity` | `OPENVOX_CA_VERBOSITY` |
-| `--logfile` | `OPENVOX_CA_LOGFILE` |
-| `--tls-cert` | `OPENVOX_CA_TLS_CERT` |
-| `--tls-key` | `OPENVOX_CA_TLS_KEY` |
-| `--puppet-server` | `OPENVOX_CA_PUPPET_SERVER` |
-| `--puppet-server-file` | `OPENVOX_CA_PUPPET_SERVER_FILE` |
-| `--client-revocation-policy` | `OPENVOX_CA_CLIENT_REVOCATION_POLICY` |
-| `--no-pp-cli-auth` | `OPENVOX_CA_NO_PP_CLI_AUTH` |
-| `--no-tls-required` | `OPENVOX_CA_NO_TLS_REQUIRED` |
-| `--allow-public-status` | `OPENVOX_CA_ALLOW_PUBLIC_STATUS` |
-| `--ocsp-url` | `OPENVOX_CA_OCSP_URL` |
-| `--enable-ocsp` | `OPENVOX_CA_ENABLE_OCSP` |
-| `--crl-url` | `OPENVOX_CA_CRL_URL` |
-| `--metrics-listen` | `OPENVOX_CA_METRICS_LISTEN` |
-| `--csr-rate-limit` | `OPENVOX_CA_CSR_RATE_LIMIT` |
-| `--ocsp-rate-limit` | `OPENVOX_CA_OCSP_RATE_LIMIT` |
-| `--rate-limit-ipv6-prefix-length` | `OPENVOX_CA_RATE_LIMIT_IPV6_PREFIX_LENGTH` |
-| `--ca-signing-concurrency` | `OPENVOX_CA_SIGNING_CONCURRENCY` |
-| `--encrypt-ca-key` | `OPENVOX_CA_ENCRYPT_CA_KEY` |
-| `--insecure-allow-world-readable-keys` | `OPENVOX_CA_INSECURE_ALLOW_WORLD_READABLE_KEYS` |
-| `--insecure-allow-unsafe-autosign-path` | `OPENVOX_CA_INSECURE_ALLOW_UNSAFE_AUTOSIGN_PATH` |
-| `--insecure-allow-plain-http-generate` | `OPENVOX_CA_INSECURE_ALLOW_PLAIN_HTTP_GENERATE` |
-| `--ca-key-passphrase-file` | `OPENVOX_CA_KEY_PASSPHRASE_FILE` |
-| `--storage-backend` | `OPENVOX_CA_STORAGE_BACKEND` |
-| `--etcd-endpoints` | `OPENVOX_CA_ETCD_ENDPOINTS` |
-| `--etcd-key-prefix` | `OPENVOX_CA_ETCD_KEY_PREFIX` |
-| `--redis-addrs` | `OPENVOX_CA_REDIS_ADDRS` |
-| `--redis-sentinel-master-name` | `OPENVOX_CA_REDIS_SENTINEL_MASTER_NAME` |
-| `--redis-sentinel-addrs` | `OPENVOX_CA_REDIS_SENTINEL_ADDRS` |
-| `--redis-key-prefix` | `OPENVOX_CA_REDIS_KEY_PREFIX` |
-| `--sql-dsn` | `OPENVOX_CA_SQL_DSN` |
-| `--sql-dsn-file` | `OPENVOX_CA_SQL_DSN_FILE` |
-| `--ca-cert-file` | `OPENVOX_CA_CA_CERT_FILE` |
-| `--ca-key-file` | `OPENVOX_CA_CA_KEY_FILE` |
-| `--ca-key-provider` | `OPENVOX_CA_CA_KEY_PROVIDER` |
-| `--openbao-addr` | `OPENVOX_CA_OPENBAO_ADDR` |
-| `--openbao-transit-mount` | `OPENVOX_CA_OPENBAO_TRANSIT_MOUNT` |
-| `--openbao-key-name` | `OPENVOX_CA_OPENBAO_KEY_NAME` |
-| `--openbao-auth-method` | `OPENVOX_CA_OPENBAO_AUTH_METHOD` |
+| `--cadir` | `VX_CADNO_CADIR` |
+| `--autosign-config` | `VX_CADNO_AUTOSIGN_CONFIG` |
+| `--host` | `VX_CADNO_HOST` |
+| `--port` | `VX_CADNO_PORT` |
+| `--hostname` | `VX_CADNO_HOSTNAME` |
+| `--verbosity` | `VX_CADNO_VERBOSITY` |
+| `--logfile` | `VX_CADNO_LOGFILE` |
+| `--tls-cert` | `VX_CADNO_TLS_CERT` |
+| `--tls-key` | `VX_CADNO_TLS_KEY` |
+| `--puppet-server` | `VX_CADNO_PUPPET_SERVER` |
+| `--puppet-server-file` | `VX_CADNO_PUPPET_SERVER_FILE` |
+| `--client-revocation-policy` | `VX_CADNO_CLIENT_REVOCATION_POLICY` |
+| `--no-pp-cli-auth` | `VX_CADNO_NO_PP_CLI_AUTH` |
+| `--no-tls-required` | `VX_CADNO_NO_TLS_REQUIRED` |
+| `--allow-public-status` | `VX_CADNO_ALLOW_PUBLIC_STATUS` |
+| `--ocsp-url` | `VX_CADNO_OCSP_URL` |
+| `--enable-ocsp` | `VX_CADNO_ENABLE_OCSP` |
+| `--crl-url` | `VX_CADNO_CRL_URL` |
+| `--metrics-listen` | `VX_CADNO_METRICS_LISTEN` |
+| `--csr-rate-limit` | `VX_CADNO_CSR_RATE_LIMIT` |
+| `--ocsp-rate-limit` | `VX_CADNO_OCSP_RATE_LIMIT` |
+| `--rate-limit-ipv6-prefix-length` | `VX_CADNO_RATE_LIMIT_IPV6_PREFIX_LENGTH` |
+| `--ca-signing-concurrency` | `VX_CADNO_SIGNING_CONCURRENCY` |
+| `--encrypt-ca-key` | `VX_CADNO_ENCRYPT_CA_KEY` |
+| `--insecure-allow-world-readable-keys` | `VX_CADNO_INSECURE_ALLOW_WORLD_READABLE_KEYS` |
+| `--insecure-allow-unsafe-autosign-path` | `VX_CADNO_INSECURE_ALLOW_UNSAFE_AUTOSIGN_PATH` |
+| `--insecure-allow-plain-http-generate` | `VX_CADNO_INSECURE_ALLOW_PLAIN_HTTP_GENERATE` |
+| `--ca-key-passphrase-file` | `VX_CADNO_KEY_PASSPHRASE_FILE` |
+| `--storage-backend` | `VX_CADNO_STORAGE_BACKEND` |
+| `--etcd-endpoints` | `VX_CADNO_ETCD_ENDPOINTS` |
+| `--etcd-key-prefix` | `VX_CADNO_ETCD_KEY_PREFIX` |
+| `--redis-addrs` | `VX_CADNO_REDIS_ADDRS` |
+| `--redis-sentinel-master-name` | `VX_CADNO_REDIS_SENTINEL_MASTER_NAME` |
+| `--redis-sentinel-addrs` | `VX_CADNO_REDIS_SENTINEL_ADDRS` |
+| `--redis-key-prefix` | `VX_CADNO_REDIS_KEY_PREFIX` |
+| `--sql-dsn` | `VX_CADNO_SQL_DSN` |
+| `--sql-dsn-file` | `VX_CADNO_SQL_DSN_FILE` |
+| `--ca-cert-file` | `VX_CADNO_CA_CERT_FILE` |
+| `--ca-key-file` | `VX_CADNO_CA_KEY_FILE` |
+| `--ca-key-provider` | `VX_CADNO_CA_KEY_PROVIDER` |
+| `--openbao-addr` | `VX_CADNO_OPENBAO_ADDR` |
+| `--openbao-transit-mount` | `VX_CADNO_OPENBAO_TRANSIT_MOUNT` |
+| `--openbao-key-name` | `VX_CADNO_OPENBAO_KEY_NAME` |
+| `--openbao-auth-method` | `VX_CADNO_OPENBAO_AUTH_METHOD` |
 
 The full `--openbao-*` flag/environment-variable reference (TLS, AppRole, token-file, and
 Kubernetes auth settings) is in [OpenBao Transit-engine CA key](openbao-transit.md#configuration).
@@ -342,68 +342,68 @@ override the `openbao` settings; see
 Storage-backend environment variables are documented per backend in
 [storage backends](storage-backends.md).
 
-The CA key passphrase can also be provided via `OPENVOX_CA_KEY_PASSPHRASE` (env var only, no CLI flag to avoid `/proc/cmdline` exposure).
+The CA key passphrase can also be provided via `VX_CADNO_KEY_PASSPHRASE` (env var only, no CLI flag to avoid `/proc/cmdline` exposure).
 Under the default process split the launcher passes it to the signer child only, not to the frontend; see [process isolation](ca-key-security.md#process-isolation).
 A database password needs the same care. Give it in `--sql-dsn-file`,
-`OPENVOX_CA_SQL_DSN` or `sql_dsn` in the config file, never in `--sql-dsn`; see
+`VX_CADNO_SQL_DSN` or `sql_dsn` in the config file, never in `--sql-dsn`; see
 [keeping the database password private](storage-backends.md#keeping-the-database-password-private).
 
 **Config file / env var only, no CLI flag:**
 
 | Config key | Environment variable |
 | --- | --- |
-| `client_crl_refresh_interval_sec` | `OPENVOX_CA_CLIENT_CRL_REFRESH_INTERVAL_SEC` |
-| `ca_key_algo` | `OPENVOX_CA_CA_KEY_ALGO` |
-| `ca_key_size` | `OPENVOX_CA_CA_KEY_SIZE` |
-| `leaf_key_algo` | `OPENVOX_CA_LEAF_KEY_ALGO` |
-| `leaf_key_size` | `OPENVOX_CA_LEAF_KEY_SIZE` |
-| `ca_subject_org` | `OPENVOX_CA_CA_SUBJECT_ORG` |
-| `ca_subject_ou` | `OPENVOX_CA_CA_SUBJECT_OU` |
-| `ca_subject_country` | `OPENVOX_CA_CA_SUBJECT_COUNTRY` |
-| `ca_subject_locality` | `OPENVOX_CA_CA_SUBJECT_LOCALITY` |
-| `ca_subject_province` | `OPENVOX_CA_CA_SUBJECT_PROVINCE` |
-| `ca_path_length` | `OPENVOX_CA_CA_PATH_LENGTH` |
-| `ca_validity_days` | `OPENVOX_CA_CA_VALIDITY_DAYS` |
-| `leaf_validity_days` | `OPENVOX_CA_LEAF_VALIDITY_DAYS` |
-| `promote_cn_to_san` | `OPENVOX_CA_PROMOTE_CN_TO_SAN` |
-| `allow_subject_alt_names` | `OPENVOX_CA_ALLOW_SUBJECT_ALT_NAMES` |
-| `allow_duplicate_certs` | `OPENVOX_CA_ALLOW_DUPLICATE_CERTS` |
-| `crl_validity_days` | `OPENVOX_CA_CRL_VALIDITY_DAYS` |
-| `disable_crl_refresh` | `OPENVOX_CA_DISABLE_CRL_REFRESH` |
-| `crl_refresh_interval_sec` | `OPENVOX_CA_CRL_REFRESH_INTERVAL_SEC` |
-| `crl_refresh_before_sec` | `OPENVOX_CA_CRL_REFRESH_BEFORE_SEC` |
-| `crl_sync_interval_sec` | `OPENVOX_CA_CRL_SYNC_INTERVAL_SEC` |
-| `crl_chain.file` | `OPENVOX_CA_CRL_CHAIN_FILE` |
-| `crl_chain.refresh_interval_sec` | `OPENVOX_CA_CRL_CHAIN_REFRESH_INTERVAL_SEC` |
-| `crl_chain.urls` | `OPENVOX_CA_CRL_CHAIN_URLS` (comma-separated) |
-| `crl_chain.fetch_timeout_sec` | `OPENVOX_CA_CRL_CHAIN_FETCH_TIMEOUT_SEC` |
-| `ocsp_index_sync_interval_sec` | `OPENVOX_CA_OCSP_INDEX_SYNC_INTERVAL_SEC` |
-| `inventory_verify_interval_sec` | `OPENVOX_CA_INVENTORY_VERIFY_INTERVAL_SEC` |
-| `enable_expired_cert_cleanup` | `OPENVOX_CA_ENABLE_EXPIRED_CERT_CLEANUP` |
-| `expired_cert_retention_sec` | `OPENVOX_CA_EXPIRED_CERT_RETENTION_SEC` |
-| `expired_cert_cleanup_interval_sec` | `OPENVOX_CA_EXPIRED_CERT_CLEANUP_INTERVAL_SEC` |
-| `shutdown_timeout_sec` | `OPENVOX_CA_SHUTDOWN_TIMEOUT_SEC` |
-| `memory_reserve_launcher` | `OPENVOX_CA_MEMORY_RESERVE_LAUNCHER` |
-| `memory_reserve_signer` | `OPENVOX_CA_MEMORY_RESERVE_SIGNER` |
-| `memory_budget_percent` | `OPENVOX_CA_MEMORY_BUDGET_PERCENT` |
-| `etcd_username` | `OPENVOX_CA_ETCD_USERNAME` |
-| `etcd_password` | `OPENVOX_CA_ETCD_PASSWORD` |
-| `etcd_dial_timeout_sec` | `OPENVOX_CA_ETCD_DIAL_TIMEOUT_SEC` |
-| `etcd_request_timeout_sec` | `OPENVOX_CA_ETCD_REQUEST_TIMEOUT_SEC` |
-| `etcd_tls_ca_file` | `OPENVOX_CA_ETCD_TLS_CA_FILE` |
-| `etcd_tls_cert_file` | `OPENVOX_CA_ETCD_TLS_CERT_FILE` |
-| `etcd_tls_key_file` | `OPENVOX_CA_ETCD_TLS_KEY_FILE` |
-| `puppet_datetime_format` | `OPENVOX_CA_PUPPET_DATETIME_FORMAT` |
-| `serial_number_format` | `OPENVOX_CA_SERIAL_NUMBER_FORMAT` |
-| `status_fingerprint_algorithms` | `OPENVOX_CA_STATUS_FINGERPRINT_ALGORITHMS` (comma-separated) |
-| `revoke_on_auto_renew` | `OPENVOX_CA_REVOKE_ON_AUTO_RENEW` |
-| `superseded_cert_revoke_after_sec` | `OPENVOX_CA_SUPERSEDED_CERT_REVOKE_AFTER_SEC` |
-| `superseded_cert_sweep_interval_sec` | `OPENVOX_CA_SUPERSEDED_CERT_SWEEP_INTERVAL_SEC` |
-| `leaf_backdate_sec` | `OPENVOX_CA_LEAF_BACKDATE_SEC` |
-| `managed_cert_interval_sec` | `OPENVOX_CA_MANAGED_CERT_INTERVAL_SEC` |
+| `client_crl_refresh_interval_sec` | `VX_CADNO_CLIENT_CRL_REFRESH_INTERVAL_SEC` |
+| `ca_key_algo` | `VX_CADNO_CA_KEY_ALGO` |
+| `ca_key_size` | `VX_CADNO_CA_KEY_SIZE` |
+| `leaf_key_algo` | `VX_CADNO_LEAF_KEY_ALGO` |
+| `leaf_key_size` | `VX_CADNO_LEAF_KEY_SIZE` |
+| `ca_subject_org` | `VX_CADNO_CA_SUBJECT_ORG` |
+| `ca_subject_ou` | `VX_CADNO_CA_SUBJECT_OU` |
+| `ca_subject_country` | `VX_CADNO_CA_SUBJECT_COUNTRY` |
+| `ca_subject_locality` | `VX_CADNO_CA_SUBJECT_LOCALITY` |
+| `ca_subject_province` | `VX_CADNO_CA_SUBJECT_PROVINCE` |
+| `ca_path_length` | `VX_CADNO_CA_PATH_LENGTH` |
+| `ca_validity_days` | `VX_CADNO_CA_VALIDITY_DAYS` |
+| `leaf_validity_days` | `VX_CADNO_LEAF_VALIDITY_DAYS` |
+| `promote_cn_to_san` | `VX_CADNO_PROMOTE_CN_TO_SAN` |
+| `allow_subject_alt_names` | `VX_CADNO_ALLOW_SUBJECT_ALT_NAMES` |
+| `allow_duplicate_certs` | `VX_CADNO_ALLOW_DUPLICATE_CERTS` |
+| `crl_validity_days` | `VX_CADNO_CRL_VALIDITY_DAYS` |
+| `disable_crl_refresh` | `VX_CADNO_DISABLE_CRL_REFRESH` |
+| `crl_refresh_interval_sec` | `VX_CADNO_CRL_REFRESH_INTERVAL_SEC` |
+| `crl_refresh_before_sec` | `VX_CADNO_CRL_REFRESH_BEFORE_SEC` |
+| `crl_sync_interval_sec` | `VX_CADNO_CRL_SYNC_INTERVAL_SEC` |
+| `crl_chain.file` | `VX_CADNO_CRL_CHAIN_FILE` |
+| `crl_chain.refresh_interval_sec` | `VX_CADNO_CRL_CHAIN_REFRESH_INTERVAL_SEC` |
+| `crl_chain.urls` | `VX_CADNO_CRL_CHAIN_URLS` (comma-separated) |
+| `crl_chain.fetch_timeout_sec` | `VX_CADNO_CRL_CHAIN_FETCH_TIMEOUT_SEC` |
+| `ocsp_index_sync_interval_sec` | `VX_CADNO_OCSP_INDEX_SYNC_INTERVAL_SEC` |
+| `inventory_verify_interval_sec` | `VX_CADNO_INVENTORY_VERIFY_INTERVAL_SEC` |
+| `enable_expired_cert_cleanup` | `VX_CADNO_ENABLE_EXPIRED_CERT_CLEANUP` |
+| `expired_cert_retention_sec` | `VX_CADNO_EXPIRED_CERT_RETENTION_SEC` |
+| `expired_cert_cleanup_interval_sec` | `VX_CADNO_EXPIRED_CERT_CLEANUP_INTERVAL_SEC` |
+| `shutdown_timeout_sec` | `VX_CADNO_SHUTDOWN_TIMEOUT_SEC` |
+| `memory_reserve_launcher` | `VX_CADNO_MEMORY_RESERVE_LAUNCHER` |
+| `memory_reserve_signer` | `VX_CADNO_MEMORY_RESERVE_SIGNER` |
+| `memory_budget_percent` | `VX_CADNO_MEMORY_BUDGET_PERCENT` |
+| `etcd_username` | `VX_CADNO_ETCD_USERNAME` |
+| `etcd_password` | `VX_CADNO_ETCD_PASSWORD` |
+| `etcd_dial_timeout_sec` | `VX_CADNO_ETCD_DIAL_TIMEOUT_SEC` |
+| `etcd_request_timeout_sec` | `VX_CADNO_ETCD_REQUEST_TIMEOUT_SEC` |
+| `etcd_tls_ca_file` | `VX_CADNO_ETCD_TLS_CA_FILE` |
+| `etcd_tls_cert_file` | `VX_CADNO_ETCD_TLS_CERT_FILE` |
+| `etcd_tls_key_file` | `VX_CADNO_ETCD_TLS_KEY_FILE` |
+| `puppet_datetime_format` | `VX_CADNO_PUPPET_DATETIME_FORMAT` |
+| `serial_number_format` | `VX_CADNO_SERIAL_NUMBER_FORMAT` |
+| `status_fingerprint_algorithms` | `VX_CADNO_STATUS_FINGERPRINT_ALGORITHMS` (comma-separated) |
+| `revoke_on_auto_renew` | `VX_CADNO_REVOKE_ON_AUTO_RENEW` |
+| `superseded_cert_revoke_after_sec` | `VX_CADNO_SUPERSEDED_CERT_REVOKE_AFTER_SEC` |
+| `superseded_cert_sweep_interval_sec` | `VX_CADNO_SUPERSEDED_CERT_SWEEP_INTERVAL_SEC` |
+| `leaf_backdate_sec` | `VX_CADNO_LEAF_BACKDATE_SEC` |
+| `managed_cert_interval_sec` | `VX_CADNO_MANAGED_CERT_INTERVAL_SEC` |
 
 > **Note:** `--daemon` is intentionally excluded from config file and environment
-> variable support because `OPENVOX_CA_DAEMON` is used internally as the daemon fork
+> variable support because `VX_CADNO_DAEMON` is used internally as the daemon fork
 > signal.
 >
 > `--single-process` likewise has no config key or environment variable: it is a
@@ -414,14 +414,33 @@ Boolean env vars accept `1`, `t`, `T`, `true`, `TRUE` or `True` to enable, and
 `strconv.ParseBool` takes. Anything else, `yes` and `on` included, refuses
 startup with an error naming the variable, as does an integer variable set to
 something other than a whole number: ignored instead,
-`OPENVOX_CA_ENCRYPT_CA_KEY=yes` would leave the key unencrypted without a word.
+`VX_CADNO_ENCRYPT_CA_KEY=yes` would leave the key unencrypted without a word.
 An empty variable is treated as unset.
 
 On Kubernetes, set `enableServiceLinks: false` on the pod (the Helm chart's
 default). Service links give the pod a variable for every Service in its
-namespace, named after the Service, and a Service called `openvox-ca` sets
-`OPENVOX_CA_PORT=tcp://<cluster IP>:8140`, which the server reads as its port
-and refuses.
+namespace, named after the Service, and a Service called `vx-cadno` sets
+`VX_CADNO_PORT=tcp://<cluster IP>:8140`, which openvox-ca reads as its port
+and refuses. A Service called `openvox-ca` gives the old prefix, `OPENVOX_CA_*`,
+which the refusal below skips for link variables.
+
+### Variables under the old prefix
+
+Before v1.0.0-beta2 the variables began `OPENVOX_CA_`, the old prefix, and
+openvox-ca-ctl's began `OPENVOX_CA_CTL_`. Neither binary reads the old prefix
+any more, and each refuses to start while a non-empty variable it would have
+read is set, naming every such variable with its new name: an old variable
+ignored without a word could leave a setting you meant at its default, such as
+the storage backend. The values are never printed.
+
+- openvox-ca refuses every `OPENVOX_CA_*` variable but openvox-ca-ctl's
+  `OPENVOX_CA_CTL_*`, and skips the variables Kubernetes sets for service
+  links (`*_SERVICE_HOST`, `*_SERVICE_PORT*`, `*_PORT_<port>_<protocol>*`, and
+  `*_PORT` when it holds a `tcp://`, `udp://` or `sctp://` URL).
+- openvox-ca-ctl refuses its own `OPENVOX_CA_CTL_*` variables, and
+  `OPENVOX_CA_KEY_PASSPHRASE`, the one server variable it reads.
+- The packages' first-boot provisioning refuses what openvox-ca does, before it
+  creates anything.
 
 ## Serving certificate
 
@@ -644,7 +663,7 @@ bound to, and whether or not `no_tls_required` is set. Each refusal is logged at
 warning level as `Generate refused: TLS is not configured`, with the remedy.
 
 `insecure_allow_plain_http_generate` (`--insecure-allow-plain-http-generate`,
-`OPENVOX_CA_INSECURE_ALLOW_PLAIN_HTTP_GENERATE`) lifts the refusal. Two setups
+`VX_CADNO_INSECURE_ALLOW_PLAIN_HTTP_GENERATE`) lifts the refusal. Two setups
 need it:
 
 - the loopback bootstrap under [issuing one](#issuing-one), which passes the
@@ -774,7 +793,7 @@ crl_chain:
 Each entry is **one ancestor's CRL**: `http://`, `https://`, or `file:///`
 followed by an absolute path. DER, which is what a CRL distribution point
 serves, and PEM are both accepted, but an entry must hold exactly one CRL. At
-most 64 entries. The same list can be set as `OPENVOX_CA_CRL_CHAIN_URLS`,
+most 64 entries. The same list can be set as `VX_CADNO_CRL_CHAIN_URLS`,
 comma-separated.
 
 An entry carrying credentials (`https://user:pass@…`, a token as the username,
@@ -2995,7 +3014,7 @@ The executable's SHA-256 is logged at startup for change detection. It is not
 enforced; editing the script takes effect on the next CSR.
 
 `insecure_allow_unsafe_autosign_path` (`--insecure-allow-unsafe-autosign-path`,
-`OPENVOX_CA_INSECURE_ALLOW_UNSAFE_AUTOSIGN_PATH`) stops the ownership and
+`VX_CADNO_INSECURE_ALLOW_UNSAFE_AUTOSIGN_PATH`) stops the ownership and
 writable findings from refusing anything. openvox-ca logs a `WARN` for each one it
 finds at startup (and under `--daemon` prints them to the terminal), and then
 runs the executable regardless. The check before each run still requires the
@@ -3116,7 +3135,7 @@ differently, all deliberately:
 
 ### Duplicate certificate requests
 
-`allow_duplicate_certs` (env `OPENVOX_CA_ALLOW_DUPLICATE_CERTS`, default `false`)
+`allow_duplicate_certs` (env `VX_CADNO_ALLOW_DUPLICATE_CERTS`, default `false`)
 is OpenVox Server's `allow-duplicate-certs`, with the same default and the same
 effect. It decides what happens to a CSR for a subject that already has a
 pending CSR, a signed certificate or a revoked one. The check runs before
@@ -3377,7 +3396,7 @@ operationally a process that collects continuously. A `memory_budget_percent`
 that is non-zero and outside 1-100 is likewise rejected. In each of these cases
 the built-in default is used and **the launcher logs a warning naming the key and
 the value it ignored**, so a mistyped reservation does not pass unnoticed. An
-`OPENVOX_CA_MEMORY_BUDGET_PERCENT` that is not an integer at all never reaches
+`VX_CADNO_MEMORY_BUDGET_PERCENT` that is not an integer at all never reaches
 the launcher: like every integer environment variable, it refuses startup with
 an error naming the variable (see [environment variables](#environment-variables)).
 
@@ -3497,7 +3516,7 @@ same `<subject>.<action>` form.
 
 On `SIGTERM` or `SIGINT`, the frontend HTTP server calls `http.Server.Shutdown()` with a drain context (wired via `signal.NotifyContext`) so in-flight requests (signing, CRL, OCSP) drain cleanly before the process exits. The request context is cancelled on signal, and the command returns normally rather than calling `os.Exit` on its error paths, so deferred storage and signer cleanup always runs. Before it does, the command stops its background jobs (CRL refresh and sync, the managed-certificate reconcile, the superseded-certificate sweep, the Kubernetes export and the rest) and waits for each to finish, so none of them is still writing to the store when it closes. Connections get the drain budget below: a request still running when it runs out is not waited for.
 
-The drain budget defaults to **25 seconds** and is configurable via `shutdown_timeout_sec` (config file) or `OPENVOX_CA_SHUTDOWN_TIMEOUT_SEC` (environment); a non-positive value falls back to the default.
+The drain budget defaults to **25 seconds** and is configurable via `shutdown_timeout_sec` (config file) or `VX_CADNO_SHUTDOWN_TIMEOUT_SEC` (environment); a non-positive value falls back to the default.
 
 In the default isolated-process deployment, the supervisor gives its child processes the drain budget **plus a 3-second headroom** (28 seconds by default) before force-killing anything that has not exited, so the drain is never truncated.
 
