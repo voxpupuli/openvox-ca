@@ -293,9 +293,13 @@ var _ = Describe("SyncCRLCache", func() {
 		Expect(updated).To(BeTrue(), "our CRL must replace a foreign one regardless of number")
 
 		// The warning says why in issuer sense: the cached CRL lost because the
-		// CA certificate did not sign it, not because of who installed it.
-		Expect(logBuf.String()).To(ContainSubstring("The cached CRL is not signed by the current CA certificate"))
-		Expect(logBuf.String()).To(ContainSubstring("replacing it with the CA certificate's own"))
+		// CA certificate did not sign it, not because of who installed it. One
+		// clause of the prose is enough to pin that; the number says which CRL
+		// replaced it.
+		Expect(logBuf.String()).To(SatisfyAll(
+			ContainSubstring("The cached CRL is not signed by the current CA certificate"),
+			ContainSubstring("crl_number=1"),
+		))
 
 		num, ok := stranded.CachedCRLNumber()
 		Expect(ok).To(BeTrue())
