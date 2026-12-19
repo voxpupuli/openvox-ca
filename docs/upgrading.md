@@ -374,6 +374,13 @@ contending for port 8140.
   job. Miss this and no alert matches your targets except
   `VxCadnoExporterDown`, which fires because it finds none.
 
+### Log messages and error responses
+
+Log messages, command output and HTTP error bodies say vx-cadno where they
+said openvox-ca: a replica that is not ready yet answers
+`503 vx-cadno not ready`, for example, rather than `openvox-ca not ready`.
+Update any log alert, saved search or probe that matches on the old text.
+
 ### Outbound requests
 
 Requests vx-cadno makes, such as fetching upstream CRLs from

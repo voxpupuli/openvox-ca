@@ -2282,6 +2282,7 @@ reconcile on that process failed, and the mixin's
 [metrics & monitoring](metrics.md#managed-certificates).
 
 <a id="the-certificate-that-administers-this-ca"></a>
+<a id="the-certificate-that-administers-openvox-ca"></a>
 
 ### The certificate that administers vx-cadno
 
@@ -2335,6 +2336,7 @@ vx-cadno-ctl revoke --serial <hex>
 ```
 
 <a id="the-cas-own-serving-certificate"></a>
+<a id="openvox-cas-own-serving-certificate"></a>
 
 ## vx-cadno's own serving certificate
 
