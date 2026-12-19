@@ -29,9 +29,9 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/boundedfile"
-	"github.com/voxpupuli/openvox-ca/internal/config"
-	"github.com/voxpupuli/openvox-ca/internal/crlfetch"
+	"github.com/voxpupuli/vx-cadno/internal/boundedfile"
+	"github.com/voxpupuli/vx-cadno/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/crlfetch"
 )
 
 // A FIFO with no writer stands in for a file:/// entry on a wedged mount. Not

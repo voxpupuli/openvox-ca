@@ -24,8 +24,8 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // signOn issues a certificate for subject on c, which is what puts a new row in

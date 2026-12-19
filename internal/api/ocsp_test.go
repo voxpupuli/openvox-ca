@@ -41,10 +41,10 @@ import (
 	. "github.com/onsi/gomega"
 	xocsp "golang.org/x/crypto/ocsp"
 
-	"github.com/voxpupuli/openvox-ca/internal/api"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/api"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // setupOCSPServer creates a CA + API server pair backed by dir, with the OCSP

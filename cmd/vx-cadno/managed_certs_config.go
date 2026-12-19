@@ -25,11 +25,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/certstore"
-	"github.com/voxpupuli/openvox-ca/internal/k8sclient"
-	"github.com/voxpupuli/openvox-ca/internal/k8sexport"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/certstore"
+	"github.com/voxpupuli/vx-cadno/internal/k8sclient"
+	"github.com/voxpupuli/vx-cadno/internal/k8sexport"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // buildManagedCerts turns the `managed_certs` block into the entries the

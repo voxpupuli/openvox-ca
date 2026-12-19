@@ -34,7 +34,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // errWriter is a notices writer that always fails, standing in for a closed or

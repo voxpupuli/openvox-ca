@@ -22,7 +22,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // runOCSPIndexSync polls the inventory for certificates this process does not

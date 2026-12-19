@@ -28,7 +28,7 @@ import (
 	. "github.com/onsi/gomega"
 	"golang.org/x/crypto/ocsp"
 
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // White-box, because both properties sit below anything a request can reach

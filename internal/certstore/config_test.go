@@ -32,9 +32,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/certstore"
-	"github.com/voxpupuli/openvox-ca/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/certstore"
+	"github.com/voxpupuli/vx-cadno/internal/config"
 )
 
 // decode parses a `managed_certs:` document with the decoder the server's own

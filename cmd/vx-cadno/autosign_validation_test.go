@@ -29,7 +29,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // autosignFixture writes an autosign executable with exactly mode into its

@@ -28,8 +28,8 @@ import (
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/pem"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 	"log/slog"
 	"math/big"
 	"os"
@@ -41,8 +41,8 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/voxpupuli/openvox-ca/internal/api"
-	"github.com/voxpupuli/openvox-ca/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/api"
+	"github.com/voxpupuli/vx-cadno/internal/config"
 )
 
 // mintCA issues a CA certificate, self-signed when parent is nil.

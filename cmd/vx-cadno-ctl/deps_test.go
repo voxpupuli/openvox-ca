@@ -40,7 +40,7 @@ var _ = Describe("vx-cadno-ctl's dependency graph", func() {
 		deps, clientGo := clientGoDeps(".")
 		// The floor: a listing that did not include the configuration package
 		// would pass the check below without having looked at anything.
-		Expect(deps).To(ContainElement("github.com/voxpupuli/openvox-ca/internal/config"))
+		Expect(deps).To(ContainElement("github.com/voxpupuli/vx-cadno/internal/config"))
 		Expect(clientGo).To(BeEmpty(), "vx-cadno-ctl links client-go; type configuration "+
 			"fields from internal/certstore/certconfig and internal/k8sexport/exportconfig, "+
 			"not from the packages that alias them")

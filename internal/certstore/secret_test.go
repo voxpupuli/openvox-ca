@@ -32,7 +32,7 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
 
-	"github.com/voxpupuli/openvox-ca/internal/certstore"
+	"github.com/voxpupuli/vx-cadno/internal/certstore"
 )
 
 // stubCA is a CACertSource returning fixed bytes, or a fixed error.

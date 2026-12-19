@@ -28,7 +28,7 @@ import (
 
 	xocsp "golang.org/x/crypto/ocsp"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // handleOCSP serves RFC 6960 OCSP requests on both the POST and GET endpoints:

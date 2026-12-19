@@ -41,7 +41,7 @@ import (
 	"github.com/prometheus/common/expfmt"
 	"github.com/prometheus/common/model"
 
-	"github.com/voxpupuli/openvox-ca/internal/metrics"
+	"github.com/voxpupuli/vx-cadno/internal/metrics"
 )
 
 // roleLabelName is the label the per-process series carry.

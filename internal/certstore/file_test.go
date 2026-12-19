@@ -27,7 +27,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/certstore"
+	"github.com/voxpupuli/vx-cadno/internal/certstore"
 )
 
 var _ = Describe("FileStore", func() {

@@ -28,9 +28,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	dto "github.com/prometheus/client_model/go"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/constants"
-	"github.com/voxpupuli/openvox-ca/internal/httpserver"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/constants"
+	"github.com/voxpupuli/vx-cadno/internal/httpserver"
 )
 
 // RoleLabel is the label on every go_* and process_* series naming the process

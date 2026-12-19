@@ -28,7 +28,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/audit"
+	"github.com/voxpupuli/vx-cadno/internal/audit"
 )
 
 // maxDNSAltNames is the maximum number of DNS alt names allowed per certificate.

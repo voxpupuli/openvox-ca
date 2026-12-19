@@ -28,7 +28,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // ImportCA imports an external CA cert/key into a storage directory. It is

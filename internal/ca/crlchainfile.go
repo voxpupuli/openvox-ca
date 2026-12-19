@@ -27,7 +27,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/boundedfile"
+	"github.com/voxpupuli/vx-cadno/internal/boundedfile"
 )
 
 // upstreamCRLs loads and verifies the CRLs in CRLChainFile.

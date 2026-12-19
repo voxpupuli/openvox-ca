@@ -24,8 +24,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/sdnotify"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/sdnotify"
 )
 
 // defaultStatusRefresh is how often the service manager's status text is

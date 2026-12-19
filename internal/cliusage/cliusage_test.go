@@ -25,7 +25,7 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/spf13/cobra"
 
-	"github.com/voxpupuli/openvox-ca/internal/cliusage"
+	"github.com/voxpupuli/vx-cadno/internal/cliusage"
 )
 
 var _ = Describe("MarkRequired", func() {

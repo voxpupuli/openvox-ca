@@ -35,8 +35,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // maxJSONBody caps the size of JSON request bodies accepted by the POST/PUT

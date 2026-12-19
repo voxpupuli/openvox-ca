@@ -78,7 +78,7 @@ func (c *CA) initSigningBound() {
 // issuance whose client has gone away stops waiting rather than holding c.mu
 // on behalf of nobody. Removing either — letting OCSP queue here, or dropping
 // the ctx — reintroduces the process-wide stall that
-// [#197](https://github.com/voxpupuli/openvox-ca/issues/197) removed, by a
+// [#197](https://github.com/voxpupuli/vx-cadno/issues/197) removed, by a
 // different queue. See docs/development/locking.md.
 func (c *CA) acquireSigningSlot(ctx context.Context) error {
 	if c.signSlots == nil {

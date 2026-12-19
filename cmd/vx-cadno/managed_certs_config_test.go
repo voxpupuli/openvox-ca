@@ -34,9 +34,9 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/certstore"
-	"github.com/voxpupuli/openvox-ca/internal/k8sexport"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/certstore"
+	"github.com/voxpupuli/vx-cadno/internal/k8sexport"
 )
 
 // specCADir is the cadir these specs run the server under. It is not a real

@@ -19,9 +19,9 @@
 package config
 
 import (
-	"github.com/voxpupuli/openvox-ca/internal/certstore/certconfig"
-	"github.com/voxpupuli/openvox-ca/internal/fileexport/fileexportconfig"
-	"github.com/voxpupuli/openvox-ca/internal/k8sexport/exportconfig"
+	"github.com/voxpupuli/vx-cadno/internal/certstore/certconfig"
+	"github.com/voxpupuli/vx-cadno/internal/fileexport/fileexportconfig"
+	"github.com/voxpupuli/vx-cadno/internal/k8sexport/exportconfig"
 )
 
 // ServerConfig is the openvox-ca server's configuration file: every key the

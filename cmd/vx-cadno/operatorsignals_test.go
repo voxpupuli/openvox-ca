@@ -31,10 +31,10 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/constants"
-	"github.com/voxpupuli/openvox-ca/internal/signer/openbao"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/constants"
+	"github.com/voxpupuli/vx-cadno/internal/signer/openbao"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 var _ = Describe("vx_cadno_destructive_operations_total", func() {

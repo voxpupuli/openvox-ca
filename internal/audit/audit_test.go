@@ -31,7 +31,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/audit"
+	"github.com/voxpupuli/vx-cadno/internal/audit"
 )
 
 // The audit events are a closed set and public API: releasing.md (item 9)

@@ -20,7 +20,7 @@ package config
 import (
 	"fmt"
 
-	"github.com/voxpupuli/openvox-ca/internal/signer/openbao"
+	"github.com/voxpupuli/vx-cadno/internal/signer/openbao"
 )
 
 // CAKeyProviderConfig is the CA-key-custody portion of a openvox-ca

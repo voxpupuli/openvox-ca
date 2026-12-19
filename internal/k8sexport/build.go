@@ -18,8 +18,8 @@
 package k8sexport
 
 import (
-	"github.com/voxpupuli/openvox-ca/internal/k8sclient"
-	"github.com/voxpupuli/openvox-ca/internal/k8sexport/exportconfig"
+	"github.com/voxpupuli/vx-cadno/internal/k8sclient"
+	"github.com/voxpupuli/vx-cadno/internal/k8sexport/exportconfig"
 	corev1 "k8s.io/api/core/v1"
 	accorev1 "k8s.io/client-go/applyconfigurations/core/v1"
 )

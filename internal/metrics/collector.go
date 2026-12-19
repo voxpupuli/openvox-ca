@@ -35,9 +35,9 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/constants"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/constants"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // namespace is the common Prometheus metric prefix for every CA-specific

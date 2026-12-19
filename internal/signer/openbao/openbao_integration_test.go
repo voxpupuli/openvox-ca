@@ -37,8 +37,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/signer/openbao"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/signer/openbao"
 )
 
 // liveOpenBaoConfig returns a Config for the running OpenBao instance, or skips

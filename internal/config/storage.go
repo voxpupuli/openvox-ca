@@ -23,7 +23,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // StorageConfig is the storage-backend portion of a openvox-ca configuration,

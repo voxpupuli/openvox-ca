@@ -32,7 +32,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // The gate below matches identifiers by name, which a rename would silently
@@ -55,7 +55,7 @@ var (
 
 // caImportPath is the package whose identifiers the gate forbids. Matched by
 // path so an aliased import cannot walk past the qualified rules.
-const caImportPath = "github.com/voxpupuli/openvox-ca/internal/ca"
+const caImportPath = "github.com/voxpupuli/vx-cadno/internal/ca"
 
 // guardedPackages are the directories the gate walks, relative to this one.
 //
@@ -417,7 +417,7 @@ var _ = Describe("The authorisation-grant seam", func() {
 
 		Entry("the package-qualified constructor", `package api
 
-import "github.com/voxpupuli/openvox-ca/internal/ca"
+import "github.com/voxpupuli/vx-cadno/internal/ca"
 
 func handler(s *Server) { _ = ca.PpCliAuth() }
 `, true, "PpCliAuth"),
@@ -425,14 +425,14 @@ func handler(s *Server) { _ = ca.PpCliAuth() }
 		// The dodge a name-keyed gate is open to: same call, different qualifier.
 		Entry("the constructor behind an import alias", `package api
 
-import pca "github.com/voxpupuli/openvox-ca/internal/ca"
+import pca "github.com/voxpupuli/vx-cadno/internal/ca"
 
 func handler(s *Server) { _ = pca.PpCliAuth() }
 `, true, "PpCliAuth"),
 
 		Entry("the options type, package-qualified", `package api
 
-import "github.com/voxpupuli/openvox-ca/internal/ca"
+import "github.com/voxpupuli/vx-cadno/internal/ca"
 
 func handler(s *Server) { _ = ca.GenerateOptions{} }
 `, true, "GenerateOptions"),
@@ -446,7 +446,7 @@ func handler(s *Server) { _ = ca.GenerateOptions{} }
 		// A mistyped map key would leave both of those green.
 		Entry("the grant type, package-qualified", `package api
 
-import "github.com/voxpupuli/openvox-ca/internal/ca"
+import "github.com/voxpupuli/vx-cadno/internal/ca"
 
 func handler(s *Server) { _ = ca.AuthGrant{} }
 `, true, "AuthGrant"),
@@ -456,7 +456,7 @@ func handler(s *Server) { _ = ca.AuthGrant{} }
 		// either path.
 		Entry("the grant type behind an import alias", `package api
 
-import pca "github.com/voxpupuli/openvox-ca/internal/ca"
+import pca "github.com/voxpupuli/vx-cadno/internal/ca"
 
 func handler(s *Server) { _ = pca.AuthGrant{} }
 `, true, "AuthGrant"),
@@ -470,7 +470,7 @@ func handler(s *Server) { _, _ = s.CA.GenerateWithOptions(nil, "n", nil) }
 
 		Entry("the constructor under a dot-import", `package api
 
-import . "github.com/voxpupuli/openvox-ca/internal/ca"
+import . "github.com/voxpupuli/vx-cadno/internal/ca"
 
 func handler(s *Server) { _ = PpCliAuth() }
 `, true, "PpCliAuth"),
@@ -506,7 +506,7 @@ func run(e *exporter) { _ = e.GenerateWithOptions(Options{}) }
 		// lookup is what keeps them out.
 		Entry("identifiers that merely contain the name", `package api
 
-import "github.com/voxpupuli/openvox-ca/internal/ca"
+import "github.com/voxpupuli/vx-cadno/internal/ca"
 
 func check(c *x509.Certificate) bool { return hasPpCliAuth(c) && ca.OIDPpCliAuth != nil }
 `, false, ""),

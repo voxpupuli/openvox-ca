@@ -30,7 +30,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/k8sexport/exportconfig"
+	"github.com/voxpupuli/vx-cadno/internal/k8sexport/exportconfig"
 )
 
 // Materials a target may hold. A file holds exactly one, because that is how

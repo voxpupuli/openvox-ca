@@ -80,7 +80,7 @@ runs:
         # package — so an equality check on lengths fails on a correct pair.
         # The purl sets are the part that must agree, and they are also the
         # part consumers actually read.
-        module="pkg:golang/github.com/voxpupuli/openvox-ca"
+        module="pkg:golang/github.com/voxpupuli/vx-cadno"
         jq -r '[.components[]? | select((.purl // "") | startswith("pkg:golang/")) | .purl]
                | sort | .[]' "dist/${base}.cdx.json" > "$RUNNER_TEMP/purls.cdx"
         jq -r '[.packages[]?.externalRefs[]? | .referenceLocator
