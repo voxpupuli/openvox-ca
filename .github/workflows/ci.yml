@@ -148,15 +148,15 @@ jobs:
           persist-credentials: false
       - name: Build the alpine and distroless images' builder stages
         run: |
-          docker build --target builder -f Dockerfile.alpine -t openvox-ca-builder-alpine .
-          docker build --target builder -f Dockerfile.distroless -t openvox-ca-builder-distroless .
+          docker build --target builder -f Dockerfile.alpine -t vx-cadno-builder-alpine .
+          docker build --target builder -f Dockerfile.distroless -t vx-cadno-builder-distroless .
       - name: Check every binary carries this commit's stamp, clean, and -trimpath
         run: |
           set -euo pipefail
           want="$(git rev-parse HEAD)"
           failed=0
           for flavour in alpine distroless; do
-            builder="openvox-ca-builder-${flavour}"
+            builder="vx-cadno-builder-${flavour}"
             dockerfile="Dockerfile.${flavour}"
             for bin in /vx-cadno /vx-cadno-ctl; do
               info="$(docker run --rm "$builder" go version -m "$bin")"
@@ -176,9 +176,9 @@ jobs:
           if [ "$failed" -ne 0 ]; then
             for flavour in alpine distroless; do
               echo "--- build info ($flavour)"
-              docker run --rm "openvox-ca-builder-${flavour}" go version -m /vx-cadno | grep -E 'vcs\.|trimpath|^/'
+              docker run --rm "vx-cadno-builder-${flavour}" go version -m /vx-cadno | grep -E 'vcs\.|trimpath|^/'
               echo "--- git status in the builder ($flavour)"
-              docker run --rm "openvox-ca-builder-${flavour}" git -C /src status --porcelain || true
+              docker run --rm "vx-cadno-builder-${flavour}" git -C /src status --porcelain || true
             done
             exit 1
           fi
@@ -321,7 +321,7 @@ jobs:
 
   # -- Helm chart --------------------------------------------------------------
   # Everything the chart is gated on, in one job: its version tracks
-  # internal/version, it lints under every fixture in charts/openvox-ca/ci/,
+  # internal/version, it lints under every fixture in charts/vx-cadno/ci/,
   # every manifest it renders validates against the real Kubernetes and CRD
   # schemas, the rendered values are asserted (schema validity is not
   # correctness), and it packages. The publish workflow only packages and

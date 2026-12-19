@@ -5,15 +5,15 @@ straight into config.kubernetes_export configure the exporter just as well, and
 gating on the flag left that route with a mounted token, a NOTE naming export as
 the reason, and no Role at all — the exporter refused by RBAC while readiness
 stayed green. Every refusal and NOTES warning about the export grant — the
-default-ServiceAccount and cluster-wide-create refusals in openvox-ca.validate,
-and the cluster-wide and unnarrowable-grant warnings in openvox-ca.notes — reads
+default-ServiceAccount and cluster-wide-create refusals in vx-cadno.validate,
+and the cluster-wide and unnarrowable-grant warnings in vx-cadno.notes — reads
 the same helper, so they all agree on when this file renders.
 */}}
-{{- if eq (include "openvox-ca.exportRBACRendered" .) "true" }}
-{{- $fullName := include "openvox-ca.fullname" . }}
-{{- $namespace := include "openvox-ca.namespace" . }}
-{{- $labels := include "openvox-ca.labels" . }}
-{{- $serviceAccount := include "openvox-ca.serviceAccountName" . }}
+{{- if eq (include "vx-cadno.exportRBACRendered" .) "true" }}
+{{- $fullName := include "vx-cadno.fullname" . }}
+{{- $namespace := include "vx-cadno.namespace" . }}
+{{- $labels := include "vx-cadno.labels" . }}
+{{- $serviceAccount := include "vx-cadno.serviceAccountName" . }}
 {{- $cluster := eq .Values.kubernetesExport.rbac.scope "ClusterRole" }}
 {{/*
 The exporter only ever creates or server-side-applies its targets — it never
@@ -30,7 +30,7 @@ metadata:
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
-{{- include "openvox-ca.exportRules" $ | nindent 0 }}
+{{- include "vx-cadno.exportRules" $ | nindent 0 }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -68,7 +68,7 @@ metadata:
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
-{{- include "openvox-ca.exportRules" $ | nindent 0 }}
+{{- include "vx-cadno.exportRules" $ | nindent 0 }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

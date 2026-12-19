@@ -94,7 +94,7 @@ RestartSec=5s
 # the DEFAULT path, not an exotic one, and on an entropy-starved host it is
 # the step with no ceiling of its own.
 #
-# cmd/vx-cadno/launcher_test.go asserts both orderings. charts/openvox-ca
+# cmd/vx-cadno/launcher_test.go asserts both orderings. charts/vx-cadno
 # does NOT give the start the same budget: its startupProbe allows
 # failureThreshold 30 x periodSeconds 2 = 60s, no longer than a single lock
 # wait. That is deliberate and documented in the chart's own values.yaml,

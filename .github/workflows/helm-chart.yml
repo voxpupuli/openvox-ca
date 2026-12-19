@@ -1,14 +1,14 @@
 name: Helm chart
 
-# Packages charts/openvox-ca and pushes it to the GitHub Container Registry as
+# Packages charts/vx-cadno and pushes it to the GitHub Container Registry as
 # an OCI artefact. There is no HTTP chart repository and no index.yaml: OCI is
 # the only distribution channel.
 #
 # The chart lands in a package of its own, separate from the container images,
 # because a single GHCR package cannot hold both:
 #
-#   images: ghcr.io/<owner>/<repo>            e.g. ghcr.io/voxpupuli/openvox-ca
-#   chart:  ghcr.io/<owner>/<repo>-charts/openvox-ca
+#   images: ghcr.io/<owner>/<repo>            e.g. ghcr.io/voxpupuli/vx-cadno
+#   chart:  ghcr.io/<owner>/<repo>-charts/vx-cadno
 #
 # `helm push` appends the chart name to the push target, which is why the
 # target below is the -charts repository rather than the full path.
@@ -131,9 +131,9 @@ jobs:
           DISPATCH_PUSH: ${{ github.event.inputs.push }}
           REPO: ${{ github.repository }}
         run: |
-          version="$(sed -n 's/^version: \(.*\)$/\1/p' charts/openvox-ca/Chart.yaml)"
+          version="$(sed -n 's/^version: \(.*\)$/\1/p' charts/vx-cadno/Chart.yaml)"
           if [ -z "$version" ]; then
-            echo "::error::Could not parse the version field from charts/openvox-ca/Chart.yaml"
+            echo "::error::Could not parse the version field from charts/vx-cadno/Chart.yaml"
             exit 1
           fi
 
@@ -190,7 +190,7 @@ jobs:
           # depends on chart:version, so a Chart.yaml out of step with
           # internal/version fails here too.
           mage chart:package
-          chart="dist/openvox-ca-${VERSION}.tgz"
+          chart="dist/vx-cadno-${VERSION}.tgz"
           {
             echo "chart=$chart"
             echo "version=$VERSION"
@@ -233,7 +233,7 @@ jobs:
           VERSION: ${{ steps.package.outputs.version }}
         run: |
           # The tag the chart's own default resolves to for this appVersion:
-          # this restates openvox-ca.image in templates/_helpers.tpl, so
+          # this restates vx-cadno.image in templates/_helpers.tpl, so
           # change the two together.
           ref="$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]'):${VERSION}"
           echo "Waiting for $ref"
@@ -307,7 +307,7 @@ jobs:
           # helm push appends the chart name to the target repository, so the
           # artefact's fully-qualified name includes it. No tag: the subject
           # is identified by the digest the push reported.
-          subject-name: ${{ steps.cfg.outputs.target }}/openvox-ca
+          subject-name: ${{ steps.cfg.outputs.target }}/vx-cadno
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
 
@@ -326,7 +326,7 @@ jobs:
         # scheme left at cosign's default, for the reason given in
         # container-images.yml's signing step.
         run: |
-          cosign sign --yes "${TARGET}/openvox-ca@${DIGEST}"
+          cosign sign --yes "${TARGET}/vx-cadno@${DIGEST}"
 
       - name: Verify the published chart
         if: steps.cfg.outputs.push == 'true'
@@ -338,23 +338,23 @@ jobs:
           # Pull it back: proves the artefact is retrievable at the reference
           # users will actually type, not merely that the push exited zero.
           mkdir -p /tmp/verify
-          helm pull "oci://$TARGET/openvox-ca" --version "$VERSION" --destination /tmp/verify
-          helm show chart /tmp/verify/"openvox-ca-${VERSION}.tgz"
+          helm pull "oci://$TARGET/vx-cadno" --version "$VERSION" --destination /tmp/verify
+          helm show chart /tmp/verify/"vx-cadno-${VERSION}.tgz"
 
           # And that the version tag still resolves to the artefact that was
           # signed. Like the equivalent check in container-images.yml this
           # cannot prevent a tag moving, but it turns "published a tag pointing
           # at an unsigned chart" into a red build rather than a silent one.
-          got="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$TARGET/openvox-ca:$VERSION")"
+          got="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$TARGET/vx-cadno:$VERSION")"
           if [ "$got" != "$DIGEST" ]; then
-            echo "::error::$TARGET/openvox-ca:$VERSION resolves to $got, but $DIGEST was signed"
+            echo "::error::$TARGET/vx-cadno:$VERSION resolves to $got, but $DIGEST was signed"
             exit 1
           fi
-          echo "ok: $TARGET/openvox-ca:$VERSION -> $got"
+          echo "ok: $TARGET/vx-cadno:$VERSION -> $got"
           {
             echo "## Helm chart published"
             echo
             echo '```console'
-            echo "\$ helm install openvox-ca oci://$TARGET/openvox-ca --version $VERSION"
+            echo "\$ helm install vx-cadno oci://$TARGET/vx-cadno --version $VERSION"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

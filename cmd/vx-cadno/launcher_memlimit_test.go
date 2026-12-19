@@ -405,7 +405,7 @@ var _ = Describe("dividing the memory budget across the process tree", func() {
 		// about the shipped configuration. These pin it, and the figures the
 		// chart and helm-chart.md publish.
 		It("divides the chart's shipped 128Mi limit on the cgroup path", func() {
-			// 128Mi is what charts/openvox-ca/values.yaml ships. These are the
+			// 128Mi is what charts/vx-cadno/values.yaml ships. These are the
 			// exact figures values.yaml, the chart README row and the Sizing
 			// section all publish by value, so a change to the reservations or
 			// the percentage that nobody carried into the documents fails here.

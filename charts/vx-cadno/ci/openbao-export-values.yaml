@@ -15,7 +15,7 @@ puppetServers:
   - openvoxserver-1.example.com
 
 tls:
-  existingSecret: openvox-ca-tls
+  existingSecret: vx-cadno-tls
 
 persistence:
   enabled: false
@@ -26,11 +26,11 @@ config:
   ca_key_provider: openbao
   openbao:
     addr: https://openbao.pki.svc:8200
-    key_name: openvox-ca
+    key_name: vx-cadno
     tls_ca_file: /run/secrets/openbao-ca/ca.crt
     auth_method: kubernetes
-    kubernetes_role: openvox-ca
-  ca_cert_file: /run/secrets/openvox-ca-chain/ca_crt.pem
+    kubernetes_role: vx-cadno
+  ca_cert_file: /run/secrets/vx-cadno-chain/ca_crt.pem
   # Fetched by the CA itself from OpenBao's own API, as that deployment does,
   # rather than written into a file by a sidecar. crl_chain.file is kept in
   # full-values.yaml, so between them the fixtures decode both sources.
@@ -55,7 +55,7 @@ extraEnv:
   - name: VX_CADNO_SQL_DSN
     valueFrom:
       secretKeyRef:
-        name: openvox-ca-db
+        name: vx-cadno-db
         key: dsn
 
 kubernetesExport:
@@ -67,7 +67,7 @@ kubernetesExport:
       cert: true
       crl: true
       metadata:
-        name: openvox-ca-trust
+        name: vx-cadno-trust
 
 metrics:
   enabled: true

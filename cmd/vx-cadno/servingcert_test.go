@@ -785,7 +785,7 @@ func serialOf(certPEM []byte) string {
 // Kubernetes arm of servingCertDeps returns at its first branch.
 //
 // That is the deployment this feature was built for -- the chart's
-// charts/openvox-ca/ci/serving-cert-values.yaml fixture
+// charts/vx-cadno/ci/serving-cert-values.yaml fixture
 // calls itself "the deployment serving_cert exists for" and uses a Secret -- and
 // a defect in it is not a delayed certificate but a CA that cannot bind. The
 // same seam managed_certs_config_test.go uses makes both arms reachable.

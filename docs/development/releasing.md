@@ -83,7 +83,7 @@ rule wins.
    override on the `_config` key names: a renamed key would leave an override
    silently doing nothing.
 7. **The Helm chart.** Its values, its OCI reference
-   (`ghcr.io/voxpupuli/openvox-ca-charts/openvox-ca`), and what `helm upgrade`
+   (`ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno`), and what `helm upgrade`
    depends on: the names of the objects it renders, the PersistentVolumeClaim
    and the Service included, and the Deployment's selector labels.
 8. **Install paths, names, identities and release artefacts.** For the images:
@@ -179,10 +179,10 @@ are a subset of what this covers: the names that must not be rebranded.
 | `checksums.txt` (SHA-256, covers the tarballs, the SBOMs and the packages) | Release workflow (`sha256sum` aggregate step) | GitHub release assets |
 | `provenance.sigstore.json` | `actions/attest`, over every line of `checksums.txt` | GitHub release assets |
 | GitHub release + auto-generated notes | `gh release create --draft --generate-notes`, then `gh release edit --draft=false` once the asset names are checked | Releases page |
-| `ghcr.io/voxpupuli/openvox-ca:{X.Y.Z,X.Y,X,latest}` (distroless; `X` is omitted for `v0.*`, and a pre-release gets `X.Y.Z` alone) | *Container images* workflow | GHCR |
+| `ghcr.io/voxpupuli/vx-cadno:{X.Y.Z,X.Y,X,latest}` (distroless; `X` is omitted for `v0.*`, and a pre-release gets `X.Y.Z` alone) | *Container images* workflow | GHCR |
 | `…:{X.Y.Z,X.Y,X,latest}-distroless` (the same images and the same omissions) | *Container images* workflow | GHCR |
 | `…:{X.Y.Z,X.Y,X,latest}-alpine` (the same omissions) | *Container images* workflow | GHCR |
-| `ghcr.io/voxpupuli/openvox-ca-charts/openvox-ca:X.Y.Z` | *Helm chart* workflow | GHCR (OCI, separate package) |
+| `ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno:X.Y.Z` | *Helm chart* workflow | GHCR (OCI, separate package) |
 
 Every tarball, SBOM and package above, plus each published image and the chart,
 carries SLSA v1.0 build provenance signed through Sigstore; the images and the chart are
@@ -278,7 +278,7 @@ never name an image that does not exist.
 | --- | --- | --- |
 | **Release** | [`release.yml`](../../.github/workflows/release.yml) | Verifies the tag equals `"v" +` the `internal/version` constant, builds each variant on a runner native to its architecture (`mage build:distVariant`, no cross toolchain), verifies each built artefact (binaries execute, FIPS variants carry boringcrypto build info), generates each variant's SBOM pair, packages the non-FIPS variants as `.deb` and `.rpm` on a single runner, then aggregates the lot, generates `checksums.txt`, attests provenance over everything it lists, creates the GitHub release as a draft, checks that every name in `checksums.txt` is one of its assets, and only then publishes it |
 | **Container images** | [`container-images.yml`](../../.github/workflows/container-images.yml) | After the same verify gate, builds every image variant on native amd64 and arm64 runners, attests provenance and an SBOM pair per architecture, publishes multi-arch manifests, then attests and `cosign sign`s each published index. See [publishing container images](publishing-images.md) |
-| **Helm chart** | [`helm-chart.yml`](../../.github/workflows/helm-chart.yml) | After the same verify gate, packages `charts/openvox-ca`, waits for the tag's unsuffixed image to appear, pushes the chart to `ghcr.io/voxpupuli/openvox-ca-charts` as an OCI artefact, attests and signs it against the digest the push reported, then pulls it back to prove the reference resolves |
+| **Helm chart** | [`helm-chart.yml`](../../.github/workflows/helm-chart.yml) | After the same verify gate, packages `charts/vx-cadno`, waits for the tag's unsuffixed image to appear, pushes the chart to `ghcr.io/voxpupuli/vx-cadno-charts` as an OCI artefact, attests and signs it against the digest the push reported, then pulls it back to prove the reference resolves |
 
 > **CI's full suite does not re-run on tags.** Instead, all three
 > tag-triggered workflows start with the shared
@@ -331,7 +331,7 @@ never name an image that does not exist.
    constant in
    [`internal/version/version.go`](../../internal/version/version.go) and the
    `version`/`appVersion` fields in
-   [`charts/openvox-ca/Chart.yaml`](../../charts/openvox-ca/Chart.yaml) to
+   [`charts/vx-cadno/Chart.yaml`](../../charts/vx-cadno/Chart.yaml) to
    match, pushes the branch, and opens the release PR with a preview of the
    auto-generated release notes in its body. The PR carries the
    `skip-changelog` label, which keeps it out of the next release's notes
@@ -603,7 +603,7 @@ pre-release tag for anything you do not want users upgrading to by default.
 
 A plain `v0.9.0`, by contrast, is **not** a pre-release in semver terms
 despite the `0.` major: it publishes as the latest stable GitHub release and
-claims `ghcr.io/voxpupuli/openvox-ca:latest`, `:latest-distroless` and
+claims `ghcr.io/voxpupuli/vx-cadno:latest`, `:latest-distroless` and
 `:latest-alpine`. The only
 `v0.*` concession is the suppressed major-only container tag. If you want a
 `0.x` release marked as a GitHub pre-release anyway, fix it afterwards with
@@ -822,7 +822,7 @@ Worth checking specifically:
 - The chart is signed too:
 
   ```console
-  $ cosign verify ghcr.io/<you>/<fork>-charts/openvox-ca:0.9.0-test1 \
+  $ cosign verify ghcr.io/<you>/<fork>-charts/vx-cadno:0.9.0-test1 \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
       --certificate-identity-regexp \
         '^https://github\.com/<you>/<fork>/\.github/workflows/helm-chart\.yml@refs/tags/v'
@@ -831,13 +831,13 @@ Worth checking specifically:
 - The chart published, and installs the image the release actually produced:
 
   ```console
-  $ helm show chart oci://ghcr.io/<you>/<fork>-charts/openvox-ca --version 0.9.0-test1
-  $ helm template openvox-ca oci://ghcr.io/<you>/<fork>-charts/openvox-ca \
+  $ helm show chart oci://ghcr.io/<you>/<fork>-charts/vx-cadno --version 0.9.0-test1
+  $ helm template vx-cadno oci://ghcr.io/<you>/<fork>-charts/vx-cadno \
       --version 0.9.0-test1 | grep 'image:'
   ```
 
   The chart's `version` and `appVersion` should both be `0.9.0-test1`, and the
-  rendered image reference `ghcr.io/voxpupuli/openvox-ca:0.9.0-test1`.
+  rendered image reference `ghcr.io/voxpupuli/vx-cadno:0.9.0-test1`.
   Note that the chart's default `image.repository` is the upstream one — a fork
   rehearsal publishes the chart to the fork but the chart still points at the
   upstream image, which is correct: the chart's image default is not derived
@@ -859,11 +859,11 @@ The GHCR package versions have to be deleted separately, from the package's
 $ gh api --method DELETE /user/packages/container/<fork-name>/versions/<version-id>
 ```
 
-The chart lives in a package of its own, `<fork-name>-charts/openvox-ca`, which
+The chart lives in a package of its own, `<fork-name>-charts/vx-cadno`, which
 has to be cleaned up separately:
 
 ```console
-$ gh api --method DELETE /user/packages/container/<fork-name>-charts%2Fopenvox-ca/versions/<version-id>
+$ gh api --method DELETE /user/packages/container/<fork-name>-charts%2Fvx-cadno/versions/<version-id>
 ```
 
 Deleting the rehearsal tags is not strictly necessary, but leaving them behind

@@ -14,10 +14,10 @@ persistence:
     example.com/tier: pki
   selector:
     matchLabels:
-      example.com/volume: openvox-ca
+      example.com/volume: vx-cadno
 
 tls:
-  existingSecret: openvox-ca-server-tls
+  existingSecret: vx-cadno-server-tls
 
 puppetServers:
   - openvoxserver.example.com

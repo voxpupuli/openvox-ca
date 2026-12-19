@@ -46,7 +46,7 @@ runs:
         # would either overwrite a published chart or ship pointing at an image
         # that does not exist.
         want="${TAG#v}"
-        chart=charts/openvox-ca/Chart.yaml
+        chart=charts/vx-cadno/Chart.yaml
         version="$(sed -n 's/^version: \(.*\)$/\1/p' "$chart")"
         app_version="$(sed -n 's/^appVersion: "\(.*\)"$/\1/p' "$chart")"
         if [ -z "$version" ] || [ -z "$app_version" ]; then

@@ -39,31 +39,31 @@ puppetServers:
   - compile-1.example.com
 
 tls:
-  existingSecret: openvox-ca-tls
+  existingSecret: vx-cadno-tls
 ca:
-  existingSecret: openvox-ca-ca
+  existingSecret: vx-cadno-ca
 
 extraEnv:
   - name: POSTGRES_PASSWORD
     valueFrom:
       secretKeyRef:
-        name: openvox-ca-cnpg-user
+        name: vx-cadno-cnpg-user
         key: password
   - name: VX_CADNO_SQL_DSN
-    value: postgres://openvox-ca:$(POSTGRES_PASSWORD)@openvox-ca-cnpg-rw:5432/openvox-ca?sslmode=verify-full&sslrootcert=/run/secrets/openvox-ca-cnpg-ca/ca.crt
+    value: postgres://vx-cadno:$(POSTGRES_PASSWORD)@vx-cadno-cnpg-rw:5432/vx-cadno?sslmode=verify-full&sslrootcert=/run/secrets/vx-cadno-cnpg-ca/ca.crt
 
 # CloudNativePG's server CA. Its Secret holds the CA key too, so project only
 # the certificate.
 extraVolumes:
   - name: cnpg-ca
     secret:
-      secretName: openvox-ca-cnpg-ca
+      secretName: vx-cadno-cnpg-ca
       items:
         - key: ca.crt
           path: ca.crt
 extraVolumeMounts:
   - name: cnpg-ca
-    mountPath: /run/secrets/openvox-ca-cnpg-ca
+    mountPath: /run/secrets/vx-cadno-cnpg-ca
     readOnly: true
 
 podAnnotations:
@@ -110,7 +110,7 @@ networkPolicy:
       - to:
           - podSelector:
               matchLabels:
-                cnpg.io/cluster: openvox-ca-cnpg
+                cnpg.io/cluster: vx-cadno-cnpg
         ports:
           - port: 5432
             protocol: TCP
