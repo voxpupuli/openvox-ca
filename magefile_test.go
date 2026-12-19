@@ -12951,8 +12951,9 @@ var _ = Describe("the retired command names", func() {
 	// command after an environment assignment and a bare name ending a line,
 	// and a branch written before the rename can bring any of them back. The
 	// upgrade guide names the old commands on purpose and is the one exception.
-	// Bare "openvox-ca" in prose is the project's name, not a command, so it is
-	// looked for only where it would run: a shell script, or a fenced block.
+	// Bare "openvox-ca" in prose is the project's old name, not a command, so
+	// it is looked for here only where it would run: a shell script, or a
+	// fenced block. "the project's old name" below counts it in prose.
 	oldCtl := oldPackage + "-ctl"
 	anywhere := regexp.MustCompile(regexp.QuoteMeta(oldCtl) + `\b|cmd/` + regexp.QuoteMeta(oldPackage) + `\b|` +
 		// A code span that starts with the old binary and goes on to a
@@ -13051,6 +13052,63 @@ var _ = Describe("the retired image and chart references", func() {
 			}
 		}
 		Expect(unexpected).To(BeEmpty(), "nothing new is published under the old names; use ghcr.io/voxpupuli/vx-cadno and oci://ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno")
+		// An allowance nothing uses any more would let a new mention in.
+		for path, n := range allowed {
+			Expect(counts[path]).To(Equal(n), "%s: update its allowance in this spec", path)
+		}
+	})
+})
+
+var _ = Describe("the project's old name", func() {
+	// v1.0.0-beta2 renamed the project, and the sweep that followed left
+	// openvox-ca in the documentation only where it means what beta1 had: a
+	// path, a release name, an old anchor kept for incoming links, a Slack
+	// channel. A page written before the rename and merged after it would
+	// bring the old name back as the program's, and nothing else would
+	// notice. So every page is counted against what it is allowed, and a page
+	// that needs a new mention says so here. The upgrade guide is about the
+	// old name throughout and is left out whole. Counted by line, so a line
+	// naming it twice is one.
+	exempt := map[string]bool{"docs/upgrading.md": true}
+	allowed := map[string]int{
+		"README.md": 7, "charts/vx-cadno/README.md": 7, "docs/configuration.md": 4,
+		"docs/container-images.md": 3, "docs/development/publishing-images.md": 1,
+		"docs/development/testing.md": 4, "docs/helm-chart.md": 11, "docs/kubernetes-export.md": 1,
+		"docs/migrating-from-puppet-server.md": 3, "docs/operator-cli.md": 5, "docs/systemd.md": 8,
+	}
+
+	It("is named in the documentation only where beta1 is meant", func() {
+		out, err := gitListFiles([]string{"ls-files", "*.md"})
+		Expect(err).NotTo(HaveOccurred())
+		var hits []string
+		counts := map[string]int{}
+		scanned := 0
+		for _, path := range strings.Split(out, "\n") {
+			if path == "" || exempt[path] || strings.HasPrefix(path, ".claude/") {
+				continue
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				continue // a file deleted in the worktree
+			}
+			scanned++
+			for i, line := range strings.Split(string(data), "\n") {
+				if strings.Contains(line, oldPackage) {
+					counts[path]++
+					hits = append(hits, fmt.Sprintf("%s:%d: %s", path, i+1, strings.TrimSpace(line)))
+				}
+			}
+		}
+		// A listing that came back short would pass this vacuously.
+		Expect(scanned).To(BeNumerically(">", 20))
+		var unexpected []string
+		for _, hit := range hits {
+			if path := strings.SplitN(hit, ":", 2)[0]; counts[path] != allowed[path] {
+				unexpected = append(unexpected, hit)
+			}
+		}
+		Expect(unexpected).To(BeEmpty(), "the project is vx-cadno; name openvox-ca only for what beta1 had, "+
+			"and raise the page's allowance in this spec when you do")
 		// An allowance nothing uses any more would let a new mention in.
 		for path, n := range allowed {
 			Expect(counts[path]).To(Equal(n), "%s: update its allowance in this spec", path)
