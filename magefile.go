@@ -9845,21 +9845,75 @@ func mixinNames() (alerts, configKeys []string, err error) {
 // mixinRendering is one way Test.Mixin renders the mixin: the file it writes
 // under .test-output, a jsonnet object merged over the mixin (empty for the
 // defaults), and the mixin/ tests file that runs against it.
-type mixinRendering struct{ rendered, override, tests string }
+// mixinRendering is one configuration of the mixin Test.Mixin renders:
+// the file it writes, the Jsonnet override that configures it (empty for the
+// defaults), the promtool suite that runs against it, and the vxCadnoSelector
+// that configuration selects, which mixinSelectorProblems holds every rule to.
+type mixinRendering struct{ rendered, override, tests, selector string }
 
 // mixinRenderings are the renderings Test.Mixin checks. Each tests file names
 // its rendering in its rule_files, so the two have to agree; the path is
-// relative to that file, hence the ../ there. The second rendering exists
+// relative to that file, hence the ../ there. The other renderings exist
 // because some rule terms change nothing at the default configuration:
 // upstreamCRLExpiryWarningSeconds is a floor that defaults to 0, so only a
 // non-zero one can show the floor arm of VxCadnoUpstreamCRLExpiringSoon
-// doing anything. It also moves upstreamCRLExpiryWarningFraction off its
-// default, so the cases there show the rule reads that key too.
+// doing anything; that rendering also moves upstreamCRLExpiryWarningFraction
+// off its default, so the cases there show the rule reads that key too. And at
+// the default selector every job label is "vx-cadno", the program's own name,
+// so only another selector shows a description reading the job from the
+// series rather than printing the name.
 var mixinRenderings = []mixinRendering{
-	{"mixin-alerts.yaml", "", "tests.yaml"},
+	{"mixin-alerts.yaml", "", "tests.yaml", mixinDefaultSelector},
 	{"mixin-alerts-floor.yaml",
 		"{ _config+:: { upstreamCRLExpiryWarningSeconds: 86400, upstreamCRLExpiryWarningFraction: 0.2 } }",
-		"tests-floor.yaml"},
+		"tests-floor.yaml", mixinDefaultSelector},
+	{"mixin-alerts-selector.yaml", `{ _config+:: { vxCadnoSelector: 'job="pki/vx-cadno"' } }`,
+		"tests-selector.yaml", `job="pki/vx-cadno"`},
+}
+
+// mixinDefaultSelector is vxCadnoSelector's default in mixin/config.libsonnet.
+const mixinDefaultSelector = `job="vx-cadno"`
+
+// mixinSeriesRe matches the name of a series vx-cadno exports.
+var mixinSeriesRe = regexp.MustCompile(`\bvx_cadno_[a-z0-9_]+`)
+
+// mixinSelectorProblems reports each series a rendered rule's expression
+// names without opening its matcher with selector. Every rule substitutes
+// vxCadnoSelector into its matchers, first, so a rule that hard-coded the
+// default job or dropped the selector would still render, parse and pass its
+// promtool cases, which only ever reach the rules they name: under any other
+// selector it would match nothing and never fire. Only exprs are read; the
+// annotations name series in prose.
+func mixinSelectorProblems(rendered []byte, selector string) ([]string, error) {
+	var doc struct {
+		Groups []struct {
+			Rules []struct {
+				Alert  string `yaml:"alert"`
+				Record string `yaml:"record"`
+				Expr   string `yaml:"expr"`
+			} `yaml:"rules"`
+		} `yaml:"groups"`
+	}
+	if err := yaml.Unmarshal(rendered, &doc); err != nil {
+		return nil, err
+	}
+	var problems []string
+	series := 0
+	for _, g := range doc.Groups {
+		for _, r := range g.Rules {
+			for _, m := range mixinSeriesRe.FindAllStringIndex(r.Expr, -1) {
+				series++
+				if !strings.HasPrefix(r.Expr[m[1]:], "{"+selector) {
+					problems = append(problems, fmt.Sprintf("%s%s: %s does not select %s",
+						r.Alert, r.Record, r.Expr[m[0]:m[1]], selector))
+				}
+			}
+		}
+	}
+	if series == 0 {
+		return nil, errors.New("no rule expression names a vx_cadno_ series")
+	}
+	return problems, nil
 }
 
 // unwiredMixinSuites returns the suites, paths to mixin tests files, that no
@@ -9881,10 +9935,13 @@ func unwiredMixinSuites(suites []string, renderings []mixinRendering) []string {
 // Mixin renders the Jsonnet monitoring mixin and checks the alerting rules it
 // produces: `promtool check rules` for syntax, then `promtool test rules` for
 // the behaviour of the ones whose expressions are not simple thresholds (see
-// mixin/tests.yaml). It renders twice, the second time with a one-day
-// upstreamCRLExpiryWarningSeconds and a fraction of a fifth, and runs
-// mixin/tests-floor.yaml against that: the floor defaults to 0, where its arm
-// of VxCadnoUpstreamCRLExpiringSoon changes nothing a test could see.
+// mixin/tests.yaml). It renders twice more: with a one-day
+// upstreamCRLExpiryWarningSeconds and a fraction of a fifth, for
+// mixin/tests-floor.yaml, since the floor defaults to 0, where its arm of
+// VxCadnoUpstreamCRLExpiringSoon changes nothing a test could see; and with
+// the selector mixin/README.md shows, for mixin/tests-selector.yaml. Every
+// rendering's rules are also held to its selector by mixinSelectorProblems,
+// which reaches the rules no promtool case names.
 //
 // The mixin ships rules but no Go code, so nothing else in the suite would
 // notice a malformed selector substitution, or an expression that parses fine
@@ -9926,6 +9983,14 @@ func (Test) Mixin() error {
 		}
 		if err := os.WriteFile(rendered, []byte(out), 0600); err != nil {
 			return fmt.Errorf("writing %s: %w", rendered, err)
+		}
+		problems, err := mixinSelectorProblems([]byte(out), r.selector)
+		if err != nil {
+			return fmt.Errorf("reading %s: %w", rendered, err)
+		}
+		if len(problems) > 0 {
+			return fmt.Errorf("%s: rules that ignore vxCadnoSelector:\n  %s",
+				rendered, strings.Join(problems, "\n  "))
 		}
 		if err := sh.RunV("promtool", "check", "rules", rendered); err != nil {
 			return err
