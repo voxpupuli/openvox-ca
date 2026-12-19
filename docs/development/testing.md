@@ -125,31 +125,31 @@ mage test:puppet
 | --- | --- |
 | 1 | Endpoint smoke tests (health probes, CA cert, CRL, 404s, expirations) |
 | 2 | Full CSR lifecycle: submit → sign → verify → revoke → re-register refused (400) → clean → re-register; issue #8 assertions (no Netscape Comment OID, random serial ≥16 hex digits, CRL Distribution Point present, `authorization_extensions` field, CSR deleted after signing) |
-| 3 | `openvox-ca-ctl sign --all` (bulk signing) |
+| 3 | `vx-cadno-ctl sign --all` (bulk signing) |
 | 4 | `POST /generate` (server-side key+cert generation) |
-| 5 | `GET /certificate_statuses?state=` filter; `openvox-ca-ctl list / list --all` |
+| 5 | `GET /certificate_statuses?state=` filter; `vx-cadno-ctl list / list --all` |
 | 6 | `cert_ttl` custom validity via `PUT /certificate_status` |
 | 7 | `subject_alt_names` field in status responses |
 | 8 | CSR CN mismatch rejection (400) |
 | 9 | Error cases: invalid subjects, bad JSON, duplicate CSR for a signed certificate (400 with OpenVox Server's body), `BasicConstraints CA:TRUE` rejection (409) |
 | 10 | `PUT /clean` bulk revoke+delete: success, not-found, and error buckets |
 | 11 | Protocol features: bare paths, `/puppet-ca/v1/` prefixed paths |
-| 12 | `openvox-ca-ctl` offline subcommands: `setup` (bootstrap new CA) and `import` (external CA cert/key/CRL) |
+| 12 | `vx-cadno-ctl` offline subcommands: `setup` (bootstrap new CA) and `import` (external CA cert/key/CRL) |
 | 13 | `POST /sign` and `POST /sign/all` bulk HTTP signing API |
 | 14 | Concurrency / load tests (opt-in via `DO_LOAD=true` / `mage test:loadCompose`) |
 | 15 | OCSP: good/revoked status, nonce handling, cache invalidation on revoke, malformed request (400) |
 | 16 | Autosign modes: `true`, glob-pattern file, executable plugin |
 | 17 | Config drivers: env vars, config file |
-| 18 | `pp_cli_auth` mTLS: the admin credential is minted offline with `openvox-ca generate --pp-cli-auth` before any server starts; Phase 1 bootstraps the remaining certs (loopback HTTP); Phase 2 asserts the pp_cli_auth cert reaches admin endpoints while a plain cert is denied |
-| 19 | `openvox-ca-ctl` error paths: revoke/clean/sign/generate against non-existent or duplicate subjects; arg validation; `--dns` SAN delivery in both the comma-separated and repeated forms; full mTLS via `--ca-cert`/`--client-cert`/`--client-key`; unreachable server |
-| 20 | Migration from an OpenVox/Puppet Server CA: import CA cert/key/CRL via `openvox-ca-ctl import`, copy pre-existing signed certs, verify fetch/sign/revoke/list all work on the migrated CA |
+| 18 | `pp_cli_auth` mTLS: the admin credential is minted offline with `vx-cadno generate --pp-cli-auth` before any server starts; Phase 1 bootstraps the remaining certs (loopback HTTP); Phase 2 asserts the pp_cli_auth cert reaches admin endpoints while a plain cert is denied |
+| 19 | `vx-cadno-ctl` error paths: revoke/clean/sign/generate against non-existent or duplicate subjects; arg validation; `--dns` SAN delivery in both the comma-separated and repeated forms; full mTLS via `--ca-cert`/`--client-cert`/`--client-key`; unreachable server |
+| 20 | Migration from an OpenVox/Puppet Server CA: import CA cert/key/CRL via `vx-cadno-ctl import`, copy pre-existing signed certs, verify fetch/sign/revoke/list all work on the migrated CA |
 | 21 | `POST /certificate_renewal` over mTLS: agent renews its own certificate; CN-mismatch renewal rejected |
 
 `test:bench` uses `test/compose-bench.yml` (autosign=true, k6 load runner).
 
 `test:puppet` uses `test/compose-puppet.yml`, a five-service stack that validates end-to-end catalog compilation, PuppetDB reporting, exported resources, CRL revocation, and an agent waiting through a duplicate-request refusal (`400`) until its subject is free, using a real OpenVox 8 agent and WEBrick puppet master. The CA runs with genuine TLS (a cert with CN=openvox-ca signed by the CA itself); all inter-service traffic verifies it.
 
-`test:migration` uses `test/compose-migration.yml`, which starts a real OpenVox Server (the pinned `ghcr.io/openvoxproject/openvoxserver` image the compose file names) to create a genuine Puppet CA, then imports its CA material into openvox-ca using `openvox-ca-ctl import` and verifies the full migration path: old certs are fetchable, new certs can be signed, migrated certs can be revoked and cleaned.
+`test:migration` uses `test/compose-migration.yml`, which starts a real OpenVox Server (the pinned `ghcr.io/openvoxproject/openvoxserver` image the compose file names) to create a genuine Puppet CA, then imports its CA material into openvox-ca using `vx-cadno-ctl import` and verifies the full migration path: old certs are fetchable, new certs can be signed, migrated certs can be revoked and cleaned.
 
 It then runs a second suite, `test/roundtrip/roundtrip.sh` on `test/compose-roundtrip.yml`, even when the first fails, and reports both. That one hands a single cadir between OpenVox Server's CA and openvox-ca four times, from the host: OpenVox Server creates the CA, openvox-ca starts on it with no import, OpenVox Server starts on what openvox-ca left, and openvox-ca returns after `rebuild-inventory-hmac --yes-re-bless`, which it must refuse to start without. Each phase issues certificates and revokes and cleans by name ones the other issued, and checks that `inventory.txt` only grew, in OpenVox Server's format. openvox-ca runs as OpenVox Server's uid, as [sharing the cadir](../storage-backends.md#sharing-the-cadir-with-openvox-server) requires. Each phase's inventory snapshot is kept under `.test-output/roundtrip/`.
 
@@ -254,12 +254,12 @@ The default `--cadir` is read out of the image's `CMD`, not repeated in the
 step, so moving it there without moving the directory fails too. The version
 label must end with the variant's tag suffix, and on the variant without one
 must not end with another variant's, so the label says which variant an image
-is. The step then runs `openvox-ca --version`, because a cgo build
+is. The step then runs `vx-cadno --version`, because a cgo build
 fails only when a base without libc tries to start it, and has
-`openvox-ca-ctl setup` initialise a CA in each of those directories as the
+`vx-cadno-ctl setup` initialise a CA in each of those directories as the
 image's user, because an owner in a listing is not a write. Last, it runs the
 image with no arguments, so the default `CMD` and the configuration baked in at
-`/etc/openvox-ca/config.yaml` must start a CA that answers `/healthz/ready`, and
+`/etc/vx-cadno/config.yaml` must start a CA that answers `/healthz/ready`, and
 the listener's certificate must verify as `puppet` against that CA's: a baked
 configuration the server cannot read, or one that serves the CA's own
 certificate, fails there.
@@ -341,10 +341,10 @@ sed 's|^USER ${CA_UID}:${CA_UID}$|USER nonroot|' Dockerfile.distroless > /tmp/mu
 sed '/^COPY --from=builder \/rootfs\/ \/$/d' Dockerfile.distroless > /tmp/mut
 # 11. Link against libc, which distroless does not have.
 #    -- expect "openvox-ca does not run in this image", after docker's
-#    "exec /usr/local/bin/openvox-ca: no such file or directory"
+#    "exec /usr/local/bin/vx-cadno: no such file or directory"
 sed 's/^ENV CGO_ENABLED=0 GOOS=linux$/ENV CGO_ENABLED=1 GOOS=linux/' Dockerfile.distroless > /tmp/mut
 # 12. Own a directory without being able to write it.
-#    -- expect "openvox-ca-ctl setup could not initialise a CA in /data as 65532:65532"
+#    -- expect "vx-cadno-ctl setup could not initialise a CA in /data as 65532:65532"
 sed 's|^    chown -R "${CA_UID}:${CA_UID}" /rootfs/etc/puppetlabs/puppet /rootfs/data \&\& \\$|    chown -R "${CA_UID}:${CA_UID}" /rootfs/etc/puppetlabs/puppet /rootfs/data \&\& chmod 0555 /rootfs/data \&\& \\|' \
     Dockerfile.distroless > /tmp/mut
 # 13. Move the default cadir in CMD and nowhere else.
@@ -361,18 +361,18 @@ sed 's|^CMD \["--cadir=/etc/puppetlabs/puppet/ssl/ca", \\$|CMD [\\|' Dockerfile.
 # 16. An entrypoint that does not serve.
 #    -- expect "the server did not answer /healthz/ready: it exited, or 60 seconds
 #    passed", followed by the server's own "unknown flag: --cadir"
-sed 's|^ENTRYPOINT \["/usr/local/bin/openvox-ca"\]$|ENTRYPOINT ["/usr/local/bin/openvox-ca-ctl"]|' \
+sed 's|^ENTRYPOINT \["/usr/local/bin/vx-cadno"\]$|ENTRYPOINT ["/usr/local/bin/vx-cadno-ctl"]|' \
     Dockerfile.distroless > /tmp/mut
 # 17. Label the unsuffixed variant as another: build the unmodified
 #    Dockerfile.distroless with --label org.opencontainers.image.version=edge-alpine.
 #    -- expect "the version label is 'edge-alpine', another variant's; this variant's tags carry no suffix"
 # 18. Bake the default configuration in with COPY --chmod, which leaves
-#    /etc/openvox-ca untraversable, so the server cannot read it.
+#    /etc/vx-cadno untraversable, so the server cannot read it.
 #    -- expect "the server did not answer /healthz/ready: it exited, or 60 seconds
 #    passed", followed by the server's own "reading config file
-#    /etc/openvox-ca/config.yaml" and "permission denied" (before #656 it
+#    /etc/vx-cadno/config.yaml" and "permission denied" (before #656 it
 #    ignored the file and refused with "refusing to start: plain HTTP" instead)
-sed 's|^COPY --from=builder /container-config/ /etc/openvox-ca/$|COPY --chmod=0644 packaging/container/config.yaml /etc/openvox-ca/config.yaml|' \
+sed 's|^COPY --from=builder /container-config/ /etc/vx-cadno/$|COPY --chmod=0644 packaging/container/config.yaml /etc/vx-cadno/config.yaml|' \
     Dockerfile.distroless > /tmp/mut
 # 19. A default configuration that serves the CA's own certificate.
 #    -- expect "the default configuration's serving certificate does not verify as puppet against the CA"
@@ -439,16 +439,16 @@ the clone, or build the stage and read the settings by hand:
 ```bash
 docker build --target builder -f Dockerfile.alpine -t openvox-ca-builder-alpine .
 docker build --target builder -f Dockerfile.distroless -t openvox-ca-builder-distroless .
-docker run --rm openvox-ca-builder-alpine go version -m /openvox-ca | grep -E 'vcs\.|trimpath'
+docker run --rm openvox-ca-builder-alpine go version -m /vx-cadno | grep -E 'vcs\.|trimpath'
 
 # 1. Exclude a tracked path: append `docs/` to .dockerignore and commit.
 #    -- expect "is not stamped vcs.modified=false; .dockerignore excludes a tracked file"
 # 2. Exclude the repository: append `.git` to .dockerignore and commit.
 #    -- expect "is not stamped with vcs.revision=<sha>; is .git excluded from the build context?"
 # 3a. Drop -trimpath from both go build lines in Dockerfile.alpine and commit.
-#    -- expect "Dockerfile.alpine: /openvox-ca is not built with -trimpath"
+#    -- expect "Dockerfile.alpine: /vx-cadno is not built with -trimpath"
 # 3b. The same in Dockerfile.distroless, which proves the loop reaches it.
-#    -- expect "Dockerfile.distroless: /openvox-ca is not built with -trimpath"
+#    -- expect "Dockerfile.distroless: /vx-cadno is not built with -trimpath"
 ```
 
 ## Fixture image command contract
@@ -526,8 +526,11 @@ container booted with systemd as PID 1: `debian:trixie` for the deb and UBI 10
 the packages from the installed state. The CA must answer TLS verified through
 the `certs/ca.pem` the package linked, a CA placed before install must come
 through byte-identical, and each format's lifecycle (takeover, upgrade,
-remove, purge, the environment file) must behave as
-[docs/systemd.md](../systemd.md#installing-from-a-package) describes.
+remove, purge and the environment file) must behave as
+[docs/systemd.md](../systemd.md#installing-from-a-package) describes, and
+replacing an openvox-ca v1.0.0-beta1 install as
+[docs/upgrading.md](../upgrading.md#packages-vx-cadno-replaces-openvox-ca)
+does.
 `test/packages/install-verify.sh` holds every assertion and says why each one
 is there.
 
@@ -541,12 +544,16 @@ $ mage build:distVariant linux_amd64
 $ mage build:distVariant linux_arm64
 $ mage build:packages
 $ test/packages/build-upgrade.sh dist/upgrade
+$ test/packages/fetch-replaced.sh dist/replaced
 $ test/packages/install-verify.sh deb dist   # or rpm
 ```
 
 It installs the package for the Docker engine's own architecture.
 `build-upgrade.sh` builds the newer packages the upgrade cases install, from
 `HEAD` in a temporary worktree, so commit packaging changes before running it.
+`fetch-replaced.sh` downloads the openvox-ca v1.0.0-beta1 packages from that
+release, checked against digests pinned in the script, for the scenarios that
+install this build over them.
 The output is TAP. A scenario with a failure prints the journal of both units
 before its container is removed, and a container whose systemd never boots
 prints its own log.

@@ -86,11 +86,11 @@ RUN apt-get update && \
     useradd -m -u 65532 -g 65532 puppet && \
     { [ "$(id -u puppet):$(id -g puppet)" = "65532:65532" ] || \
         { echo "puppet is $(id -u puppet):$(id -g puppet), not 65532:65532; USER below must match" >&2; exit 1; }; } && \
-    mkdir -p /etc/puppetlabs/puppet/ssl/ca /etc/openvox-ca /data && \
-    chown -R puppet:puppet /etc/puppetlabs/puppet /etc/openvox-ca /data
+    mkdir -p /etc/puppetlabs/puppet/ssl/ca /etc/vx-cadno /data && \
+    chown -R puppet:puppet /etc/puppetlabs/puppet /etc/vx-cadno /data
 
-COPY bin/openvox-ca     /usr/local/bin/openvox-ca
-COPY bin/openvox-ca-ctl /usr/local/bin/openvox-ca-ctl
+COPY bin/vx-cadno     /usr/local/bin/vx-cadno
+COPY bin/vx-cadno-ctl /usr/local/bin/vx-cadno-ctl
 
 USER 65532:65532
 EXPOSE 8140
@@ -98,6 +98,6 @@ EXPOSE 8140
 # NOTE: autosign is OFF by default. Set --autosign-config=true only in
 # dev/test environments. Autosign lets any CSR submitter obtain a signed
 # certificate without operator review.
-ENTRYPOINT ["/usr/local/bin/openvox-ca"]
+ENTRYPOINT ["/usr/local/bin/vx-cadno"]
 CMD ["--cadir=/etc/puppetlabs/puppet/ssl/ca", \
      "--verbosity=1"]

@@ -650,7 +650,7 @@ var _ = Describe("socketpair descriptor check", func() {
 
 var _ = Describe("PSK descriptor check", func() {
 	// loadPSK has two independent fail-closed branches, and the end-to-end spec
-	// in cmd/openvox-ca covers only the second: it hands the child /dev/null,
+	// in cmd/vx-cadno covers only the second: it hands the child /dev/null,
 	// which is open but not a FIFO. The first -- fd 4 not open at all -- is what
 	// an operator running the signer role by hand hits, and it cannot be reached
 	// through a child process at all, because closing fd 4 there frees the slot

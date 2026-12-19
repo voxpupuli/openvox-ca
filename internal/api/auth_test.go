@@ -839,7 +839,7 @@ var _ = Describe("Auth Middleware", func() {
 
 			// The exact rendering the migration guide tells operators to grep
 			// for on stderr. The JSON form is the same fields through
-			// slog.NewJSONHandler, which cmd/openvox-ca selects when logfile is
+			// slog.NewJSONHandler, which cmd/vx-cadno selects when logfile is
 			// set; the spec below pins that selection.
 			Expect(buf.String()).To(ContainSubstring("Request denied by authorisation middleware"))
 			Expect(buf.String()).To(ContainSubstring(`reason="route requires admin access"`))

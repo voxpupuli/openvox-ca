@@ -83,7 +83,7 @@ var _ = Describe("Inventory baseline level across CA.Init", func() {
 		Expect(logs.String()).NotTo(ContainSubstring(infoLine))
 	})
 
-	It("warns on the first start after openvox-ca-ctl import", func() {
+	It("warns on the first start after vx-cadno-ctl import", func() {
 		// Documented as an expected cause of the WARN, so pinned: import writes
 		// a CRL and no inventory integrity value. If it ever wrote a value the
 		// next start would be silent, and if it stopped writing the CRL that

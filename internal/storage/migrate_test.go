@@ -435,7 +435,7 @@ var _ = Describe("MigrateRoundTripsLocalFileLayout", func() {
 	})
 })
 
-// MigrateOptions.CAKey (#516) is how openvox-ca-ctl migrate encrypts or
+// MigrateOptions.CAKey (#516) is how vx-cadno-ctl migrate encrypts or
 // re-encrypts the CA key for the destination. The encoding is internal/ca's;
 // these pin where Migrate calls it and what a refusal leaves behind.
 var _ = Describe("MigrateRewritesTheCAKeyThroughItsHook", func() {

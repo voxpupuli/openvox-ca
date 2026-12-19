@@ -18,7 +18,7 @@
 # creating one.
 #
 # `mage build:packages` renders this, once per packaged variant per format. The
-# four ${...} values are the only things that vary between those runs; they
+# five ${...} values are the only things that vary between those runs; they
 # come from the environment rather than from a config file per variant, so
 # there is one file to read and no per-variant copy to drift. See
 # `func (Build) Packages()` in magefile.go.
@@ -30,8 +30,11 @@
 #   PKG_STAGE    the staging directory the variant's tarball was unpacked into
 #   PKG_UNIT     the systemd unit rendered for /usr/bin, which is NOT the one
 #                in the tarball: that one is rendered for /usr/local/bin
+#   PKG_RPM_VERSION
+#                PKG_VERSION as rpm spells it (rpmVersion in magefile.go), for
+#                the rpm's versioned Provides below
 
-name: openvox-ca
+name: vx-cadno
 arch: ${PKG_ARCH}
 platform: linux
 version: ${PKG_VERSION}
@@ -61,8 +64,8 @@ description: |
   existing CA directory.
 
 contents:
-  - src: ${PKG_STAGE}/openvox-ca
-    dst: /usr/bin/openvox-ca
+  - src: ${PKG_STAGE}/vx-cadno
+    dst: /usr/bin/vx-cadno
     # nfpm expands ${...} in a content entry's src and dst only when the entry
     # asks it to, and silently leaves the literal text in place when it does
     # not -- which fails later as "no matching files" against a path with a
@@ -72,8 +75,8 @@ contents:
     file_info:
       mode: 0755
 
-  - src: ${PKG_STAGE}/openvox-ca-ctl
-    dst: /usr/bin/openvox-ca-ctl
+  - src: ${PKG_STAGE}/vx-cadno-ctl
+    dst: /usr/bin/vx-cadno-ctl
     expand: true
     file_info:
       mode: 0755
@@ -82,13 +85,13 @@ contents:
   # rendered for /usr/local/bin, which is why this is staged rather than taken
   # from packaging/systemd/ directly.
   - src: ${PKG_UNIT}
-    dst: /usr/lib/systemd/system/openvox-ca.service
+    dst: /usr/lib/systemd/system/vx-cadno.service
     expand: true
     file_info:
       mode: 0644
 
-  - src: packaging/systemd/openvox-ca-first-boot.service
-    dst: /usr/lib/systemd/system/openvox-ca-first-boot.service
+  - src: packaging/systemd/vx-cadno-first-boot.service
+    dst: /usr/lib/systemd/system/vx-cadno-first-boot.service
     file_info:
       mode: 0644
 
@@ -105,11 +108,11 @@ contents:
   # anything else would change existing hosts at their next update, and keep
   # changing an operator's own mode back. The narrowing that matters is on
   # config.yaml itself.
-  - dst: /etc/openvox-ca
+  - dst: /etc/vx-cadno
     type: dir
     file_info:
       mode: 0755
-  - dst: /usr/libexec/openvox-ca
+  - dst: /usr/libexec/vx-cadno
     type: dir
     file_info:
       mode: 0755
@@ -117,29 +120,29 @@ contents:
   # Internal, and under libexec because of it: invoked by the oneshot and by
   # nothing else. It is not on PATH and takes no arguments.
   - src: packaging/scripts/first-boot
-    dst: /usr/libexec/openvox-ca/first-boot
+    dst: /usr/libexec/vx-cadno/first-boot
     file_info:
       mode: 0755
 
   # Run as root by the oneshot's ExecStartPost=+, after provisioning, to record
-  # its name in /etc/sysconfig/openvox-ca. rpm only: the deb renders the same
+  # its name in /etc/sysconfig/vx-cadno. rpm only: the deb renders the same
   # values from debconf instead, and its drop-in below clears ExecStartPost=.
   - src: packaging/scripts/record-environment
-    dst: /usr/libexec/openvox-ca/record-environment
+    dst: /usr/libexec/vx-cadno/record-environment
     packager: rpm
     file_info:
       mode: 0755
 
   # Run as root by the oneshot's other ExecStartPost=+, on both formats, to
-  # write /etc/openvox-ca/ctl.yaml for the packaged openvox-ca-ctl
+  # write /etc/vx-cadno/ctl.yaml for the packaged vx-cadno-ctl
   # (openvox-ca#639). The deb's drop-in below re-adds it after clearing the
   # list.
   - src: packaging/scripts/write-ctl-config
-    dst: /usr/libexec/openvox-ca/write-ctl-config
+    dst: /usr/libexec/vx-cadno/write-ctl-config
     file_info:
       mode: 0755
 
-  # deb only: point both units at /etc/default/openvox-ca, which the postinst
+  # deb only: point both units at /etc/default/vx-cadno, which the postinst
   # renders from debconf through ucf, and take record-environment off the
   # oneshot. Vendor drop-ins rather than lines in the shared units, so the
   # package format decides and the units, the rpm and the tarballs are unchanged.
@@ -149,19 +152,19 @@ contents:
   # EL every one overrides /etc/sysconfig, and such an operator ExecStartPost=
   # survives the reset. One that sorts before 00-debian.conf does not;
   # docs/systemd.md says so.
-  - src: packaging/systemd/debian/openvox-ca.conf
-    dst: /usr/lib/systemd/system/openvox-ca.service.d/00-debian.conf
+  - src: packaging/systemd/debian/vx-cadno.conf
+    dst: /usr/lib/systemd/system/vx-cadno.service.d/00-debian.conf
     packager: deb
     file_info:
       mode: 0644
-  - src: packaging/systemd/debian/openvox-ca-first-boot.conf
-    dst: /usr/lib/systemd/system/openvox-ca-first-boot.service.d/00-debian.conf
+  - src: packaging/systemd/debian/vx-cadno-first-boot.conf
+    dst: /usr/lib/systemd/system/vx-cadno-first-boot.service.d/00-debian.conf
     packager: deb
     file_info:
       mode: 0644
 
-  - src: packaging/sysusers/openvox-ca.conf
-    dst: /usr/lib/sysusers.d/openvox-ca.conf
+  - src: packaging/sysusers/vx-cadno.conf
+    dst: /usr/lib/sysusers.d/vx-cadno.conf
     file_info:
       mode: 0644
 
@@ -181,7 +184,7 @@ contents:
   # and the service only needs to read it. Getting the mode right now costs
   # nothing; discovering it later means a permissions change on upgrade.
   - src: packaging/config/config.yaml
-    dst: /etc/openvox-ca/config.yaml
+    dst: /etc/vx-cadno/config.yaml
     type: "config|noreplace"
     file_info:
       mode: 0640
@@ -234,7 +237,7 @@ contents:
   # LICENSE, README and docs/, with the repository's own layout preserved, so a
   # link between two documents still resolves once installed.
   - src: ${PKG_STAGE}/doc
-    dst: /usr/share/doc/openvox-ca
+    dst: /usr/share/doc/vx-cadno
     expand: true
     type: tree
 
@@ -264,13 +267,38 @@ overrides:
       # would fail into /dev/null, both resolver tiers would be skipped, and
       # provisioning would mint a CA under `localhost` that no agent can use.
       - hostname
-      # The postinst renders /etc/default/openvox-ca from debconf and hands it
+      # The postinst renders /etc/default/vx-cadno from debconf and hands it
       # to ucf, and enables and starts the service with deb-systemd-helper and
       # deb-systemd-invoke (init-system-helpers).
       - ucf
       - debconf (>= 0.5) | debconf-2.0
       - init-system-helpers
+    # vx-cadno is openvox-ca renamed (#738), and replaces it in one install:
+    # dpkg removes openvox-ca, leaving its configuration files for the
+    # postinst to move. The usual Conflicts, Replaces and Provides of a
+    # renamed package; dpkg does not apply a package's Conflicts to what that
+    # package itself Provides.
+    conflicts:
+      - openvox-ca
+    replaces:
+      - openvox-ca
+    provides:
+      - openvox-ca
   rpm:
+    # The same replacement on rpm, where nfpm writes `replaces` as Obsoletes:
+    # installing vx-cadno erases openvox-ca after vx-cadno's own %post has run,
+    # which is where the postinstall moves what openvox-ca left. The bound and
+    # the versioned Provides are what keep vx-cadno from obsoleting itself:
+    # an unversioned Provides would satisfy the Obsoletes. v1.0.0-beta2 is the
+    # first release under the new name, so every openvox-ca is older, and from
+    # it every vx-cadno provides a version outside the bound. A development
+    # build made before the version moved to beta2 (1.0.0-beta1-dev, provided
+    # as 1.0.0~beta1_dev) falls inside it, and relies on rpm and dnf matching
+    # an Obsoletes against package names, not Provides, as they do by default.
+    replaces:
+      - openvox-ca < 1.0.0~beta2
+    provides:
+      - openvox-ca = ${PKG_RPM_VERSION}
     # Creates the `puppet` account before unpack, so the CA directory above
     # resolves to its declared owner. rpm-only for the reason given there; see
     # the script for why it never fails the install.

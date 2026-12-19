@@ -18,7 +18,7 @@
 // Package exportconfig holds the `kubernetes_export` configuration types and
 // their validation, apart from the exporter in internal/k8sexport. It exists so
 // that something which only reads the server's configuration, such as
-// openvox-ca-ctl, can decode and check this block without linking client-go.
+// vx-cadno-ctl, can decode and check this block without linking client-go.
 // internal/k8sexport re-exports every configuration name here, so its callers
 // did not change.
 //

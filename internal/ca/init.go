@@ -63,7 +63,7 @@ const (
 // verification scan that follows it. Other budgets are derived from this
 // constant (the shipped unit's WatchdogSec below, the chart's startupProbe,
 // sweepStepBudget in crlyield.go, the frontend's signer handshake bound in
-// signerHandshakeTimeout in cmd/openvox-ca), so that second job is named here
+// signerHandshakeTimeout in cmd/vx-cadno), so that second job is named here
 // and not only at the call site.
 //
 // Read "distributed" strictly: it bounds the cross-node half of an acquisition
@@ -75,7 +75,7 @@ const (
 // the status line the heartbeat sends takes the CA's read lock, so a storage
 // operation holding the write lock blocks the heartbeat for up to this long.
 // A watchdog shorter than this budget would have systemd kill a healthy CA
-// that is merely waiting on a slow backend. cmd/openvox-ca asserts that.
+// that is merely waiting on a slow backend. cmd/vx-cadno asserts that.
 const LockTimeout = 60 * time.Second
 
 // subjectLockName returns the distributed-lock name used to serialise
@@ -205,7 +205,7 @@ func (c *CA) Init(ctx context.Context) error {
 		//     create-or-rotate would silently rotate the live CA key, destroying
 		//     the ability to verify every previously issued certificate.
 		//   - An outstanding external signing request from
-		//     "openvox-ca csr --create-key": regenerating destroys the key the
+		//     "vx-cadno csr --create-key": regenerating destroys the key the
 		//     parent CA is in the middle of certifying, and the signed chain
 		//     that comes back can then never be imported.
 		//
@@ -221,7 +221,7 @@ func (c *CA) Init(ctx context.Context) error {
 			return fmt.Errorf("a CA key already exists %s but the CA certificate is missing: refusing to "+
 				"bootstrap, as that would replace the key and invalidate every certificate issued under it. "+
 				"If a certificate signing request is outstanding, install the signed chain with "+
-				"'openvox-ca import-ca-cert'; otherwise restore the CA certificate, or remove the orphaned "+
+				"'vx-cadno import-ca-cert'; otherwise restore the CA certificate, or remove the orphaned "+
 				"key (see the storage backends guide for how, per backend) to bootstrap afresh: %w",
 				where, loadErr)
 		}
@@ -493,7 +493,7 @@ func (c *CA) loadCAKeyFromDisk(ctx context.Context) error {
 // but runs again in the signer child it forks, which would say it twice.
 //
 // The message points at the documentation rather than naming a remedy,
-// because the remedy depends on the backend: openvox-ca-ctl import encrypts
+// because the remedy depends on the backend: vx-cadno-ctl import encrypts
 // the key in a local cadir, and the other options are written up there too.
 // The key's path is named only where the backend has one: on a database
 // backend without a ca_key_file override it is a blob, and key="" would read
@@ -684,7 +684,7 @@ func (c *CA) loadCRLCache(ctx context.Context) error {
 	// actionable message. The write path (readStoredCRL) does fail closed,
 	// because re-signing over an ancestor's CRL destroys it.
 	//
-	// The remedy offered is a re-import. 'openvox-ca-ctl reissue-crl' is
+	// The remedy offered is a re-import. 'vx-cadno-ctl reissue-crl' is
 	// deliberately not suggested: it reaches readStoredCRL and fails closed on
 	// this very condition, so it would send the operator to a command that
 	// returns 500 without surfacing why.

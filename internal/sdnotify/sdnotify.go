@@ -293,7 +293,7 @@ func statusLine(status string) string {
 // Unlike sd_watchdog_enabled(3) this deliberately ignores $WATCHDOG_PID. That
 // variable names the unit's main PID, but in openvox-ca's isolated-process
 // topology the process that knows whether the CA is actually healthy is the
-// frontend child, not the launcher (see cmd/openvox-ca/launcher.go). Units
+// frontend child, not the launcher (see cmd/vx-cadno/launcher.go). Units
 // already need NotifyAccess=all for that child to notify at all, so honouring
 // the PID check here would only disable the watchdog in exactly the
 // configuration it is most useful for.

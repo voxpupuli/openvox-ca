@@ -484,7 +484,7 @@ var _ = Describe("drainDueLocked", func() {
 	// collapse N identities into a count. These certificates are still valid
 	// credentials past the window their supersession granted them, and
 	// VxCadnoSupersedeFailing's runbook closes by telling an operator to
-	// retire what the sweep will not with `openvox-ca-ctl revoke --serial
+	// retire what the sweep will not with `vx-cadno-ctl revoke --serial
 	// <hex>` — a serial the failure line has to carry for that instruction to
 	// be followable. The per-entry loop named each one as it failed.
 	It("names every certificate it could not revoke, not just how many", func() {

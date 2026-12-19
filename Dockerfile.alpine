@@ -10,8 +10,8 @@ ENV CGO_ENABLED=0 GOOS=linux
 # -trimpath, as the release tarballs are built (buildDistVariant in
 # magefile.go): it keeps the builder's paths -- /src, and the toolchain's own
 # location, which differs between the images -- out of the binaries.
-RUN go build -trimpath -ldflags="-s -w" -o /openvox-ca     ./cmd/openvox-ca/ && \
-    go build -trimpath -ldflags="-s -w" -o /openvox-ca-ctl ./cmd/openvox-ca-ctl/
+RUN go build -trimpath -ldflags="-s -w" -o /vx-cadno     ./cmd/vx-cadno/ && \
+    go build -trimpath -ldflags="-s -w" -o /vx-cadno-ctl ./cmd/vx-cadno-ctl/
 
 # The default configuration, staged with its mode for the runtime stage's COPY.
 RUN install -D -m 0644 packaging/container/config.yaml /container-config/config.yaml
@@ -19,7 +19,7 @@ RUN install -D -m 0644 packaging/container/config.yaml /container-config/config.
 # ---- Runtime Stage ----
 FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
-# ca-certificates: system trust store for openvox-ca-ctl's HTTPS client
+# ca-certificates: system trust store for vx-cadno-ctl's HTTPS client
 # when invoked without --ca-cert against a publicly-trusted server.
 #
 # The puppet uid/gid is pinned rather than left to adduser's first-free
@@ -44,8 +44,8 @@ RUN apk add --no-cache ca-certificates && \
             { echo "$d is owned by $(stat -c %u:%g "$d"), not 65532:65532; the CA could not write there" >&2; exit 1; }; \
     done
 
-COPY --from=builder /openvox-ca     /usr/local/bin/openvox-ca
-COPY --from=builder /openvox-ca-ctl /usr/local/bin/openvox-ca-ctl
+COPY --from=builder /vx-cadno     /usr/local/bin/vx-cadno
+COPY --from=builder /vx-cadno-ctl /usr/local/bin/vx-cadno-ctl
 
 # The configuration the default CMD below runs with: it has the CA issue its own
 # serving certificate, so a bare `docker run` starts and serves TLS that agents
@@ -53,8 +53,8 @@ COPY --from=builder /openvox-ca-ctl /usr/local/bin/openvox-ca-ctl
 # read-only to the CA; replace it by mounting another file over it, or with
 # VX_CADNO_CONFIG or --config. See packaging/container/config.yaml. Staged
 # in the builder rather than copied with --chmod, which BuildKit applies to the
-# directory it creates as well, leaving /etc/openvox-ca untraversable.
-COPY --from=builder /container-config/ /etc/openvox-ca/
+# directory it creates as well, leaving /etc/vx-cadno untraversable.
+COPY --from=builder /container-config/ /etc/vx-cadno/
 
 USER 65532:65532
 EXPOSE 8140
@@ -71,11 +71,11 @@ EXPOSE 8140
 # --start-period is generous because the first start generates the CA key; a
 # check that passes ends it early.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
-    CMD ["/usr/local/bin/openvox-ca", "healthcheck"]
+    CMD ["/usr/local/bin/vx-cadno", "healthcheck"]
 
 # NOTE: autosign is OFF by default. Set --autosign-config=true only in
 # dev/test environments. Autosign lets any CSR submitter obtain a signed
 # certificate without operator review.
-ENTRYPOINT ["/usr/local/bin/openvox-ca"]
+ENTRYPOINT ["/usr/local/bin/vx-cadno"]
 CMD ["--cadir=/etc/puppetlabs/puppet/ssl/ca", \
      "--verbosity=1"]

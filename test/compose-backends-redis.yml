@@ -63,12 +63,12 @@ services:
     image: openvox-ca-integ:latest
     hostname: openvox-ca
     # Redis-aware bootstrap entrypoint. Differs from the filesystem variant
-    # in that it captures the TLS cert from openvox-ca-ctl stdout instead of
+    # in that it captures the TLS cert from vx-cadno-ctl stdout instead of
     # reading <cadir>/signed/openvox-ca.pem (which only exists for the
     # filesystem backend).
-    entrypoint: ["/bin/bash", "/etc/openvox-ca/entrypoint.sh"]
+    entrypoint: ["/bin/bash", "/etc/vx-cadno/entrypoint.sh"]
     environment:
-      # Storage backend selection (consumed by cmd/openvox-ca/config.go).
+      # Storage backend selection (consumed by cmd/vx-cadno/config.go).
       - VX_CADNO_STORAGE_BACKEND=redis
       - VX_CADNO_REDIS_ADDRS=redis:6379
       # Both CA replicas share this prefix -- that's the whole point of the
@@ -87,7 +87,7 @@ services:
       # this backend there is no superseded.json to read instead.
       - VX_CADNO_METRICS_LISTEN=:9140
     volumes:
-      - ../docker/puppet/ca-entrypoint-redis.sh:/etc/openvox-ca/entrypoint.sh:ro,z
+      - ../docker/puppet/ca-entrypoint-redis.sh:/etc/vx-cadno/entrypoint.sh:ro,z
       - ca-data-redis:/data
     expose:
       - "8140"
@@ -126,7 +126,7 @@ services:
       dockerfile: test/Dockerfile.run
     image: openvox-ca-integ:latest
     hostname: openvox-ca-2
-    entrypoint: ["/bin/bash", "/etc/openvox-ca/entrypoint.sh"]
+    entrypoint: ["/bin/bash", "/etc/vx-cadno/entrypoint.sh"]
     environment:
       - VX_CADNO_STORAGE_BACKEND=redis
       - VX_CADNO_REDIS_ADDRS=redis:6379
@@ -137,7 +137,7 @@ services:
       - VX_CADNO_DNS_ALT_NAMES=openvox-ca-2,localhost
       - VX_CADNO_PEER_HOSTNAMES=openvox-ca
     volumes:
-      - ../docker/puppet/ca-entrypoint-redis.sh:/etc/openvox-ca/entrypoint.sh:ro,z
+      - ../docker/puppet/ca-entrypoint-redis.sh:/etc/vx-cadno/entrypoint.sh:ro,z
       # Distinct named volume: per-subject leaf private keys are local on each
       # replica even though public blobs are shared via Redis (see spec.go's
       # localPrivKeyDir handling).

@@ -208,7 +208,7 @@ func (c *CA) invalidateOCSPForNewlyRevokedLocked(previous, current *x509.Revocat
 //
 // validity is a parameter rather than c.CRLValidityDuration() because ImportCA
 // has no CA instance at all: it works against storage directly, so it is handed
-// the validity in ImportCAOptions (openvox-ca-ctl import's --crl-validity-days).
+// the validity in ImportCAOptions (vx-cadno-ctl import's --crl-validity-days).
 // Bootstrap does have a CA and passes its setting.
 func newEmptyCRL(cert *x509.Certificate, key crypto.Signer, validity time.Duration) (*x509.RevocationList, error) {
 	now := time.Now().UTC()

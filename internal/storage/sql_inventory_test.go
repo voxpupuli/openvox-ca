@@ -326,7 +326,7 @@ var _ = Describe("InventoryMigrationRoundTrip", func() {
 })
 
 // InventoryMigrationRoundTripOverlayDestination reproduces a real-world
-// "openvox-ca-ctl migrate" report: `migrate --dest-config` pointed at a plain
+// "vx-cadno-ctl migrate" report: `migrate --dest-config` pointed at a plain
 // PostgreSQL config (no local overrides), but the actual server config kept
 // the CA key on local disk via ca_key_file — a common hardening choice, and
 // one the migrate config has no reason to mirror since migrate never touches

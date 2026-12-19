@@ -231,7 +231,7 @@ config fully known, the merged config's openbao.auth_method empty, and the pod
 without the projected token its key provider needs.
 
 Each scan follows the server's own precedence: an empty value does not override
-what the config file said (cmd/openvox-ca/config.go only assigns when the
+what the config file said (cmd/vx-cadno/config.go only assigns when the
 variable is non-empty), and a value the chart cannot read counts as needing the
 token, because that is the fail-open direction.
 */}}
@@ -617,12 +617,30 @@ to every Secret in scope whenever envFrom was used, which is a privilege
 escalation dressed as a fail-open.
 */}}
 {{- define "openvox-ca.configFileKnown" -}}
+{{- if and (eq (include "openvox-ca.ownConfigFlag" .) "true") (not .Values.existingConfigMap) -}}
+true
+{{- else -}}
+false
+{{- end -}}
+{{- end -}}
+
+{{/*
+Whether the server reads the file at configFilePath: whether the --config the
+chart renders is the one in effect. It is not when args replaces argv, or when
+a --config in extraArgs, rendered after the chart's, wins over it.
+
+configFileKnown is this and one more term, because existingConfigMap mounts
+somebody else's file at the same path. The VX_CADNO_CONFIG the chart sets in
+the container asks only this question: it names the file the server reads, so
+it is set exactly where that file is configFilePath, whoever wrote it.
+*/}}
+{{- define "openvox-ca.ownConfigFlag" -}}
 {{- $configOverridden := false -}}
 {{- range .Values.extraArgs -}}
 {{- $arg := . | toString -}}
 {{- if or (eq $arg "--config") (hasPrefix "--config=" $arg) }}{{ $configOverridden = true }}{{ end -}}
 {{- end -}}
-{{- if or .Values.existingConfigMap .Values.args $configOverridden -}}
+{{- if or .Values.args $configOverridden -}}
 false
 {{- else -}}
 true
@@ -905,7 +923,7 @@ bug; that was tried and `tls_cert` alone stopped being refused at install.
 {{- end -}}
 {{/*
   Non-empty only, following the server's own precedence: applyServerEnv assigns
-  from VX_CADNO_* only when the variable is non-empty (cmd/openvox-ca/config.go),
+  from VX_CADNO_* only when the variable is non-empty (cmd/vx-cadno/config.go),
   so an empty one leaves whatever the config file said. Assigning
   unconditionally let `env: {VX_CADNO_TLS_CERT: ""}` clear a certificate the
   config had set, and the TLS precondition then refused a perfectly good install.
@@ -1144,7 +1162,7 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 
   The loopback forms are exactly the ones that work end to end. The server
   tests net.ParseIP(host).IsLoopback() or host == "localhost"
-  (cmd/openvox-ca/main.go), which rejects the bracketed "[::1]"; and it builds
+  (cmd/vx-cadno/main.go), which rejects the bracketed "[::1]"; and it builds
   its listen address as host + ":" + port, which turns a bare "::1" into the
   unparseable "::1:8140". That leaves 127.0.0.0/8 and localhost. Note that
   "[::]" — the chart's documented dual-stack spelling — is not loopback and

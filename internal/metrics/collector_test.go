@@ -321,7 +321,7 @@ var _ = Describe("Collector", func() {
 	// The label values the shipped mixin's alerts filter on are public API
 	// (releasing.md, item 5), and an alert that filters on a value the
 	// exporter has stopped emitting matches nothing and never fires, without
-	// a word. So every label="value" or label!="value" on an vx_cadno_*
+	// a word. So every label="value" or label!="value" on a vx_cadno_*
 	// series in mixin/alerts.libsonnet must be a value this collector emits
 	// for that series, against a CA holding every state. A rename on either
 	// side fails here: one in the exporter needs a major release, one in the

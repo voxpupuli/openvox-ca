@@ -8,7 +8,7 @@
 # Prerequisites (handled by test/compose-migration.yml):
 #   - old-puppet service is healthy (JVM Puppet Server with built-in CA)
 #   - /old-ca contains the real Puppet Server CA directory
-#   - openvox-ca and openvox-ca-ctl are on PATH
+#   - vx-cadno and vx-cadno-ctl are on PATH
 #   - the fixture image provides the commands declared in
 #     test/fixture-commands.sh (their packages in test/Dockerfile.run);
 #     require_fixture_commands asserts this before Phase 1
@@ -234,16 +234,16 @@ _old_ca_fp=$(openssl x509 -noout -fingerprint -sha256 \
 # ═════════════════════════════════════════════════════════════════════════════
 printf '\n# Phase 3 -- Import old CA into openvox-ca\n'
 
-# 3a: Import using openvox-ca-ctl.
-_import_out=$(openvox-ca-ctl import \
+# 3a: Import using vx-cadno-ctl.
+_import_out=$(vx-cadno-ctl import \
     --cadir       "$NEW_CA_DIR" \
     --cert-bundle "$OLD_CA_DIR/ca_crt.pem" \
     --private-key "$OLD_CA_DIR/ca_key.pem" \
     --crl-chain   "$OLD_CA_DIR/ca_crl.pem" \
     2>&1) && _import_rc=$? || _import_rc=$?
 [ "$_import_rc" -eq 0 ] \
-    && pass "Import: openvox-ca-ctl import succeeds" \
-    || fail "Import: openvox-ca-ctl import succeeds" \
+    && pass "Import: vx-cadno-ctl import succeeds" \
+    || fail "Import: vx-cadno-ctl import succeeds" \
             "exit=$_import_rc output=$(printf '%s' "$_import_out" | diag_oneline)"
 
 # 3b: Verify imported files.
@@ -306,7 +306,7 @@ done
 # ═════════════════════════════════════════════════════════════════════════════
 printf '\n# Phase 4 -- Start openvox-ca with imported CA\n'
 
-openvox-ca --cadir "$NEW_CA_DIR" \
+vx-cadno --cadir "$NEW_CA_DIR" \
     --host 127.0.0.1 --port "$NEW_CA_PORT" \
     --no-tls-required \
     --autosign-config=true \
@@ -433,11 +433,11 @@ else
     pass "New CA: pre-existing old cert fetchable # SKIP no cert other than ${_OLD_AGENT} in signed/"
 fi
 
-# 5g: openvox-ca-ctl list shows the migrated certs.
-_new_list=$(openvox-ca-ctl --server-url "$_new_url" list --all 2>&1) || true
+# 5g: vx-cadno-ctl list shows the migrated certs.
+_new_list=$(vx-cadno-ctl --server-url "$_new_url" list --all 2>&1) || true
 printf '%s' "$_new_list" | grep -qF "${_OLD_AGENT}" \
-    && pass "New CA: openvox-ca-ctl list shows migrated agent cert" \
-    || fail "New CA: openvox-ca-ctl list shows migrated agent cert" \
+    && pass "New CA: vx-cadno-ctl list shows migrated agent cert" \
+    || fail "New CA: vx-cadno-ctl list shows migrated agent cert" \
             "looking for ${_OLD_AGENT} in: $(printf '%s' "$_new_list" | diag_oneline)"
 
 # ═════════════════════════════════════════════════════════════════════════════

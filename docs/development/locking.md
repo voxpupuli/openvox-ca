@@ -43,7 +43,7 @@ that probes for cross-node coordination changed its answer when same-host
 locking landed.
 
 What sub-tier 2 buys is the case an operator actually meets: an
-`openvox-ca-ctl` command, or a second server, run against the same store on the
+`vx-cadno-ctl` command, or a second server, run against the same store on the
 same host as a live one. Before it, both wrote with no coordination at all —
 two issuers could each pass `evictRevokedLocked` and produce two certificates
 for one subject. Now the second process waits, and then fails with "another
@@ -95,10 +95,10 @@ flight — see its row below.
 | `bootstrap` | First-run CA generation; seeding supporting state (CRL/inventory/serial) for a mounted cert+key; creating a CA key with no certificate yet (`csr --create-key`); importing a CA certificate, with or without its key; whole-store migration | `CA.Init`, `CA.seedSupportingState`, `CA.LoadOrCreateCAKey`, `ImportCACertificate`, `ImportCAWithOptions` (and `ImportCA`, which calls it), `storage.MigrateService` (which reuses the name deliberately so a migration and a bootstrapping server exclude each other) |
 | `crl` | Every CRL read-modify-write (read entries → re-sign → write), **and** the pending-supersession list's read-modify-write, which has to be mutual with the revocations it schedules | `Revoke`, `RevokeSerial`, `ReissueCRL`, `RefreshCRLIfDue`, `CleanupExpiredCerts`, `RefreshCRLChainFile` (the `crl_chain.file` job, on every replica on a timer), `MergeFetchedUpstreamCRLs` (the `crl_chain.urls` job, on every replica on a timer; its network I/O happens before, outside the lock), `ImportCAWithOptions` (and `ImportCA`, which calls it), `ImportCACertificate`, `ReconcileSuperseded`, the revoke step inside `Clean` and `GenerateWithOptions`, and the retire step inside `Renew`, `AutoRenew`, `RenewStored`, `ReconcileManaged` — "retire" because only those four can defer it to the list; `Clean` and `GenerateWithOptions` always revoke inline. `ReconcileManaged` also revokes inline on one arm — a store write that fails *after* signing retires the certificate it just issued immediately, since nothing ever saw that key and no overlap is owed to anybody |
 | `subject:<name>` | The whole lifecycle of one subject: duplicate check or evict/save CSR/sign/delete CSR/renew/import/clean/revoke/generate/reconcile | `SaveRequest`, `Sign`, `SignWithTTL`, `DeleteRequest`, `Renew`, `AutoRenew`, `RenewStored`, `Clean`, `ImportCertificate`, `Revoke`, `Generate`/`GenerateWithOptions`, `ReconcileManaged` |
-| `hmac-key` | Generating and persisting the inventory HMAC key when none is usable — a cold start, or a stored blob of the wrong length | `StorageService.EnsureHMACKey`, reached from `CA.Init` → `InitHMAC`, from `MigrateService` → `RebuildInventoryHMAC`, and from the offline `openvox-ca rebuild-inventory-hmac` → `RebuildInventoryHMAC` (only where it has to mint a key, i.e. a stored blob of the wrong length). Deliberately **not** `bootstrap`: the migration already holds that name across the rebuild, and `WithLock` is not reentrant |
+| `hmac-key` | Generating and persisting the inventory HMAC key when none is usable — a cold start, or a stored blob of the wrong length | `StorageService.EnsureHMACKey`, reached from `CA.Init` → `InitHMAC`, from `MigrateService` → `RebuildInventoryHMAC`, and from the offline `vx-cadno rebuild-inventory-hmac` → `RebuildInventoryHMAC` (only where it has to mint a key, i.e. a stored blob of the wrong length). Deliberately **not** `bootstrap`: the migration already holds that name across the rebuild, and `WithLock` is not reentrant |
 | `sql-schema-migrate` | One schema-migration run, so two replicas starting at once do not migrate concurrently (SQL backends only) | `SQLBackend.EnsureReady` |
-| `capability-probe` | Nothing. Acquired and released immediately by `StorageService.SupportsDistributedLocking` to find out whether this backend coordinates locks across processes at all | `StorageService.AcquireInstanceLock`, so every taker of `store-instance` below unless it already knows the answer, plus the offline `openvox-ca generate` and `rebuild-inventory-hmac` pre-flights, which pass their answer on when they got one. The name sits deliberately outside every namespace above so a probe can never contend with an operation in flight |
-| `store-instance` | The store as a whole, for as long as a process is running against it. Taken **outside `WithLock`**, through `StorageService.AcquireInstanceLock` → `InstanceLocker`, so it never reaches a cross-node lock and needs no ordinal: it applies only where `SupportsDistributedLocking` is false, and those backends have no SQL advisory lock to reach. Acquired without waiting, and refused with the holder's identity rather than a timeout | The server (the launcher, or a single-process server — never the signer or frontend children, which are inside an instance that already holds it), `openvox-ca-ctl setup`/`import`/`migrate`, and the offline `csr`/`generate`/`import-ca-cert`/`rebuild-inventory-hmac` (which takes it only on its `--yes-re-bless` path, never to report). Like `capability-probe` the name sits outside every namespace above, so the lock proving an instance is alone can never contend with that instance's own work |
+| `capability-probe` | Nothing. Acquired and released immediately by `StorageService.SupportsDistributedLocking` to find out whether this backend coordinates locks across processes at all | `StorageService.AcquireInstanceLock`, so every taker of `store-instance` below unless it already knows the answer, plus the offline `vx-cadno generate` and `rebuild-inventory-hmac` pre-flights, which pass their answer on when they got one. The name sits deliberately outside every namespace above so a probe can never contend with an operation in flight |
+| `store-instance` | The store as a whole, for as long as a process is running against it. Taken **outside `WithLock`**, through `StorageService.AcquireInstanceLock` → `InstanceLocker`, so it never reaches a cross-node lock and needs no ordinal: it applies only where `SupportsDistributedLocking` is false, and those backends have no SQL advisory lock to reach. Acquired without waiting, and refused with the holder's identity rather than a timeout | The server (the launcher, or a single-process server — never the signer or frontend children, which are inside an instance that already holds it), `vx-cadno-ctl setup`/`import`/`migrate`, and the offline `csr`/`generate`/`import-ca-cert`/`rebuild-inventory-hmac` (which takes it only on its `--yes-re-bless` path, never to report). Like `capability-probe` the name sits outside every namespace above, so the lock proving an instance is alone can never contend with that instance's own work |
 
 How each backend provides the distributed lock (a summary — the full per-backend
 mechanism, key layouts and transaction/retry detail lives in
@@ -156,7 +156,7 @@ service operators restart and kill. Consequences worth knowing:
   directories will not, and neither will one store reached through two
   different symlinks. Configure absolute paths.
 - **A wait announces itself once.** The first refused attempt logs `Waiting for
-  the openvox-ca lock`, naming the lock and the file. Without it an `openvox-ca-ctl
+  the openvox-ca lock`, naming the lock and the file. Without it a `vx-cadno-ctl
   migrate` — which inherits a context with no deadline — would print nothing and
   never return, and a lock wait would be indistinguishable from a hang.
 - **A store nobody can write disables the tier; a lock path this process
@@ -166,7 +166,7 @@ service operators restart and kill. Consequences worth knowing:
     reports itself absent and `WithLock` drops to the mutex. On both backends
     that directory sits where the store's own writes go, so failing to create it
     really does mean the store cannot be written, and a store with no writer has
-    nothing to exclude. `openvox-ca-ctl migrate` takes `bootstrap` on a source it
+    nothing to exclude. `vx-cadno-ctl migrate` takes `bootstrap` on a source it
     only reads, and that source may be a read-only snapshot.
   - *Cannot open a lock file in a directory that already exists*, with
     `EACCES` — a **hard error**. `os.MkdirAll` returns nil for an existing
@@ -242,7 +242,7 @@ things that timeout does *not* cover. First, it bounds only the
 *other-process* half: the process-local mutexes (both the fallback path and the
 per-name gate in front of every distributed and same-host implementation) are
 plain `sync.Mutex` and do not honour context cancellation, so same-process
-waiters queue unboundedly. Second, the offline `openvox-ca-ctl migrate` path
+waiters queue unboundedly. Second, the offline `vx-cadno-ctl migrate` path
 applies no timeout at all — `MigrateService` inherits the caller's context,
 which is signal-cancellable but carries no deadline — so a migration waits
 indefinitely on a contended `bootstrap` lock; interrupt it and stop the server
@@ -628,7 +628,7 @@ written separately.
   `MigrateService` applies no deadline it waits forever, announcing itself once.
   Migrating a store onto itself is unsupported.
   That is the behaviour of `MigrateService` called directly. On filesystem and
-  SQLite, `openvox-ca-ctl migrate` does not reach it: since #275 the command
+  SQLite, `vx-cadno-ctl migrate` does not reach it: since #275 the command
   takes the store-wide instance lock on both ends first, so a store pointed at
   itself is refused immediately rather than deadlocking, and so is either end
   held by a running server. On a backend with distributed locking that lock
@@ -787,7 +787,7 @@ path — still provides no cross-replica guarantee anyway.
    hard-stalls (not only under load), bounded only by the 60 s `lockTimeout`.
    See the `sql_max_open_conns` knob in
    [storage backends](../storage-backends.md).
-9. **Offline `openvox-ca-ctl` commands** (import, migrate) assume the server
+9. **Offline `vx-cadno-ctl` commands** (import, migrate) assume the server
    is stopped. `MigrateService` holds `bootstrap` on both stores, which
    excludes a booting server but deliberately not per-subject signing. That
    exclusion is now genuinely cross-process on every backend — the same-host
@@ -796,7 +796,7 @@ path — still provides no cross-replica guarantee anyway.
    concurrent `Sign` still take different names and do not exclude each other,
    so stop the server. `MigrateService` also inherits the caller's context with
    no `lockTimeout`, so it waits indefinitely on a contended `bootstrap` lock
-   (see Tier 1). Reaching that wait through `openvox-ca-ctl migrate` is no
+   (see Tier 1). Reaching that wait through `vx-cadno-ctl migrate` is no
    longer possible on a backend that supports a single running instance: the
    command takes the store-wide instance lock on both ends before any of this
    and is refused, by name, if a server holds either.
@@ -920,7 +920,7 @@ state when the document was last updated and is not guaranteed exhaustive.
 - **An in-process revocation can queue behind a step already waiting on
   another process.** Every lock tier takes a per-name process-local mutex
   before its cross-process wait. A yielding step that passed the gate and is
-  waiting there for another replica (or an `openvox-ca-ctl` command) holds
+  waiting there for another replica (or a `vx-cadno-ctl` command) holds
   that mutex, so a revocation in this process that arrives then waits until
   the step is granted the lock and gives it back, and then queues behind
   whatever arrived meanwhile. It never waits for the step's hold. The wait is
@@ -1218,7 +1218,7 @@ state when the document was last updated and is not guaranteed exhaustive.
   configuration. That is now **enforced** rather than merely stated:
   [#275](https://github.com/voxpupuli/openvox-ca/issues/275) added the
   store-wide `store-instance` lock, held for the life of the process, so a
-  second instance is refused at startup and an `openvox-ca-ctl` or offline
+  second instance is refused at startup and a `vx-cadno-ctl` or offline
   command run beside a live server is told which process holds the store. The
   enforcement is best-effort by design — `flock(2)` says nothing useful over
   NFS, and a process on another host cannot be excluded at all — so the rule,
@@ -1304,7 +1304,7 @@ state when the document was last updated and is not guaranteed exhaustive.
   one file would break that format, and reordering fails either way round —
   HMAC-first covers content that does not exist yet, inventory-first leaves a
   digest covering the previous state.
-  `openvox-ca rebuild-inventory-hmac` is the mitigation, a supported way to
+  `vx-cadno rebuild-inventory-hmac` is the mitigation, a supported way to
   rebuild the HMAC after the fact; it does not close the window. The
   structured inventory is the durable answer — SQL and etcd commit the entry and
   its integrity head in one transaction, redis in one Lua script. See

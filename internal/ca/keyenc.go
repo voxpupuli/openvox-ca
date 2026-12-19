@@ -189,7 +189,7 @@ func encryptAndMarshalKey(key any, passphrase []byte) ([]byte, error) {
 //
 // The single encoder for every path that writes a CA key it holds as a
 // crypto.Signer: bootstrapCA and csr --create-key (through
-// marshalCAKeyForStorage), openvox-ca-ctl import, and openvox-ca-ctl migrate
+// marshalCAKeyForStorage), vx-cadno-ctl import, and vx-cadno-ctl migrate
 // (through MigrateCAKey). A key any of them writes encrypted is
 // indistinguishable from one the others write encrypted; import and migrate
 // write a plaintext key as it was given. It is shared rather than mirrored
@@ -266,14 +266,14 @@ const (
 	// PEM, so the passphrase is needed to decrypt it, whatever encrypt_ca_key
 	// is set to.
 	needStoredKeyEncrypted
-	// needImportEncrypt: openvox-ca-ctl import was asked to encrypt the key
+	// needImportEncrypt: vx-cadno-ctl import was asked to encrypt the key
 	// it writes.
 	needImportEncrypt
-	// needImportedKeyEncrypted: the key handed to openvox-ca-ctl import is
+	// needImportedKeyEncrypted: the key handed to vx-cadno-ctl import is
 	// itself encrypted, so it has to be decrypted to be checked against the
 	// certificate, and re-encrypted to be written.
 	needImportedKeyEncrypted
-	// needSourceKeyEncrypted: openvox-ca-ctl migrate is copying an encrypted
+	// needSourceKeyEncrypted: vx-cadno-ctl migrate is copying an encrypted
 	// key, and decrypts it with the source configuration's passphrase.
 	needSourceKeyEncrypted
 	// needDestEncryptConfigured: the destination configuration of a migrate
@@ -324,7 +324,7 @@ func (n passphraseNeed) fileSetting() string {
 
 // fileReadLabel names the passphrase file in the error for one that cannot be
 // read. The server's two needs keep the flag's name, as they did before import
-// and migrate had needs of their own: openvox-ca-ctl setup reaches them too,
+// and migrate had needs of their own: vx-cadno-ctl setup reaches them too,
 // through Init, and its flag has the same name. import and migrate name the
 // flag or setting they read.
 func (n passphraseNeed) fileReadLabel() string {
@@ -343,7 +343,7 @@ func (n passphraseNeed) fileReadLabel() string {
 // because the two disagree in both directions. A stored key that is already
 // encrypted needs a passphrase even with encrypt_ca_key off; a stored key held
 // in plaintext needs none even with encrypt_ca_key on, since the server does
-// not re-encrypt a key that already exists (only the offline openvox-ca-ctl
+// not re-encrypt a key that already exists (only the offline vx-cadno-ctl
 // import and migrate do). Only when there is no stored key --
 // the bootstrap case, where one is about to be written -- does the flag decide.
 //
@@ -365,7 +365,7 @@ func PassphraseNeeded(encryptCAKey bool, storedKeyPEM []byte) bool {
 // passphrase source can be raised *before* the server forks for --daemon:
 // past that point the child's stderr is /dev/null, the parent has already
 // printed "started in background" and exited 0, and the operator is told the
-// CA came up when it never will. cmd/openvox-ca's preflight calls this for the
+// CA came up when it never will. cmd/vx-cadno's preflight calls this for the
 // same reason it preflights the instance lock and key permissions.
 //
 // The resolved passphrase is zeroed before returning. Nothing here needs its

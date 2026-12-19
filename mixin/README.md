@@ -201,7 +201,7 @@ openvox-ca with `--metrics-listen` (or `VX_CADNO_METRICS_LISTEN` /
 `metrics_listen:` in the config file):
 
 ```sh
-openvox-ca --cadir /srv/openvox-ca --metrics-listen 127.0.0.1:9140
+vx-cadno --cadir /srv/openvox-ca --metrics-listen 127.0.0.1:9140
 ```
 
 The exporter serves `/metrics` over plain HTTP on its own listener. It exposes

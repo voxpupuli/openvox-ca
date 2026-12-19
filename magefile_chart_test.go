@@ -171,7 +171,7 @@ var _ = Describe("inlineCredentialKeys", func() {
 		})
 
 		It("refuses a tree where its source has gone", func() {
-			write("cmd/openvox-ca/config.go", "type C struct {\n\tP string `yaml:\"zed_password\"`\n}\n")
+			write("cmd/vx-cadno/config.go", "type C struct {\n\tP string `yaml:\"zed_password\"`\n}\n")
 
 			_, err := inlineCredentialKeys(root)
 			Expect(err).To(MatchError(ContainSubstring("internal/config/*.go matches no file")))

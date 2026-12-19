@@ -188,10 +188,10 @@ esac
 # -- 3: a missing product binary is reported on its own line --------------------
 # Separate from the base commands because the remedy differs: a packaging fault
 # rather than an undeclared dependency.
-_noctl=$(stub_path_without "openvox-ca-ctl")
+_noctl=$(stub_path_without "vx-cadno-ctl")
 _out=$(PATH="$_noctl" run_helper 'require_fixture_commands || true')
 case "$_out" in
-    *"product binaries absent: openvox-ca-ctl"*)
+    *"product binaries absent: vx-cadno-ctl"*)
         pass "a missing product binary is reported separately from base commands" ;;
     *) fail "a missing product binary is reported separately from base commands" "$_out" ;;
 esac
@@ -472,6 +472,26 @@ case "$_out" in
     *) fail "the failure detail carries diff's stderr, naming the command and the file to edit" \
             "detail did not name the cause: $_out" ;;
 esac
+
+# -- The binaries the contract names are the binaries the image ships ---------
+#
+# Every spec above builds its stubs from FIXTURE_BINARIES itself, so none of
+# them can notice the list naming a binary test/Dockerfile.run never copies in.
+# That is how the command rename left `openvox-ca` here while the image shipped
+# `vx-cadno`: every in-container suite bailed at preflight, and this suite
+# stayed green. So read the other side of the contract from the Dockerfile.
+_dockerfile="$_here/Dockerfile.run"
+_declared=$(bash -c ". '$HELPER'; printf '%s\n' \"\${FIXTURE_BINARIES[@]}\"" | sort)
+_copied=$(sed -n 's|^COPY[[:space:]]\{1,\}bin/[^[:space:]]\{1,\}[[:space:]]\{1,\}/usr/local/bin/\([^[:space:]/]\{1,\}\)[[:space:]]*$|\1|p' "$_dockerfile" | sort)
+if [ -z "$_copied" ]; then
+    fail "FIXTURE_BINARIES names exactly what test/Dockerfile.run copies in" \
+         "found no COPY bin/... /usr/local/bin/... line in $_dockerfile; the pattern no longer matches it"
+elif [ "$_declared" = "$_copied" ]; then
+    pass "FIXTURE_BINARIES names exactly what test/Dockerfile.run copies in"
+else
+    fail "FIXTURE_BINARIES names exactly what test/Dockerfile.run copies in" \
+         "declared: $(printf '%s' "$_declared" | tr '\n' ' ')/ copied: $(printf '%s' "$_copied" | tr '\n' ' ')"
+fi
 
 # -- Results ------------------------------------------------------------------
 printf '\n1..%d\n' "$T"

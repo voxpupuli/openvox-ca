@@ -92,7 +92,7 @@ func NewFilesystemBackend(baseDir string) *FilesystemBackend {
 
 // AcquireSameHostLock takes the named lock as an exclusive flock(2) on a file
 // under <baseDir>/locks, excluding another process on this host — an
-// `openvox-ca-ctl` command, or a second server — from the same name.
+// `vx-cadno-ctl` command, or a second server — from the same name.
 //
 // It deliberately promises nothing across hosts, and this backend still
 // implements no Locker, so anything asking whether the store coordinates across

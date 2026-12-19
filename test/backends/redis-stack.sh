@@ -1185,7 +1185,8 @@ fi
 #     context.WithTimeout(ctx, lockTimeout) where lockTimeout = 60s
 #     (internal/ca/init.go:49). The caller's ctx (HTTP request ctx) is
 #     honored AND capped at 60s -- whichever fires first wins.
-#   - cmd/openvox-ca/main.go:595 sets WriteTimeout=60s on the HTTP server.
+#   - httpserver.Defaults (internal/httpserver/timeouts.go) sets the HTTP
+#     server's WriteTimeout to 60s.
 #     curl in revoke_via_master uses no -m, so the client side does not
 #     impose a tighter deadline.
 #   - 5s wait + ~20ms of revoke work leaves ~55s of headroom on both

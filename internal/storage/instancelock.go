@@ -116,10 +116,10 @@ func (e *StoreLockedError) Error() string {
 		// Said in the error rather than left to the docs, because this is the
 		// sentence that tells an operator which process to stop.
 		caveat = "; that description is the lock file's own contents, and the store's group can " +
-			"write the file, so confirm the process is openvox-ca before stopping it"
+			"write the file, so confirm the process is vx-cadno or vx-cadno-ctl before stopping it"
 	}
 	return fmt.Sprintf(
-		"another openvox-ca process is already running against this store: %s (lock file %s%s). "+
+		"another vx-cadno or vx-cadno-ctl process is already running against this store: %s (lock file %s%s). "+
 			"This storage backend has no distributed locking, so exactly one instance may run at a time; "+
 			"stop the running one first",
 		who, e.Path, caveat)
@@ -172,15 +172,15 @@ type InstanceLocker interface {
 // database file the lock exists to keep to one writer.
 //
 // The mechanism differs by caller because their lifetimes do, and neither can
-// borrow the other's: `openvox-ca` hangs the release off a runtime whose
+// borrow the other's: `vx-cadno` hangs the release off a runtime whose
 // store-lifetime closer group runs in reverse, so it inserts the release at the
-// front of that group (cmd/openvox-ca/runtime.go, holdInstanceLock). The
+// front of that group (cmd/vx-cadno/runtime.go, holdInstanceLock). The
 // runtime keeps a second, key-lifetime group that this rule has nothing to say
 // about — it exists so the isolated signer can release the store and go on
 // signing, and the instance lock belongs with the store it names.
-// `openvox-ca-ctl` has no such group and returns one cleanup that does both in
+// `vx-cadno-ctl` has no such group and returns one cleanup that does both in
 // order
-// (cmd/openvox-ca-ctl/migrate.go, lockStore). What they share is this rule and
+// (cmd/vx-cadno-ctl/migrate.go, lockStore). What they share is this rule and
 // the spec helper that asserts it, testutil.RecordingBackend -- so the
 // invariant is stated once here rather than argued twice there.
 //
@@ -284,7 +284,7 @@ type instanceLockConfig struct {
 // from SupportsDistributedLocking, so this call does not buy it twice.
 //
 // Optional by design. The probe acquires and releases a real lock, so on a
-// cluster backend it is a round trip, and `openvox-ca generate` was paying for
+// cluster backend it is a round trip, and `vx-cadno generate` was paying for
 // two: one for the capability report it prints, one for the lock. But a caller
 // that knows nothing must stay able to call AcquireInstanceLock and get a
 // correct answer -- csr and import-ca-cert do exactly that -- so this is a hint
@@ -452,7 +452,7 @@ func writeInstanceHolder(f *os.File) error {
 // umask) and that an error message then prints. The pid, host and
 // start time are enough to find the process, which is all the reader needs.
 func instanceHolderRecord() string {
-	name := "openvox-ca"
+	name := "vx-cadno"
 	if len(os.Args) > 0 && os.Args[0] != "" {
 		name = filepath.Base(os.Args[0])
 	}

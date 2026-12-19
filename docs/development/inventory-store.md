@@ -12,7 +12,7 @@ SERIAL NOT_BEFORE NOT_AFTER /SUBJECT
 On the filesystem backend that file is OpenVox Server's own, so lines are
 written in its format (`0x0002 ... /CN=agent`) and read in either that or the
 canonical one (`2 ... /agent`). The structured backends store the canonical
-form, and their hash chain is folded over it; `openvox-ca-ctl migrate` converts
+form, and their hash chain is folded over it; `vx-cadno-ctl migrate` converts
 between the two.
 
 It is addressed by the logical key `inventory` and manipulated through a handful
@@ -194,10 +194,10 @@ writes nothing to the source. Any state other than "verifies" is refused with
 one exception: a source with no HMAC key and no stored value never initialised
 integrity, so there is nothing to verify, and it is copied without the
 override. Both of those outcomes are reported in `MigrateReport.UnverifiedSource`,
-which `openvox-ca-ctl migrate` prints as a warning.
+which `vx-cadno-ctl migrate` prints as a warning.
 
 `RebuildInventoryHMAC` is no longer reached only from a migration: the offline
-[`openvox-ca rebuild-inventory-hmac`](../operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity)
+[`vx-cadno rebuild-inventory-hmac`](../operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity)
 calls it too, as the supported repair for a CA whose stored integrity value has
 stopped verifying. Note what that command
 re-asserts rather than verifies, and why it cannot say *which* entry diverged —
@@ -645,7 +645,7 @@ recorded so the control is not credited with more than it does.
    not closed: an attacker who also empties the inventory and deletes the CRL
    gets the `Info` line, and the value is re-baselined either way. The `Warn` is
    also expected once without any tampering — on the first start after adopting
-   a cadir from OpenVox Server, after `openvox-ca-ctl import` (which writes a
+   a cadir from OpenVox Server, after `vx-cadno-ctl import` (which writes a
    CRL but no value), and after migrating from a store that never had a value.
 
    Which verifier gets there first matters. `verifyInventoryHMACLocked` — reached
@@ -672,7 +672,7 @@ recorded so the control is not credited with more than it does.
 
    A third path is a supported operator command rather than an attack.
    `MigrateService` calls `RebuildInventoryHMAC` on the destination after the
-   copy, so `openvox-ca-ctl migrate` recomputes the integrity value over
+   copy, so `vx-cadno-ctl migrate` recomputes the integrity value over
    whatever was copied. It verifies the source first and refuses one that does
    not verify, so this path now needs the operator to say
    `--allow-unverified-source`; with it, it clears a mismatch on **either**

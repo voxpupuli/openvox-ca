@@ -929,7 +929,7 @@ var _ = Describe("CA GenerateWithOptions replacement", func() {
 	})
 
 	// storedCertSerialLocked has two distinct read failures and they must be
-	// covered separately. Both emit the same "openvox-ca-ctl clean" remedy, so
+	// covered separately. Both emit the same "vx-cadno-ctl clean" remedy, so
 	// asserting on that alone cannot tell them apart -- one spec named for the
 	// parse branch while exercising the decode branch would look like coverage
 	// of both and be coverage of neither. Each asserts the substring only its
@@ -951,7 +951,7 @@ var _ = Describe("CA GenerateWithOptions replacement", func() {
 			// blunt message.
 			Expect(err).NotTo(MatchError(ca.ErrCertExists))
 			Expect(err.Error()).To(ContainSubstring(wantSubstring))
-			Expect(err.Error()).To(ContainSubstring("openvox-ca-ctl clean"))
+			Expect(err.Error()).To(ContainSubstring("vx-cadno-ctl clean"))
 			Expect(revokedSerials()).To(HaveLen(before), "nothing may be revoked when the read fails")
 		},
 
@@ -1013,7 +1013,7 @@ var _ = Describe("CA GenerateWithOptions replacement", func() {
 		// error would skip the revoke and issue a second live certificate for
 		// the subject, the one outcome --force must never produce. The two
 		// branches also report differently, so the sibling's assertion on
-		// "openvox-ca-ctl clean" would not hold here.
+		// "vx-cadno-ctl clean" would not hold here.
 		if os.Geteuid() == 0 {
 			Skip("root ignores file permissions")
 		}

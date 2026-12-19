@@ -29,7 +29,7 @@ import (
 	"github.com/voxpupuli/openvox-ca/internal/storage"
 )
 
-// How openvox-ca-ctl migrate writes the CA key into its destination (#516).
+// How vx-cadno-ctl migrate writes the CA key into its destination (#516).
 // Each key written encrypted is checked the way the server would check it:
 // installed beside its certificate and loaded by Init with the destination's
 // passphrase.

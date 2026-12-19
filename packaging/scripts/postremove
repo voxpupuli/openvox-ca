@@ -22,8 +22,8 @@ SYSTEMD_RUNTIME="${VX_CADNO_SYSTEMD_RUNTIME:-/run/systemd/system}"
 # for debconf and a scratch ssl tree. Nothing in the packages sets these.
 CONFMODULE="${VX_CADNO_CONFMODULE:-/usr/share/debconf/confmodule}"
 SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
-DEFAULT_FILE="${VX_CADNO_DEFAULT_FILE:-/etc/default/openvox-ca}"
-ETCDIR="${VX_CADNO_ETCDIR:-/etc/openvox-ca}"
+DEFAULT_FILE="${VX_CADNO_DEFAULT_FILE:-/etc/default/vx-cadno}"
+ETCDIR="${VX_CADNO_ETCDIR:-/etc/vx-cadno}"
 
 # Loaded before anything with an effect: the confmodule re-executes this script
 # under debconf's frontend. Only on a deb purge, and only while debconf is
@@ -46,7 +46,7 @@ fi
 
 # Removal keeps everything above, on both formats. A deb PURGE is the one place
 # the package may remove the CA's data, and it asks first (openvox-ca#251):
-# openvox-ca/purge_ca_data, high priority, defaulting to false -- the shape
+# vx-cadno/purge_ca_data, high priority, defaulting to false -- the shape
 # mariadb-server uses for its databases, and for the same reason. The data is
 # irreplaceable and the package cannot know whether the operator means it, so
 # the safe answer is the default: a purge nobody answers -- non-interactive, or
@@ -88,14 +88,19 @@ remove_ca_data() {
 	delete_link "$SSLDIR" crl.pem "ca/ca_crl.pem"
 	# The serving-credential aliases name this host's node certificate, which
 	# the CA just removed issued; the certificate itself stays, like the rest
-	# of certs/. Provisioning's link is a bare "<name>.pem" beside it.
-	delete_link "$SSLDIR/certs" openvox-ca-server.pem "*.pem" "*/*"
-	delete_link "$SSLDIR/private_keys" openvox-ca-server.pem "*.pem" "*/*"
-	rm -f -- "$SSLDIR/openvox-ca-certname-unresolved"
+	# of certs/. Provisioning's link is a bare "<name>.pem" beside it. Under
+	# either name: a host openvox-ca's package provisioned keeps that
+	# package's names (see first-boot's OLD_SERVING_NAME), and so does its
+	# marker.
+	for alias in vx-cadno-server openvox-ca-server; do
+		delete_link "$SSLDIR/certs" "$alias.pem" "*.pem" "*/*"
+		delete_link "$SSLDIR/private_keys" "$alias.pem" "*.pem" "*/*"
+	done
+	rm -f -- "$SSLDIR/vx-cadno-certname-unresolved" "$SSLDIR/openvox-ca-certname-unresolved"
 }
 
 warn() {
-	echo "openvox-ca: WARNING: $*" >&2
+	echo "vx-cadno: WARNING: $*" >&2
 }
 
 # A deb removal masks the service, as dh_installsystemd's postrm does: its unit
@@ -103,14 +108,14 @@ warn() {
 # finds them and enables it again, while an operator's own disable -- links
 # already gone -- still holds. The postinst unmasks it; a purge forgets it.
 if [ "${1:-}" = remove ] && command -v deb-systemd-helper >/dev/null 2>&1; then
-	deb-systemd-helper mask openvox-ca.service >/dev/null 2>&1 || :
+	deb-systemd-helper mask vx-cadno.service >/dev/null 2>&1 || :
 fi
 
 if [ "${1:-}" = purge ]; then
 	if [ "$debconf" = yes ]; then
-		db_input high openvox-ca/purge_ca_data || :
+		db_input high vx-cadno/purge_ca_data || :
 		db_go || :
-		if db_get openvox-ca/purge_ca_data && [ "$RET" = true ]; then
+		if db_get vx-cadno/purge_ca_data && [ "$RET" = true ]; then
 			remove_ca_data
 		fi
 	fi
@@ -121,7 +126,7 @@ if [ "${1:-}" = purge ]; then
 		ucf --purge "$DEFAULT_FILE" || :
 	fi
 	if command -v ucfr >/dev/null 2>&1; then
-		ucfr --purge openvox-ca "$DEFAULT_FILE" || :
+		ucfr --purge vx-cadno "$DEFAULT_FILE" || :
 	fi
 	for f in "$DEFAULT_FILE" "$DEFAULT_FILE".ucf-new "$DEFAULT_FILE".ucf-old "$DEFAULT_FILE".ucf-dist; do
 		rm -f -- "$f"
@@ -130,7 +135,7 @@ if [ "${1:-}" = purge ]; then
 	# The CLI's configuration, which provisioning writes rather than the
 	# package ships (openvox-ca#639), so dpkg does not know to remove it. It is
 	# configuration like the file above, and removed on the same terms. rm
-	# unlinks a symlink rather than following it, and /etc/openvox-ca is
+	# unlinks a symlink rather than following it, and /etc/vx-cadno is
 	# root's, so nothing here can be steered elsewhere. The directory is
 	# dpkg's: it prunes it after this script returns, if this emptied it
 	# (measured on trixie, not inferred).
@@ -138,8 +143,8 @@ if [ "${1:-}" = purge ]; then
 
 	# deb-systemd-helper's own state for the unit the postinst enabled.
 	if command -v deb-systemd-helper >/dev/null 2>&1; then
-		deb-systemd-helper purge openvox-ca.service >/dev/null 2>&1 || :
-		deb-systemd-helper unmask openvox-ca.service >/dev/null 2>&1 || :
+		deb-systemd-helper purge vx-cadno.service >/dev/null 2>&1 || :
+		deb-systemd-helper unmask vx-cadno.service >/dev/null 2>&1 || :
 	fi
 
 	if [ "$debconf" = yes ]; then

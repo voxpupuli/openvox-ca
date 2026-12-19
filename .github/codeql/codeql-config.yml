@@ -35,7 +35,7 @@ query-filters:
   #      comment before relying on it: it is a denylist, so an unlisted library
   #      or an slog.Handler implemented in this tree would pass. AGENTS.md
   #      carries the convention in words for those cases.
-  #   2. cmd/openvox-ca/main_test.go, "control characters in logged data cannot
+  #   2. cmd/vx-cadno/main_test.go, "control characters in logged data cannot
   #      forge a second entry" -- pins that both handlers setupLogger installs
   #      escape both terminators, across the positions attacker data can occupy,
   #      including the separately-implemented group-key path. Verified against
@@ -59,12 +59,12 @@ query-filters:
   #     passed ValidateSubject. internal/storage/migrate.go's Logf is written
   #     straight to stderr by the CLI with no escaping, and its key comes from
   #     source directory names, so that call site formats with %q rather than
-  #     %s, as do openvox-ca-ctl's import summary, its checkHTTP error body,
+  #     %s, as do vx-cadno-ctl's import summary, its checkHTTP error body,
   #     a refused redirect's target and its sign --all list -- every value
   #     the server chooses -- and its setup CN line, which reports a subject
   #     read back off whatever
   #     certificate is in the cadir rather than one this process chose. Each is
-  #     pinned by a spec in cmd/openvox-ca-ctl -- as is list's table, which an
+  #     pinned by a spec in cmd/vx-cadno-ctl -- as is list's table, which an
   #     earlier version of this file exempted on a column-alignment rationale
   #     that turned out to be false. Deliberately left unquoted, for two
   #     different reasons: the sign/clean/revoke single-value confirmations,

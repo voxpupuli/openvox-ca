@@ -108,7 +108,7 @@ func checkManifest(manifest string) (int, error) {
 			continue
 		}
 		var out config.ServerConfig
-		if err := config.DecodeStrict([]byte(cfg), &out, "openvox-ca"); err != nil {
+		if err := config.DecodeStrict([]byte(cfg), &out, "vx-cadno"); err != nil {
 			return checked, fmt.Errorf("ConfigMap %q: %w", doc.Metadata.Name, err)
 		}
 		checked++

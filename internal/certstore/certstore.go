@@ -34,7 +34,7 @@
 // whoever ran the container deliberately, and the file store is not a fallback:
 // it exists because the bootstrap deadlock in #189 applies to a systemd unit as
 // much as to a pod. With `ca_key_provider: openbao` or an external signer the
-// CA cannot mint its own serving certificate, because `openvox-ca-ctl generate`
+// CA cannot mint its own serving certificate, because `vx-cadno-ctl generate`
 // needs an admin certificate that does not exist until the CA is already
 // serving.
 //

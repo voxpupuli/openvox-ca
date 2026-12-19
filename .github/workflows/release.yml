@@ -213,9 +213,9 @@ jobs:
           # ci.yml's dist matrix, and distVariants() in magefile.go are checked
           # for agreement by `mage dev:check` (verifyDistVariants).
           for variant in linux_amd64 linux_arm64 linux_amd64_fips linux_arm64_fips; do
-            ls -- openvox-ca_*_"$variant".tar.gz > /dev/null
-            ls -- openvox-ca_*_"$variant".spdx.json > /dev/null
-            ls -- openvox-ca_*_"$variant".cdx.json > /dev/null
+            ls -- vx-cadno_*_"$variant".tar.gz > /dev/null
+            ls -- vx-cadno_*_"$variant".spdx.json > /dev/null
+            ls -- vx-cadno_*_"$variant".cdx.json > /dev/null
           done
           # Counted with find, not `ls | wc -l`. This step declares no shell:
           # key and the workflow has no defaults: block, so it runs under

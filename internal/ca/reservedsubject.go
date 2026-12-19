@@ -29,7 +29,7 @@ import "errors"
 const reservedKeySubject = "ca"
 
 // ErrReservedSubject is returned by every path that generates a private key
-// for a subject -- POST /generate, offline `openvox-ca generate`, and managed
+// for a subject -- POST /generate, offline `vx-cadno generate`, and managed
 // certificates -- when the subject is "ca". The message is fixed text naming
 // nothing but the subject the caller chose, so it is safe to return verbatim.
 //

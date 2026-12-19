@@ -1,5 +1,5 @@
 # Configuration for a packaged openvox-ca, installed as
-# /etc/openvox-ca/config.yaml -- the path the server auto-detects, which is why
+# /etc/vx-cadno/config.yaml -- the path the server auto-detects, which is why
 # the unit passes no --config and VX_CADNO_CONFIG still works in a drop-in.
 #
 # Yours to edit. Both packages mark it as a configuration file, so neither
@@ -13,7 +13,7 @@
 # Everything else stays at the built-in defaults, so that what a packaged
 # openvox-ca does is otherwise the documented behaviour of the binary rather
 # than a second set of values to look up. See
-# /usr/share/doc/openvox-ca/docs/configuration.md for the full list.
+# /usr/share/doc/vx-cadno/docs/configuration.md for the full list.
 
 # Where openvox-ca keeps its material. REQUIRED: openvox-ca has no built-in
 # default for it and refuses to start without one ("cadir is required"), so a
@@ -22,8 +22,8 @@
 # /etc/puppetlabs/puppet/ssl/ca is the Clojure CA's own layout, so a CA
 # directory migrated from OpenVox/Puppet Server is already here. It is also the
 # writable path the units grant under ProtectSystem=strict -- change this and
-# the new directory has to be made writable for BOTH openvox-ca.service and
-# openvox-ca-first-boot.service, or openvox-ca will not be able to write. Both,
+# the new directory has to be made writable for BOTH vx-cadno.service and
+# vx-cadno-first-boot.service, or openvox-ca will not be able to write. Both,
 # because both write here: the service serves from this directory and the
 # provisioning oneshot creates it.
 #
@@ -31,8 +31,8 @@
 # every package upgrade, and an edit there is silently undone, after which the
 # upgraded openvox-ca restarts unable to write its own store.
 #
-#   systemctl edit openvox-ca             # [Service]
-#   systemctl edit openvox-ca-first-boot  # ReadWritePaths=<the new cadir>
+#   systemctl edit vx-cadno             # [Service]
+#   systemctl edit vx-cadno-first-boot  # ReadWritePaths=<the new cadir>
 #
 # ReadWritePaths= adds to the shipped one rather than replacing it, so nothing
 # else needs restating. docs/systemd.md has the full recipe.
@@ -61,19 +61,19 @@ cadir: /etc/puppetlabs/puppet/ssl/ca
 # and restart the oneshot; it relinks them to the new name. The short-hostname
 # warning and the unresolved-certname marker both say so.
 #
-# On EL, if /etc/sysconfig/openvox-ca exists (on Debian, /etc/default/openvox-ca:
-# use dpkg-reconfigure openvox-ca for the name), set VX_CADNO_CERTNAME and
+# On EL, if /etc/sysconfig/vx-cadno exists (on Debian, /etc/default/vx-cadno:
+# use dpkg-reconfigure vx-cadno for the name), set VX_CADNO_CERTNAME and
 # VX_CADNO_PUPPET_SERVER in it to the new name first: that file outranks
 # puppet.conf and this one, and provisioning never rewrites it, so otherwise the
 # oneshot re-mints under the name it recorded and the new certificate is not an
 # admin. (Deleting those lines also fixes the name, but then the certificate is
 # an admin only if puppet_server below names it.) See "The environment file on EL" in
-# /usr/share/doc/openvox-ca/docs/systemd.md.
+# /usr/share/doc/vx-cadno/docs/systemd.md.
 #
 # Point them elsewhere and provisioning leaves them alone: like every other
 # step, the link is only made when nothing is already there.
-tls_cert: /etc/puppetlabs/puppet/ssl/certs/openvox-ca-server.pem
-tls_key: /etc/puppetlabs/puppet/ssl/private_keys/openvox-ca-server.pem
+tls_cert: /etc/puppetlabs/puppet/ssl/certs/vx-cadno-server.pem
+tls_key: /etc/puppetlabs/puppet/ssl/private_keys/vx-cadno-server.pem
 
 # 8141, not the binary's built-in 8140.
 #
@@ -90,7 +90,7 @@ tls_key: /etc/puppetlabs/puppet/ssl/private_keys/openvox-ca-server.pem
 # It is set HERE, in a configuration file, rather than as `--port` in the unit
 # or VX_CADNO_PORT in the environment, and that is not a stylistic choice.
 # The server resolves the port as config file, then environment, then flag
-# (cmd/openvox-ca/config.go applyServerEnv, then the Changed("port") override
+# (cmd/vx-cadno/config.go applyServerEnv, then the Changed("port") override
 # in main.go), so a value in the unit or the environment would beat this file
 # and silently ignore an operator who edited it. A default has to sit at the
 # layer an operator can override, and that is this one.
@@ -99,27 +99,27 @@ port: 8141
 # The admin allow-list: the certnames allowed to sign, revoke and clean through
 # the API. NOT set here.
 #
-# On EL, first-boot provisioning writes /etc/sysconfig/openvox-ca once, setting
+# On EL, first-boot provisioning writes /etc/sysconfig/vx-cadno once, setting
 # VX_CADNO_PUPPET_SERVER to the name it provisioned this host under, so this
 # host's own certificate is an openvox-ca admin -- unless this file already sets
 # puppet_server or puppet_server_file by then, in which case it leaves that
 # line out. So a list set here before the first start is the one that applies.
-# On Debian the package renders the same line into /etc/default/openvox-ca from
+# On Debian the package renders the same line into /etc/default/vx-cadno from
 # debconf at every install and upgrade, and leaves it out under the same rule.
 # That file is ucf's, not yours alone: delete the line and ucf keeps your edit;
 # set puppet_server here and the next upgrade removes it; leave the debconf
-# answer openvox-ca/ca-name empty to have neither value written. The rest of
+# answer vx-cadno/ca-name empty to have neither value written. The rest of
 # this note is about EL. See "The debconf question and /etc/default on Debian"
-# in /usr/share/doc/openvox-ca/docs/systemd.md.
+# in /usr/share/doc/vx-cadno/docs/systemd.md.
 #
 # Set one here AFTER the first start and it is silently ignored while that line
 # is in that file: the environment outranks this file, and it REPLACES
 # puppet_server rather than adding to it. Delete the line to hand the list back
 # to this file; provisioning writes that file once per host and never again.
-# (Creating /etc/sysconfig/openvox-ca yourself before the first start, even
+# (Creating /etc/sysconfig/vx-cadno yourself before the first start, even
 # empty, opts out of both the values it would record.) That file is yours, not the
 # package's, which is why it can carry a value this one cannot: anything the
 # package changed in THIS file would stop rpm updating it for good. See
-# /usr/share/doc/openvox-ca/docs/systemd.md.
+# /usr/share/doc/vx-cadno/docs/systemd.md.
 #
 # puppet_server: ca.example.com

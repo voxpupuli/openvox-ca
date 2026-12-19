@@ -18,7 +18,7 @@
 // Package certconfig holds the `managed_certs` and `serving_cert`
 // configuration types and their validation, apart from the stores in
 // internal/certstore. It exists so that something which only reads the
-// server's configuration, such as openvox-ca-ctl, can decode and check these
+// server's configuration, such as vx-cadno-ctl, can decode and check these
 // blocks without linking client-go, which internal/certstore
 // imports for its Secret store. internal/certstore re-exports every type here
 // under its old name, so code naming those types did not change; Build and
@@ -952,7 +952,7 @@ func (c Config) CheckReservedPathsIn(block Block, reserved []ReservedPath) error
 // caller is expected to have resolved it, as caOwnedPaths does.
 //
 // Exported for file_export, whose targets are checked against the same reserved
-// set in cmd/openvox-ca, so the two checks cannot disagree about what "inside
+// set in cmd/vx-cadno, so the two checks cannot disagree about what "inside
 // cadir" means.
 func (r ReservedPath) Covers(path string) bool {
 	root, p := cleanPath(r.Path), cleanPath(path)

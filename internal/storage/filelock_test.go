@@ -305,7 +305,7 @@ var _ = Describe("Same-host locking", func() {
 		}
 
 		It("reports the lock unsupported rather than failing on a read-only store", func() {
-			// `openvox-ca-ctl migrate` takes the bootstrap lock on a source it
+			// `vx-cadno-ctl migrate` takes the bootstrap lock on a source it
 			// only reads, and that source may be a read-only snapshot. A store
 			// nothing can write to has no writer to exclude, so the capability
 			// is absent rather than broken.
@@ -356,7 +356,7 @@ var _ = Describe("Same-host locking", func() {
 			// EROFS degrades at *both* call sites, and the reasoning differs
 			// from the permission case beside it: EROFS says nothing about
 			// ownership, and a store nothing can write has no writer to
-			// exclude. The documented case is `openvox-ca-ctl migrate` reading a
+			// exclude. The documented case is `vx-cadno-ctl migrate` reading a
 			// source on a read-only snapshot whose lock directory already
 			// exists, so MkdirAll succeeds and the open is what fails. Neither
 			// arm is reachable from a temp directory, so the classifiers are
@@ -380,7 +380,7 @@ var _ = Describe("Same-host locking", func() {
 			// it can be written, so a permission error at the *file* is not
 			// evidence the store is read-only — it is evidence the lock
 			// directory belongs to someone else, which is what an
-			// `openvox-ca-ctl` run under sudo leaves behind for a server running
+			// `vx-cadno-ctl` run under sudo leaves behind for a server running
 			// as puppet-ca. Downgrading there would return that server to its
 			// pre-#187 behaviour permanently and silently, while the root
 			// process went on taking flocks it believed were exclusive.
@@ -519,7 +519,7 @@ var _ = Describe("Same-host locking", func() {
 
 		It("announces a wait once, naming the lock file", func() {
 			// docs/storage-backends.md promises operators this line, and it is
-			// the only thing that distinguishes an `openvox-ca-ctl migrate`
+			// the only thing that distinguishes a `vx-cadno-ctl migrate`
 			// waiting on a lock — with no deadline at all — from one that has
 			// hung. Nothing else asserts it exists, so a refactor could drop it
 			// silently and leave that command mute.

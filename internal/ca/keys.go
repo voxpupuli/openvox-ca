@@ -310,7 +310,7 @@ func generateKey(cfg KeyConfig) (crypto.Signer, error) {
 }
 
 // NewKeyLike generates a private key of the same algorithm as pub, for a
-// client re-keying a certificate (openvox-ca-ctl renew). An RSA key gets the
+// client re-keying a certificate (vx-cadno-ctl renew). An RSA key gets the
 // smallest size this CA generates that is at least its own -- so one below the
 // 2048-bit floor comes back at 2048, and one above 4096 at 4096; an ECDSA key
 // keeps its curve. Any other key is refused with ErrKeyPolicy, as

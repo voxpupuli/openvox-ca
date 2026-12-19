@@ -83,7 +83,7 @@ each check does and does not prove.
 
 ## Running
 
-The image's entrypoint is `openvox-ca`, and its default command is
+The image's entrypoint is `vx-cadno`, and its default command is
 `--cadir=/etc/puppetlabs/puppet/ssl/ca --verbosity=1`. Any arguments you pass
 are appended to the entrypoint, exactly like running the binary, and replace
 that command entirely, so restate `--cadir` in them. While the default command
@@ -102,7 +102,7 @@ $ docker run -d --name openvox-ca \
 On first run this bootstraps a new CA under `/etc/puppetlabs/puppet/ssl/ca`, and
 openvox-ca issues its own serving certificate, for the names `puppet` and
 `localhost`, into `/etc/puppetlabs/puppet/ssl` beside it. Its certname, the
-inventory slot it occupies, is `openvox-ca` rather than `puppet`, so on a CA
+inventory slot it occupies, is `vx-cadno` rather than `puppet`, so on a CA
 directory carried over from Puppet it does not displace an existing `puppet`
 certificate. The volume keeps both, and openvox-ca renews the certificate before
 it expires. A volume mounted somewhere else, with `--cadir` pointed into it,
@@ -115,7 +115,7 @@ CA's private key stays in the signer process rather than on the listener (see
 [process isolation](ca-key-security.md#process-isolation)).
 
 That comes from the configuration baked into the image at
-`/etc/openvox-ca/config.yaml`
+`/etc/vx-cadno/config.yaml`
 ([its source](https://github.com/voxpupuli/openvox-ca/blob/main/packaging/container/config.yaml)),
 which sets [`serving_cert`](configuration.md#openvox-cas-own-serving-certificate)
 and nothing else. To serve another name, or to configure anything else (mTLS,
@@ -221,9 +221,9 @@ mount. See [choosing an image](helm-chart.md#choosing-an-image).
 With no shell in the image, anything that runs one inside the container does
 not work, and needs another route:
 
-- **Running `openvox-ca-ctl`.** Exec the binary directly, which needs no shell:
-  `docker exec <container> openvox-ca-ctl …`, or `kubectl exec <pod> --
-  openvox-ca-ctl …`. `sh -c '…'` fails.
+- **Running `vx-cadno-ctl`.** Exec the binary directly, which needs no shell:
+  `docker exec <container> vx-cadno-ctl …`, or `kubectl exec <pod> --
+  vx-cadno-ctl …`. `sh -c '…'` fails.
 - **Reloading on `SIGHUP`.** There is no `kill` to exec. Send the signal from
   outside instead: `docker kill --signal=HUP <container>`, or `podman kill
   --signal=HUP`. Under Kubernetes, `kubectl rollout restart` works for every
@@ -236,7 +236,7 @@ not work, and needs another route:
   can read openvox-ca's private keys through the server's `/proc/1/root`, so pin
   the image by digest and give it the trust you give the openvox-ca image itself.
 - **Healthchecks.** A Docker or Compose healthcheck that runs `curl` or `wget`
-  cannot run here. The image's own [health check](#health-check), `openvox-ca
+  cannot run here. The image's own [health check](#health-check), `vx-cadno
   healthcheck`, needs neither, and Kubernetes `httpGet` probes are unaffected,
   because the kubelet makes the request from outside the container.
 - **A policy-based autosign executable** written as a script needs its
@@ -245,7 +245,7 @@ not work, and needs another route:
 
 ### Health check
 
-Every image declares a `HEALTHCHECK` that runs `openvox-ca healthcheck`, so
+Every image declares a `HEALTHCHECK` that runs `vx-cadno healthcheck`, so
 `docker ps` reports the container's health without any configuration. Podman
 does not: it reads no `HEALTHCHECK` from an OCI-format image, and the images
 are published in that format, so `podman ps` shows no health until you pass
@@ -253,7 +253,7 @@ the same check yourself:
 
 ```console
 $ podman run -d --name openvox-ca \
-    --health-cmd '["/usr/local/bin/openvox-ca", "healthcheck"]' \
+    --health-cmd '["/usr/local/bin/vx-cadno", "healthcheck"]' \
     --health-interval 30s --health-timeout 5s \
     --health-start-period 120s --health-retries 3 \
     … ghcr.io/voxpupuli/openvox-ca:latest
@@ -273,7 +273,7 @@ The check is its own process. It sees the container's environment and the
 server's config file, but not the arguments the server was started with:
 
 - **Port.** It reads `port` from the config file that `VX_CADNO_CONFIG`
-  names, or else `/etc/openvox-ca/config.yaml`, and from `VX_CADNO_PORT`, as
+  names, or else `/etc/vx-cadno/config.yaml`, and from `VX_CADNO_PORT`, as
   the server does, and defaults to 8140. A file passed to the server with
   `--config` is invisible to it. To move the port, set `VX_CADNO_PORT` on the
   container rather than passing `--port`, so the server and the check agree. A
@@ -298,7 +298,7 @@ an image without a shell:
 
 ```yaml
     healthcheck:
-      test: ["CMD", "/usr/local/bin/openvox-ca", "healthcheck", "--port", "8141"]
+      test: ["CMD", "/usr/local/bin/vx-cadno", "healthcheck", "--port", "8141"]
 ```
 
 | Flag | Default | Meaning |
@@ -306,7 +306,7 @@ an image without a shell:
 | `--probe` | `ready` | `live`, `ready` or `startup`: which `/healthz/` endpoint to request |
 | `--port` | from configuration | Port to check |
 | `--host` | from configuration | Address to check |
-| `--config` | `VX_CADNO_CONFIG`, else `/etc/openvox-ca/config.yaml` | The server's config file |
+| `--config` | `VX_CADNO_CONFIG`, else `/etc/vx-cadno/config.yaml` | The server's config file |
 | `--timeout` | `3s` | Give up and report unhealthy after this long |
 
 Kubernetes ignores an image's `HEALTHCHECK`. The [Helm chart](helm-chart.md)

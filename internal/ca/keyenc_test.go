@@ -524,7 +524,7 @@ var _ = Describe("CA encrypted key integration", func() {
 	})
 
 	// The resolver's refusal is pinned directly above, and the pre-fork
-	// preflight is pinned in cmd/openvox-ca. Neither drives CA.Init, which is
+	// preflight is pinned in cmd/vx-cadno. Neither drives CA.Init, which is
 	// where the refusal actually runs on both of its paths -- so nothing showed
 	// that Init surfaces it, that the bootstrap path writes nothing on the way
 	// to refusing, or that the load path passes the reason it really has.

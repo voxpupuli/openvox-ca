@@ -7,7 +7,7 @@ operations, and where inventory integrity's own key lives.
 
 ## Process isolation
 
-By default `openvox-ca` runs as three processes, and **only one of them ever
+By default `vx-cadno` runs as three processes, and **only one of them ever
 loads the CA private key**:
 
 | Process | Holds the key | Listens on the network |
@@ -268,38 +268,42 @@ read.
 
 ```bash
 # Bootstrap with encryption. A passphrase source is required: this refuses.
-openvox-ca --cadir /srv/openvox-ca --encrypt-ca-key
+vx-cadno --cadir /srv/openvox-ca --encrypt-ca-key
 
-# Bootstrap with an explicit passphrase file:
-echo "my-secret-passphrase" > /etc/openvox-ca/key-passphrase
-chmod 600 /etc/openvox-ca/key-passphrase
-openvox-ca --cadir /srv/openvox-ca --encrypt-ca-key \
-  --ca-key-passphrase-file /etc/openvox-ca/key-passphrase
+# Bootstrap with an explicit passphrase file. It is created with no access for
+# anyone but its owner before anything is written to it, and the passphrase is
+# read from the terminal so that it stays out of the shell's history. The
+# server reads the file as its own user, so create it as that user, or give it
+# to that user afterwards:
+(umask 077 && read -rsp 'CA key passphrase: ' p && echo &&
+  printf '%s\n' "$p" > /etc/vx-cadno/key-passphrase)
+vx-cadno --cadir /srv/openvox-ca --encrypt-ca-key \
+  --ca-key-passphrase-file /etc/vx-cadno/key-passphrase
 
 # Or via environment variable:
 export VX_CADNO_KEY_PASSPHRASE="my-secret-passphrase"
-openvox-ca --cadir /srv/openvox-ca --encrypt-ca-key
+vx-cadno --cadir /srv/openvox-ca --encrypt-ca-key
 
-# openvox-ca-ctl setup also supports encryption, and needs a source just the
+# vx-cadno-ctl setup also supports encryption, and needs a source just the
 # same. It reads VX_CADNO_KEY_PASSPHRASE from the environment, so the line
 # above would carry it; named here instead, because a command copied out of a
 # block should not depend on what came before it:
-openvox-ca-ctl setup --cadir /srv/openvox-ca --encrypt-ca-key \
-  --ca-key-passphrase-file /etc/openvox-ca/key-passphrase
+vx-cadno-ctl setup --cadir /srv/openvox-ca --encrypt-ca-key \
+  --ca-key-passphrase-file /etc/vx-cadno/key-passphrase
 ```
 
 ### Encrypting a key that already exists
 
 A CA key stored unencrypted works without changes, and the openvox-ca server's
 `--encrypt-ca-key` (`encrypt_ca_key`) affects new CA bootstraps only: it does
-not re-encrypt a key that already exists. The offline `openvox-ca-ctl` commands
+not re-encrypt a key that already exists. The offline `vx-cadno-ctl` commands
 below can. If openvox-ca starts with `encrypt_ca_key` set and the stored key is
 plaintext, it logs a warning saying so, once per start, from the process that
 loads the key. A key held by OpenBao Transit is not in the store, so it never
 triggers one.
 
-To encrypt an existing key where it is, stop openvox-ca and re-import the CA
-certificate and key with `openvox-ca-ctl import --encrypt-ca-key`. `import`
+To encrypt an existing key where it is, stop vx-cadno and re-import the CA
+certificate and key with `vx-cadno-ctl import --encrypt-ca-key`. `import`
 addresses a local directory, so this is the route on the `filesystem` backend.
 It writes the cadir's own key file (`ca_key.pem`) and does not read the server's
 configuration. Where
@@ -317,16 +321,16 @@ copy until the server has started on the encrypted key with its passphrase,
 then destroy it, or keep it as carefully as any other copy of the key.
 
 Run it as the user the server runs as (`puppet` under the shipped unit), so
-the key it writes stays readable by the server; see [running `openvox-ca-ctl`
+the key it writes stays readable by the server; see [running `vx-cadno-ctl`
 as the service
-user](storage-backends.md#running-openvox-ca-ctl-as-the-service-user). The
+user](storage-backends.md#running-vx-cadno-ctl-as-the-service-user). The
 passphrase file has to be readable by that user too.
 
 ```bash
-sudo -u puppet openvox-ca-ctl import --cadir /srv/openvox-ca \
+sudo -u puppet vx-cadno-ctl import --cadir /srv/openvox-ca \
   --cert-bundle /srv/openvox-ca/ca_crt.pem \
   --private-key /srv/openvox-ca/ca_key.pem \
-  --encrypt-ca-key --ca-key-passphrase-file /etc/openvox-ca/key-passphrase
+  --encrypt-ca-key --ca-key-passphrase-file /etc/vx-cadno/key-passphrase
 ```
 
 The key is written through the same encoder a bootstrap uses, so the result
@@ -351,7 +355,7 @@ has an `ENCRYPTED PRIVATE KEY` header but a different format, and is refused:
 decrypt it first (`openssl pkey -in key.enc.pem -out key.pem`) and import the
 plaintext key with `--encrypt-ca-key`.
 
-On any backend, `openvox-ca-ctl migrate` encrypts the key on its way into a
+On any backend, `vx-cadno-ctl migrate` encrypts the key on its way into a
 new store: set `encrypt_ca_key` and `ca_key_passphrase_file` in
 `--dest-config`, and the copy is written encrypted under that passphrase. The
 same works between two stores of the same backend kind, so a CA key in a
@@ -422,11 +426,11 @@ below) or consider a hardware security module (HSM) via PKCS#11 (planned; see
 
 `--ca-key-provider openbao` delegates the CA private key entirely to an
 [OpenBao](https://openbao.org/) Transit secrets engine key: the key never exists inside
-any `openvox-ca` process at all, on disk or in memory — only a digest crosses the wire
-to be signed. This works identically whether `openvox-ca` runs as a plain systemd
+any `vx-cadno` process at all, on disk or in memory — only a digest crosses the wire
+to be signed. This works identically whether `vx-cadno` runs as a plain systemd
 service (AppRole or a static token file) or as a Kubernetes pod authenticating via its
 own ServiceAccount (Kubernetes auth) — with no Vault/OpenBao Agent sidecar required:
-`openvox-ca` maintains its own OpenBao token lifecycle, proactively renewing it and
+`vx-cadno` maintains its own OpenBao token lifecycle, proactively renewing it and
 re-authenticating from source credentials whenever renewal fails.
 
 Every existing storage backend keeps working unmodified in this mode — OpenBao only
@@ -435,8 +439,8 @@ ever supplants key custody, never CSR/certificate/CRL/inventory storage. See
 reference and setup instructions.
 
 Whatever holds the key, the CA certificate can be an intermediate under an
-external root rather than its own root: `openvox-ca csr` emits a signing request
-bound to the key the configured provider holds, and `openvox-ca import-ca-cert`
+external root rather than its own root: `vx-cadno csr` emits a signing request
+bound to the key the configured provider holds, and `vx-cadno import-ca-cert`
 installs the chain the parent signs. No key material is passed on the command
 line at any point, which is what lets the same procedure work for a Transit key
 that never leaves the vault. See [offline subcommands on the server
@@ -508,7 +512,7 @@ which of them acted.
 This is a detective control, not a preventive one. It does not block the operation, but alerts
 operators to potentially anomalous administrative activity. Operators should:
 
-- Forward `openvox-ca` logs to a centralized log aggregator (e.g. Loki,
+- Forward `vx-cadno` logs to a centralized log aggregator (e.g. Loki,
   Elasticsearch, Splunk)
 - Alert on `vx_cadno_destructive_operations_total`, as the shipped mixin's
   `VxCadnoDestructiveOperationsHigh` does, and use the warnings above to find
@@ -519,7 +523,7 @@ operators to potentially anomalous administrative activity. Operators should:
   `destructiveOpsThreshold` or shorten `destructiveOpsWindow` in the mixin's
   `_config` if a burst that size matters to you
 - Alert on the [audit record](configuration.md#audit-events)
-  `event=certificate.auth_grant_issued`. It is written by `openvox-ca generate
+  `event=certificate.auth_grant_issued`. It is written by `vx-cadno generate
   --pp-cli-auth` (see [operator-cli.md](operator-cli.md#administrator-credentials))
   and marks the minting of an administrator credential — the only record that
   distinguishes one from an ordinary node certificate, since the inventory line

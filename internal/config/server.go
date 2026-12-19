@@ -25,15 +25,15 @@ import (
 )
 
 // ServerConfig is the openvox-ca server's configuration file: every key the
-// server accepts, and nothing else. cmd/openvox-ca defines its serverConfig on
+// server accepts, and nothing else. cmd/vx-cadno defines its serverConfig on
 // it and adds the defaults, the environment overlay and the accessors; it lives
-// here so that openvox-ca-ctl migrate, which reads the same files, can decode
+// here so that vx-cadno-ctl migrate, which reads the same files, can decode
 // them against the same schema rather than a subset of it. A key added to the
 // server is a field added here, and both binaries then accept it.
 //
 // Identifiers these comments name without a package -- defaultShutdownDrain,
 // parseConfiguredByteCount, defaultMemoryBudgetPercent and the like -- are
-// cmd/openvox-ca's.
+// cmd/vx-cadno's.
 type ServerConfig struct {
 	CADir             string `yaml:"cadir"`
 	AutosignConfig    string `yaml:"autosign_config"`
@@ -226,7 +226,7 @@ type ServerConfig struct {
 	// Names of its own (default: false, matching OpenVox Server's
 	// allow-subject-alt-names). When false, a CSR carrying any SAN other than a
 	// lone DNS entry equal to its own certname is refused at signing time. Does
-	// not affect either generate path (`openvox-ca generate --dns` or the
+	// not affect either generate path (`vx-cadno generate --dns` or the
 	// admin-only `POST /generate/{subject}?dns=`), whose names come from an
 	// administrator rather than from an agent's CSR.
 	AllowSubjectAltNames bool `yaml:"allow_subject_alt_names"`
@@ -321,7 +321,7 @@ type ServerConfig struct {
 	// Disabled when no targets are configured. File-only, like
 	// kubernetes_export: a list of structures has no flag or environment
 	// spelling. Validated before the server forks; see
-	// cmd/openvox-ca/fileexport.go.
+	// cmd/vx-cadno/fileexport.go.
 	FileExport fileexportconfig.Config `yaml:"file_export"`
 
 	// ManagedCerts optionally issues and renews certificates for OpenVox
@@ -355,7 +355,7 @@ type ServerConfig struct {
 	// What is not shared is the failure semantics, and that is this caller's
 	// half rather than the store's: the material must be readable before the
 	// listener binds and its absence is fatal, where a component store's
-	// absence is routine and self-heals on the next pass. See cmd/openvox-ca/servingcert.go.
+	// absence is routine and self-heals on the next pass. See cmd/vx-cadno/servingcert.go.
 	//
 	// A pointer so that `serving_cert: {}` is a configuration error -- a block
 	// naming no store -- rather than a silent no-op.

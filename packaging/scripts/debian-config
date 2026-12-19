@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# The deb's debconf config script: asks openvox-ca/ca-name, the name this
+# The deb's debconf config script: asks vx-cadno/ca-name, the name this
 # host's node certificate is issued under. Shipped in the deb's control archive
 # (nfpm's deb.scripts.config); the rpm has no equivalent, because rpm
 # scriptlets cannot ask anything (openvox-ca#252).
@@ -19,7 +19,7 @@
 # checked against the allow-list first-boot enforces, so a bad one is re-asked
 # here rather than failing provisioning later.
 #
-# The postinst reads the answer and renders /etc/default/openvox-ca from it.
+# The postinst reads the answer and renders /etc/default/vx-cadno from it.
 
 set -e
 
@@ -46,7 +46,7 @@ is_safe_certname() {
 }
 is_reserved_certname() {
 	case "$1" in
-	ca | openvox-ca-server) return 0 ;;
+	ca | openvox-ca-server | vx-cadno-server) return 0 ;;
 	esac
 	return 1
 }
@@ -102,17 +102,49 @@ on_the_host() {
 	return 0
 }
 
-# Seed the default once, while the question is unanswered, so a preseeded or
-# earlier answer is never replaced.
-db_get openvox-ca/ca-name
-if [ -z "$RET" ]; then
-	db_fget openvox-ca/ca-name seen
-	if [ "$RET" != true ] && on_the_host; then
-		db_set openvox-ca/ca-name "$(default_name)"
+# -- Replacing openvox-ca -----------------------------------------------------
+
+# vx-cadno is openvox-ca renamed (#738), and installing it replaces that
+# package. debconf's database is shared, and openvox-ca's questions stay in it
+# until openvox-ca is purged, so two of its answers are read and set here by
+# name. On a host that never had openvox-ca neither question exists, debconf
+# answers 10, and both steps do nothing.
+OLD_PACKAGE=openvox-ca # the package vx-cadno replaces
+
+# Its certificate name, with whether it was shown, so the upgrade does not ask
+# again what the operator has already answered. Only while this package's own
+# question is unanswered and unseen: an answer given here, preseeded or
+# cleared, is never replaced.
+db_get vx-cadno/ca-name
+carry=$RET
+db_fget vx-cadno/ca-name seen
+if [ -z "$carry" ] && [ "$RET" != true ] && db_get "$OLD_PACKAGE/ca-name"; then
+	db_set vx-cadno/ca-name "$RET"
+	if db_fget "$OLD_PACKAGE/ca-name" seen && [ "$RET" = true ]; then
+		db_fset vx-cadno/ca-name seen true
 	fi
 fi
 
-db_get openvox-ca/ca-name
+# Its purge asks whether to delete /etc/puppetlabs/puppet/ssl/ca, which once
+# vx-cadno has replaced it holds vx-cadno's CA: the key, the certificate and
+# the record of every certificate issued. Answered no, and marked as shown, so
+# that purging openvox-ca later never offers to delete it. vx-cadno's own
+# purge asks its own question.
+if db_set "$OLD_PACKAGE/purge_ca_data" false; then
+	db_fset "$OLD_PACKAGE/purge_ca_data" seen true || :
+fi
+
+# Seed the default once, while the question is unanswered, so a preseeded or
+# earlier answer is never replaced.
+db_get vx-cadno/ca-name
+if [ -z "$RET" ]; then
+	db_fget vx-cadno/ca-name seen
+	if [ "$RET" != true ] && on_the_host; then
+		db_set vx-cadno/ca-name "$(default_name)"
+	fi
+fi
+
+db_get vx-cadno/ca-name
 if is_usable_fqdn "$RET" && acceptable "$RET"; then
 	priority=medium
 else
@@ -125,9 +157,9 @@ fi
 # is nobody to re-ask, so an unusable value is cleared rather than looped on.
 while :; do
 	shown=yes
-	db_input "$priority" openvox-ca/ca-name || shown=no
+	db_input "$priority" vx-cadno/ca-name || shown=no
 	db_go || :
-	db_get openvox-ca/ca-name
+	db_get vx-cadno/ca-name
 	if [ -z "$RET" ] || acceptable "$RET"; then
 		break
 	fi
@@ -136,13 +168,13 @@ while :; do
 		# CA minted under some other name. stderr, because the confmodule has
 		# made stdout debconf's; non-printing characters shown as `?`, so a
 		# newline in the refused value cannot forge a second line.
-		printf 'openvox-ca: WARNING: ignoring openvox-ca/ca-name "%s": not a usable certificate name. Provisioning will choose the name; to set one, run dpkg-reconfigure openvox-ca.\n' \
+		printf 'vx-cadno: WARNING: ignoring vx-cadno/ca-name "%s": not a usable certificate name. Provisioning will choose the name; to set one, run dpkg-reconfigure vx-cadno.\n' \
 			"$(printf '%s' "$RET" | tr -c '[:print:]' '?')" >&2
-		db_set openvox-ca/ca-name ""
+		db_set vx-cadno/ca-name ""
 		break
 	fi
-	db_subst openvox-ca/ca-name-invalid name "$RET"
-	db_input critical openvox-ca/ca-name-invalid || :
+	db_subst vx-cadno/ca-name-invalid name "$RET"
+	db_input critical vx-cadno/ca-name-invalid || :
 	db_go || :
 	priority=critical
 done

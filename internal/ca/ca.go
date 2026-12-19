@@ -175,7 +175,7 @@ type CA struct {
 	// issueLeafLocked directly, never through signWithDuration, so it is not
 	// gated: one direct caller, GenerateWithOptions, which Generate delegates to
 	// -- issuanceseam_test.go pins that caller set. Both entry points into it
-	// take names an administrator supplied. The offline `openvox-ca generate --dns` takes its names from an
+	// take names an administrator supplied. The offline `vx-cadno generate --dns` takes its names from an
 	// operator on the CA host; POST /generate/{subject}?dns= takes them from a
 	// query string, and *is* a request, admitted by lookupTier's tierAdminOnly
 	// default. Both mint from names an administrator supplied directly rather
@@ -237,10 +237,10 @@ type CA struct {
 	// Zero is the behaviour that predates the list: the replaced certificate is
 	// revoked immediately, inside the renewal, and nothing is recorded. It is
 	// this type's zero value, so a CA constructed without setting it — the
-	// offline commands and openvox-ca-ctl — retires immediately, which is the
+	// offline commands and vx-cadno-ctl — retires immediately, which is the
 	// right default for a deliberate operator action at a terminal.
 	//
-	// It is *not* what the server does. `openvox-ca serve` sets this from
+	// It is *not* what the server does: `vx-cadno` sets this from
 	// superseded_cert_revoke_after_sec, which defaults to 24h, so an ordinary
 	// deployment grants a window. The two differ deliberately: a fleet renewing
 	// on a timer needs the overlap, and an operator revoking by hand does not.
@@ -265,7 +265,7 @@ type CA struct {
 	//
 	// The server sets this at startup from `managed_certs`, in
 	// attachManagedCerts, and, when serving_cert is configured, puts the CA's
-	// own serving certificate first (cmd/openvox-ca/main.go), before it starts
+	// own serving certificate first (cmd/vx-cadno/main.go), before it starts
 	// its background jobs -- and whether it is empty is what decides that the
 	// reconcile job runs at all. ReconcileManaged reads the slice on every pass
 	// and does not expect it to change underneath it.
@@ -322,7 +322,7 @@ type CA struct {
 	//
 	// The right size is a property of the deployment's signer: an in-process
 	// software key, an isolated signer over IPC and an OpenBao Transit key have
-	// very different concurrency envelopes. `openvox-ca serve` resolves an
+	// very different concurrency envelopes. The `vx-cadno` server resolves an
 	// unset ca_signing_concurrency to a ceiling that is safe rather than tuned;
 	// an operator running a remote signer should lower it to that signer's
 	// capacity.

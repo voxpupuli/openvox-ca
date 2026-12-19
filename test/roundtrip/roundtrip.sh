@@ -308,7 +308,7 @@ printf '# Phase 1 -- OpenVox Server creates the CA\n'
 start_ovs || bail "Phase 1: OpenVox Server starts" "$_START_INFO"
 pass "Phase 1: OpenVox Server starts and creates its CA"
 
-# compose-roundtrip.yml runs openvox-ca as OpenVox Server's uid, written there
+# compose-roundtrip.yml runs vx-cadno as OpenVox Server's uid, written there
 # as a number. A bumped image that changed it would make the hand-over fail
 # for a reason far from its cause, so check the two still agree.
 _ovs_uid=$(ovs_sh 'id -u' 2>&1)

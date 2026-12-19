@@ -755,7 +755,7 @@ func (c *CA) drainDueLocked(ctx context.Context, due []supersededEntry) drainOut
 		// supersession granted them, so "which ones" is the question
 		// VxCadnoSupersedeFailing sends an operator to the log to answer, and
 		// that alert's runbook closes by telling them to retire what the sweep
-		// will not with `openvox-ca-ctl revoke --serial <hex>` — which needs a
+		// will not with `vx-cadno-ctl revoke --serial <hex>` — which needs a
 		// serial this line has to carry. The per-entry loop named each one as
 		// it failed; collapsing N revocations into one re-sign must not also
 		// collapse N identities into a count.

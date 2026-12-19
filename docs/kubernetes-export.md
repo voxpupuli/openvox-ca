@@ -116,7 +116,7 @@ much of one it wants:
 
 `root` publishes the last certificate in the stored bundle without inspecting
 it, so it is only a *trust anchor* if the bundle you imported was a complete
-chain ending at a self-signed root. `openvox-ca-ctl import` and `openvox-ca
+chain ending at a self-signed root. `vx-cadno-ctl import` and `vx-cadno
 import-ca-cert` both refuse a bundle that does not, but a bundle placed in
 storage by another route (`ca_cert_file`, or a cadir adopted as it is) is not
 checked, and `root` on one that stops at an intermediate publishes that

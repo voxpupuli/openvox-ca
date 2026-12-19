@@ -27,7 +27,7 @@ import (
 // configuration. It lives in the shared config package (alongside
 // StorageConfig) so a future operator-CLI command can embed it and interpret
 // the same YAML keys/flags as the server; today it is consumed only by the
-// server (cmd/openvox-ca).
+// server (cmd/vx-cadno).
 //
 // CAKeyProvider selects where the CA's own private key lives: "file"
 // (default) keeps today's behaviour (a local PEM blob, via the configured

@@ -197,7 +197,7 @@ const (
 	// retryWithForce suits ImportCACertificate, whose command has --force and
 	// whose existing-certificate check would otherwise refuse the re-run.
 	retryWithForce retryHint = "re-run this command with --force to finish the import"
-	// retryPlain suits ImportCA: openvox-ca-ctl import has no --force flag, and
+	// retryPlain suits ImportCA: vx-cadno-ctl import has no --force flag, and
 	// performs no existing-certificate check, so a plain re-run finishes the job.
 	retryPlain retryHint = "re-run this command to finish the import"
 )
@@ -214,7 +214,7 @@ const (
 // error has to say so.
 func incompleteImportError(err error, retry retryHint) error {
 	return fmt.Errorf("%w. The CA certificate has already been written, so storage is "+
-		"now inconsistent: %s, or run 'openvox-ca-ctl reissue-crl' to re-sign the CRL "+
+		"now inconsistent: %s, or run 'vx-cadno-ctl reissue-crl' to re-sign the CRL "+
 		"under the new certificate", err, retry)
 }
 

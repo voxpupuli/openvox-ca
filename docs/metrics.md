@@ -18,7 +18,7 @@ The exporter is **disabled by default**. Enable it by setting a listen address:
 | `--metrics-listen 127.0.0.1:9140` | `VX_CADNO_METRICS_LISTEN=127.0.0.1:9140` | `metrics_listen: 127.0.0.1:9140` |
 
 ```sh
-openvox-ca --cadir /srv/openvox-ca --metrics-listen 127.0.0.1:9140
+vx-cadno --cadir /srv/openvox-ca --metrics-listen 127.0.0.1:9140
 ```
 
 The exporter runs on a **separate listener** from the Puppet API and always
@@ -71,7 +71,7 @@ seconds since the Unix epoch, the Prometheus convention for
 
 #### One series per process
 
-By default `openvox-ca` runs as three processes: a launcher, the isolated
+By default `vx-cadno` runs as three processes: a launcher, the isolated
 signer that holds the CA key, and the frontend that serves the API and
 `/metrics` (see [CA key security](ca-key-security.md#process-isolation)). Every
 `go_*` and `process_*` series carries a `role` label naming the process it
@@ -308,7 +308,7 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 > [`superseded_cert_revoke_after_sec`](configuration.md#delayed-supersession)
 > grants a window, which is the default, a predecessor is on the pending list
 > and revoking the subject does retire it. Retire an unrecorded one with
-> `openvox-ca-ctl revoke --serial <hex>`; see [revocation by
+> `vx-cadno-ctl revoke --serial <hex>`; see [revocation by
 > serial](api.md#revocation-by-serial). The `Clean:` warnings are qualified
 > differently: they name the serial only once the revocation reached the CRL,
 > and the certificate they leave behind is still reachable by subject until a
@@ -347,7 +347,7 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 > The line between the two is whether the revocation is one an operator asked
 > for. A contended lock during `Clean`'s best-effort revoke is not a revocation
 > that did not happen — the operation the caller asked for succeeded — whereas
-> `openvox-ca-ctl revoke --serial` failing on the lock is exactly that, and it is
+> `vx-cadno-ctl revoke --serial` failing on the lock is exactly that, and it is
 > the only way to retire a superseded certificate. The enumeration above is
 > every writer, with nothing falling into an unnamed remainder.
 >
@@ -432,7 +432,7 @@ imported one included.
 | `vx_cadno_crl_chain_fetch_failures_total` | Counter of fetch rounds in which a `crl_chain.urls` entry did not yield a usable, current CRL, labelled by `url`: a connection, TLS or HTTP failure, a response that is not exactly one CRL, one over 4 MiB as received or a CRL over 4 MiB as PEM, a CRL no certificate in the CA bundle signed, a delta or IDP-scoped CRL, one older than the CRL already published, or an expired one; or, in a round whose CRLs together would make the published upstream chain larger than 4 MiB, every entry that would otherwise have succeeded — so every entry failing at once, each fetching cleanly, points at that cap. A response with a `200` that holds anything else counts. An entry serving the CA certificate's own CRL counts too; a mirror that lags another entry for the same ancestor counts only if it is older than the published CRL. The `WARN` log line names the reason. A failing entry never blocks revocation or shrinks the published chain — only an authoritative round can remove an ancestor, counted by `vx_cadno_crl_chain_removed_total` — and a merge that fails for a reason that is not the entry's — a lock, storage — moves `vx_cadno_crl_update_failures_total` instead. The mixin's `VxCadnoUpstreamCRLFetchFailing` fires on `crlChainFetchFailureThreshold` (2) of these in `crlChainFetchWindow` (3h); under a fault that never clears the job's backoff is capped at `crl_chain.refresh_interval_sec`, so that window must be at least `(threshold + 1) x refresh_interval_sec`. Resets to `0` on process restart. |
 
 The two per-issuer gauges appear whenever the stored blob holds a CRL not signed
-by the CA certificate — which includes a chain brought in by `openvox-ca-ctl
+by the CA certificate — which includes a chain brought in by `vx-cadno-ctl
 import --crl-chain` on a deployment that has never set `crl_chain.file`. That is
 deliberate: an ancestor CRL ages the same way whether or not anything is
 refreshing it, and it is precisely the import-only deployment where nothing is.
@@ -700,7 +700,7 @@ sweep is not completing — check the failure counter.
 > next pass by itself. `failed to retire replaced certificate` and `Discarding`
 > are both gone for good — nothing will rediscover them, and the certificate
 > stays valid for its full remaining life. Retire those by serial with
-> `openvox-ca-ctl revoke --serial <hex>`; see
+> `vx-cadno-ctl revoke --serial <hex>`; see
 > [revocation by serial](api.md#revocation-by-serial). Revoking by subject does
 > reach a predecessor openvox-ca still has *recorded* — that is what makes
 > `revoke --certname` containment during a window — but not one whose record was
@@ -908,12 +908,12 @@ so retiring it early needs its serial. openvox-ca logs that serial at the time,
 with the remedy, and the certificate keeps its own inventory row — so an
 operator who missed the line finds it as a second row under one subject. Grep
 for `is replacing a different certificate stored for its name` and retire what
-it names with `openvox-ca-ctl revoke --serial`.
+it names with `vx-cadno-ctl revoke --serial`.
 
 ### Kubernetes export
 
 Only present when [Kubernetes export](kubernetes-export.md) targets are
-configured. Export failures are logged but never stop openvox-ca, so these
+configured. Export failures are logged but never stop vx-cadno, so these
 series are the way to alert on a target that persistently fails. Two
 `applies_total` series per configured target, plus up to one of each timestamp
 gauge; cardinality is bounded by the configuration.

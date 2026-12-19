@@ -50,17 +50,17 @@ rule wins.
    documents them. Widening who may reach a route is a breaking change, not an
    addition.
 2. **Both command lines.** The subcommands, flags and exit statuses of
-   `openvox-ca` and `openvox-ca-ctl`, and which stream carries what where a
-   command's output is data: `openvox-ca-ctl generate` writes the certificate
+   `vx-cadno` and `vx-cadno-ctl`, and which stream carries what where a
+   command's output is data: `vx-cadno-ctl generate` writes the certificate
    to standard output and its message to standard error, so `> cert.pem` yields
    a usable file.
 3. **Configuration.** Every key in `config.yaml` and `ctl.yaml`, every
    `VX_CADNO_*` and `VX_CADNO_CTL_*` environment variable, the meaning of
    each value, where the files are read from by default
-   (`/etc/openvox-ca/config.yaml` and `/etc/openvox-ca/ctl.yaml`), and the
+   (`/etc/vx-cadno/config.yaml` and `/etc/vx-cadno/ctl.yaml`), and the
    values the shipped configuration files set: the packages' port 8141 and
-   serving-credential paths (`certs/openvox-ca-server.pem`,
-   `private_keys/openvox-ca-server.pem`), and the images' `serving_cert` names.
+   serving-credential paths (`certs/vx-cadno-server.pem`,
+   `private_keys/vx-cadno-server.pem`), and the images' `serving_cert` names.
 4. **Storage and the cross-replica lock protocol.** What each backend stores and
    where, so that a store one 1.x release wrote is one every later 1.x release
    reads. The lock names, which named lock guards each mutation, their key
@@ -89,11 +89,11 @@ rule wins.
 8. **Install paths, names, identities and release artefacts.** For the images:
    the tag scheme and image names, the paths an operator mounts or configures,
    and the UID they run as (65532). For the packages: the systemd units
-   (`openvox-ca.service`, `openvox-ca-first-boot.service`), the binaries under
-   `/usr/bin`, the environment files (`/etc/sysconfig/openvox-ca` on EL,
-   `/etc/default/openvox-ca` on Debian), the debconf question names and
+   (`vx-cadno.service`, `vx-cadno-first-boot.service`), the binaries under
+   `/usr/bin`, the environment files (`/etc/sysconfig/vx-cadno` on EL,
+   `/etc/default/vx-cadno` on Debian), the debconf question names and
    defaults, the `puppet` service account and the packaged CA directory,
-   `/etc/puppetlabs/puppet/ssl/ca`. For the tarballs: `openvox-ca.service` and
+   `/etc/puppetlabs/puppet/ssl/ca`. For the tarballs: `vx-cadno.service` and
    the `/usr/local/bin` path its `ExecStart` names. For every release: the
    artefact names (tarballs, packages, `checksums.txt`, the `.spdx.json` and
    `.cdx.json` SBOMs, `provenance.sigstore.json`), and the signing identities
@@ -169,13 +169,13 @@ are a subset of what this covers: the names that must not be rebranded.
 
 | Artefact | Produced by | Where it lands |
 | --- | --- | --- |
-| `openvox-ca_X.Y.Z_linux_amd64.tar.gz` | `mage build:distVariant` (Release workflow) | GitHub release assets |
-| `openvox-ca_X.Y.Z_linux_arm64.tar.gz` | `mage build:distVariant` (Release workflow) | GitHub release assets |
-| `openvox-ca_X.Y.Z_linux_amd64_fips.tar.gz` | `mage build:distVariant` (`GOEXPERIMENT=boringcrypto`) | GitHub release assets |
-| `openvox-ca_X.Y.Z_linux_arm64_fips.tar.gz` | `mage build:distVariant` (`GOEXPERIMENT=boringcrypto`) | GitHub release assets |
-| `openvox-ca_X.Y.Z_<variant>.spdx.json` / `.cdx.json` | Syft, via [`generate-sbom`](../../.github/actions/generate-sbom/action.yml) (one pair per variant) | GitHub release assets |
-| `openvox-ca_X.Y.Z-1_<arch>.deb` (one per non-FIPS variant; a pre-release's name differs, see [packages](#packages)) | `mage build:packages` (Release workflow, packaging job) | GitHub release assets |
-| `openvox-ca-X.Y.Z-<release>.<arch>.rpm` (one per non-FIPS variant; likewise) | `mage build:packages` (Release workflow, packaging job) | GitHub release assets |
+| `vx-cadno_X.Y.Z_linux_amd64.tar.gz` | `mage build:distVariant` (Release workflow) | GitHub release assets |
+| `vx-cadno_X.Y.Z_linux_arm64.tar.gz` | `mage build:distVariant` (Release workflow) | GitHub release assets |
+| `vx-cadno_X.Y.Z_linux_amd64_fips.tar.gz` | `mage build:distVariant` (`GOEXPERIMENT=boringcrypto`) | GitHub release assets |
+| `vx-cadno_X.Y.Z_linux_arm64_fips.tar.gz` | `mage build:distVariant` (`GOEXPERIMENT=boringcrypto`) | GitHub release assets |
+| `vx-cadno_X.Y.Z_<variant>.spdx.json` / `.cdx.json` | Syft, via [`generate-sbom`](../../.github/actions/generate-sbom/action.yml) (one pair per variant) | GitHub release assets |
+| `vx-cadno_X.Y.Z-1_<arch>.deb` (one per non-FIPS variant; a pre-release's name differs, see [packages](#packages)) | `mage build:packages` (Release workflow, packaging job) | GitHub release assets |
+| `vx-cadno-X.Y.Z-<release>.<arch>.rpm` (one per non-FIPS variant; likewise) | `mage build:packages` (Release workflow, packaging job) | GitHub release assets |
 | `checksums.txt` (SHA-256, covers the tarballs, the SBOMs and the packages) | Release workflow (`sha256sum` aggregate step) | GitHub release assets |
 | `provenance.sigstore.json` | `actions/attest`, over every line of `checksums.txt` | GitHub release assets |
 | GitHub release + auto-generated notes | `gh release create --draft --generate-notes`, then `gh release edit --draft=false` once the asset names are checked | Releases page |
@@ -192,8 +192,8 @@ authenticated by the bundle rather than alongside it — and
 `provenance.sigstore.json` is that bundle. See [verifying a
 release](#verifying-a-release).
 
-Each tarball contains both binaries, `openvox-ca` and `openvox-ca-ctl` (mode
-0755), and the systemd unit `openvox-ca.service` (mode 0644) — see [running
+Each tarball contains both binaries, `vx-cadno` and `vx-cadno-ctl` (mode
+0755), and the systemd unit `vx-cadno.service` (mode 0644) — see [running
 under systemd](../systemd.md). Only Linux is built: there are no macOS or
 Windows release artefacts. To build the same four tarballs (plus a
 tarballs-only `checksums.txt`) locally in one go, run `mage build:dist`;
@@ -205,24 +205,24 @@ produced by the release workflow only.
 ### Packages
 
 The `.deb` and `.rpm` are built from the tarballs, not from a separate compile:
-the binaries inside `openvox-ca_X.Y.Z-1_amd64.deb` are byte-for-byte the ones
-inside `openvox-ca_X.Y.Z_linux_amd64.tar.gz`. What follows from that:
+the binaries inside `vx-cadno_X.Y.Z-1_amd64.deb` are byte-for-byte the ones
+inside `vx-cadno_X.Y.Z_linux_amd64.tar.gz`. What follows from that:
 
 - **No package-specific SBOM.** The variant's existing SPDX and CycloneDX pair
   already describes the package's contents. The cost is a mapping step: a
-  consumer holding only `openvox-ca-X.Y.Z-1.x86_64.rpm` has to know that
+  consumer holding only `vx-cadno-X.Y.Z-1.x86_64.rpm` has to know that
   `x86_64` is the `linux_amd64` variant before it can find the matching
-  `openvox-ca_X.Y.Z_linux_amd64.spdx.json`. The rpm and deb architecture
+  `vx-cadno_X.Y.Z_linux_amd64.spdx.json`. The rpm and deb architecture
   spellings are the ones each format uses natively — `x86_64`/`aarch64` for
   rpm, `amd64`/`arm64` for deb — and neither is the variant name.
-- **A pre-release's package has two filenames.** nfpm writes `1.0.0-beta1` as
-  `1.0.0~beta1`, in the package's version (which is what sorts it before
+- **A pre-release's package has two filenames.** nfpm writes `1.0.0-beta2` as
+  `1.0.0~beta2`, in the package's version (which is what sorts it before
   `1.0.0` in dpkg and rpm) and in its filename. `mage build:packages` and the
   Release workflow's package job keep that filename, because a repository
   that ingests the packages expects nfpm's own names. GitHub renames a release
   asset with a `~` in it, so the release job swaps the tilde for a dot before
   it generates `checksums.txt`: the asset, its `checksums.txt` line and its
-  attestation subject are all `openvox-ca_1.0.0.beta1-1_amd64.deb`. The
+  attestation subject are all `vx-cadno_1.0.0.beta2-1_amd64.deb`. The
   attestation still verifies the tilde-named file from `dist/`, because it
   matches by digest. `mage build:packages` refuses any other character GitHub
   might rename, and the release job checks the asset names before publishing.
@@ -526,7 +526,7 @@ Three things worth knowing that belong here rather than there:
   inside the package to verify. The `.deb` is in the same position for a
   different reason: `apt` verifies a repository's `InRelease` index rather than
   individual `.deb` files, and these packages are **release assets, not a
-  repository** — so `apt install ./openvox-ca_X-1_amd64.deb` or `dpkg -i` does no
+  repository** — so `apt install ./vx-cadno_X-1_amd64.deb` or `dpkg -i` does no
   signature check at all. Index verification starts applying only once these
   packages are served from a signed apt repository, which does not exist yet —
   publishing them anywhere is
@@ -677,7 +677,7 @@ Then verify the results end to end:
 $ gh release view v0.9.0-test1 --repo <you>/<fork>
 $ gh release download v0.9.0-test1 --repo <you>/<fork> --dir /tmp/rehearsal
 $ cd /tmp/rehearsal && sha256sum -c checksums.txt
-$ tar tzf openvox-ca_0.9.0-test1_linux_amd64.tar.gz
+$ tar tzf vx-cadno_0.9.0-test1_linux_amd64.tar.gz
 $ docker run --rm ghcr.io/<you>/<fork>:0.9.0-test1 --version
 ```
 
@@ -704,8 +704,8 @@ Worth checking specifically:
   look anyone takes inside the bytes that are published:
 
   ```console
-  $ dpkg-deb -c openvox-ca_*_amd64.deb
-  $ rpm -qlp openvox-ca-*.x86_64.rpm
+  $ dpkg-deb -c vx-cadno_*_amd64.deb
+  $ rpm -qlp vx-cadno-*.x86_64.rpm
   ```
 
   Both binaries should be present and executable, the systemd unit should be
@@ -717,13 +717,13 @@ Worth checking specifically:
   version inside, not just the name:
 
   ```console
-  $ dpkg-deb -f openvox-ca_*_amd64.deb Version
-  $ rpm -qp --qf '%{VERSION}-%{RELEASE}\n' openvox-ca-*.x86_64.rpm
+  $ dpkg-deb -f vx-cadno_*_amd64.deb Version
+  $ rpm -qp --qf '%{VERSION}-%{RELEASE}\n' vx-cadno-*.x86_64.rpm
   ```
 
-- Each tarball contains both `openvox-ca` and `openvox-ca-ctl`, and both
+- Each tarball contains both `vx-cadno` and `vx-cadno-ctl`, and both
   report the rehearsal version (with commit metadata) via `--version`.
-- Each tarball also contains `openvox-ca.service`, and `tar tvzf` shows it as
+- Each tarball also contains `vx-cadno.service`, and `tar tvzf` shows it as
   `-rw-r--r--` while the two binaries are `-rwxr-xr-x`.
 - The FIPS binaries are genuinely boringcrypto builds:
 
@@ -744,17 +744,17 @@ Worth checking specifically:
   $ ls *.spdx.json *.cdx.json | wc -l          # expect 8
   $ jq '[.packages[].externalRefs[]?.referenceLocator
          | select(startswith("pkg:golang/"))] | length' \
-      openvox-ca_0.9.0-test1_linux_amd64.spdx.json
+      vx-cadno_0.9.0-test1_linux_amd64.spdx.json
   ```
 
 - Provenance verifies, both ways — through GitHub and offline through the
   published bundle:
 
   ```console
-  $ gh attestation verify openvox-ca_0.9.0-test1_linux_amd64.tar.gz --repo <you>/<fork> \
+  $ gh attestation verify vx-cadno_0.9.0-test1_linux_amd64.tar.gz --repo <you>/<fork> \
       --signer-workflow <you>/<fork>/.github/workflows/release.yml \
       --source-ref refs/tags/v0.9.0-test1
-  $ cosign verify-blob-attestation openvox-ca_0.9.0-test1_linux_amd64.tar.gz \
+  $ cosign verify-blob-attestation vx-cadno_0.9.0-test1_linux_amd64.tar.gz \
       --bundle provenance.sigstore.json --type slsaprovenance1 \
       --certificate-identity https://github.com/<you>/<fork>/.github/workflows/release.yml@refs/tags/v0.9.0-test1 \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com
@@ -766,7 +766,7 @@ Worth checking specifically:
   artefact against the *same* bundle to confirm that:
 
   ```console
-  $ cosign verify-blob-attestation openvox-ca_0.9.0-test1_linux_arm64_fips.tar.gz \
+  $ cosign verify-blob-attestation vx-cadno_0.9.0-test1_linux_arm64_fips.tar.gz \
       --bundle provenance.sigstore.json --type slsaprovenance1 \
       --certificate-identity https://github.com/<you>/<fork>/.github/workflows/release.yml@refs/tags/v0.9.0-test1 \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com

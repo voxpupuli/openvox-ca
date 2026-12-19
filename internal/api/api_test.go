@@ -680,7 +680,7 @@ var _ = Describe("API Workflow", func() {
 				Expect(line).To(ContainSubstring("state=" + word))
 				// Only a refusal that needs the operator says what to do.
 				if level == "WARN" {
-					Expect(line).To(ContainSubstring("openvox-ca-ctl clean"))
+					Expect(line).To(ContainSubstring("vx-cadno-ctl clean"))
 				} else {
 					Expect(line).NotTo(ContainSubstring("remedy="))
 				}

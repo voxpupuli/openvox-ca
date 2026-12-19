@@ -152,7 +152,7 @@ with a drop-in, as [running under systemd](systemd.md#installing-the-unit)
 describes for `cadir`:
 
 ```ini
-# /etc/systemd/system/openvox-ca.service.d/file-export.conf
+# /etc/systemd/system/vx-cadno.service.d/file-export.conf
 [Service]
 ReadWritePaths=-/etc/puppetlabs/puppet/ssl -/srv/trust
 ReadOnlyPaths=-/etc/puppetlabs/puppet/ssl/private_keys
@@ -166,7 +166,7 @@ read-only filesystem error, and the alert below fires.
 
 Keep the `-` in front of each path. It tells systemd to skip a path that does
 not exist, so a directory missing on one host fails only the export that
-needed it. Without it, systemd refuses to start openvox-ca at all (status
+needed it. Without it, systemd refuses to start vx-cadno at all (status
 `226/NAMESPACE`), which is a much larger failure than the one the export is
 designed to have (checked on systemd 257).
 
@@ -193,7 +193,7 @@ nothing else is simpler still.
 
 ### Under Kubernetes
 
-The chart runs openvox-ca with `readOnlyRootFilesystem: true`, so a target's
+The chart runs vx-cadno with `readOnlyRootFilesystem: true`, so a target's
 directory must be a writable volume: add it with `extraVolumes` and
 `extraVolumeMounts`, as a managed certificate's `files` store needs (see
 [deploying with Helm](helm-chart.md)). Mount the same volume in whichever

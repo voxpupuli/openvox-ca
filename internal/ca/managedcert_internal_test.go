@@ -726,7 +726,7 @@ var _ = Describe("Resolving the leaf key configuration", func() {
 var _ = Describe("The leaf NotBefore backdate", func() {
 	// The setting reaches issued certificates through CA.leafBackdate(), and
 	// nothing else in the suite looks at an issued certificate's NotBefore.
-	// Without these, deleting the wiring in `openvox-ca serve` -- or making the
+	// Without these, deleting the wiring in the `vx-cadno` server -- or making the
 	// accessor ignore the field -- leaves every spec green while an operator's
 	// leaf_backdate_sec does nothing.
 	var (

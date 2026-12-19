@@ -127,7 +127,7 @@ func systemInfo() map[string]string {
 
 // -- build:* ------------------------------------------------------------------─
 
-// All compiles both binaries (openvox-ca and openvox-ca-ctl) to bin/.
+// All compiles both binaries (vx-cadno and vx-cadno-ctl) to bin/.
 func (Build) All() error {
 	env := map[string]string{"CGO_ENABLED": "0"}
 
@@ -143,18 +143,18 @@ func (Build) All() error {
 	}
 
 	if err := sh.RunWithV(env, "go", "build",
-		"-o", filepath.Join(binDir, "openvox-ca"+ext),
-		"./cmd/openvox-ca"); err != nil {
+		"-o", filepath.Join(binDir, "vx-cadno"+ext),
+		"./cmd/vx-cadno"); err != nil {
 		return err
 	}
 
 	return sh.RunWithV(env, "go", "build",
-		"-o", filepath.Join(binDir, "openvox-ca-ctl"+ext),
-		"./cmd/openvox-ca-ctl")
+		"-o", filepath.Join(binDir, "vx-cadno-ctl"+ext),
+		"./cmd/vx-cadno-ctl")
 }
 
-// FIPS compiles openvox-ca with GOEXPERIMENT=boringcrypto for FIPS compliance
-// (Linux/amd64 only). Output: bin/openvox-ca and bin/openvox-ca-ctl.
+// FIPS compiles vx-cadno with GOEXPERIMENT=boringcrypto for FIPS compliance
+// (Linux/amd64 only). Output: bin/vx-cadno and bin/vx-cadno-ctl.
 func (Build) FIPS() error {
 	fmt.Println("Building FIPS compliant binary...")
 
@@ -164,7 +164,7 @@ func (Build) FIPS() error {
 		fmt.Println("  The build will continue, but it will create a LINUX binary (GOOS=linux).")
 	} else if targetOS == "" && runtime.GOOS == "windows" {
 		fmt.Println("WARNING: You are building on Windows, but FIPS mode requires Linux.")
-		fmt.Println("  Cross-compiling LINUX binaries (bin/openvox-ca, bin/openvox-ca-ctl). These will not run on Windows.")
+		fmt.Println("  Cross-compiling LINUX binaries (bin/vx-cadno, bin/vx-cadno-ctl). These will not run on Windows.")
 	}
 
 	binDir, err := ensureBinDir()
@@ -180,14 +180,14 @@ func (Build) FIPS() error {
 	}
 
 	if err := sh.RunWith(env, "go", "build",
-		"-o", filepath.Join(binDir, "openvox-ca"),
-		"./cmd/openvox-ca"); err != nil {
+		"-o", filepath.Join(binDir, "vx-cadno"),
+		"./cmd/vx-cadno"); err != nil {
 		return err
 	}
 
 	return sh.RunWith(env, "go", "build",
-		"-o", filepath.Join(binDir, "openvox-ca-ctl"),
-		"./cmd/openvox-ca-ctl")
+		"-o", filepath.Join(binDir, "vx-cadno-ctl"),
+		"./cmd/vx-cadno-ctl")
 }
 
 // releaseVersion extracts the Version constant from internal/version, the
@@ -1233,11 +1233,11 @@ func verifyExtensionParity(globbed, want []string, noun string) error {
 // globbedExtensionsIn returns every release-artefact file extension named in
 // release.yml, in the two shapes it uses: a glob (`*.spdx.json`,
 // `dist/*.cdx.json`, `dist/*.deb`) or a per-variant name
-// (`openvox-ca_*_"$variant".cdx.json`). Duplicates are kept -- the callers
+// (`vx-cadno_*_"$variant".cdx.json`). Duplicates are kept -- the callers
 // count mentions, not distinct names.
 //
 // Only these two shapes count, which is why prose may name a file freely: a
-// comment saying "openvox-ca_VER_amd64.deb" has no `*` or `"$variant"` in
+// comment saying "vx-cadno_VER_amd64.deb" has no `*` or `"$variant"` in
 // front of the extension and so cannot satisfy a check by being written down.
 func globbedExtensionsIn(src []byte) []string {
 	var out []string
@@ -1517,10 +1517,10 @@ var requiredMageTargets = []string{"build:packages", "build:unit"}
 //
 // The same reasoning as packageExtensions deriving from packageFormats, and as
 // distVariantSpec.packaged being a field rather than a second list.
-func distBinaries() []string { return []string{"openvox-ca", "openvox-ca-ctl"} }
+func distBinaries() []string { return []string{"vx-cadno", "vx-cadno-ctl"} }
 
 func distArchiveName(ver, variant string) string {
-	return fmt.Sprintf("openvox-ca_%s_%s.tar.gz", ver, variant)
+	return fmt.Sprintf("vx-cadno_%s_%s.tar.gz", ver, variant)
 }
 
 // The files the cross-language guards below compare. Named rather than
@@ -1528,6 +1528,7 @@ func distArchiveName(ver, variant string) string {
 // build here.
 const (
 	firstBootScriptPath = "packaging/scripts/first-boot"
+	postinstallPath     = "packaging/scripts/postinstall"
 	caSigningPath       = "internal/ca/signing.go"
 	storageSpecPath     = "internal/storage/spec.go"
 )
@@ -1561,13 +1562,15 @@ var (
 )
 
 // verifyBackendAliases asserts that first-boot accepts exactly the spellings
-// of the filesystem backend that openvox-ca itself accepts.
+// of the filesystem backend that openvox-ca itself accepts, and that the
+// postinstall's copy, which decides whether replacing openvox-ca on the deb
+// enables first-boot, matches first-boot's (verifyPostinstallBackendAliasesIn).
 //
 // Provisioning re-implements, in shell, a classification the product already
 // owns. The copy started out narrower than the original -- it matched
 // "filesystem" and nothing else -- so a config saying `storage_backend: local`
 // was a perfectly ordinary filesystem deployment to the server and a hard
-// refusal to the oneshot. Because that oneshot is RequiredBy=openvox-ca.service,
+// refusal to the oneshot. Because that oneshot is RequiredBy=vx-cadno.service,
 // the refusal stopped the service too: a correctly configured host that would
 // not boot.
 //
@@ -1584,7 +1587,50 @@ func verifyBackendAliases() error {
 	if err != nil {
 		return err
 	}
-	return verifyBackendAliasesIn(script, spec)
+	if err := verifyBackendAliasesIn(script, spec); err != nil {
+		return err
+	}
+	postinst, err := os.ReadFile(postinstallPath)
+	if err != nil {
+		return err
+	}
+	return verifyPostinstallBackendAliasesIn(script, postinst)
+}
+
+// verifyPostinstallBackendAliasesIn asserts that the postinstall's copy of the
+// list is first-boot's. Replacing openvox-ca on the deb, the postinstall
+// enables first-boot only for a backend first-boot accepts (#738), so a
+// spelling one accepts and the other does not either enables a oneshot that
+// refuses, stopping vx-cadno.service with it, or leaves disabled one that
+// would have run.
+func verifyPostinstallBackendAliasesIn(firstBoot, postinst []byte) error {
+	set := func(path string, script []byte) (map[string]bool, error) {
+		m := shellBackendAliasesRE.FindSubmatch(script)
+		if m == nil {
+			return nil, fmt.Errorf("%s no longer sets FILESYSTEM_BACKEND_ALIASES=\"...\", so its "+
+				"spellings of the filesystem backend can no longer be compared", path)
+		}
+		out := map[string]bool{}
+		for _, a := range strings.Fields(string(m[1])) {
+			out[a] = true
+		}
+		return out, nil
+	}
+	want, err := set(firstBootScriptPath, firstBoot)
+	if err != nil {
+		return err
+	}
+	got, err := set(postinstallPath, postinst)
+	if err != nil {
+		return err
+	}
+	if !maps.Equal(want, got) {
+		return fmt.Errorf("%s's FILESYSTEM_BACKEND_ALIASES is %v and %s's is %v; replacing openvox-ca, "+
+			"the postinstall would enable first-boot for a backend it refuses, or leave it disabled "+
+			"for one it accepts. Make them the same", postinstallPath, slices.Sorted(maps.Keys(got)),
+			firstBootScriptPath, slices.Sorted(maps.Keys(want)))
+	}
+	return nil
 }
 
 func verifyBackendAliasesIn(script, spec []byte) error {
@@ -1637,7 +1683,7 @@ func verifyBackendAliasesIn(script, spec []byte) error {
 	if len(missing) > 0 {
 		return fmt.Errorf("openvox-ca accepts %v as the filesystem backend but %s does not, so a host "+
 			"configured that way is a filesystem deployment to the server and a hard refusal to "+
-			"provisioning -- and because the oneshot is RequiredBy=openvox-ca.service, the service "+
+			"provisioning -- and because the oneshot is RequiredBy=vx-cadno.service, the service "+
 			"will not start either. Add them to FILESYSTEM_BACKEND_ALIASES",
 			missing, firstBootScriptPath)
 	}
@@ -3340,7 +3386,7 @@ func distVariants() []distVariantSpec {
 // install has a unit that matches this build's notification behaviour (see
 // docs/systemd.md). Named once: the same string is the name under
 // packaging/systemd/ and the name inside the tarball.
-const distUnitFile = "openvox-ca.service"
+const distUnitFile = "vx-cadno.service"
 
 // The unit under packaging/systemd/ is a template, not an installable file:
 // its ExecStart names unitBindirPlaceholder, which is substituted per channel.
@@ -3403,7 +3449,7 @@ func distArchiveFiles(bins []string) []archiveEntry {
 }
 
 // buildDistVariant builds one variant's tarball into distDir and returns its
-// SHA-256 checksum. The artefact is named openvox-ca_VER_NAME.tar.gz and
+// SHA-256 checksum. The artefact is named vx-cadno_VER_NAME.tar.gz and
 // contains both binaries plus the systemd unit.
 func buildDistVariant(distDir, ver string, v distVariantSpec) (string, error) {
 	bins := distBinaries()
@@ -3441,16 +3487,16 @@ func buildDistVariant(distDir, ver string, v distVariantSpec) (string, error) {
 }
 
 // Dist cross-compiles release artifacts for all supported platforms and writes
-// them to dist/. Each artifact is a .tar.gz containing openvox-ca,
-// openvox-ca-ctl, and the systemd unit openvox-ca.service (see
+// them to dist/. Each artifact is a .tar.gz containing vx-cadno,
+// vx-cadno-ctl, and the systemd unit vx-cadno.service (see
 // docs/systemd.md). A SHA-256 checksums.txt is also written to dist/.
 //
 // Artifacts produced (VERSION is the internal/version constant):
 //
-//	openvox-ca_VERSION_linux_amd64.tar.gz       (standard; CGO_ENABLED=0)
-//	openvox-ca_VERSION_linux_arm64.tar.gz       (standard; CGO_ENABLED=0)
-//	openvox-ca_VERSION_linux_amd64_fips.tar.gz  (FIPS; GOEXPERIMENT=boringcrypto)
-//	openvox-ca_VERSION_linux_arm64_fips.tar.gz  (FIPS; GOEXPERIMENT=boringcrypto)
+//	vx-cadno_VERSION_linux_amd64.tar.gz       (standard; CGO_ENABLED=0)
+//	vx-cadno_VERSION_linux_arm64.tar.gz       (standard; CGO_ENABLED=0)
+//	vx-cadno_VERSION_linux_amd64_fips.tar.gz  (FIPS; GOEXPERIMENT=boringcrypto)
+//	vx-cadno_VERSION_linux_arm64_fips.tar.gz  (FIPS; GOEXPERIMENT=boringcrypto)
 //
 // CI and the Release workflow build one variant per (native) runner via
 // build:distVariant instead; this target remains the way to build everything
@@ -3479,7 +3525,7 @@ func (Build) Dist() error {
 	sums := make([]string, len(variants))
 	errs := make([]error, len(variants))
 	for i, v := range variants {
-		fmt.Printf("Building openvox-ca_%s_%s...\n", ver, v.name)
+		fmt.Printf("Building vx-cadno_%s_%s...\n", ver, v.name)
 		wg.Add(1)
 		go func(i int, v distVariantSpec) {
 			defer wg.Done()
@@ -3520,7 +3566,7 @@ func (Build) DistVariant(name string) error {
 		if err := os.MkdirAll("dist", 0755); err != nil {
 			return err
 		}
-		fmt.Printf("Building openvox-ca_%s_%s...\n", ver, v.name)
+		fmt.Printf("Building vx-cadno_%s_%s...\n", ver, v.name)
 		sum, err := buildDistVariant("dist", ver, v)
 		if err != nil {
 			return err
@@ -3536,7 +3582,7 @@ func (Build) DistVariant(name string) error {
 	return fmt.Errorf("unknown dist variant %q (known: %s)", name, strings.Join(known, ", "))
 }
 
-// Unit renders the systemd unit template to dist/openvox-ca.service for the
+// Unit renders the systemd unit template to dist/vx-cadno.service for the
 // given bindir, so a from-source install has an installable unit without
 // building a release tarball to get one.
 //
@@ -3557,7 +3603,7 @@ func (Build) Unit(bindir string) error {
 // makes the MESSAGE assertable, and the message is where the defect this
 // function is supposed to have fixed actually lived: Build.Unit used to trim
 // the trailing slash a second time for its own Printf, so it reported
-// "ExecStart=/opt/bin//openvox-ca" over a unit file that had been rendered
+// "ExecStart=/opt/bin//vx-cadno" over a unit file that had been rendered
 // correctly.
 //
 // Returning the trimmed value from writeRenderedUnit fixed that, and the spec
@@ -3578,7 +3624,7 @@ func buildUnitInto(out io.Writer, distDir, bindir string) error {
 	// The trimmed value writeRenderedUnit actually rendered with, not a second
 	// trim of the raw argument. Two independent trims are two things to get
 	// right, and the message is the half nothing was asserting.
-	fmt.Fprintf(out, "Wrote %s (ExecStart=%s/openvox-ca)\n", path, trimmed)
+	fmt.Fprintf(out, "Wrote %s (ExecStart=%s/vx-cadno)\n", path, trimmed)
 	return nil
 }
 
@@ -3596,7 +3642,7 @@ func buildUnitInto(out io.Writer, distDir, bindir string) error {
 func writeRenderedUnit(distDir, bindir string) (string, string, error) {
 	// Trimmed once, and everything below uses the trimmed value -- including
 	// the message Build.Unit prints, which receives it as the second return.
-	// Printing the argument instead reported "ExecStart=/opt/bin//openvox-ca"
+	// Printing the argument instead reported "ExecStart=/opt/bin//vx-cadno"
 	// for a bindir given with a trailing slash, describing a unit that had been
 	// rendered correctly.
 	bindir = strings.TrimSuffix(bindir, "/")
@@ -3618,8 +3664,8 @@ func writeRenderedUnit(distDir, bindir string) (string, string, error) {
 // tarballs already in dist/, and writes them beside those tarballs.
 //
 // It does NOT build binaries, and that is the whole point of it. The binaries
-// inside openvox-ca_VER_amd64.deb are byte-for-byte the ones inside
-// openvox-ca_VER_linux_amd64.tar.gz, because they are literally taken out of
+// inside vx-cadno_VER_amd64.deb are byte-for-byte the ones inside
+// vx-cadno_VER_linux_amd64.tar.gz, because they are literally taken out of
 // it. A package is therefore never a second compilation of the same source
 // that might differ from the artefact that was tested, checksummed and
 // attested. Run `mage build:dist` (or build:distVariant per variant) first;
@@ -3632,10 +3678,10 @@ func writeRenderedUnit(distDir, bindir string) (string, string, error) {
 // distVariantSpec.packaged.
 //
 // The filenames are nfpm's conventional ones, which is what apt and dnf
-// expect: openvox-ca_VER-1_amd64.deb, openvox-ca-VER-1.x86_64.rpm. They carry no
+// expect: vx-cadno_VER-1_amd64.deb, vx-cadno-VER-1.x86_64.rpm. They carry no
 // variant name, and nothing downstream should try to derive one from them. A
 // pre-release keeps nfpm's tilde in the filename as well as the version
-// (openvox-ca_1.0.0~alpha1-1_amd64.deb); the GitHub release publishes it with a
+// (vx-cadno_1.0.0~alpha1-1_amd64.deb); the GitHub release publishes it with a
 // dot instead -- see packageFileNameRE.
 func (Build) Packages() error {
 	return buildPackagesInto("dist")
@@ -3786,7 +3832,7 @@ func buildVariantPackages(distDir, ver string, v distVariantSpec) ([]string, err
 	if err != nil {
 		return nil, err
 	}
-	stagedUnit := filepath.Join(stage, "openvox-ca.service.pkg")
+	stagedUnit := filepath.Join(stage, "vx-cadno.service.pkg")
 	if err := os.WriteFile(stagedUnit, unit, 0644); err != nil {
 		return nil, err
 	}
@@ -3801,9 +3847,12 @@ func buildVariantPackages(distDir, ver string, v distVariantSpec) ([]string, err
 	}
 	env := map[string]string{
 		"PKG_VERSION": ver,
-		"PKG_ARCH":    goarch,
-		"PKG_STAGE":   stage,
-		"PKG_UNIT":    stagedUnit,
+		// The version as rpm spells it, for a versioned dependency, where a
+		// pre-release's hyphen would end the version and start the release.
+		"PKG_RPM_VERSION": rpmVersion(ver),
+		"PKG_ARCH":        goarch,
+		"PKG_STAGE":       stage,
+		"PKG_UNIT":        stagedUnit,
 	}
 
 	cfg, err := nfpm.ParseFileWithEnvMapping(filepath.Join("packaging", "nfpm.yaml"), func(k string) string {
@@ -3894,6 +3943,23 @@ func checkPackageFileName(name string) error {
 		"choose a version without the character, or teach that job to map it", name)
 }
 
+// rpmVersion spells a semantic version as nfpm writes an rpm's own Version
+// tag: the pre-release after a tilde, so that it sorts before the release, with
+// its own hyphens made underscores, since rpm reads a hyphen as the start of
+// the release. 1.0.0-beta2 becomes 1.0.0~beta2, and 1.0.0-beta2-dev becomes
+// 1.0.0~beta2_dev. A versioned dependency on the package needs the same
+// spelling, or it names a different version.
+func rpmVersion(ver string) string {
+	ver, meta, hasMeta := strings.Cut(ver, "+")
+	if base, pre, ok := strings.Cut(ver, "-"); ok {
+		ver = base + "~" + strings.ReplaceAll(pre, "-", "_")
+	}
+	if hasMeta {
+		ver += "+" + meta
+	}
+	return ver
+}
+
 // variantGOARCH recovers a variant's target architecture from its build
 // environment, so the packages are described by the same value that compiled
 // the binaries they contain rather than by a second mapping off the variant
@@ -3953,7 +4019,7 @@ func verifyPackagesWritten(written []string, wantPerFormat int) error {
 }
 
 // docTreeEntries are the documentation paths a package installs under
-// /usr/share/doc/openvox-ca, with the repository's own layout preserved so a
+// /usr/share/doc/vx-cadno, with the repository's own layout preserved so a
 // relative link between two documents still resolves once installed.
 var docTreeEntries = []string{"LICENSE", "README.md", "docs"}
 
@@ -4117,7 +4183,7 @@ func gitListFiles(args []string) (string, error) {
 // `git ls-files` exits 0 and prints nothing when it matches nothing, so a
 // pathspec that stopped matching -- docs/ renamed, this target run from a
 // subdirectory -- would otherwise stage an empty tree and package a
-// /usr/share/doc/openvox-ca holding no documentation at all, silently.
+// /usr/share/doc/vx-cadno holding no documentation at all, silently.
 //
 // Split out from stageDocTree so it can be exercised without renaming
 // directories in the working tree: the enumeration is the hard part to
@@ -4158,7 +4224,7 @@ func copyStagedFile(src, dst string) error {
 	// whatever it points AT into the staged tree -- a credentials file on the
 	// build host, or /proc/self/environ, which in the release job holds that
 	// job's environment -- and it would land as an ordinary 0644 file inside
-	// /usr/share/doc/openvox-ca in every published .deb and .rpm.
+	// /usr/share/doc/vx-cadno in every published .deb and .rpm.
 	//
 	// It is also close to invisible in review: a symlink appears in a diff as a
 	// one-line path, not as the content it will pull in.
@@ -4230,7 +4296,7 @@ func stagedFileKind(m os.FileMode) string {
 // 0750 and under 0077 they came out 0700. Those modes reach the package:
 // packaging/nfpm.yaml declares the documentation tree as a `type: tree` with no
 // file_info block, and nfpm's tree walk takes each entry's mode from disk. The
-// result is a package whose /usr/share/doc/openvox-ca is unreadable to non-root
+// result is a package whose /usr/share/doc/vx-cadno is unreadable to non-root
 // -- the documentation the package exists to ship -- on one build host and not
 // on another, from one commit.
 //
@@ -5791,7 +5857,7 @@ func (Chart) Test() error {
 		},
 		{
 			// The server ignores an empty VX_CADNO_* variable and keeps what
-			// the config file said (applyServerEnv in cmd/openvox-ca/config.go).
+			// the config file said (applyServerEnv in cmd/vx-cadno/config.go).
 			// The chart used to treat one as a deletion and then refuse the
 			// install for having no certificate.
 			name:     "an empty TLS env var does not unset a configured certificate",
@@ -7011,6 +7077,62 @@ networkPolicy:
 			sets: []string{tls, "config.ca_key_provider=openbao",
 				"extraEnv[0].name=VX_CADNO_OPENBAO_AUTH_METHOD", "extraEnv[0].value=approle"},
 			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: false"},
+		},
+		{
+			// A subcommand run by hand with `kubectl exec` gets no --config,
+			// and the default mount is the retired /etc/openvox-ca, which the
+			// binaries refuse rather than read. The variable is what points
+			// them at the chart's file.
+			name:  "everything run in the container is told the chart's config file",
+			sets:  []string{tls},
+			wants: []string{"env:\n            - name: \"VX_CADNO_CONFIG\"\n              value: \"/etc/openvox-ca/config.yaml\""},
+		},
+		{
+			name:  "the config file it names follows configMount",
+			sets:  []string{tls, "configMount=/srv/conf/"},
+			wants: []string{"- name: \"VX_CADNO_CONFIG\"\n              value: \"/srv/conf/config.yaml\""},
+		},
+		{
+			// Kubernetes keeps one of two same-named entries and server-side
+			// apply refuses them, so the operator's must replace the chart's.
+			name:     "an operator's VX_CADNO_CONFIG in env replaces the chart's",
+			sets:     []string{tls, "env.VX_CADNO_CONFIG=/srv/own.yaml"},
+			wants:    []string{"- name: \"VX_CADNO_CONFIG\"\n              value: \"/srv/own.yaml\""},
+			notWants: []string{"value: \"/etc/openvox-ca/config.yaml\""},
+		},
+		{
+			name:     "an operator's VX_CADNO_CONFIG in extraEnv replaces the chart's",
+			sets:     []string{tls, "extraEnv[0].name=VX_CADNO_CONFIG", "extraEnv[0].value=/srv/own.yaml"},
+			wants:    []string{"- name: VX_CADNO_CONFIG\n              value: /srv/own.yaml"},
+			notWants: []string{"name: \"VX_CADNO_CONFIG\""},
+		},
+		{
+			// The server reads the operator's file here, so naming the
+			// chart's to a subcommand would give it another configuration.
+			// Left unset, a subcommand refuses as it would anywhere else.
+			name:     "a --config in extraArgs leaves VX_CADNO_CONFIG unset",
+			sets:     []string{tls, "extraArgs[0]=--config=/srv/site.yaml"},
+			wants:    []string{"- --config=/srv/site.yaml"},
+			notWants: []string{"name: \"VX_CADNO_CONFIG\""},
+		},
+		{
+			name:     "a bare --config in extraArgs leaves VX_CADNO_CONFIG unset",
+			sets:     []string{tls, "extraArgs[0]=--config", "extraArgs[1]=/srv/site.yaml"},
+			wants:    []string{"- --config\n            - /srv/site.yaml"},
+			notWants: []string{"name: \"VX_CADNO_CONFIG\""},
+		},
+		{
+			name:     "args leaves VX_CADNO_CONFIG unset",
+			sets:     []string{tls, "args[0]=--config=/srv/site.yaml"},
+			wants:    []string{"- --config=/srv/site.yaml"},
+			notWants: []string{"name: \"VX_CADNO_CONFIG\""},
+		},
+		{
+			// The must-fail twin: somebody else's file, at the chart's path
+			// and named by the chart's --config, is still the server's.
+			name:  "existingConfigMap still sets VX_CADNO_CONFIG",
+			sets:  []string{tls, "existingConfigMap=site-config"},
+			wants: []string{"- name: \"VX_CADNO_CONFIG\"\n              value: \"/etc/openvox-ca/config.yaml\""},
 		},
 		{
 			name: "an auth method passed through extraArgs mounts the token",
@@ -8906,7 +9028,7 @@ func (Chart) Package() error {
 // transitively by the packages that import them". It briefly carried a test of
 // its own and the entry was dropped so that test would run; the test has since
 // gone — a fixture's deliberate non-feature is not a subject, and the guard it
-// stood for now lives in cmd/openvox-ca/instancelock_test.go. The entry was
+// stood for now lives in cmd/vx-cadno/instancelock_test.go. The entry was
 // not restored: nothing about that package needs excluding, and an exclusion
 // standing by habit is how the next test added there silently runs nowhere.
 var unitTestExcludes = map[string]bool{}
@@ -11132,7 +11254,7 @@ func (Dev) Clean() error {
 // Configuration (via environment variables):
 //
 //	IMAGE_NAME   Target tag       (default: openvox-ca-go:latest)
-//	BINARY_PATH  Source binary    (default: ./bin/openvox-ca)
+//	BINARY_PATH  Source binary    (default: ./bin/vx-cadno)
 func (Dev) Container() error {
 	cfg := ContainerConfig{}
 	if err := env.Parse(&cfg); err != nil {
@@ -11180,7 +11302,7 @@ func (Dev) Container() error {
 
 type ContainerConfig struct {
 	Image  string `env:"IMAGE_NAME" envDefault:"openvox-ca-go:latest"`
-	Binary string `env:"BINARY_PATH" envDefault:"./bin/openvox-ca"`
+	Binary string `env:"BINARY_PATH" envDefault:"./bin/vx-cadno"`
 }
 
 // composeCmd returns the compose command prefix, probing in order:

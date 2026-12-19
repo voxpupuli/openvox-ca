@@ -657,7 +657,7 @@ var _ = Describe("CRL chain read failures", func() {
 
 		// The fifth, added after review found it outside the enumeration while
 		// its four siblings were inside it. RevokeSerial is the
-		// openvox-ca-ctl revoke --serial path and the only way to retire a
+		// vx-cadno-ctl revoke --serial path and the only way to retire a
 		// superseded certificate -- an operator-requested revocation, so the
 		// same rule that exempts the best-effort sites requires counting this
 		// one. The serial need not exist: the lock is refused before the closure

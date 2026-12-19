@@ -50,10 +50,10 @@ var _ = Describe("DecodeStrict", func() {
 		var out struct {
 			A bool `yaml:"a"`
 		}
-		err := config.DecodeStrict([]byte("b: 1\n"), &out, "openvox-ca-ctl")
+		err := config.DecodeStrict([]byte("b: 1\n"), &out, "vx-cadno-ctl")
 		Expect(err).To(MatchError(And(
 			ContainSubstring(`line 1: unknown key "b"`),
-			ContainSubstring("openvox-ca-ctl refuses keys it does not recognise"))))
+			ContainSubstring("vx-cadno-ctl refuses keys it does not recognise"))))
 	})
 
 	// The key is the operator's but is read from a file and echoed into a

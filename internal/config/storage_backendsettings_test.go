@@ -181,8 +181,8 @@ var _ = Describe("StorageConfig.ToBackendSpec on the filesystem backend", func()
 
 	It("accepts the settings every backend reads", func() {
 		spec, err := config.StorageConfig{
-			CACertFile: "/etc/openvox-ca/ca.pem",
-			CAKeyFile:  "/etc/openvox-ca/ca.key",
+			CACertFile: "/etc/vx-cadno/ca.pem",
+			CAKeyFile:  "/etc/vx-cadno/ca.key",
 		}.ToBackendSpec(localDir)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(spec.Kind).To(Equal(storage.BackendFilesystem))

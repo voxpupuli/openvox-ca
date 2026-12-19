@@ -18,7 +18,7 @@ TLS_KEY="${CA_DIR}/private/openvox-ca_key.pem"
 # Write the puppet-server admin allow file.  Using --puppet-server-file
 # (rather than --puppet-server) exercises the file-based CN allow list in the
 # integration stack so it is tested end-to-end alongside the inline flag.
-SERVERS_FILE=/etc/openvox-ca/servers.txt
+SERVERS_FILE=/etc/vx-cadno/servers.txt
 mkdir -p "$(dirname "$SERVERS_FILE")"
 cat > "$SERVERS_FILE" <<'EOF'
 # Puppet server CNs allowed CA admin access.
@@ -30,7 +30,7 @@ EOF
 # restart), skip directly to the real CA startup.
 if [ -s "${TLS_CERT}" ] && [ -s "${TLS_KEY}" ]; then
     echo "TLS cert already exists -- starting CA with TLS."
-    exec /usr/local/bin/openvox-ca \
+    exec /usr/local/bin/vx-cadno \
         --cadir="${CA_DIR}" \
         --hostname=openvox-ca \
         --autosign-config=true \
@@ -44,7 +44,7 @@ fi
 # Without TLS, POST /generate refuses to return a private key unless
 # --insecure-allow-plain-http-generate is set. Phase 2 serves TLS and drops it.
 echo "Phase 1: bootstrapping CA on loopback to generate TLS cert..."
-/usr/local/bin/openvox-ca \
+/usr/local/bin/vx-cadno \
     --cadir="${CA_DIR}" \
     --insecure-allow-plain-http-generate \
     --hostname=openvox-ca \
@@ -70,9 +70,9 @@ echo "Loopback CA is ready."
 
 # Generate an RSA key + certificate for the "openvox-ca" service hostname.
 # The server saves the cert to signed/openvox-ca.pem and the key to
-# private/openvox-ca_key.pem; openvox-ca-ctl also writes the key to --out-dir.
+# private/openvox-ca_key.pem; vx-cadno-ctl also writes the key to --out-dir.
 echo "Generating TLS cert for openvox-ca service hostname..."
-/usr/local/bin/openvox-ca-ctl \
+/usr/local/bin/vx-cadno-ctl \
     --server-url http://127.0.0.1:8140 \
     generate \
     --certname openvox-ca \
@@ -95,7 +95,7 @@ wait "${PHASE1_PID}" 2>/dev/null || true
 
 # -- Phase 2: start CA with TLS on all interfaces ----------------------------
 echo "Phase 2: starting CA with TLS on all interfaces..."
-exec /usr/local/bin/openvox-ca \
+exec /usr/local/bin/vx-cadno \
     --cadir="${CA_DIR}" \
     --hostname=openvox-ca \
     --autosign-config=true \

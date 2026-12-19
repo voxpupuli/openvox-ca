@@ -52,7 +52,7 @@
 # command-position tokens from the six in-container scripts named above, and the
 # three host-side suites that exec into the image, then resolving each
 # against the built image, then discarding the ones that turned out to be prose
-# rather than calls. The product binaries (openvox-ca, openvox-ca-ctl) are
+# rather than calls. The product binaries (vx-cadno, vx-cadno-ctl) are
 # COPYed in by the Dockerfile rather than installed, and are checked separately.
 FIXTURE_COMMANDS=(
     bash
@@ -82,8 +82,8 @@ FIXTURE_COMMANDS_EXPECTED=28
 # meaningful to run (a packaging fault is worth reporting as such), so they are
 # reported separately from the base-provided commands.
 FIXTURE_BINARIES=(
-    openvox-ca
-    openvox-ca-ctl
+    vx-cadno
+    vx-cadno-ctl
 )
 
 # Where a command Bash could not find gets recorded. A file rather than a

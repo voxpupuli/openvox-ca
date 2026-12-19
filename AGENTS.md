@@ -14,7 +14,7 @@ Task. Invoke targets with `go run mage.go <Target>` or the `mage` binary:
 
 | Command | What it does |
 | --- | --- |
-| `mage build:all` | Build `openvox-ca` and `openvox-ca-ctl` binaries |
+| `mage build:all` | Build `vx-cadno` and `vx-cadno-ctl` binaries |
 | `mage build:dist` | Cross-compile all release tarballs (and `checksums.txt`) to `dist/` |
 | `mage build:distVariant <name>` | Build one release tarball variant (e.g. `linux_arm64_fips`) into `dist/` |
 | `mage build:packages` | Build the `.deb` and `.rpm` from the tarballs already in `dist/` (builds no binaries) |
@@ -93,7 +93,7 @@ Choose the package declaration by what the test needs to reach:
   `internal/api`, `internal/metrics`, and the `internal/storage` service suite.
 - **White-box** (`package foo`): the test must reach unexported identifiers
   (internal helpers, struct fields). Existing examples: `internal/signer`,
-  `cmd/openvox-ca` (`package main`), and the `internal/storage` backend units.
+  `cmd/vx-cadno` (`package main`), and the `internal/storage` backend units.
 
 A single package may contain both `foo` and `foo_test` test files; they share
 the one bootstrap. Keep a test black-box unless it genuinely needs internals.
@@ -395,7 +395,7 @@ Two guards back it up, and neither is complete on its own:
   logging libraries. It is a **denylist** — an unlisted library, or an
   `slog.Handler` written in this tree, passes lint. That gap is why this
   section exists.
-- `cmd/openvox-ca/main_test.go` ("control characters in logged data cannot
+- `cmd/vx-cadno/main_test.go` ("control characters in logged data cannot
   forge a second entry") pins the escaping behaviour itself, so a stdlib
   regression fails CI.
 
@@ -405,14 +405,14 @@ the process that wrote it (`docs/configuration.md#log-output`, which operators
 filter on). The signer's stderr fallback in `openSignerLog` applies the same
 `.With` itself. A new place that installs a logger, or a new offline subcommand
 that logs into the server's logfile, passes a role too: add it to the role table
-in that docs section and to `everyRole` in `cmd/openvox-ca/logrole_test.go`.
+in that docs section and to `everyRole` in `cmd/vx-cadno/logrole_test.go`.
 
 Output that is operator-facing but not `slog` — such as
 `internal/storage/migrate.go`'s `Logf`, which the CLI writes straight to stderr
 — gets no escaping from anything. Format values that have not passed
 `ca.ValidateSubject` with `%q` there — including values decoded from a server
 response, which nothing re-validates. `import-cert`'s summary lines are the
-worked example, and `cmd/openvox-ca-ctl/importcert_test.go` pins them.
+worked example, and `cmd/vx-cadno-ctl/importcert_test.go` pins them.
 
 **The rule of thumb: if the value came from outside this invocation — a server
 response, or a certificate found in the cadir — quote it.** `import-cert`'s
@@ -422,7 +422,7 @@ because the *server* chose theirs, and `setup`'s CN line because it reports a
 subject read back off whatever certificate is already in the cadir. Each has a
 spec that fails if the quoting is removed. The last needs two, because `setup`
 prints that line from either of two branches and a spec reaches only one of
-them: in `cmd/openvox-ca-ctl/setup_test.go`, "quotes a subject read off disk so
+them: in `cmd/vx-cadno-ctl/setup_test.go`, "quotes a subject read off disk so
 it cannot forge a line" seeds an existing CA and so pins the load branch, and
 "names the subject of the CA it has just created" pins the bootstrap branch.
 Dropping either `%q` fails one of the two and neither fails the other.
@@ -442,7 +442,7 @@ reasons:
   value to escape. Not "escaping declined" — out of scope.
 - **`generate`'s certificate output** (`fmt.Print(result.Certificate)`) is the
   PEM itself on stdout, while its human-readable line goes to stderr. That
-  split is a contract — `openvox-ca-ctl generate … > cert.pem` must yield a
+  split is a contract — `vx-cadno-ctl generate … > cert.pem` must yield a
   usable file — so quoting would corrupt every consumer that redirects. This
   convention covers operator-facing *messages*; that is data.
 
@@ -450,7 +450,7 @@ reasons:
 quoting would wreck its column alignment. **That reason was false** —
 `printTable` derives its width from the strings it is given, so quoting before
 the row is built leaves the columns correct — and the table is now quoted like
-everything else the server chose. `cmd/openvox-ca-ctl/list_test.go` pins both
+everything else the server chose. `cmd/vx-cadno-ctl/list_test.go` pins both
 the escaping and the alignment, so the exemption cannot return on a rationale
 that does not hold.
 
@@ -461,7 +461,7 @@ A feature that fetches from URLs the operator configures takes an
 `httpclient.New`, rather than constructing an `http.Client` of its own. Three
 clients predate the rule or fall outside it and keep their own: the OpenBao key
 provider, which has its own `openbao.*` TLS settings, and the two that talk to
-this CA itself — `openvox-ca-ctl` and the server's `healthcheck` subcommand.
+this CA itself — `vx-cadno-ctl` and the server's `healthcheck` subcommand.
 One builder is what makes its rules hold for every request: at most
 `MaxRedirects` redirects and never from https to http, credentials applied per
 request so that net/http drops them on a redirect to anything but the original
@@ -521,7 +521,7 @@ published names, which existing deployments are bound to just as firmly:
 - Prometheus metric namespace `vx_cadno_`
 - Storage key prefixes `puppet-ca`, the default `etcd_key_prefix` and
   `redis_key_prefix`
-- Config-file location `/etc/openvox-ca`
+- Config-file location `/etc/vx-cadno`
 
 These are the names; the whole public API that semantic versioning covers from
 v1.0.0-beta2 is declared in

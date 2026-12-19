@@ -101,7 +101,7 @@ var _ = Describe("MigrateService source verification", func() {
 
 			Expect(err).To(MatchError(ErrSourceUnverified))
 			Expect(err.Error()).To(ContainSubstring(reason))
-			Expect(err.Error()).To(ContainSubstring("openvox-ca rebuild-inventory-hmac"))
+			Expect(err.Error()).To(ContainSubstring("vx-cadno rebuild-inventory-hmac"))
 			Expect(err.Error()).To(ContainSubstring("--" + AllowUnverifiedSourceFlag))
 			expectDestinationUntouched(dst)
 		},

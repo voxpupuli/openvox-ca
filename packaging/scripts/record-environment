@@ -1,8 +1,8 @@
 #!/bin/sh
 #
-# Records the values first-boot provisioning chose in /etc/sysconfig/openvox-ca,
-# once per host. Installed as /usr/libexec/openvox-ca/record-environment and
-# run only by openvox-ca-first-boot.service, as its ExecStartPost=+ -- that is,
+# Records the values first-boot provisioning chose in /etc/sysconfig/vx-cadno,
+# once per host. Installed as /usr/libexec/vx-cadno/record-environment and
+# run only by vx-cadno-first-boot.service, as its ExecStartPost=+ -- that is,
 # as root and outside the unit's sandbox, after first-boot has succeeded.
 #
 # Root because /etc/sysconfig is root's, and the file grants CA administration:
@@ -34,7 +34,7 @@
 #     this EL-only: the deb does not ship this script, and its drop-in clears
 #     the oneshot's ExecStartPost=, because it records the same values through
 #     debconf instead (openvox-ca#251);
-#   - it has not decided before, which the record under /var/lib/openvox-ca
+#   - it has not decided before, which the record under /var/lib/vx-cadno
 #     says.
 #
 # That record is what makes "once" hold. The marker alone cannot: every
@@ -47,31 +47,38 @@
 # the file itself; deleting both is how an operator asks for a fresh one.
 #
 # The file is not packaged, so rpm never compares it and it can never produce
-# an .rpmnew. That is the point: the shipped /etc/openvox-ca/config.yaml is
+# an .rpmnew. That is the point: the shipped /etc/vx-cadno/config.yaml is
 # %config(noreplace) and must never be edited by the package, or its operator
 # stops receiving changed defaults on upgrade (see openvox-ca#252).
 #
 # Nothing here fails the unit. A non-zero ExecStartPost= fails
-# openvox-ca-first-boot.service, and the service with it, over values a working
+# vx-cadno-first-boot.service, and the service with it, over values a working
 # CA does not need in order to serve; so every refusal is a warning and the
 # exit status is always 0.
 
 set -u
 
-warn() { echo "openvox-ca record-environment: WARNING: $*" >&2; }
-info() { echo "openvox-ca record-environment: $*" >&2; }
+warn() { echo "vx-cadno record-environment: WARNING: $*" >&2; }
+info() { echo "vx-cadno record-environment: $*" >&2; }
 
 # Overridable for the same reason first-boot's roots are: so a test can run
 # this against a scratch tree. The unit sets none of them. VX_CADNO_STATEDIR
 # is the same seam, and the same directory, as the postinstall's.
 SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
 SYSCONFIG_DIR="${VX_CADNO_SYSCONFIG_DIR:-/etc/sysconfig}"
-STATEDIR="${VX_CADNO_STATEDIR:-/var/lib/openvox-ca}"
-TARGET="$SYSCONFIG_DIR/openvox-ca"
+STATEDIR="${VX_CADNO_STATEDIR:-/var/lib/vx-cadno}"
+TARGET="$SYSCONFIG_DIR/vx-cadno"
 RECORDED="$STATEDIR/environment-recorded"
 
 # The link first-boot creates for tls_cert. Its target is "$NAME.pem".
-SERVING_CERT="$SSLDIR/certs/openvox-ca-server.pem"
+SERVING_CERT="$SSLDIR/certs/vx-cadno-server.pem"
+# Or the name openvox-ca's package gave it, which first-boot keeps on a host
+# whose config.yaml still names it. first-boot creates one or the other, never
+# both, so the one that is a link is the one it made.
+OLD_SERVING_CERT="$SSLDIR/certs/openvox-ca-server.pem"
+if [ ! -L "$SERVING_CERT" ] && [ -L "$OLD_SERVING_CERT" ]; then
+	SERVING_CERT=$OLD_SERVING_CERT
+fi
 
 # systemd sets RUNTIME_DIRECTORY from the unit's RuntimeDirectory=. Unset means
 # this was not started by the unit, so there is no run to record.
@@ -132,7 +139,7 @@ case "$target" in
 *) name= ;;
 esac
 case "$name" in
-"" | -* | . | .. | ca | openvox-ca-server) name= ;;
+"" | -* | . | .. | ca | openvox-ca-server | vx-cadno-server) name= ;;
 *[!A-Za-z0-9._-]*) name= ;;
 esac
 if [ -z "$name" ]; then
@@ -149,7 +156,7 @@ fi
 record_certname=yes
 if [ -n "${VX_CADNO_CERTNAME:-}" ]; then
 	record_certname=no
-	info "VX_CADNO_CERTNAME is set for openvox-ca-first-boot.service already; not recording it."
+	info "VX_CADNO_CERTNAME is set for vx-cadno-first-boot.service already; not recording it."
 fi
 
 # The admin list. Recorded only when nothing else has chosen one, and any
@@ -180,26 +187,26 @@ fi
 # an operator using the other routes to remove the recorded line by hand.
 record_admin=yes
 if command -v systemctl >/dev/null 2>&1; then
-	if env=$(systemctl show -p Environment openvox-ca.service 2>/dev/null); then
+	if env=$(systemctl show -p Environment vx-cadno.service 2>/dev/null); then
 		# Quotes become spaces: systemd quotes an assignment whose value has
 		# a space in it, so "VX_CADNO_PUPPET_SERVER=a, b" arrives quoted.
 		case " $(printf '%s' "${env#Environment=}" | tr '"' ' ')" in
 		*" VX_CADNO_PUPPET_SERVER="* | *" VX_CADNO_PUPPET_SERVER_FILE="* | *" VX_CADNO_CONFIG="* | \
 			*" OPENVOX_CA_PUPPET_SERVER="* | *" OPENVOX_CA_PUPPET_SERVER_FILE="* | *" OPENVOX_CA_CONFIG="*)
 			record_admin=no
-			info "openvox-ca.service sets its admin allow-list or its configuration file in a" \
+			info "vx-cadno.service sets its admin allow-list or its configuration file in a" \
 				"drop-in already; not recording VX_CADNO_PUPPET_SERVER."
 			;;
 		esac
 	else
 		record_admin=no
-		warn "could not ask systemd whether openvox-ca.service sets its admin allow-list, so not" \
+		warn "could not ask systemd whether vx-cadno.service sets its admin allow-list, so not" \
 			"recording VX_CADNO_PUPPET_SERVER. Its node certificate is not an admin until" \
 			"puppet_server names \"$name\"."
 	fi
 else
 	record_admin=no
-	warn "systemctl is not on PATH, so whether openvox-ca.service sets its admin allow-list" \
+	warn "systemctl is not on PATH, so whether vx-cadno.service sets its admin allow-list" \
 		"cannot be checked; not recording VX_CADNO_PUPPET_SERVER. Its node certificate is not" \
 		"an admin until puppet_server names \"$name\"."
 fi
@@ -222,7 +229,7 @@ fi
 # an unrelated key that merely starts the same way is not one. A file that is
 # there but cannot be read counts too, for the same reason.
 if [ "$record_admin" = yes ]; then
-	CONFIG="${VX_CADNO_CONFIG:-/etc/openvox-ca/config.yaml}"
+	CONFIG="${VX_CADNO_CONFIG:-/etc/vx-cadno/config.yaml}"
 	if [ -e "$CONFIG" ] && [ ! -r "$CONFIG" ]; then
 		record_admin=no
 		info "cannot read $CONFIG to see whether it sets an admin allow-list; not recording VX_CADNO_PUPPET_SERVER."
@@ -245,7 +252,7 @@ fi
 # mktemp's 0600: systemd reads it as root before dropping to `puppet`, and on
 # EL this is where an operator will put VX_CADNO_SQL_DSN and the other
 # credentials the server reads from its environment.
-tmp=$(mktemp "$SYSCONFIG_DIR/.openvox-ca.XXXXXX") || {
+tmp=$(mktemp "$SYSCONFIG_DIR/.vx-cadno.XXXXXX") || {
 	warn "could not create a temporary file in $SYSCONFIG_DIR; not writing $TARGET."
 	exit 0
 }
@@ -254,15 +261,15 @@ tmp=$(mktemp "$SYSCONFIG_DIR/.openvox-ca.XXXXXX") || {
 		"# Written by openvox-ca's first-boot provisioning, once for this host, on the" \
 		"# first run that linked its serving certificate. It is not part of the package" \
 		"# and is never rewritten: it is yours to edit. Its values outrank both" \
-		"# /etc/openvox-ca/config.yaml and Environment= in any drop-in, and take effect" \
-		"# on 'systemctl restart openvox-ca', not on reload. Keep it root-only (0600)" \
+		"# /etc/vx-cadno/config.yaml and Environment= in any drop-in, and take effect" \
+		"# on 'systemctl restart vx-cadno', not on reload. Keep it root-only (0600)" \
 		"# if you add credentials to it." \
 		"#" \
 		"# VX_CADNO_CERTNAME is the name provisioning mints this host's certificate under." \
 		"# VX_CADNO_PUPPET_SERVER is openvox-ca's admin allow-list, and replaces puppet_server" \
 		"# in the configuration file rather than adding to it." \
 		"#" \
-		"# See /usr/share/doc/openvox-ca/docs/systemd.md." &&
+		"# See /usr/share/doc/vx-cadno/docs/systemd.md." &&
 		if [ "$record_certname" = yes ]; then printf 'VX_CADNO_CERTNAME=%s\n' "$name"; fi &&
 		if [ "$record_admin" = yes ]; then printf 'VX_CADNO_PUPPET_SERVER=%s\n' "$name"; fi
 } >"$tmp" && ln "$tmp" "$TARGET" 2>/dev/null

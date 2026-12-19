@@ -83,7 +83,7 @@ var _ = Describe("Same-host lock file modes", func() {
 	// Each path that can be first to create the lock directory, because the
 	// first one to run decides its mode for the life of the store: EnsureReady
 	// creates it eagerly, and acquire and acquireInstance each create it lazily
-	// for a process that never called EnsureReady -- an `openvox-ca-ctl`
+	// for a process that never called EnsureReady -- a `vx-cadno-ctl`
 	// command, or the instance lock, which is taken before the store is opened
 	// for use.
 	DescribeTable("creates the lock directory 0770 and its lock files 0660",
@@ -137,7 +137,7 @@ var _ = Describe("Same-host lock file modes", func() {
 			Expect(errors.As(err, &locked)).To(BeTrue(), "a second instance is refused: %v", err)
 			Expect(locked.HolderUnverified).To(Equal(wantCaveat))
 			if wantCaveat {
-				Expect(err.Error()).To(ContainSubstring("confirm the process is openvox-ca"))
+				Expect(err.Error()).To(ContainSubstring("confirm the process is vx-cadno or vx-cadno-ctl"))
 			} else {
 				Expect(err.Error()).NotTo(ContainSubstring("confirm the process"))
 			}

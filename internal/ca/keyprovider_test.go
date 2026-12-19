@@ -232,7 +232,7 @@ var _ = Describe("KeyProvider integration", func() {
 
 	// The same guarantee for the default configuration, where the key is a
 	// local PEM blob and no provider is involved at all. This is the state
-	// "openvox-ca csr --create-key" leaves behind while the parent CA signs:
+	// "vx-cadno csr --create-key" leaves behind while the parent CA signs:
 	// bootstrapping over it destroys the key the outstanding request is bound
 	// to, and the signed chain that comes back can then never be imported.
 	It("does not bootstrap over a local key left by an outstanding signing request", func() {

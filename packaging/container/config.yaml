@@ -1,5 +1,5 @@
 # Configuration for the published container images, baked in as
-# /etc/openvox-ca/config.yaml -- the path the server reads when neither
+# /etc/vx-cadno/config.yaml -- the path the server reads when neither
 # --config nor VX_CADNO_CONFIG names another.
 #
 # It exists so that the image's default command starts an openvox-ca that
@@ -14,7 +14,7 @@
 # from the image's CMD.
 #
 # Replace it rather than edit it: mount your own file over
-# /etc/openvox-ca/config.yaml, or point VX_CADNO_CONFIG or --config at one.
+# /etc/vx-cadno/config.yaml, or point VX_CADNO_CONFIG or --config at one.
 # While this file is in place, --tls-cert/--tls-key are refused at startup,
 # because serving_cert and tls_cert/tls_key are two answers to the same
 # question. See docs/container-images.md.
@@ -24,8 +24,8 @@ serving_cert:
   # it as it stands. It is not the certname, which is the inventory slot the
   # certificate occupies: a CA directory migrated from Puppet may well hold a
   # `puppet` certificate already, which issuing under that certname would
-  # displace. Nothing enrols as `openvox-ca` by default.
-  certname: openvox-ca
+  # displace. Nothing enrols as `vx-cadno` by default.
+  certname: vx-cadno
   names: [puppet, localhost]
   # 90 days, renewed unattended with 30 left.
   ttl: 2160h
