@@ -152,6 +152,86 @@ var _ = Describe("unwiredMixinSuites", func() {
 	})
 })
 
+// Test.Mixin holds every rule of every rendering to that rendering's selector,
+// because the promtool suites reach only the rules they name. The rendered
+// rules are checked by Test.Mixin itself, in CI's mixin job; this pins the
+// check, with rules shaped as the mixin renders them.
+var _ = Describe("mixinSelectorProblems", func() {
+	const selector = `job="pki/vx-cadno"`
+	rules := func(exprs ...string) []byte {
+		var b strings.Builder
+		b.WriteString("groups:\n- name: g\n  rules:\n")
+		for i, e := range exprs {
+			fmt.Fprintf(&b, "  - alert: A%d\n    expr: %q\n    annotations:\n      description: \"vx_cadno_crl_number is stale\"\n", i, e)
+		}
+		return []byte(b.String())
+	}
+
+	It("accepts rules whose every series opens its matcher with the selector", func() {
+		problems, err := mixinSelectorProblems(rules(
+			`time() - vx_cadno_crl_next_update_timestamp_seconds{job="pki/vx-cadno"} > 0`,
+			`sum by (job) (increase(vx_cadno_crl_sync_failures_total{job="pki/vx-cadno",reason="x"}[10m])) > 0`,
+		), selector)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(problems).To(BeEmpty(), "the annotation names a series in prose, and is not an expression")
+	})
+
+	DescribeTable("names the rule that does not select the configured job",
+		func(expr, want string) {
+			problems, err := mixinSelectorProblems(rules(
+				`vx_cadno_ca_ready{job="pki/vx-cadno"} == 0`, expr), selector)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(problems).To(Equal([]string{want}))
+		},
+		Entry("the default job hard-coded",
+			`vx_cadno_crl_number{job="vx-cadno"} < 1`,
+			`A1: vx_cadno_crl_number does not select job="pki/vx-cadno"`),
+		Entry("no matcher at all",
+			`absent(vx_cadno_collector_scrape_success)`,
+			`A1: vx_cadno_collector_scrape_success does not select job="pki/vx-cadno"`),
+		Entry("the selector after another label",
+			`vx_cadno_crl_number{reason="x",job="pki/vx-cadno"} < 1`,
+			`A1: vx_cadno_crl_number does not select job="pki/vx-cadno"`),
+		Entry("the second series of an expression",
+			`vx_cadno_crl_number{job="pki/vx-cadno"} > vx_cadno_crl_cached_number`,
+			`A1: vx_cadno_crl_cached_number does not select job="pki/vx-cadno"`),
+	)
+
+	It("refuses a rendering whose expressions name no series, rather than passing it", func() {
+		_, err := mixinSelectorProblems(rules(`vector(1)`), selector)
+		Expect(err).To(MatchError(ContainSubstring("no rule expression names a vx_cadno_ series")))
+	})
+})
+
+// tests-selector.yaml and Test.Mixin both say the selector rendering uses the
+// override mixin/README.md shows, and nothing else ties the two copies of it.
+var _ = Describe("the mixin's selector rendering", func() {
+	It("configures the vxCadnoSelector mixin/README.md shows", func() {
+		readme, err := os.ReadFile("mixin/README.md")
+		Expect(err).NotTo(HaveOccurred())
+		shown := regexp.MustCompile(`(?m)^\s*vxCadnoSelector: '([^']+)',$`).FindAllSubmatch(readme, -1)
+		Expect(shown).To(HaveLen(1), "mixin/README.md should show one vxCadnoSelector override")
+
+		var selectorRendering *mixinRendering
+		for i := range mixinRenderings {
+			if mixinRenderings[i].tests == "tests-selector.yaml" {
+				selectorRendering = &mixinRenderings[i]
+			}
+		}
+		Expect(selectorRendering).NotTo(BeNil())
+		Expect(selectorRendering.selector).To(Equal(string(shown[0][1])))
+		Expect(selectorRendering.override).To(ContainSubstring("vxCadnoSelector: '" + selectorRendering.selector + "'"))
+		Expect(selectorRendering.selector).NotTo(Equal(mixinDefaultSelector),
+			"the selector rendering exists to differ from the default")
+	})
+
+	It("holds the default renderings to the default config.libsonnet ships", func() {
+		config, err := os.ReadFile("mixin/config.libsonnet")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(config)).To(ContainSubstring("vxCadnoSelector: '" + mixinDefaultSelector + "',"))
+	})
+})
+
 var _ = Describe("distVariants", func() {
 	It("defines the four release variants with coherent build environments", func() {
 		variants := distVariants()

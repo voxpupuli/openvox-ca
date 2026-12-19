@@ -234,7 +234,10 @@ promtool check rules vx_cadno_alerts.yaml
 `check rules` for syntax and `test rules` against [`tests.yaml`](tests.yaml),
 then again with a one-day `upstreamCRLExpiryWarningSeconds` and a fraction of a fifth against
 [`tests-floor.yaml`](tests-floor.yaml), since that floor's part of
-`VxCadnoUpstreamCRLExpiringSoon` does nothing at its default of 0.
+`VxCadnoUpstreamCRLExpiringSoon` does nothing at its default of 0, and with
+the `vxCadnoSelector` below against [`tests-selector.yaml`](tests-selector.yaml).
+It also checks that every series each rendering's rules select carries that
+rendering's selector, so a rule that hard-coded the default job fails there.
 `tests.yaml` covers the rules whose firing is not obvious from the PromQL: the
 ones built from set operators or a timing argument, and the plain leaf and CRL
 expiry thresholds, pinned for how they meet the exporter's hold on a failed
