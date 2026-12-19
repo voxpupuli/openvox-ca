@@ -18,6 +18,7 @@
 package ca_test
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/rand"
@@ -25,6 +26,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"log/slog"
 	"math/big"
 	"os"
 	"time"
@@ -279,9 +281,21 @@ var _ = Describe("SyncCRLCache", func() {
 		// well below the ancestor's 47.
 		Expect(store.UpdateCRL(ctx, cachedCrlPEM)).To(Succeed())
 
+		// Captured from here, so Init's own warning about the foreign block
+		// cannot satisfy the assertion below.
+		logBuf := &bytes.Buffer{}
+		orig := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(logBuf, &slog.HandlerOptions{Level: slog.LevelWarn})))
+		DeferCleanup(func() { slog.SetDefault(orig) })
+
 		updated, err := stranded.SyncCRLCache(ctx)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(updated).To(BeTrue(), "our CRL must replace a foreign one regardless of number")
+
+		// The warning says why in issuer sense: the cached CRL lost because the
+		// CA certificate did not sign it, not because of who installed it.
+		Expect(logBuf.String()).To(ContainSubstring("The cached CRL is not signed by the current CA certificate"))
+		Expect(logBuf.String()).To(ContainSubstring("replacing it with the CA certificate's own"))
 
 		num, ok := stranded.CachedCRLNumber()
 		Expect(ok).To(BeTrue())

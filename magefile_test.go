@@ -7642,7 +7642,9 @@ esac
 			))
 			// The recovery destroys a CA, so it must say what that costs, and
 			// in issuer sense: trust follows the CA certificate's signature.
-			Expect(string(body)).To(ContainSubstring("every certificate already signed by\nthe current CA certificate stops being trusted"))
+			// Whitespace is collapsed first so the pin follows the wording, not
+			// where the script happens to wrap it.
+			Expect(strings.Join(strings.Fields(string(body)), " ")).To(ContainSubstring("every certificate already signed by the current CA certificate stops being trusted"))
 		})
 
 		// The remediation must delete only what this run created. It used to
