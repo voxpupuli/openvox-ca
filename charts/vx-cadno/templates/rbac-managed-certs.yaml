@@ -1,5 +1,5 @@
 {{/*
-The Role openvox-ca needs to keep a managed certificate's Secret current.
+The Role vx-cadno needs to keep a managed certificate's Secret current.
 
 A separate Role from the export's rather than more rules in it, and that is a
 decision rather than tidiness. The export needs create and patch and no more --
@@ -22,12 +22,12 @@ get/patch on every Secret in scope on the chance that one does would be a much
 wider grant than the export's equivalent. Nothing is rendered instead, and
 NOTES.txt says so.
 */}}
-{{- if eq (include "openvox-ca.managedCertRBACRendered" .) "true" }}
-{{- $fullName := include "openvox-ca.fullname" . }}
-{{- $namespace := include "openvox-ca.namespace" . }}
-{{- $labels := include "openvox-ca.labels" . }}
-{{- $serviceAccount := include "openvox-ca.serviceAccountName" . }}
-{{- range $ns := fromJsonArray (include "openvox-ca.managedCertNamespaces" $) }}
+{{- if eq (include "vx-cadno.managedCertRBACRendered" .) "true" }}
+{{- $fullName := include "vx-cadno.fullname" . }}
+{{- $namespace := include "vx-cadno.namespace" . }}
+{{- $labels := include "vx-cadno.labels" . }}
+{{- $serviceAccount := include "vx-cadno.serviceAccountName" . }}
+{{- range $ns := fromJsonArray (include "vx-cadno.managedCertNamespaces" $) }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -40,7 +40,7 @@ metadata:
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
-{{- include "openvox-ca.managedCertRules" (dict "root" $ "namespace" $ns) | nindent 0 }}
+{{- include "vx-cadno.managedCertRules" (dict "root" $ "namespace" $ns) | nindent 0 }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

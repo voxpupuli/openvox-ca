@@ -1,4 +1,4 @@
-# Default values for the openvox-ca chart.
+# Default values for the vx-cadno chart.
 #
 # The server's own settings live under `config` below: that block is written
 # verbatim to config.yaml under configMount, which the chart names to the
@@ -22,7 +22,7 @@
 
 image:
   registry: ghcr.io
-  repository: voxpupuli/openvox-ca
+  repository: voxpupuli/vx-cadno
 
   # Image tag. Empty (the default) resolves to the chart's appVersion, e.g.
   # "0.9.0": the unsuffixed tag, which is the distroless image. It has no shell;
@@ -49,6 +49,12 @@ imagePullSecrets: []
 
 # -- Naming --------------------------------------------------------------------
 
+# Set to openvox-ca when upgrading a release installed before v1.0.0-beta2,
+# when this chart was called that, without a nameOverride: it keeps the
+# release's object names and its Deployment's selector. The chart refuses the
+# upgrade without it, where it can see the cluster. A release that had a
+# nameOverride of its own keeps that one: changing it moves the release to new
+# names, which the chart cannot see. See docs/upgrading.md.
 nameOverride: ""
 fullnameOverride: ""
 
@@ -89,9 +95,9 @@ commonAnnotations: {}
 #     ocsp_rate_limit: 300  # OCSP requests per client IP per minute; behind a proxy every client shares one budget
 #     rate_limit_ipv6_prefix_length: 128  # IPv6 bits both rate limits count as one client; 64 stops one /64 host filling the limiter (no effect behind a passthrough ingress)
 #     inventory_verify_interval_sec: 0  # periodic inventory integrity check on every replica; 0 = default (5m)
-#     # Certificates openvox-ca issues and renews for OpenVox components. Each
+#     # Certificates vx-cadno issues and renews for OpenVox components. Each
 #     # entry needs a store: a Kubernetes Secret or a local file pair, never
-#     # inferred. The Secret holding OpenVox Server's key is an openvox-ca
+#     # inferred. The Secret holding OpenVox Server's key is a vx-cadno
 #     # admin credential; see docs/configuration.md before enabling this.
 #     #
 #     # `names` is the subjectAltName list and is used verbatim -- the certname
@@ -106,8 +112,8 @@ commonAnnotations: {}
 #         # renew_before: 720h   # unset = a third of the certificate's lifetime
 #         store:
 #           secret: {name: puppetserver-tls, namespace: openvox}
-#     # The certificate openvox-ca's own listener presents, issued and renewed
-#     # by openvox-ca itself. Absent by default, and mutually exclusive with
+#     # The certificate vx-cadno's own listener presents, issued and renewed
+#     # by vx-cadno itself. Absent by default, and mutually exclusive with
 #     # tls.existingSecret and config.tls_cert/tls_key -- setting it IS how this
 #     # deployment gets TLS. Same keys and same store block as an entry above.
 #     serving_cert:
@@ -115,7 +121,7 @@ commonAnnotations: {}
 #       names: [ca.example.com]
 #       # renew_before: 720h   # unset = a third of the certificate's lifetime
 #       store:
-#         secret: {name: openvox-ca-serving-tls}
+#         secret: {name: vx-cadno-serving-tls}
 #     # true: a CSR may replace a pending one or queue beside a certificate; see docs/configuration.md "Duplicate certificate requests"
 #     allow_duplicate_certs: false
 #     # Local files kept current with the CA cert/CRL; off unless a target is
@@ -127,7 +133,7 @@ commonAnnotations: {}
 #       targets:
 #         - {path: /srv/trust/crl.pem, material: crl}
 #     # Upstream CRLs published alongside the CA certificate's own, fetched by
-#     # openvox-ca itself, one CRL per entry. Off unless listed; exclusive with
+#     # vx-cadno itself, one CRL per entry. Off unless listed; exclusive with
 #     # crl_chain.file. The NetworkPolicy binds the pod, so with
 #     # networkPolicy.egress enabled, list the fetch targets in egress.rules.
 #     crl_chain:
@@ -164,7 +170,7 @@ config: {}
 #     called — so a `store.secret` entry is refused by RBAC at runtime while
 #     readiness stays green. For `serving_cert` the consequence is worse and
 #     the opposite: that Secret holds the certificate the listener presents,
-#     so openvox-ca does not start at all. Create that Role yourself.
+#     so vx-cadno does not start at all. Create that Role yourself.
 #
 # Three values keep working and must be kept in step with your own config.yaml
 # by hand, because they shape the pod rather than the config file:
@@ -178,14 +184,14 @@ config: {}
 #     matching port.
 existingConfigMap: ""
 
-# Where the config ConfigMap is mounted. It is not where the binaries look by
-# default (/etc/vx-cadno), so the chart names config.yaml under it explicitly:
-# with --config to the server, and with VX_CADNO_CONFIG to a subcommand run in
-# the container by hand. The variable is set only while the server reads that
-# file: under `args`, or with a --config in extraArgs, it is left unset. Set it
-# in env or extraEnv to replace it; one from envFrom loses to the chart's.
-# This only needs changing in unusual layouts.
-configMount: /etc/openvox-ca
+# Where the config ConfigMap is mounted. The default is where the binaries look
+# anyway, but the chart names config.yaml under it explicitly, so another path
+# works too: with --config to vx-cadno itself, and with VX_CADNO_CONFIG to a
+# subcommand run in the container by hand. The variable is set only while
+# vx-cadno reads that file: under `args`, or with a --config in extraArgs, it is
+# left unset. Set it in env or extraEnv to replace it; one from envFrom loses to
+# the chart's. This only needs changing in unusual layouts.
+configMount: /etc/vx-cadno
 
 # Extra files to place alongside config.yaml in the config ConfigMap, keyed by
 # filename. Useful for an autosign allowlist or any file a config key points
@@ -238,7 +244,7 @@ autosign:
 
 # Server TLS certificate for the HTTPS listener, supplied by you.
 #
-# config.serving_cert is the alternative: openvox-ca issues and renews this
+# config.serving_cert is the alternative: vx-cadno issues and renews this
 # certificate itself, which removes the renewal problem described below
 # entirely — no signal, no restart. The two are mutually exclusive and the
 # chart refuses them together at install time, where it can see the whole
@@ -248,7 +254,7 @@ autosign:
 # Secret issued by cert-manager. When set, the Secret is mounted read-only and
 # tls_cert/tls_key are pointed at it.
 #
-# IMPORTANT: openvox-ca re-reads the keypair on SIGHUP, but nothing here sends
+# IMPORTANT: vx-cadno re-reads the keypair on SIGHUP, but nothing here sends
 # one. The kubelet refreshes the mounted files when cert-manager renews the
 # Secret, and the running process keeps serving the old certificate until it is
 # signalled or restarted — while the probes speak to that same listener, so
@@ -263,11 +269,11 @@ tls:
   existingSecret: ""
   certKey: tls.crt
   keyKey: tls.key
-  mountPath: /run/secrets/openvox-ca-tls
+  mountPath: /run/secrets/vx-cadno-tls
 
 # CA certificate and private key held in a Secret, kept at a local path
 # regardless of the storage backend (ca_cert_file / ca_key_file). Leave
-# existingSecret empty to let openvox-ca bootstrap its own CA certificate and
+# existingSecret empty to let vx-cadno bootstrap its own CA certificate and
 # key into cadir.
 #
 # A third route needs no value here: running under an external root, via the
@@ -283,7 +289,7 @@ tls:
 # is set, and keyKey is ignored. An explicit config.ca_key_file still wins.
 #
 #   ca:
-#     existingSecret: openvox-ca-cert
+#     existingSecret: vx-cadno-cert
 #     certificateOnly: true
 #   config:
 #     ca_key_provider: openbao
@@ -292,7 +298,7 @@ ca:
   certificateOnly: false
   certKey: tls.crt
   keyKey: tls.key
-  mountPath: /run/secrets/openvox-ca-ca
+  mountPath: /run/secrets/vx-cadno-ca
 
 # Passphrase for CA key encryption at rest. Setting existingSecret mounts it
 # and sets encrypt_ca_key plus ca_key_passphrase_file. See
@@ -300,19 +306,19 @@ ca:
 caKeyPassphrase:
   existingSecret: ""
   key: passphrase
-  mountPath: /run/secrets/openvox-ca-passphrase
+  mountPath: /run/secrets/vx-cadno-passphrase
 
 # -- Storage -------------------------------------------------------------------
 
 # The cadir volume. Required for the filesystem and sqlite backends, which keep
-# all of openvox-ca's state — including the CA private key — here; losing it
+# all of vx-cadno's state — including the CA private key — here; losing it
 # loses the CA key and every record of what it issued.
 #
 # With an external backend (postgres, mysql, etcd, redis) the directory holds
 # nothing durable, so set enabled: false to use an emptyDir instead.
 persistence:
   enabled: true
-  mountPath: /var/lib/openvox-ca
+  mountPath: /var/lib/vx-cadno
 
   # Use a PersistentVolumeClaim you created yourself.
   existingClaim: ""
@@ -330,7 +336,7 @@ persistence:
   retain: true
 
 # emptyDir spec used for cadir when persistence.enabled is false. `medium:
-# Memory` keeps openvox-ca's ephemeral state off disk entirely.
+# Memory` keeps vx-cadno's ephemeral state off disk entirely.
 emptyDir:
   medium: Memory
   sizeLimit: ""
@@ -392,14 +398,14 @@ metrics:
 kubernetesExport:
   enabled: false
 
-  # Server-side apply field manager; empty uses openvox-ca's default.
+  # Server-side apply field manager; empty uses vx-cadno's default.
   fieldManager: ""
 
   # Export targets, passed straight through to kubernetes_export.targets.
   targets: []
   # - kind: Secret
   #   metadata:
-  #     name: openvox-ca-trust
+  #     name: vx-cadno-trust
   #   cert: true
   #   crl: true
 
@@ -431,7 +437,7 @@ kubernetesExport:
 # -- Managed certificates ------------------------------------------------------
 
 # Kubernetes wiring for `config.managed_certs` and `config.serving_cert` -- the
-# certificates openvox-ca issues and renews for OpenVox components, and the one
+# certificates vx-cadno issues and renews for OpenVox components, and the one
 # its own listener presents. The certificates themselves are configured under
 # `config`, not here; see docs/configuration.md.
 managedCerts:
@@ -444,7 +450,7 @@ managedCerts:
     # is NOT, and cannot be: an object has no name at admission time, so the
     # grant is create-any-Secret in each of those namespaces -- which also
     # permits creating a service-account-token Secret for any ServiceAccount
-    # in them, so keep managed certificates in namespaces openvox-ca is already
+    # in them, so keep managed certificates in namespaces vx-cadno is already
     # trusted in. Pre-create the Secrets and the apply becomes a plain patch,
     # which works without it.
     #
@@ -467,7 +473,7 @@ replicaCount: 1
 # Deployment strategy. Empty follows the reason the default exists rather than
 # restating it: Recreate while persistence is enabled, because the default cadir
 # volume is a ReadWriteOnce PVC that a surging replacement pod could not mount —
-# and RollingUpdate once persistence.enabled is false, where openvox-ca's state
+# and RollingUpdate once persistence.enabled is false, where vx-cadno's state
 # is in an external backend and there is nothing left to serialise on. Recreate
 # there would cost a full outage on every upgrade for no reason.
 #
@@ -505,15 +511,15 @@ extraEnv: []
 # - name: POSTGRES_PASSWORD
 #   valueFrom:
 #     secretKeyRef:
-#       name: openvox-ca-db
+#       name: vx-cadno-db
 #       key: password
 # - name: VX_CADNO_SQL_DSN
-#   value: postgres://openvox-ca:$(POSTGRES_PASSWORD)@db-rw:5432/openvox-ca?sslmode=verify-full&sslrootcert=/run/secrets/openvox-ca-db-ca/ca.crt
+#   value: postgres://vx-cadno:$(POSTGRES_PASSWORD)@db-rw:5432/vx-cadno?sslmode=verify-full&sslrootcert=/run/secrets/vx-cadno-db-ca/ca.crt
 # (mount the database's CA there with extraVolumes; see docs/helm-chart.md)
 
 envFrom: []
 # - configMapRef:
-#     name: openvox-ca-extra
+#     name: vx-cadno-extra
 #   prefix: VX_CADNO_
 
 # 128Mi is a hard cap, and the server's footprint grows with the size of the
@@ -522,7 +528,7 @@ envFrom: []
 # most four, and usually one), pruned only on revocation or expired-cert
 # cleanup. Raise the limit before a growing inventory reaches it — crossing it
 # is an OOMKill, and with the Recreate strategy a persistence-enabled
-# install derives, that is openvox-ca downtime.
+# install derives, that is vx-cadno downtime.
 # The launcher divides this cgroup v2 ceiling between the three server processes
 # it supervises, claiming 90% of it (config.memory_budget_percent) and leaving
 # the rest as headroom, so the Go runtimes collect harder rather than hitting the
@@ -570,7 +576,7 @@ deploymentAnnotations: {}
 # 65532 is the uid both published images run as. On a volume the kubelet
 # applies fsGroup to, it re-groups data another uid wrote and adds group read
 # and write, so the pod can take it over. On one it does not (a hostPath, or a
-# driver without fsGroup support), re-own the data on every volume openvox-ca
+# driver without fsGroup support), re-own the data on every volume vx-cadno
 # reads to this uid first: its private keys are readable by their owner alone.
 # See docs/helm-chart.md, "Choosing an image".
 podSecurityContext:
@@ -641,7 +647,7 @@ readinessProbe:
 # fleet, or whenever you need to see a stuck migration's own error.
 #
 # config.serving_cert adds a third term the ruling above did not weigh,
-# because it did not exist then: openvox-ca issues its own serving certificate
+# because it did not exist then: vx-cadno issues its own serving certificate
 # after Init and before the listener binds. That is one further LockTimeout
 # for the reconcile pass, plus the store read that decides whether startup
 # succeeds -- deliberately outside the pass's budget, since a pass that spent
@@ -726,16 +732,16 @@ extraContainers: []
 extraVolumes: []
 # - name: db-dsn
 #   secret:
-#     secretName: openvox-ca-db
+#     secretName: vx-cadno-db
 #     defaultMode: 0600
 #     items:
 #       - key: uri
 #         path: dsn
 extraVolumeMounts: []
 # - name: db-dsn
-#   mountPath: /run/secrets/openvox-ca-db
+#   mountPath: /run/secrets/vx-cadno-db
 #   readOnly: true
-# With config.sql_dsn_file: /run/secrets/openvox-ca-db/dsn, the server reads the
+# With config.sql_dsn_file: /run/secrets/vx-cadno-db/dsn, vx-cadno reads the
 # whole SQL DSN from that Secret key, keeping the password out of the
 # environment as well as the arguments — an alternative to the
 # VX_CADNO_SQL_DSN example under extraEnv.
@@ -792,7 +798,7 @@ service:
 
 # -- Ingress -------------------------------------------------------------------
 
-# IMPORTANT: openvox-ca terminates TLS itself and authenticates agents by
+# IMPORTANT: vx-cadno terminates TLS itself and authenticates agents by
 # client certificate, so the ingress controller must pass TLS through
 # untouched. A controller that terminates TLS strips the client certificate and
 # every admin endpoint stops authenticating. The annotation below is the
@@ -824,7 +830,7 @@ ingress:
           pathType: Prefix
 
   tls: []
-  # - secretName: openvox-ca-ingress-tls
+  # - secretName: vx-cadno-ingress-tls
   #   hosts:
   #     - ca.example.com
 
@@ -833,7 +839,7 @@ ingress:
 gateway:
   # TLSRoute passes the TLS connection through to the pod, preserving client
   # certificates. This is the Gateway API equivalent of ssl-passthrough and the
-  # right choice for openvox-ca. Requires the Gateway API experimental
+  # right choice for vx-cadno. Requires the Gateway API experimental
   # channel, and a Gateway listener with tls.mode: Passthrough.
   tlsRoute:
     enabled: false
@@ -850,7 +856,7 @@ gateway:
     # Replace the generated rules outright.
     rules: []
 
-  # HTTPRoute terminates TLS at the Gateway, so openvox-ca sees no client
+  # HTTPRoute terminates TLS at the Gateway, so vx-cadno sees no client
   # certificate. Only useful for the anonymous endpoints (CRL distribution,
   # health, OCSP), or alongside config.no_tls_required with every TLS source
   # removed (see the ingress note above). OCSP is served only with
@@ -876,7 +882,7 @@ networkPolicy:
   # rule, leaving `extraIngress` to define access.
   #
   # None of them admits anything from outside the cluster: "any" matches pods,
-  # not addresses. Agents on VMs or other clusters, reaching openvox-ca through a
+  # not addresses. Agents on VMs or other clusters, reaching vx-cadno through a
   # LoadBalancer, NodePort or externalIPs, need an `extraIngress` rule with an
   # ipBlock for the address the pod sees them arrive from. That is the agent's
   # own with externalTrafficPolicy: Local, and usually a node's with Cluster,
@@ -920,7 +926,7 @@ networkPolicy:
     # - to:
     #     - podSelector:
     #         matchLabels:
-    #           cnpg.io/cluster: openvox-ca-db
+    #           cnpg.io/cluster: vx-cadno-db
     #   ports:
     #     - port: 5432
     #       protocol: TCP

@@ -231,7 +231,7 @@ See [`AGENTS.md`](AGENTS.md) for the details. The essentials:
   [AGENTS.md](AGENTS.md).
 - Changed the Helm chart? `mage chart:validate` and `mage chart:test` are
   required checks too. A new template branch needs a fixture under
-  `charts/openvox-ca/ci/`, and anything a reader has to trust needs a case in
+  `charts/vx-cadno/ci/`, and anything a reader has to trust needs a case in
   `chart:test`. `chart:validate` caches the remote Kubernetes schemas under
   `.test-output/`; that cache never revalidates, so if it passes locally and
   fails in CI, clear it with `mage dev:clean` and re-run.

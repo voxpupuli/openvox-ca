@@ -1,4 +1,4 @@
-# Certificates openvox-ca issues and renews for OpenVox components, in both
+# Certificates vx-cadno issues and renews for OpenVox components, in both
 # stores: a Kubernetes Secret and a local file pair.
 #
 # The RBAC branch this exercises is rendered from the configuration rather than
@@ -17,7 +17,7 @@
 # NOTES warning exists for.
 
 tls:
-  existingSecret: openvox-ca-server-tls
+  existingSecret: vx-cadno-server-tls
 
 serviceAccount:
   create: true

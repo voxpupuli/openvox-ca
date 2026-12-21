@@ -2,10 +2,10 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: {{ include "openvox-ca.fullname" . | quote }}
-  namespace: {{ include "openvox-ca.namespace" . | quote }}
+  name: {{ include "vx-cadno.fullname" . | quote }}
+  namespace: {{ include "vx-cadno.namespace" . | quote }}
   labels:
-    {{- include "openvox-ca.labels" . | nindent 4 }}
+    {{- include "vx-cadno.labels" . | nindent 4 }}
   {{- with .Values.commonAnnotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
@@ -13,7 +13,7 @@ metadata:
 spec:
   selector:
     matchLabels:
-      {{- include "openvox-ca.selectorLabels" . | nindent 6 }}
+      {{- include "vx-cadno.selectorLabels" . | nindent 6 }}
   {{- /*
     Test against "" rather than truthiness: maxUnavailable: 0 is a meaningful
     setting (block every voluntary eviction) that a plain `if` would discard.

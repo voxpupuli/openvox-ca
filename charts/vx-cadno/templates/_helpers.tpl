@@ -1,16 +1,16 @@
 {{/*
 Chart name, overridable, truncated to the 63-char label limit.
 */}}
-{{- define "openvox-ca.name" -}}
+{{- define "vx-cadno.name" -}}
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
 {{/*
 Fully qualified app name. Release names that already contain the chart name are
-not doubled up, so `helm install openvox-ca` yields "openvox-ca" rather than
-"openvox-ca-openvox-ca".
+not doubled up, so `helm install vx-cadno` yields "vx-cadno" rather than
+"vx-cadno-vx-cadno".
 */}}
-{{- define "openvox-ca.fullname" -}}
+{{- define "vx-cadno.fullname" -}}
 {{- if .Values.fullnameOverride -}}
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
 {{- else -}}
@@ -23,36 +23,36 @@ not doubled up, so `helm install openvox-ca` yields "openvox-ca" rather than
 {{- end -}}
 {{- end -}}
 
-{{- define "openvox-ca.chart" -}}
+{{- define "vx-cadno.chart" -}}
 {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
-{{- define "openvox-ca.namespace" -}}
+{{- define "vx-cadno.namespace" -}}
 {{- default .Release.Namespace .Values.namespaceOverride -}}
 {{- end -}}
 
-{{- define "openvox-ca.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "openvox-ca.name" . | quote }}
+{{- define "vx-cadno.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "vx-cadno.name" . | quote }}
 app.kubernetes.io/instance: {{ .Release.Name | quote }}
 {{- end -}}
 
-{{- define "openvox-ca.labels" -}}
-helm.sh/chart: {{ include "openvox-ca.chart" . | quote }}
-{{ include "openvox-ca.selectorLabels" . }}
+{{- define "vx-cadno.labels" -}}
+helm.sh/chart: {{ include "vx-cadno.chart" . | quote }}
+{{ include "vx-cadno.selectorLabels" . }}
 {{- if .Chart.AppVersion }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
 app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
-app.kubernetes.io/component: certificate-authority
+app.kubernetes.io/component: certificates
 app.kubernetes.io/part-of: openvox
 {{- with .Values.commonLabels }}
 {{ toYaml . }}
 {{- end }}
 {{- end -}}
 
-{{- define "openvox-ca.serviceAccountName" -}}
+{{- define "vx-cadno.serviceAccountName" -}}
 {{- if .Values.serviceAccount.create -}}
-{{- default (include "openvox-ca.fullname" .) .Values.serviceAccount.name -}}
+{{- default (include "vx-cadno.fullname" .) .Values.serviceAccount.name -}}
 {{- else -}}
 {{- default "default" .Values.serviceAccount.name -}}
 {{- end -}}
@@ -68,7 +68,7 @@ distroless image; a -dev appVersion means the chart was built from an
 unreleased tree, whose published image is the rolling "edge" tag rather than a
 version that exists in the registry.
 */}}
-{{- define "openvox-ca.image" -}}
+{{- define "vx-cadno.image" -}}
 {{- $ref := .Values.image.repository -}}
 {{- if .Values.image.registry -}}
 {{- $ref = printf "%s/%s" .Values.image.registry .Values.image.repository -}}
@@ -91,26 +91,26 @@ version that exists in the registry.
 {{/*
 Name of the ConfigMap holding config.yaml and its companion files.
 */}}
-{{- define "openvox-ca.configMapName" -}}
-{{- default (include "openvox-ca.fullname" .) .Values.existingConfigMap -}}
+{{- define "vx-cadno.configMapName" -}}
+{{- default (include "vx-cadno.fullname" .) .Values.existingConfigMap -}}
 {{- end -}}
 
-{{- define "openvox-ca.pvcName" -}}
-{{- default (include "openvox-ca.fullname" .) .Values.persistence.existingClaim -}}
+{{- define "vx-cadno.pvcName" -}}
+{{- default (include "vx-cadno.fullname" .) .Values.persistence.existingClaim -}}
 {{- end -}}
 
 {{/*
 Paths of the files the chart renders into the config ConfigMap.
 */}}
-{{- define "openvox-ca.puppetServerFilePath" -}}
+{{- define "vx-cadno.puppetServerFilePath" -}}
 {{- printf "%s/puppet-server" (trimSuffix "/" .Values.configMount) -}}
 {{- end -}}
 
-{{- define "openvox-ca.autosignFilePath" -}}
+{{- define "vx-cadno.autosignFilePath" -}}
 {{- printf "%s/autosign.conf" (trimSuffix "/" .Values.configMount) -}}
 {{- end -}}
 
-{{- define "openvox-ca.configFilePath" -}}
+{{- define "vx-cadno.configFilePath" -}}
 {{- printf "%s/config.yaml" (trimSuffix "/" .Values.configMount) -}}
 {{- end -}}
 
@@ -120,10 +120,10 @@ The server's config.yaml.
 Starts from what the chart's convenience blocks imply — cadir, listen address,
 mounted TLS/CA paths, the metrics listener, the export targets — then merges
 .Values.config over the top, so an explicit config key always wins — except
-port, cadir and metrics_listen, which openvox-ca.validate refuses when they
+port, cadir and metrics_listen, which vx-cadno.validate refuses when they
 disagree with the values that shape the matching Kubernetes object.
 */}}
-{{- define "openvox-ca.config" -}}
+{{- define "vx-cadno.config" -}}
 {{- $c := dict -}}
 {{- $_ := set $c "cadir" .Values.persistence.mountPath -}}
 {{- $_ := set $c "host" .Values.listen.host -}}
@@ -150,10 +150,10 @@ disagree with the values that shape the matching Kubernetes object.
 {{- $_ := set $c "ca_key_passphrase_file" (printf "%s/%s" (trimSuffix "/" .Values.caKeyPassphrase.mountPath) .Values.caKeyPassphrase.key) -}}
 {{- end -}}
 {{- if .Values.puppetServers -}}
-{{- $_ := set $c "puppet_server_file" (include "openvox-ca.puppetServerFilePath" .) -}}
+{{- $_ := set $c "puppet_server_file" (include "vx-cadno.puppetServerFilePath" .) -}}
 {{- end -}}
 {{- if .Values.autosign.patterns -}}
-{{- $_ := set $c "autosign_config" (include "openvox-ca.autosignFilePath" .) -}}
+{{- $_ := set $c "autosign_config" (include "vx-cadno.autosignFilePath" .) -}}
 {{- else if .Values.autosign.mode -}}
 {{- $_ := set $c "autosign_config" (.Values.autosign.mode | toString) -}}
 {{- end -}}
@@ -174,9 +174,9 @@ disagree with the values that shape the matching Kubernetes object.
 The rendered contents of the config ConfigMap, as a filename -> body map. Used
 both by the ConfigMap itself and by the pod-template checksum annotation.
 */}}
-{{- define "openvox-ca.configMapData" -}}
+{{- define "vx-cadno.configMapData" -}}
 config.yaml: |
-{{ include "openvox-ca.config" . | indent 2 }}
+{{ include "vx-cadno.config" . | indent 2 }}
 {{- if .Values.puppetServers }}
 puppet-server: |
 {{- range .Values.puppetServers }}
@@ -191,7 +191,7 @@ autosign.conf: |
 {{- end }}
 {{- range $name, $body := .Values.extraConfigFiles }}
 {{- /* Quoted so a key can never contribute YAML structure, whatever the guard in
-       openvox-ca.validate lets through. Left-trimmed only: trimming both sides
+       vx-cadno.validate lets through. Left-trimmed only: trimming both sides
        eats the newline before the key, and trimming neither emits a blank line
        into the rendered ConfigMap once per entry. */}}
 {{ $name | quote }}: |
@@ -209,7 +209,7 @@ openbao auth_method supplied through `config.kubernetes_export` /
 are present, regardless of the chart's own kubernetesExport.enabled.
 
 And when the configuration is not fully known the answer is "true", matching
-what openvox-ca.tlsConfigured does with the same uncertainty: an unnecessary
+what vx-cadno.tlsConfigured does with the same uncertainty: an unnecessary
 projected token costs nothing, whereas a missing one makes the export or the
 key provider fail while readiness still reports healthy.
 
@@ -223,7 +223,7 @@ VX_CADNO_OPENBAO_AUTH_METHOD through a ConfigMap or Secret named in `envFrom`
 
 It can read `env`, `extraEnv` and `extraArgs`, though, and each of those carries
 the same setting — so all three are scanned here, the way
-openvox-ca.tlsSources scans them for VX_CADNO_TLS_CERT/KEY. Without
+vx-cadno.tlsSources scans them for VX_CADNO_TLS_CERT/KEY. Without
 that, `config.ca_key_provider: openbao` plus any of
 `env.VX_CADNO_OPENBAO_AUTH_METHOD: kubernetes`, the same variable in
 `extraEnv`, or `extraArgs: [--openbao-auth-method=kubernetes]` would leave the
@@ -235,11 +235,11 @@ what the config file said (cmd/vx-cadno/config.go only assigns when the
 variable is non-empty), and a value the chart cannot read counts as needing the
 token, because that is the fail-open direction.
 */}}
-{{- define "openvox-ca.needsAPIAccess" -}}
-{{- if ne (include "openvox-ca.configFullyKnown" .) "true" -}}
+{{- define "vx-cadno.needsAPIAccess" -}}
+{{- if ne (include "vx-cadno.configFullyKnown" .) "true" -}}
 true
 {{- else -}}
-{{- $config := include "openvox-ca.config" . | fromYaml -}}
+{{- $config := include "vx-cadno.config" . | fromYaml -}}
 {{- $authMethod := dig "openbao" "auth_method" "" $config -}}
 {{- range $name, $value := .Values.env -}}
 {{- if and (eq $name "VX_CADNO_OPENBAO_AUTH_METHOD") $value }}{{ $authMethod = $value }}{{ end -}}
@@ -269,9 +269,9 @@ true
 {{- if hasPrefix "--openbao-auth-method=" $arg }}{{ $authMethod = trimPrefix "--openbao-auth-method=" $arg }}{{ end -}}
 {{- if eq $arg "--openbao-auth-method" }}{{ $authMethod = "kubernetes" }}{{ end -}}
 {{- end -}}
-{{- if eq (include "openvox-ca.exportConfigured" .) "true" -}}
+{{- if eq (include "vx-cadno.exportConfigured" .) "true" -}}
 true
-{{- else if eq (include "openvox-ca.managedCertsNeedAPI" .) "true" -}}
+{{- else if eq (include "vx-cadno.managedCertsNeedAPI" .) "true" -}}
 true
 {{- else if eq ($authMethod | toString) "kubernetes" -}}
 true
@@ -296,8 +296,8 @@ deliberate for the token and the Role, which fail open, but it means a
 config-derived export reason in the NOTE may name inert values —
 exportTargetNames takes the stricter view and reports "unknown" there.
 */}}
-{{- define "openvox-ca.exportConfigured" -}}
-{{- $config := include "openvox-ca.config" . | fromYaml -}}
+{{- define "vx-cadno.exportConfigured" -}}
+{{- $config := include "vx-cadno.config" . | fromYaml -}}
 {{- if or .Values.kubernetesExport.enabled (dig "kubernetes_export" "targets" list $config) -}}
 true
 {{- else -}}
@@ -318,8 +318,8 @@ privilege escalation; fixing the refusal while leaving the NOTES warning behind
 then hid the residual over-grant on the same route. Both were the same mistake:
 one side of a coupling moved.
 */}}
-{{- define "openvox-ca.exportRBACRendered" -}}
-{{- if and (eq (include "openvox-ca.exportConfigured" .) "true") .Values.kubernetesExport.rbac.create -}}
+{{- define "vx-cadno.exportRBACRendered" -}}
+{{- if and (eq (include "vx-cadno.exportConfigured" .) "true") .Values.kubernetesExport.rbac.create -}}
 true
 {{- else -}}
 false
@@ -355,12 +355,12 @@ answer is "unknown", and unlike the export there is no chart-level flag that
 could tell us the feature is on at all — so the callers render nothing rather
 than granting something in full. See the NOTES warning, which says so.
 */}}
-{{- define "openvox-ca.managedCertSecrets" -}}
-{{- if ne (include "openvox-ca.configFileKnown" .) "true" -}}
+{{- define "vx-cadno.managedCertSecrets" -}}
+{{- if ne (include "vx-cadno.configFileKnown" .) "true" -}}
 unknown
 {{- else -}}
-{{- $namespace := include "openvox-ca.namespace" . -}}
-{{- $config := include "openvox-ca.config" . | fromYaml -}}
+{{- $namespace := include "vx-cadno.namespace" . -}}
+{{- $config := include "vx-cadno.config" . | fromYaml -}}
 {{- $secrets := list -}}
 {{- range (dig "managed_certs" list $config) -}}
 {{- $secret := dig "store" "secret" dict . -}}
@@ -377,8 +377,8 @@ unknown
   fatal for that certificate rather than retried.
 */}}
 {{- $serving := dict -}}
-{{- if eq (include "openvox-ca.servingCertConfigured" .) "true" -}}
-{{- $serving = include "openvox-ca.servingCertSecret" . | fromJson -}}
+{{- if eq (include "vx-cadno.servingCertConfigured" .) "true" -}}
+{{- $serving = include "vx-cadno.servingCertSecret" . | fromJson -}}
 {{- end -}}
 {{- with (dig "name" "" $serving) -}}
 {{- $secrets = append $secrets (dict "namespace" (default $namespace (dig "namespace" "" $serving)) "name" .) -}}
@@ -408,8 +408,8 @@ fail-closed answer from an empty list, which is the wrong direction for a
 question about granting access. Deleting the arm would move that hazard to
 whoever writes the next caller.
 */}}
-{{- define "openvox-ca.managedCertsNeedAPI" -}}
-{{- $raw := include "openvox-ca.managedCertSecrets" . -}}
+{{- define "vx-cadno.managedCertsNeedAPI" -}}
+{{- $raw := include "vx-cadno.managedCertSecrets" . -}}
 {{- if or (eq $raw "unknown") (fromJsonArray $raw) -}}
 true
 {{- else -}}
@@ -426,8 +426,8 @@ default-ServiceAccount refusal guards it, and the NOTES warning discloses what
 it could not narrow. One of those moving without the others is the mistake the
 export's own history records twice.
 */}}
-{{- define "openvox-ca.managedCertRBACRendered" -}}
-{{- $raw := include "openvox-ca.managedCertSecrets" . -}}
+{{- define "vx-cadno.managedCertRBACRendered" -}}
+{{- $raw := include "vx-cadno.managedCertSecrets" . -}}
 {{- if and .Values.managedCerts.rbac.create (ne $raw "unknown") (fromJsonArray $raw) -}}
 true
 {{- else -}}
@@ -445,8 +445,8 @@ in a form the chart can always resolve, whereas a managed certificate names its
 own -- so asking an operator to repeat them would be a second place for the
 same fact to be wrong.
 */}}
-{{- define "openvox-ca.managedCertNamespaces" -}}
-{{- $raw := include "openvox-ca.managedCertSecrets" . -}}
+{{- define "vx-cadno.managedCertNamespaces" -}}
+{{- $raw := include "vx-cadno.managedCertSecrets" . -}}
 {{- $namespaces := list -}}
 {{- if ne $raw "unknown" -}}
 {{- range (fromJsonArray $raw) -}}
@@ -504,9 +504,9 @@ at all. This stays the tighter grant.
 Call with (dict "root" $ "namespace" <ns>), matching the chart's other
 dict-taking helpers.
 */}}
-{{- define "openvox-ca.managedCertRules" -}}
+{{- define "vx-cadno.managedCertRules" -}}
 {{- $names := list -}}
-{{- range (fromJsonArray (include "openvox-ca.managedCertSecrets" .root)) -}}
+{{- range (fromJsonArray (include "vx-cadno.managedCertSecrets" .root)) -}}
 {{- if eq .namespace $.namespace -}}
 {{- $names = append $names .name -}}
 {{- end -}}
@@ -547,7 +547,7 @@ instead of re-deriving it: an earlier copy tested only
 .Values.kubernetesExport.enabled, so an export configured through
 config.kubernetes_export got no reason at all even though that is precisely
 what had made needsAPIAccess true. Both now go through
-openvox-ca.exportConfigured.
+vx-cadno.exportConfigured.
 
 Export is reported whenever it is configured, including when the wider
 configuration is unknown — kubernetesExport.enabled and config are readable
@@ -556,13 +556,13 @@ does have would be a step backwards. Empty means only that no reason is
 visible, which is the honest answer when the token is being mounted because the
 chart cannot see far enough to rule anything out.
 */}}
-{{- define "openvox-ca.apiAccessReason" -}}
-{{- if eq (include "openvox-ca.exportConfigured" .) "true" -}}
+{{- define "vx-cadno.apiAccessReason" -}}
+{{- if eq (include "vx-cadno.exportConfigured" .) "true" -}}
 Kubernetes export
-{{- else if and (eq (include "openvox-ca.configFileKnown" .) "true") (eq (include "openvox-ca.managedCertsNeedAPI" .) "true") -}}
+{{- else if and (eq (include "vx-cadno.configFileKnown" .) "true") (eq (include "vx-cadno.managedCertsNeedAPI" .) "true") -}}
 managed or serving certificates stored in Secrets
-{{- else if eq (include "openvox-ca.configFullyKnown" .) "true" -}}
-{{- if eq (include "openvox-ca.needsAPIAccess" .) "true" -}}
+{{- else if eq (include "vx-cadno.configFullyKnown" .) "true" -}}
+{{- if eq (include "vx-cadno.needsAPIAccess" .) "true" -}}
 OpenBao Kubernetes auth
 {{- end -}}
 {{- end -}}
@@ -572,11 +572,11 @@ OpenBao Kubernetes auth
 automountServiceAccountToken: honour an explicit value, otherwise mount the
 token only when something actually needs it.
 */}}
-{{- define "openvox-ca.automountServiceAccountToken" -}}
+{{- define "vx-cadno.automountServiceAccountToken" -}}
 {{- if kindIs "bool" .Values.automountServiceAccountToken -}}
 {{- .Values.automountServiceAccountToken -}}
 {{- else -}}
-{{- include "openvox-ca.needsAPIAccess" . -}}
+{{- include "vx-cadno.needsAPIAccess" . -}}
 {{- end -}}
 {{- end -}}
 
@@ -589,11 +589,11 @@ in ingress.yaml, httproute.yaml and tlsroute.yaml.
 
 Call with (dict "backendPort" <value> "root" $).
 */}}
-{{- define "openvox-ca.routeBackendName" -}}
+{{- define "vx-cadno.routeBackendName" -}}
 {{- if eq .backendPort "metrics" -}}metrics{{- else -}}https{{- end -}}
 {{- end -}}
 
-{{- define "openvox-ca.routeBackendPort" -}}
+{{- define "vx-cadno.routeBackendPort" -}}
 {{- if eq .backendPort "metrics" -}}
 {{- .root.Values.metrics.port -}}
 {{- else -}}
@@ -616,8 +616,8 @@ configFullyKnown widened the export patch grant from the configured target names
 to every Secret in scope whenever envFrom was used, which is a privilege
 escalation dressed as a fail-open.
 */}}
-{{- define "openvox-ca.configFileKnown" -}}
-{{- if and (eq (include "openvox-ca.ownConfigFlag" .) "true") (not .Values.existingConfigMap) -}}
+{{- define "vx-cadno.configFileKnown" -}}
+{{- if and (eq (include "vx-cadno.ownConfigFlag" .) "true") (not .Values.existingConfigMap) -}}
 true
 {{- else -}}
 false
@@ -634,7 +634,7 @@ somebody else's file at the same path. The VX_CADNO_CONFIG the chart sets in
 the container asks only this question: it names the file the server reads, so
 it is set exactly where that file is configFilePath, whoever wrote it.
 */}}
-{{- define "openvox-ca.ownConfigFlag" -}}
+{{- define "vx-cadno.ownConfigFlag" -}}
 {{- $configOverridden := false -}}
 {{- range .Values.extraArgs -}}
 {{- $arg := . | toString -}}
@@ -672,8 +672,8 @@ a file the chart never saw — while the ConfigMap it did render goes unread.
 Both spellings are caught: --config=/path, and the bare --config whose value
 sits in the following element.
 */}}
-{{- define "openvox-ca.configFullyKnown" -}}
-{{- if and (eq (include "openvox-ca.configFileKnown" .) "true") (not .Values.envFrom) -}}
+{{- define "vx-cadno.configFullyKnown" -}}
+{{- if and (eq (include "vx-cadno.configFileKnown" .) "true") (not .Values.envFrom) -}}
 true
 {{- else -}}
 false
@@ -695,7 +695,7 @@ refusals key on the kind, and an unrecognised name matches none.
 A value the server does not recognise comes back trimmed and lowercased, so it
 matches no kind; the server refuses it at startup with a message of its own.
 */}}
-{{- define "openvox-ca.backendKind" -}}
+{{- define "vx-cadno.backendKind" -}}
 {{- $name := . | toString | trim | lower -}}
 {{- $kinds := dict -}}
 {{- $_ := set $kinds "filesystem" (list "" "filesystem" "file" "fs" "disk" "local") -}}
@@ -745,9 +745,9 @@ element of extraArgs. Callers that refuse an install must treat
 nothing as "cannot judge" and not refuse, since a guard that fires on a
 configuration it cannot read is worse than none.
 */}}
-{{- define "openvox-ca.storageBackend" -}}
-{{- if eq (include "openvox-ca.configFullyKnown" .) "true" -}}
-{{- $config := include "openvox-ca.config" . | fromYaml -}}
+{{- define "vx-cadno.storageBackend" -}}
+{{- if eq (include "vx-cadno.configFullyKnown" .) "true" -}}
+{{- $config := include "vx-cadno.config" . | fromYaml -}}
 {{- $name := dig "storage_backend" "" $config | toString -}}
 {{- $envValue := "" -}}
 {{- $known := true -}}
@@ -766,7 +766,7 @@ configuration it cannot read is worse than none.
 {{- if eq $arg "--storage-backend" }}{{ $known = false }}{{ end -}}
 {{- end -}}
 {{- if $known -}}
-{{ include "openvox-ca.backendKind" $name }}
+{{ include "vx-cadno.backendKind" $name }}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -790,8 +790,8 @@ Testing `hasKey` alone got the second case wrong, and `dig` on the nil value
 aborted the render with an interface-conversion error rather than any message an
 operator could act on.
 */}}
-{{- define "openvox-ca.servingCertConfigured" -}}
-{{- $config := include "openvox-ca.config" . | fromYaml -}}
+{{- define "vx-cadno.servingCertConfigured" -}}
+{{- $config := include "vx-cadno.config" . | fromYaml -}}
 {{- if and (hasKey $config "serving_cert") (kindIs "map" (index $config "serving_cert")) -}}
 true
 {{- else -}}
@@ -812,10 +812,10 @@ exactly that hazard one level up and guarded only the top-level key; this is the
 same guard for the level below, so every serving_cert dig goes through one place
 that cannot abort.
 */}}
-{{- define "openvox-ca.servingCertStore" -}}
-{{- $config := include "openvox-ca.config" . | fromYaml -}}
+{{- define "vx-cadno.servingCertStore" -}}
+{{- $config := include "vx-cadno.config" . | fromYaml -}}
 {{- $store := dict -}}
-{{- if eq (include "openvox-ca.servingCertConfigured" .) "true" -}}
+{{- if eq (include "vx-cadno.servingCertConfigured" .) "true" -}}
 {{- $block := index $config "serving_cert" -}}
 {{- if and (hasKey $block "store") (kindIs "map" (index $block "store")) -}}
 {{- $store = index $block "store" -}}
@@ -850,8 +850,8 @@ an accident of how the value is passed, not a guarantee anyone should rely on.
 Assert this helper's behaviour by reverting BOTH callers to a direct
 `dig "secret" ...` on servingCertStore, which is the shape that panicked.
 */}}
-{{- define "openvox-ca.servingCertSecret" -}}
-{{- $store := include "openvox-ca.servingCertStore" . | fromJson -}}
+{{- define "vx-cadno.servingCertSecret" -}}
+{{- $store := include "vx-cadno.servingCertStore" . | fromJson -}}
 {{- $secret := dict -}}
 {{- if and (hasKey $store "secret") (kindIs "map" (index $store "secret")) -}}
 {{- $secret = index $store "secret" -}}
@@ -862,15 +862,15 @@ Assert this helper's behaviour by reverting BOTH callers to a direct
 {{/*
 Whether config.serving_cert keeps its certificate in a Kubernetes Secret.
 
-Distinct from openvox-ca.managedCertSecrets, which answers for both blocks at
+Distinct from vx-cadno.managedCertSecrets, which answers for both blocks at
 once. Anything whose consequence is specific to the serving certificate has to
 ask this instead: a NOTE saying the CA will not start is true of a serving
 Secret and false of a component one, and the combined list cannot tell them
 apart.
 */}}
-{{- define "openvox-ca.servingCertUsesSecret" -}}
-{{- if eq (include "openvox-ca.servingCertConfigured" .) "true" -}}
-{{- $secret := include "openvox-ca.servingCertSecret" . | fromJson -}}
+{{- define "vx-cadno.servingCertUsesSecret" -}}
+{{- if eq (include "vx-cadno.servingCertConfigured" .) "true" -}}
+{{- $secret := include "vx-cadno.servingCertSecret" . | fromJson -}}
 {{- if dig "name" "" $secret -}}
 true
 {{- else -}}
@@ -911,8 +911,8 @@ half, because either one alongside serving_cert is the contradiction it
 refuses. Collapsing them onto one non-emptiness test reintroduces the first
 bug; that was tried and `tls_cert` alone stopped being refused at install.
 */}}
-{{- define "openvox-ca.tlsSources" -}}
-{{- $config := include "openvox-ca.config" . | fromYaml -}}
+{{- define "vx-cadno.tlsSources" -}}
+{{- $config := include "vx-cadno.config" . | fromYaml -}}
 {{- $cert := "" -}}
 {{- $key := "" -}}
 {{- if dig "tls_cert" "" $config }}{{ $cert = "config.tls_cert" }}{{ end -}}
@@ -957,7 +957,7 @@ bug; that was tried and `tls_cert` alone stopped being refused at install.
 Whether the server will serve HTTPS.
 
 It does so when a certificate and a key are BOTH configured — on any layer —
-or when the CA issues its own. Which layers supply them is openvox-ca.tlsSources'
+or when the CA issues its own. Which layers supply them is vx-cadno.tlsSources'
 question, not this one's; this helper only insists on both halves, because the
 server refuses tls_cert without tls_key and a chart calling one half
 "configured" would set HTTPS probes against a listener that never binds.
@@ -968,8 +968,8 @@ When the configuration is not fully known this answers "true": HTTPS is the
 normal case, and it is the answer that neither blocks a correct install nor
 makes the probes fail on one.
 */}}
-{{- define "openvox-ca.tlsConfigured" -}}
-{{- if ne (include "openvox-ca.configFullyKnown" .) "true" -}}
+{{- define "vx-cadno.tlsConfigured" -}}
+{{- if ne (include "vx-cadno.configFullyKnown" .) "true" -}}
 true
 {{- else -}}
 {{/*
@@ -980,10 +980,10 @@ true
   error rather than as an absence; a chart that read it as "off" would refuse
   the install for having no certificate and hide the real message.
 */}}
-{{- if eq (include "openvox-ca.servingCertConfigured" .) "true" -}}
+{{- if eq (include "vx-cadno.servingCertConfigured" .) "true" -}}
 true
 {{- else -}}
-{{- $src := include "openvox-ca.tlsSources" . | fromJson -}}
+{{- $src := include "vx-cadno.tlsSources" . | fromJson -}}
 {{- $cert := dig "cert" "" $src -}}
 {{- $key := dig "key" "" $src -}}
 {{- if and $cert $key -}}
@@ -999,21 +999,33 @@ false
 Scheme for the HTTP probes. The kubelet has to speak whatever the server
 speaks, and without TLS the server serves cleartext.
 */}}
-{{- define "openvox-ca.probeScheme" -}}
-{{- if eq (include "openvox-ca.tlsConfigured" .) "true" -}}HTTPS{{- else -}}HTTP{{- end -}}
+{{- define "vx-cadno.probeScheme" -}}
+{{- if eq (include "vx-cadno.tlsConfigured" .) "true" -}}HTTPS{{- else -}}HTTP{{- end -}}
 {{- end -}}
 
 {{/*
 One probe, with the scheme filled in when the operator has not chosen one. The
 "enabled" key is a chart concept and never belongs in the emitted spec.
 */}}
-{{- define "openvox-ca.probe" -}}
+{{- define "vx-cadno.probe" -}}
 {{- $probe := omit .probe "enabled" -}}
 {{- if and $probe.httpGet (not $probe.httpGet.scheme) -}}
-{{- $httpGet := merge (dict "scheme" (include "openvox-ca.probeScheme" .root)) (deepCopy $probe.httpGet) -}}
+{{- $httpGet := merge (dict "scheme" (include "vx-cadno.probeScheme" .root)) (deepCopy $probe.httpGet) -}}
 {{- $probe = merge (dict "httpGet" $httpGet) (omit $probe "httpGet") -}}
 {{- end -}}
 {{- toYaml $probe -}}
+{{- end -}}
+
+{{/*
+The Deployment called .name in the release's namespace, as JSON, or {} when
+there is none, for the beta1 release check in vx-cadno.validate. It looks up one
+name rather than listing the namespace, so it needs only the get that Helm's own
+upgrade already uses, and no list. A template of its own so that chart:test can
+replace it with a fixture: `helm template` cannot reach a cluster, and lookup
+returns nothing there.
+*/}}
+{{- define "vx-cadno.clusterDeployment" -}}
+{{- toJson (lookup "apps/v1" "Deployment" (include "vx-cadno.namespace" .root) .name | default dict) -}}
 {{- end -}}
 
 {{/*
@@ -1021,8 +1033,111 @@ Preconditions, checked once from the Deployment so that every one of them
 fails at `helm install` time with an explanation, rather than at runtime with a
 CrashLoopBackOff or a Service that silently routes nowhere.
 */}}
-{{- define "openvox-ca.validate" -}}
-{{- $config := include "openvox-ca.config" . | fromYaml -}}
+{{- define "vx-cadno.validate" -}}
+{{- $config := include "vx-cadno.config" . | fromYaml -}}
+
+{{/*
+  This chart was called openvox-ca until v1.0.0-beta2 (#738), and the chart
+  name is part of every object name and of the Deployment's selector. So
+  upgrading a release the old chart installed, with nothing overridden, gives
+  it a new Deployment, Service and PersistentVolumeClaim under new names. Helm
+  removes the old ones, except the claim while persistence.retain keeps it,
+  and the new Deployment starts vx-cadno on a new, empty volume, where on the
+  filesystem backend it bootstraps a CA certificate and key of its own. A
+  fullnameOverride keeps the names but not the selector, which is immutable,
+  so that upgrade fails instead. nameOverride: openvox-ca keeps both.
+
+  The old chart named the Deployment as fullname does now, with openvox-ca as
+  the chart name, so this looks up the name a release without nameOverride
+  had, and refuses any nameOverride but openvox-ca while it finds one: another
+  would move that release to new names just the same. A release that had a
+  nameOverride of its own had another name and is not found, so keeping its
+  nameOverride upgrades it as before.
+
+  The chart can only see this where Helm can read the cluster: `helm template`
+  and tools that render with it see no Deployment, and the check passes. Two
+  more moves it cannot see, and the upgrade guide names instead: a release
+  with a nameOverride of its own upgraded with openvox-ca, which a render
+  cannot tell from a release installed with openvox-ca under the new chart,
+  since lookup returns nothing in a client-side dry run or helm diff either;
+  and a release uninstalled and installed again, whose Deployment is gone and
+  whose kept claim the new name does not reach.
+*/}}
+{{- if ne (toString .Values.nameOverride) "openvox-ca" -}}
+{{- $beta1 := .Values.fullnameOverride | default (ternary .Release.Name (printf "%s-openvox-ca" .Release.Name) (contains "openvox-ca" .Release.Name)) | trunc 63 | trimSuffix "-" -}}
+{{- $found := include "vx-cadno.clusterDeployment" (dict "root" . "name" $beta1) | fromJson -}}
+{{- $labels := dig "metadata" "labels" dict $found -}}
+{{- if and (eq (toString (get $labels "app.kubernetes.io/instance")) .Release.Name) (eq (toString (get $labels "app.kubernetes.io/name")) "openvox-ca") -}}
+{{- $under := ternary (printf "nameOverride: %s" (toString .Values.nameOverride)) "the new chart name" (ne (toString .Values.nameOverride) "") -}}
+{{- $outcome := "the release would get a new Deployment, Service and PersistentVolumeClaim, and vx-cadno would start on the new, empty volume — on the filesystem backend, with a new CA certificate and key of its own" -}}
+{{- if .Values.ca.existingSecret -}}
+{{- $outcome = "the release would get a new Deployment, Service and PersistentVolumeClaim, and vx-cadno would start on the new, empty volume — on the filesystem backend, with the key from ca.existingSecret but an empty inventory and CRL, so every certificate revoked before, administrator credentials included, would authenticate again" -}}
+{{- end -}}
+{{- if .Values.fullnameOverride -}}
+{{- $outcome = "the object names would stay but the Deployment's selector would change, which Kubernetes refuses, so the upgrade would fail" -}}
+{{- end -}}
+{{- fail (printf "Deployment %q belongs to release %q as the openvox-ca chart installed it, and v1.0.0-beta2 renamed that chart to vx-cadno. Upgraded under %s, %s. Set nameOverride: openvox-ca to keep every object name and selector the release already has, and upgrade with --reset-then-reuse-values rather than --reuse-values, which keeps the old image repository. See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno" $beta1 .Release.Name $under $outcome) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+  The old chart mounted its configuration at /etc/openvox-ca, its volume at
+  /var/lib/openvox-ca and its Secrets under /run/secrets/openvox-ca-*, and
+  v1.0.0-beta2 moved every one of those defaults to the new name. The chart
+  derives what it writes from the mounts, so only a path an operator spelled
+  out stays behind: a sqlite DSN, a cadir, a file a setting names. In the new
+  pod that path is on the read-only root filesystem, or nowhere: a file there
+  is missing, and a store there is a new, empty one. So each path a value
+  names under one of those directories is refused unless a mount covers that
+  path: the chart's own mount kept at the old directory, or an
+  extraVolumeMounts entry at the path or above it. A mount below the old
+  directory covers what is under it and nothing else. A Secret's mountPath
+  counts only while its existingSecret is set, which is when the Deployment
+  mounts it.
+
+  A path is a run of path characters, so it ends at a quote, a space, a comma,
+  an `=` or a `:`, which finds it after --flag= and in file: URIs alike. It is
+  cleaned before it is compared, so doubled slashes and `.` and `..` segments
+  do not hide it, and a file://host/ authority is dropped first, as the sqlite
+  backend ignores it. A percent-encoded path is not decoded. The sources are
+  every value the chart writes into the vx-cadno container: config, env,
+  extraEnv, command, args, extraArgs, extraConfigFiles, lifecycle and the
+  three probes, whose exec commands run there too. With existingConfigMap,
+  config and extraConfigFiles reach no object at all, so they are not
+  scanned. A value that reaches the container some other way, from envFrom or
+  an existingConfigMap, say, the chart cannot see. initContainers and extraContainers are not scanned: they
+  have mounts of their own, which these defaults never set.
+*/}}
+{{- $mounts := list .Values.configMount .Values.persistence.mountPath -}}
+{{- range $secret := list .Values.tls .Values.ca .Values.caKeyPassphrase -}}
+{{- if $secret.existingSecret -}}{{- $mounts = append $mounts $secret.mountPath -}}{{- end -}}
+{{- end -}}
+{{- range .Values.extraVolumeMounts -}}{{- $mounts = append $mounts (toString .mountPath) -}}{{- end -}}
+{{- $sources := dict "config" (include "vx-cadno.config" .) "env" (toYaml (.Values.env | default dict)) "extraEnv" (toYaml (.Values.extraEnv | default list)) "command" (toYaml (.Values.command | default list)) "args" (toYaml (.Values.args | default list)) "extraArgs" (toYaml (.Values.extraArgs | default list)) "extraConfigFiles" (toYaml (.Values.extraConfigFiles | default dict)) "lifecycle" (toYaml (.Values.lifecycle | default dict)) "livenessProbe" (toYaml (.Values.livenessProbe | default dict)) "readinessProbe" (toYaml (.Values.readinessProbe | default dict)) "startupProbe" (toYaml (.Values.startupProbe | default dict)) -}}
+{{- if .Values.existingConfigMap -}}
+{{- $_ := unset $sources "config" -}}
+{{- $_ := unset $sources "extraConfigFiles" -}}
+{{- end -}}
+{{- $retired := dict "/etc/openvox-ca" "configMount" "/var/lib/openvox-ca" "persistence.mountPath" "/run/secrets/openvox-ca-tls" "tls.mountPath" "/run/secrets/openvox-ca-ca" "ca.mountPath" "/run/secrets/openvox-ca-passphrase" "caKeyPassphrase.mountPath" -}}
+{{- range $old := keys $retired | sortAlpha -}}
+{{- $keep := printf "%s: %s" (get $retired $old) $old -}}
+{{- range $source := keys $sources | sortAlpha -}}
+{{- $text := regexReplaceAll "file://[A-Za-z0-9.-]+/" (get $sources $source) "file:///" -}}
+{{- range $run := regexFindAll "[A-Za-z0-9._/-]+" $text -1 -}}
+{{- $path := clean $run -}}
+{{- if or (eq $path $old) (hasPrefix (printf "%s/" $old) $path) -}}
+{{- $covered := false -}}
+{{- range $mounts -}}
+{{- $m := clean (toString .) -}}
+{{- if or (eq $path $m) (hasPrefix (printf "%s/" $m) $path) -}}{{- $covered = true -}}{{- end -}}
+{{- end -}}
+{{- if not $covered -}}
+{{- fail (printf "%s names %s, under %s, which this chart no longer mounts: v1.0.0-beta2 moved the chart's mounts from /etc/openvox-ca, /var/lib/openvox-ca and /run/secrets/openvox-ca-* to the same paths under the vx-cadno name. Left as it is, the path points at the read-only root filesystem or at nothing: a file there is missing, and a store there is a new, empty one. Change it to the new directory, keep the old one with %s, or mount a volume at the path or above it with an extraVolumeMounts entry. See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno" $source $path $old $keep) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 
 {{/*
   Three settings decide one thing each in two places: the convenience value
@@ -1039,7 +1154,7 @@ CrashLoopBackOff or a Service that silently routes nowhere.
   the two disagree — the convenience values are what the chart writes into
   config in the first place, so they agree unless someone overrode one.
 */}}
-{{- if eq (include "openvox-ca.configFullyKnown" .) "true" -}}
+{{- if eq (include "vx-cadno.configFullyKnown" .) "true" -}}
 {{- $cfgPort := dig "port" (.Values.listen.port | int) $config | int -}}
 {{- if ne $cfgPort (.Values.listen.port | int) -}}
 {{- fail (printf "config.port is %d but listen.port is %d, and listen.port is what the container port, the Service and the probes use — so the server would listen where nothing reaches it and the pod would never become ready. Set listen.port to %d as well, or drop the config override." $cfgPort (.Values.listen.port | int) $cfgPort) -}}
@@ -1058,7 +1173,7 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- $mount := trimSuffix "/" .Values.persistence.mountPath -}}
 {{- $cfgCadir := dig "cadir" "" $config | toString | trimSuffix "/" -}}
 {{- if and $cfgCadir (ne $cfgCadir $mount) (not (hasPrefix (printf "%s/" $mount) $cfgCadir)) -}}
-{{- fail (printf "config.cadir is %q, which is outside the volume mounted at %q, and the root filesystem is read-only by default so openvox-ca could not write there. Point cadir inside the mount, or set persistence.mountPath to a parent of it." $cfgCadir $mount) -}}
+{{- fail (printf "config.cadir is %q, which is outside the volume mounted at %q, and the root filesystem is read-only by default so vx-cadno could not write there. Point cadir inside the mount, or set persistence.mountPath to a parent of it." $cfgCadir $mount) -}}
 {{- end -}}
 {{/*
   serving_cert makes the CA issue the certificate its own listener presents, and
@@ -1066,7 +1181,7 @@ CrashLoopBackOff or a Service that silently routes nowhere.
   they are two answers to which certificate the listener presents, and
   self-provisioning never writes to the paths those name.
 
-  The chart is what produces the refused combination: openvox-ca.config writes
+  The chart is what produces the refused combination: vx-cadno.config writes
   tls_cert and tls_key from tls.existingSecret, so `tls.existingSecret` plus
   `config.serving_cert` renders a config.yaml the server rejects. Without this
   the install succeeds, the pod CrashLoopBackOffs, and on an upgrade the rollout
@@ -1080,17 +1195,17 @@ CrashLoopBackOff or a Service that silently routes nowhere.
   wholesale, so the chart cannot see what is in it, which is the same reason
   configFullyKnown gates this whole helper.
 */ -}}
-{{- if eq (include "openvox-ca.servingCertConfigured" .) "true" -}}
+{{- if eq (include "vx-cadno.servingCertConfigured" .) "true" -}}
 {{/*
   Either half is the contradiction, unlike tlsConfigured which needs both: one
   of the pair alongside serving_cert is already two answers to which
   certificate the listener presents, and the server refuses it.
 */}}
-{{- $src := include "openvox-ca.tlsSources" . | fromJson -}}
+{{- $src := include "vx-cadno.tlsSources" . | fromJson -}}
 {{- $conflict := dig "cert" "" $src -}}
 {{- if not $conflict }}{{ $conflict = dig "key" "" $src }}{{ end -}}
 {{- if $conflict -}}
-{{- fail (printf "config.serving_cert makes openvox-ca issue and renew the certificate its own listener presents, but %s also supplies one — and openvox-ca refuses to start with both, because they are two answers to which certificate the listener presents. Self-provisioning never writes to the paths tls_cert/tls_key name, so it cannot take them over. Remove %s to let openvox-ca issue its own, or drop config.serving_cert to keep supplying one." $conflict $conflict) -}}
+{{- fail (printf "config.serving_cert makes vx-cadno issue and renew the certificate its own listener presents, but %s also supplies one — and vx-cadno refuses to start with both, because they are two answers to which certificate the listener presents. Self-provisioning never writes to the paths tls_cert/tls_key name, so it cannot take them over. Remove %s to let vx-cadno issue its own, or drop config.serving_cert to keep supplying one." $conflict $conflict) -}}
 {{- end -}}
 {{/*
   A serving_cert file store has to satisfy two constraints at once, and under
@@ -1105,7 +1220,7 @@ CrashLoopBackOff or a Service that silently routes nowhere.
   CA key.
 
   The collision is that this chart sets cadir TO the mount (see
-  openvox-ca.config above), so out of the box there is no path that satisfies
+  vx-cadno.config above), so out of the box there is no path that satisfies
   both: outside the mount is unwritable, inside it is inside the cadir. Making
   a file store work therefore means narrowing cadir to a subdirectory first.
   Refusing here with that remedy is the whole point -- an operator who is told
@@ -1115,16 +1230,16 @@ CrashLoopBackOff or a Service that silently routes nowhere.
   Unlike a managed_certs file store, whose write failure is logged and retried,
   this one is fatal.
 */ -}}
-{{- $files := dig "files" dict (include "openvox-ca.servingCertStore" . | fromJson) -}}
+{{- $files := dig "files" dict (include "vx-cadno.servingCertStore" . | fromJson) -}}
 {{- $cadir := dig "cadir" "" $config | toString | trimSuffix "/" -}}
 {{- range $field := list "cert" "key" "ca" -}}
 {{- $path := dig $field "" $files | toString | trimSuffix "/" -}}
 {{- if $path -}}
 {{- if and (ne $path $mount) (not (hasPrefix (printf "%s/" $mount) $path)) -}}
-{{- fail (printf "config.serving_cert.store.files.%s is %q, which is outside the volume mounted at %q, and the root filesystem is read-only by default so openvox-ca could not write there — unless you mounted that path yourself through extraVolumes, which this check cannot see. Unlike a managed certificate, an unwritable serving store is fatal: openvox-ca refuses to start rather than retrying. Use a Secret store, which is the better fit in Kubernetes and needs no volume — or put the pair at the mount root and set config.cadir to a subdirectory of it, since openvox-ca also refuses a store inside its cadir and will not create a directory of its own." $field $path $mount) -}}
+{{- fail (printf "config.serving_cert.store.files.%s is %q, which is outside the volume mounted at %q, and the root filesystem is read-only by default so vx-cadno could not write there — unless you mounted that path yourself through extraVolumes, which this check cannot see. Unlike a managed certificate, an unwritable serving store is fatal: vx-cadno refuses to start rather than retrying. Use a Secret store, which is the better fit in Kubernetes and needs no volume — or put the pair at the mount root and set config.cadir to a subdirectory of it, since vx-cadno also refuses a store inside its cadir and will not create a directory of its own." $field $path $mount) -}}
 {{- end -}}
 {{- if and $cadir (or (eq $path $cadir) (hasPrefix (printf "%s/" $cadir) $path)) -}}
-{{- fail (printf "config.serving_cert.store.files.%s is %q, which is inside the cadir (%q) — and openvox-ca refuses any file store there, because a store overwrites its paths on every issuance and those are openvox-ca's own files. By default this chart sets cadir to persistence.mountPath (%q), which is also the only writable path in the pod, so a file store needs config.cadir narrowed (for example %q/ca) and the pair kept at the mount root (%q/tls.crt, %q/tls.key) — the root rather than a subdirectory, because openvox-ca will not create one and an unwritable serving store stops it starting. A Secret store avoids all of this and is the better fit in Kubernetes." $field $path $cadir $mount $mount $mount $mount) -}}
+{{- fail (printf "config.serving_cert.store.files.%s is %q, which is inside the cadir (%q) — and vx-cadno refuses any file store there, because a store overwrites its paths on every issuance and those are vx-cadno's own files. By default this chart sets cadir to persistence.mountPath (%q), which is also the only writable path in the pod, so a file store needs config.cadir narrowed (for example %q/ca) and the pair kept at the mount root (%q/tls.crt, %q/tls.key) — the root rather than a subdirectory, because vx-cadno will not create one and an unwritable serving store stops it starting. A Secret store avoids all of this and is the better fit in Kubernetes." $field $path $cadir $mount $mount $mount $mount) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -1168,11 +1283,11 @@ CrashLoopBackOff or a Service that silently routes nowhere.
   "[::]" — the chart's documented dual-stack spelling — is not loopback and
   correctly does not qualify.
 */}}
-{{- if eq (include "openvox-ca.configFullyKnown" .) "true" -}}
+{{- if eq (include "vx-cadno.configFullyKnown" .) "true" -}}
 {{- $host := dig "host" "" $config | toString -}}
 {{- $loopback := or (hasPrefix "127." $host) (eq $host "localhost") -}}
-{{- if and (ne (include "openvox-ca.tlsConfigured" .) "true") (not (dig "no_tls_required" false $config)) (not $loopback) -}}
-{{- fail (printf "openvox-ca will refuse to start: no server TLS certificate is configured and the listen address (%s) is not loopback, which it rejects as vulnerable to certificate injection.\n\nSet one of:\n  tls.existingSecret       a kubernetes.io/tls Secret holding the server certificate (recommended; Puppet agents require HTTPS)\n  config.tls_cert/tls_key  paths to a certificate you mount yourself\n  config.serving_cert      let openvox-ca issue and renew its own, into a Secret or a file pair\n  env/extraEnv             VX_CADNO_TLS_CERT and VX_CADNO_TLS_KEY, to feed those paths in from a Secret\n  config.no_tls_required   true, only behind a trusted TLS proxy that re-originates TLS\n  listen.host              127.0.0.1 or localhost, for a sidecar-only deployment" $host) -}}
+{{- if and (ne (include "vx-cadno.tlsConfigured" .) "true") (not (dig "no_tls_required" false $config)) (not $loopback) -}}
+{{- fail (printf "vx-cadno will refuse to start: no server TLS certificate is configured and the listen address (%s) is not loopback, which it rejects as vulnerable to certificate injection.\n\nSet one of:\n  tls.existingSecret       a kubernetes.io/tls Secret holding the server certificate (recommended; Puppet agents require HTTPS)\n  config.tls_cert/tls_key  paths to a certificate you mount yourself\n  config.serving_cert      let vx-cadno issue and renew its own, into a Secret or a file pair\n  env/extraEnv             VX_CADNO_TLS_CERT and VX_CADNO_TLS_KEY, to feed those paths in from a Secret\n  config.no_tls_required   true, only behind a trusted TLS proxy that re-originates TLS\n  listen.host              127.0.0.1 or localhost, for a sidecar-only deployment" $host) -}}
 {{- end -}}
 {{- end -}}
 
@@ -1216,22 +1331,39 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- end -}}
 
 {{/*
+  The images moved from voxpupuli/openvox-ca to voxpupuli/vx-cadno in
+  v1.0.0-beta2, and nothing new is published under the old name. A release
+  upgraded with --reuse-values keeps the old repository, and with no tag set
+  the chart asks it for this chart's appVersion, which it will never have:
+  under the Recreate strategy the running pod is stopped and the new one never
+  pulls. A tag or digest of the operator's own is left alone, since an old
+  release pinned there still exists. Any registry counts, not only ghcr.io: a
+  mirror or pull-through cache serves only what was published upstream. So
+  does any spelling of the repository that ends in voxpupuli/openvox-ca, with
+  a cache's project prefix in front, or the registry written into it.
+*/}}
+{{- if and (regexMatch "(^|/)voxpupuli/openvox-ca$" (toString .Values.image.repository)) (not .Values.image.tag) (not .Values.image.digest) -}}
+{{- fail (printf "image.repository is %s, the old voxpupuli/openvox-ca image, where nothing is published after v1.0.0-beta1, and with no image.tag the chart would pull this chart's version from it, which does not exist. Set image.repository: voxpupuli/vx-cadno, keeping any mirror prefix in front of it. helm upgrade --reuse-values keeps the repository a release was installed with; use --reset-then-reuse-values instead. See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno" .Values.image.repository) -}}
+{{- end -}}
+
+{{/*
   Service links put a Docker-link variable into the pod for every Service in
   the namespace, named after the Service: one called vx-cadno yields
-  VX_CADNO_PORT=tcp://<clusterIP>:8140. openvox-ca reads VX_CADNO_PORT as
+  VX_CADNO_PORT=tcp://<clusterIP>:8140. vx-cadno reads VX_CADNO_PORT as
   its listen port and refuses a value that is not a number, so the pod would
   crash-loop on its own Service. So a release whose Service is named
-  vx-cadno (a fullnameOverride of vx-cadno, for one) is refused here, at
-  install, rather than at startup. A Service named openvox-ca sets
-  OPENVOX_CA_* links, which openvox-ca leaves alone: it skips service-link
-  variables when it refuses the old prefix. Another Service named vx-cadno in
+  vx-cadno (`helm install vx-cadno`, or a fullnameOverride of vx-cadno) is
+  refused here, at install, rather than at startup. A Service kept at
+  openvox-ca by nameOverride sets OPENVOX_CA_* links, which vx-cadno leaves
+  alone: it skips service-link variables when it refuses the old prefix.
+  Another Service named vx-cadno in
   the namespace would crash-loop the pod the same way, and the chart cannot
   see it, which is why enableServiceLinks defaults to false.
 */}}
 {{- if .Values.enableServiceLinks -}}
-{{- $linkPrefix := include "openvox-ca.fullname" . | upper | replace "-" "_" | replace "." "_" -}}
+{{- $linkPrefix := include "vx-cadno.fullname" . | upper | replace "-" "_" | replace "." "_" -}}
 {{- if eq $linkPrefix "VX_CADNO" -}}
-{{- fail (printf "enableServiceLinks is true and this release's Service is named %q, so Kubernetes would set VX_CADNO_PORT=tcp://<clusterIP>:<port> in the pod. openvox-ca reads VX_CADNO_PORT as its listen port and refuses to start on a value that is not a number. Leave enableServiceLinks false (the default), or give the release another name or a fullnameOverride." (include "openvox-ca.fullname" .)) -}}
+{{- fail (printf "enableServiceLinks is true and this release's Service is named %q, so Kubernetes would set VX_CADNO_PORT=tcp://<clusterIP>:<port> in the pod. vx-cadno reads VX_CADNO_PORT as its listen port and refuses to start on a value that is not a number. Leave enableServiceLinks false (the default), or give the release another name or a fullnameOverride." (include "vx-cadno.fullname" .)) -}}
 {{- end -}}
 {{- end -}}
 
@@ -1251,8 +1383,8 @@ CrashLoopBackOff or a Service that silently routes nowhere.
   Binding the export Role to the namespace's default ServiceAccount would
   hand create/patch on every Secret in the namespace to every pod in it.
 */}}
-{{- if eq (include "openvox-ca.exportRBACRendered" .) "true" -}}
-{{- if eq (include "openvox-ca.serviceAccountName" .) "default" -}}
+{{- if eq (include "vx-cadno.exportRBACRendered" .) "true" -}}
+{{- if eq (include "vx-cadno.serviceAccountName" .) "default" -}}
 {{- fail "kubernetesExport.rbac.create would bind the export Role to the namespace's default ServiceAccount, granting create/patch on Secrets to every pod in the namespace. Set serviceAccount.create: true, or serviceAccount.name to a dedicated account." -}}
 {{- end -}}
 {{- end -}}
@@ -1266,9 +1398,9 @@ CrashLoopBackOff or a Service that silently routes nowhere.
   Its own `if` rather than an `or` with the export's, so the message names the
   setting the operator actually set.
 */}}
-{{- if eq (include "openvox-ca.managedCertRBACRendered" .) "true" -}}
-{{- if eq (include "openvox-ca.serviceAccountName" .) "default" -}}
-{{- fail "managedCerts.rbac.create would bind the managed-certificate Role to the namespace's default ServiceAccount, granting get/create/patch on those Secrets to every pod in the namespace -- which means every pod could read the private keys openvox-ca issues. Set serviceAccount.create: true, or serviceAccount.name to a dedicated account." -}}
+{{- if eq (include "vx-cadno.managedCertRBACRendered" .) "true" -}}
+{{- if eq (include "vx-cadno.serviceAccountName" .) "default" -}}
+{{- fail "managedCerts.rbac.create would bind the managed-certificate Role to the namespace's default ServiceAccount, granting get/create/patch on those Secrets to every pod in the namespace -- which means every pod could read the private keys vx-cadno issues. Set serviceAccount.create: true, or serviceAccount.name to a dedicated account." -}}
 {{- end -}}
 {{- end -}}
 
@@ -1294,8 +1426,8 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 */}}
 {{- $allowClusterWide := .Values.kubernetesExport.rbac.allowClusterWideSecretCreate -}}
 {{- $allowClusterWide = and (kindIs "bool" $allowClusterWide) $allowClusterWide -}}
-{{- if and (eq (include "openvox-ca.exportRBACRendered" .) "true") (eq .Values.kubernetesExport.rbac.scope "ClusterRole") (not $allowClusterWide) -}}
-{{- fail "kubernetesExport.rbac.scope: ClusterRole would grant the openvox-ca ServiceAccount create on Secrets and ConfigMaps in every namespace. create cannot be narrowed to the export targets, and create on Secrets lets the holder mint a token for any ServiceAccount in the cluster, kube-system included. Set kubernetesExport.rbac.scope: Role and list each namespace you export into under kubernetesExport.rbac.namespaces, or set kubernetesExport.rbac.allowClusterWideSecretCreate: true to allow the cluster-wide grant." -}}
+{{- if and (eq (include "vx-cadno.exportRBACRendered" .) "true") (eq .Values.kubernetesExport.rbac.scope "ClusterRole") (not $allowClusterWide) -}}
+{{- fail "kubernetesExport.rbac.scope: ClusterRole would grant the vx-cadno ServiceAccount create on Secrets and ConfigMaps in every namespace. create cannot be narrowed to the export targets, and create on Secrets lets the holder mint a token for any ServiceAccount in the cluster, kube-system included. Set kubernetesExport.rbac.scope: Role and list each namespace you export into under kubernetesExport.rbac.namespaces, or set kubernetesExport.rbac.allowClusterWideSecretCreate: true to allow the cluster-wide grant." -}}
 {{- end -}}
 
 {{/*
@@ -1383,15 +1515,15 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 
   Under autoscaling the bound is maxReplicas, since the autoscaler may scale up
   to it at any time. Checked only when the chart can see the backend:
-  openvox-ca.storageBackend returns nothing when it cannot, and the NOTES
+  vx-cadno.storageBackend returns nothing when it cannot, and the NOTES
   warning covers those configurations.
 */}}
-{{- $kind := include "openvox-ca.storageBackend" . -}}
+{{- $kind := include "vx-cadno.storageBackend" . -}}
 {{- if has $kind (list "filesystem" "sqlite") -}}
 {{- if and .Values.autoscaling.enabled (gt (int .Values.autoscaling.maxReplicas) 1) -}}
-{{- fail (printf "autoscaling.maxReplicas is %d, but the %s storage backend supports exactly one running instance: a second replica crash-loops on the store lock, cannot attach a ReadWriteOnce volume, or on an emptyDir bootstraps a CA certificate and key of its own. Set autoscaling.enabled: false with replicaCount: 1, or move openvox-ca to postgres, mysql, etcd or redis — see https://github.com/voxpupuli/openvox-ca/blob/main/docs/storage-backends.md. The chart reads the backend from config.storage_backend, VX_CADNO_STORAGE_BACKEND in env or extraEnv, and --storage-backend in extraArgs, and an unset one is filesystem; if a command wrapper supplies it some other way, set config.storage_backend too." (int .Values.autoscaling.maxReplicas) $kind) -}}
+{{- fail (printf "autoscaling.maxReplicas is %d, but the %s storage backend supports exactly one running instance: a second replica crash-loops on the store lock, cannot attach a ReadWriteOnce volume, or on an emptyDir bootstraps a CA certificate and key of its own. Set autoscaling.enabled: false with replicaCount: 1, or move vx-cadno to postgres, mysql, etcd or redis — see https://github.com/voxpupuli/vx-cadno/blob/main/docs/storage-backends.md. The chart reads the backend from config.storage_backend, VX_CADNO_STORAGE_BACKEND in env or extraEnv, and --storage-backend in extraArgs, and an unset one is filesystem; if a command wrapper supplies it some other way, set config.storage_backend too." (int .Values.autoscaling.maxReplicas) $kind) -}}
 {{- else if and (not .Values.autoscaling.enabled) (gt (int .Values.replicaCount) 1) -}}
-{{- fail (printf "replicaCount is %d, but the %s storage backend supports exactly one running instance: a second replica crash-loops on the store lock, cannot attach a ReadWriteOnce volume, or on an emptyDir bootstraps a CA certificate and key of its own. Set replicaCount: 1, or move openvox-ca to postgres, mysql, etcd or redis — see https://github.com/voxpupuli/openvox-ca/blob/main/docs/storage-backends.md. The chart reads the backend from config.storage_backend, VX_CADNO_STORAGE_BACKEND in env or extraEnv, and --storage-backend in extraArgs, and an unset one is filesystem; if a command wrapper supplies it some other way, set config.storage_backend too." (int .Values.replicaCount) $kind) -}}
+{{- fail (printf "replicaCount is %d, but the %s storage backend supports exactly one running instance: a second replica crash-loops on the store lock, cannot attach a ReadWriteOnce volume, or on an emptyDir bootstraps a CA certificate and key of its own. Set replicaCount: 1, or move vx-cadno to postgres, mysql, etcd or redis — see https://github.com/voxpupuli/vx-cadno/blob/main/docs/storage-backends.md. The chart reads the backend from config.storage_backend, VX_CADNO_STORAGE_BACKEND in env or extraEnv, and --storage-backend in extraArgs, and an unset one is filesystem; if a command wrapper supplies it some other way, set config.storage_backend too." (int .Values.replicaCount) $kind) -}}
 {{- end -}}
 {{- end -}}
 
@@ -1413,7 +1545,7 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- if ne (dig "podSelector" "matchLabels" "k8s-app" "" $peer | toString) "kube-dns" }}{{ $onlyKubeDNS = false }}{{ end -}}
 {{- end -}}
 {{- if $onlyKubeDNS -}}
-{{- fail "dnsPolicy is Default, so the pod resolves names through the node's own resolvers, but networkPolicy.egress.dns.to names only the kube-dns pods, which such a pod never queries, so every lookup openvox-ca makes would be dropped. Replace them under networkPolicy.egress.dns.to with the node's resolvers (an ipBlock for each), set it to [] to allow DNS to any destination, or leave dnsPolicy at the cluster default." -}}
+{{- fail "dnsPolicy is Default, so the pod resolves names through the node's own resolvers, but networkPolicy.egress.dns.to names only the kube-dns pods, which such a pod never queries, so every lookup vx-cadno makes would be dropped. Replace them under networkPolicy.egress.dns.to with the node's resolvers (an ipBlock for each), set it to [] to allow DNS to any destination, or leave dnsPolicy at the cluster default." -}}
 {{- end -}}
 {{- end -}}
 
@@ -1451,7 +1583,7 @@ CrashLoopBackOff or a Service that silently routes nowhere.
   `config` is written verbatim into a ConfigMap, which anyone allowed to read
   ConfigMaps in the namespace can read, and which neither Secret RBAC nor
   Secret encryption at rest covers. So a credential set there is refused rather
-  than rendered. openvox-ca also reads each of these from a VX_CADNO_*
+  than rendered. vx-cadno also reads each of these from a VX_CADNO_*
   variable, and the environment outranks the config file, so extraEnv with
   valueFrom.secretKeyRef is the remedy.
 
@@ -1463,7 +1595,7 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 
   A new server setting that can hold a credential inline needs an entry here
   and a reject case in chart:test; AGENTS.md says so too.
-  sql_dsn counts only when it carries a password — see openvox-ca.dsnHasPassword
+  sql_dsn counts only when it carries a password — see vx-cadno.dsnHasPassword
   — because a DSN without one is not a secret, and SQLite's is a file path.
 
   Not checked with existingConfigMap, where `config` reaches no object at all.
@@ -1479,13 +1611,13 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- range $key, $remedy := $credentials -}}
 {{- $value := index $config $key -}}
 {{- if and (not (kindIs "invalid" $value)) (ne (toString $value) "") -}}
-{{- if or (ne $key "sql_dsn") (eq (include "openvox-ca.dsnHasPassword" (dict "dsn" (toString $value) "backend" (dig "storage_backend" "" $config | toString))) "true") -}}
+{{- if or (ne $key "sql_dsn") (eq (include "vx-cadno.dsnHasPassword" (dict "dsn" (toString $value) "backend" (dig "storage_backend" "" $config | toString))) "true") -}}
 {{- $found = append $found (printf "  config.%s: set %s instead" $key $remedy) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
 {{- if $found -}}
-{{- fail (printf "config holds a credential the chart would write in clear text into its ConfigMap, where anyone allowed to read ConfigMaps in the namespace can read it. Keep it in a Secret, drop it from config, and feed it in through extraEnv with valueFrom.secretKeyRef — environment variables outrank the config file:\n%s\nSee https://github.com/voxpupuli/openvox-ca/blob/main/docs/helm-chart.md#how-the-chart-is-configured for a worked example." (join "\n" $found)) -}}
+{{- fail (printf "config holds a credential the chart would write in clear text into its ConfigMap, where anyone allowed to read ConfigMaps in the namespace can read it. Keep it in a Secret, drop it from config, and feed it in through extraEnv with valueFrom.secretKeyRef — environment variables outrank the config file:\n%s\nSee https://github.com/voxpupuli/vx-cadno/blob/main/docs/helm-chart.md#how-the-chart-is-configured for a worked example." (join "\n" $found)) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -1531,9 +1663,9 @@ an empty value is not a secret.
 
 Returns "true", or nothing.
 */}}
-{{- define "openvox-ca.dsnHasPassword" -}}
+{{- define "vx-cadno.dsnHasPassword" -}}
 {{- $dsn := .dsn -}}
-{{- $backend := include "openvox-ca.backendKind" .backend -}}
+{{- $backend := include "vx-cadno.backendKind" .backend -}}
 {{- $userinfo := "" -}}
 {{- if not (and (eq $backend "sqlite") (hasPrefix "file:" $dsn)) -}}
 {{- $rest := $dsn -}}
@@ -1558,7 +1690,7 @@ everything". A marker rather than a JSON null because Helm's fromJson rejects
 anything that is not an object, so the caller has to test before decoding
 anyway.
 */}}
-{{- define "openvox-ca.exportTargetNames" -}}
+{{- define "vx-cadno.exportTargetNames" -}}
 {{- /*
   Keyed on configFileKnown, not existingConfigMap alone and not configFullyKnown.
   Testing existingConfigMap alone left `args` and a --config in extraArgs with a
@@ -1574,10 +1706,10 @@ anyway.
   The question here is narrower than configFullyKnown's: not "can the chart read
   the configuration" but "might the server be reading a different file".
 */ -}}
-{{- if ne (include "openvox-ca.configFileKnown" .) "true" -}}
+{{- if ne (include "vx-cadno.configFileKnown" .) "true" -}}
 unknown
 {{- else -}}
-{{- $config := include "openvox-ca.config" . | fromYaml -}}
+{{- $config := include "vx-cadno.config" . | fromYaml -}}
 {{- $names := list -}}
 {{- range (dig "kubernetes_export" "targets" list $config) -}}
 {{- with (dig "metadata" "name" "" .) -}}
@@ -1604,8 +1736,8 @@ Three outcomes, and the middle one is why an empty resourceNames list is never
 emitted: RBAC reads an absent list as every resource, so "no targets" has to
 mean no patch rule at all rather than an unrestricted one.
 */}}
-{{- define "openvox-ca.exportRules" -}}
-{{- $rawNames := include "openvox-ca.exportTargetNames" . -}}
+{{- define "vx-cadno.exportRules" -}}
+{{- $rawNames := include "vx-cadno.exportTargetNames" . -}}
 {{- $unknownTargets := eq $rawNames "unknown" -}}
 {{- $names := list -}}
 {{- if not $unknownTargets }}{{ $names = fromJsonArray $rawNames }}{{ end -}}
@@ -1646,24 +1778,24 @@ NOTES.txt at all, and `helm install --dry-run` reaches for a cluster on Helm 3,
 so a probe template that includes this is the only portable way to test the
 warnings. They were the operator-facing half of a defect once already.
 */}}
-{{- define "openvox-ca.notes" -}}
-{{- $fullName := include "openvox-ca.fullname" . -}}
-{{- $namespace := include "openvox-ca.namespace" . -}}
-{{- $config := include "openvox-ca.config" . | fromYaml -}}
+{{- define "vx-cadno.notes" -}}
+{{- $fullName := include "vx-cadno.fullname" . -}}
+{{- $namespace := include "vx-cadno.namespace" . -}}
+{{- $config := include "vx-cadno.config" . | fromYaml -}}
 {{- /*
   The backend the server will run with where the chart can see it, and
   otherwise the one the chart's own config names: the notes describe the
   deployment, and an operator with the backend in a Secret still wants the
   persistence warning about the config they wrote.
 */ -}}
-{{- $resolvedBackend := include "openvox-ca.storageBackend" . -}}
-{{- $backend := $resolvedBackend | default (include "openvox-ca.backendKind" (dig "storage_backend" "" $config)) -}}
-{{- $tls := eq (include "openvox-ca.tlsConfigured" .) "true" -}}
+{{- $resolvedBackend := include "vx-cadno.storageBackend" . -}}
+{{- $backend := $resolvedBackend | default (include "vx-cadno.backendKind" (dig "storage_backend" "" $config)) -}}
+{{- $tls := eq (include "vx-cadno.tlsConfigured" .) "true" -}}
 {{- $replicas := ternary (int .Values.autoscaling.maxReplicas) (int .Values.replicaCount) .Values.autoscaling.enabled -}}
 {{- $autosign := dig "autosign_config" "" $config | toString -}}
-openvox-ca {{ .Chart.AppVersion }} has been deployed as {{ $fullName }} in namespace {{ $namespace }}.
+vx-cadno {{ .Chart.AppVersion }} has been deployed as {{ $fullName }} in namespace {{ $namespace }}.
 
-Image:           {{ include "openvox-ca.image" . }}
+Image:           {{ include "vx-cadno.image" . }}
 Storage backend: {{ $backend }}
 Service:         {{ $fullName }}.{{ $namespace }}.svc:{{ .Values.service.port }}
 
@@ -1678,7 +1810,7 @@ Fetch the CA certificate once it is ready:
 
 {{- if not $tls }}
 
-WARNING: no server TLS certificate is configured, so openvox-ca is serving
+WARNING: no server TLS certificate is configured, so vx-cadno is serving
 plain HTTP. Puppet agents require HTTPS, and every endpoint authenticated by
 client certificate — signing, revoking, listing — is unavailable. This is only
 safe behind a proxy that terminates TLS and re-originates it to the pod. Set
@@ -1686,7 +1818,7 @@ tls.existingSecret to a kubernetes.io/tls Secret to serve TLS directly.
 {{- end }}
 {{- if and (has $backend (list "filesystem" "sqlite")) (not .Values.persistence.enabled) }}
 
-WARNING: the {{ $backend }} backend keeps all of openvox-ca's state — including
+WARNING: the {{ $backend }} backend keeps all of vx-cadno's state — including
 the CA private key — in {{ .Values.persistence.mountPath }},
 but persistence is disabled, so that directory is an emptyDir. The CA key and
 certificate will be regenerated from scratch on every restart and previously
@@ -1694,7 +1826,7 @@ issued certificates will stop verifying. Set persistence.enabled: true, or
 switch to an external storage backend.
 {{- end }}
 {{- /*
-  Where the chart can see the backend, openvox-ca.validate has already refused
+  Where the chart can see the backend, vx-cadno.validate has already refused
   this and the notes never render, so the warning only ever reaches the
   configurations it cannot judge.
 */}}
@@ -1707,32 +1839,32 @@ args, envFrom, a --config in extraArgs, a backend fed in from a Secret or
 ConfigMap or through a $(NAME) reference, or a --storage-backend whose value is
 a separate argument), so it has not refused this. If it is filesystem or sqlite, run one replica; use postgres,
 mysql, etcd, or redis to run more than one — see
-https://github.com/voxpupuli/openvox-ca/blob/main/docs/storage-backends.md
+https://github.com/voxpupuli/vx-cadno/blob/main/docs/storage-backends.md
 {{- end }}
 {{- if eq $autosign "true" }}
 
-WARNING: autosigning is set to "true", so every CSR that reaches openvox-ca
+WARNING: autosigning is set to "true", so every CSR that reaches vx-cadno
 is signed without review. Anyone who can reach the API can obtain a valid
 certificate for any name. Use this in development only.
 {{- end }}
 {{- if .Values.gateway.httpRoute.enabled }}
 
 WARNING: gateway.httpRoute is enabled. An HTTPRoute makes the Gateway terminate
-TLS, so openvox-ca never sees an agent's client certificate and every endpoint
+TLS, so vx-cadno never sees an agent's client certificate and every endpoint
 authenticated by one — signing, revoking, listing — stops authenticating. Use
 gateway.tlsRoute for agent traffic, which passes the connection through intact,
 and keep the HTTPRoute for the anonymous endpoints (CRL, OCSP, health) only.
 {{- end }}
-{{- if and (eq (include "openvox-ca.exportRBACRendered" .) "true") (eq .Values.kubernetesExport.rbac.scope "ClusterRole") }}
+{{- if and (eq (include "vx-cadno.exportRBACRendered" .) "true") (eq .Values.kubernetesExport.rbac.scope "ClusterRole") }}
 
-WARNING: Kubernetes export RBAC was created as a ClusterRole, so the openvox-ca
+WARNING: Kubernetes export RBAC was created as a ClusterRole, so the vx-cadno
 ServiceAccount holds create on Secrets and ConfigMaps in every namespace. That
 is enough to mint a token for any ServiceAccount in the cluster, kube-system
 included. kubernetesExport.rbac.allowClusterWideSecretCreate allowed this;
 kubernetesExport.rbac.scope: Role with each target namespace listed in
 kubernetesExport.rbac.namespaces confines it to those namespaces.
 {{- end }}
-{{- if and (eq (include "openvox-ca.exportRBACRendered" .) "true") (eq (include "openvox-ca.exportTargetNames" .) "unknown") }}
+{{- if and (eq (include "vx-cadno.exportRBACRendered" .) "true") (eq (include "vx-cadno.exportTargetNames" .) "unknown") }}
 
 WARNING: Kubernetes export RBAC was created with {{ if eq .Values.kubernetesExport.rbac.scope "ClusterRole" }}cluster-wide{{ else }}namespace-wide{{ end }} patch on every
 Secret and ConfigMap in scope. The chart cannot read the configuration that names
@@ -1748,23 +1880,23 @@ stays unreadable — drop kubernetesExport.rbac.create and manage the Role yours
 with an explicit resourceNames list.
 {{- end }}
 {{- end }}
-{{- if and (not .Values.managedCerts.rbac.create) (eq (include "openvox-ca.servingCertUsesSecret" .) "true") }}
+{{- if and (not .Values.managedCerts.rbac.create) (eq (include "vx-cadno.servingCertUsesSecret" .) "true") }}
 
 NOTE: managedCerts.rbac.create is false, so no Role was created — and
-config.serving_cert keeps its certificate in a Secret. openvox-ca will be
+config.serving_cert keeps its certificate in a Secret. vx-cadno will be
 refused get/create/patch on that Secret and will NOT START: it holds the
 certificate the listener presents, so the failure is fatal rather than the
 retried-and-green one a managed certificate gets. Create the Role yourself
 before the pod rolls, or move the serving certificate to a file store.
 {{- end }}
-{{- if and .Values.managedCerts.rbac.create (eq (include "openvox-ca.configFileKnown" .) "false") }}
+{{- if and .Values.managedCerts.rbac.create (eq (include "vx-cadno.configFileKnown" .) "false") }}
 
 NOTE: if your config.yaml has a managed_certs entry with a Secret store, you
 have to create its Role by hand. The chart cannot read the configuration{{ if .Values.existingConfigMap }} (existingConfigMap){{ else }} (args, or a --config in
-extraArgs){{ end }}, so no Role was created for managed certificates, and openvox-ca
+extraArgs){{ end }}, so no Role was created for managed certificates, and vx-cadno
 will be refused by RBAC when it tries to write that Secret — while readiness
 stays green. If it has a serving_cert with a Secret store, the consequence is the
-opposite and worse: that Secret holds the certificate openvox-ca's own listener
+opposite and worse: that Secret holds the certificate vx-cadno's own listener
 presents, so the refusal is fatal and the pod never starts at all. Create a Role
 yourself, in each of those namespaces, with two rules: one granting create on
 secrets, which cannot be narrowed because an object has no name at admission
@@ -1773,14 +1905,14 @@ Secrets it names. If you use neither managed_certs nor serving_cert, set
 managedCerts.rbac.create: false to silence this — the chart cannot tell them
 apart from here.
 {{- end }}
-{{- if eq (include "openvox-ca.managedCertRBACRendered" .) "true" }}
+{{- if eq (include "vx-cadno.managedCertRBACRendered" .) "true" }}
 
-WARNING: openvox-ca is configured to issue certificates into Secrets. It can
+WARNING: vx-cadno is configured to issue certificates into Secrets. It can
 read and overwrite every Secret those entries name, and — because a Secret has
 no name at admission time, so `create` cannot be narrowed — it can also create
 any Secret that does not yet exist in each of those namespaces. A certificate
-for a certname listed in puppetServers — a component's, or openvox-ca's own
-serving certificate — is an openvox-ca admin credential,
+for a certname listed in puppetServers — a component's, or vx-cadno's own
+serving certificate — is a vx-cadno admin credential,
 because that listing is what grants administrative access — so treat those
 Secrets and their namespaces with the care you would give the CA key.
 {{- end }}
@@ -1791,9 +1923,9 @@ leaf-certificate series carry node hostnames as label values, and no
 NetworkPolicy is in place to restrict who can scrape it. Consider
 networkPolicy.enabled: true.
 {{- end }}
-{{- if and .Values.networkPolicy.enabled .Values.networkPolicy.egress.enabled (eq (include "openvox-ca.needsAPIAccess" .) "true") }}
+{{- if and .Values.networkPolicy.enabled .Values.networkPolicy.egress.enabled (eq (include "vx-cadno.needsAPIAccess" .) "true") }}
 
-NOTE: this pod may talk to the Kubernetes API{{ with (include "openvox-ca.apiAccessReason" .) }} ({{ . }}){{ end }}, but
+NOTE: this pod may talk to the Kubernetes API{{ with (include "vx-cadno.apiAccessReason" .) }} ({{ . }}){{ end }}, but
 egress is restricted and the chart cannot know your API server's address. If it
 does, add a rule for it to networkPolicy.egress.rules, or the feature will fail
 while readiness still reports healthy.
@@ -1805,6 +1937,6 @@ mTLS. Your OpenVox/Puppet Server compilers need to be listed here (or via
 config.puppet_server) before they can sign, revoke, or list certificates.
 {{- end }}
 
-Full configuration reference: https://github.com/voxpupuli/openvox-ca/blob/main/docs/configuration.md
-Chart documentation:          https://github.com/voxpupuli/openvox-ca/blob/main/docs/helm-chart.md
+Full configuration reference: https://github.com/voxpupuli/vx-cadno/blob/main/docs/configuration.md
+Chart documentation:          https://github.com/voxpupuli/vx-cadno/blob/main/docs/helm-chart.md
 {{- end -}}

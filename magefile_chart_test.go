@@ -27,6 +27,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -44,10 +45,11 @@ var _ = Describe("chartVersions", func() {
 	//
 	// One direction only. Three other parsers read the same two lines with sed —
 	// the pre-push hook (covered by its own specs below), the verify-release-tag
-	// action and the publish workflow (neither covered) — and this spec reads
-	// none of their expressions, so a divergence in one of those is not caught
-	// here. Both uncovered ones fail closed on an empty parse, so a defect there
-	// surfaces loudly at release time rather than passing silently.
+	// action and the publish workflow (whose paths the next spec pins, but not
+	// their expressions) — and this spec reads none of their expressions, so a
+	// divergence in one of those is not caught here. All three fail closed on
+	// an empty parse, so a defect there surfaces loudly at release time rather
+	// than passing silently.
 	It("parses the real Chart.yaml and agrees with internal/version", func() {
 		version, appVersion, err := chartVersions()
 		Expect(err).NotTo(HaveOccurred())
@@ -57,6 +59,100 @@ var _ = Describe("chartVersions", func() {
 		Expect(version).To(Equal(want))
 		Expect(appVersion).To(Equal(want))
 	})
+
+	// The two release-time parsers name the chart's path themselves. Moved
+	// without them, each reads no file, which fails closed but only at release
+	// time, after the tag is pushed. Each entry matches the line that reads the
+	// file, not just any mention of it: the publish workflow also names the
+	// path in its error message, which would otherwise satisfy this alone.
+	DescribeTable("the release-time parsers read the chart chartDir names",
+		func(file, read string) {
+			src, err := os.ReadFile(file)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(src)).To(ContainSubstring(read))
+		},
+		Entry("the verify-release-tag action", filepath.Join(".github", "actions", "verify-release-tag", "action.yml"),
+			"chart="+chartDir+"/Chart.yaml\n"),
+		Entry("the publish workflow", filepath.Join(".github", "workflows", "helm-chart.yml"),
+			"p' "+chartDir+"/Chart.yaml)\""),
+	)
+})
+
+// -- the chart's one cluster read -----------------------------------------------
+
+var _ = Describe("the chart's lookup", func() {
+	// chart:test replaces vx-cadno.clusterDeployment with a fixture, so no
+	// render case reaches the real lookup. This pins its shape instead: one
+	// lookup in the chart, in that template, fetching one Deployment by the
+	// name it is given. With an empty name lookup lists the namespace, which
+	// needs list as well as the get `helm upgrade` already holds, and returns
+	// a list whose labels the beta1 check would never find.
+	It("is a get of one Deployment by name, in vx-cadno.clusterDeployment alone", func() {
+		templates, err := filepath.Glob(filepath.Join(chartDir, "templates", "*"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(templates).NotTo(BeEmpty())
+
+		var sites []string
+		for _, t := range templates {
+			src, err := os.ReadFile(t)
+			Expect(err).NotTo(HaveOccurred())
+			text, starts := chartLookupCalls(string(src))
+			for _, start := range starts {
+				define := strings.LastIndex(text[:start], `{{- define "`)
+				Expect(define).NotTo(Equal(-1), "a lookup outside any define in %s", t)
+				name := strings.SplitN(text[define+len(`{{- define "`):], `"`, 2)[0]
+				rest := text[start:]
+				end := strings.IndexAny(rest, "|}")
+				Expect(end).NotTo(Equal(-1))
+				sites = append(sites, name+": "+strings.TrimSpace(rest[:end]))
+			}
+		}
+		Expect(sites).To(Equal([]string{
+			`vx-cadno.clusterDeployment: lookup "apps/v1" "Deployment" (include "vx-cadno.namespace" .root) .name`,
+		}))
+	})
+})
+
+// chartLookupCalls strips a template's comments and returns what is left with
+// the offset of every call to lookup in it. Every call counts, whatever its
+// arguments, so one built from a variable is not missed. A call is lookup
+// where a function can stand: opening an action, alone or after if, with,
+// range, else if or else with; opening a parenthesis; after an assignment; or
+// in a pipe. Comments go first, since they mention lookup in prose, and a word
+// in a fail message is in none of those places.
+func chartLookupCalls(src string) (string, []int) {
+	comment := regexp.MustCompile(`(?s)\{\{-?\s*/\*.*?\*/\s*-?\}\}`)
+	call := regexp.MustCompile(`(?:\{\{-?\s*(?:(?:else\s+)?(?:if|with)\s+|range\s+)?|\(|:?=|\|)\s*(lookup\b)`)
+	text := comment.ReplaceAllString(src, "")
+	var starts []int
+	for _, m := range call.FindAllStringSubmatchIndex(text, -1) {
+		starts = append(starts, m[2])
+	}
+	return text, starts
+}
+
+var _ = Describe("chartLookupCalls", func() {
+	// The spec above trusts this to find every lookup, so each place one can
+	// stand is pinned here, and so is the prose it must not count.
+	DescribeTable("counts a lookup wherever a function can stand",
+		func(src string, want int) {
+			_, starts := chartLookupCalls(src)
+			Expect(starts).To(HaveLen(want))
+		},
+		Entry("opening an action", `{{ lookup "v1" "Secret" "ns" "" }}`, 1),
+		Entry("opening a trimmed action", `{{- lookup "v1" "Secret" "ns" "" }}`, 1),
+		Entry("after if", `{{- if lookup "v1" "Secret" "ns" "x" }}{{ end }}`, 1),
+		Entry("after with", `{{- with lookup "v1" "Secret" "ns" "x" }}{{ end }}`, 1),
+		Entry("after range", `{{ range lookup "v1" "Secret" "ns" "" }}{{ end }}`, 1),
+		Entry("after else if", `{{ if .a }}{{- else if lookup "v1" "Secret" "ns" "x" }}{{ end }}`, 1),
+		Entry("after else with", `{{ with .a }}{{ else with lookup "v1" "Secret" "ns" "x" }}{{ end }}`, 1),
+		Entry("in a parenthesis", `{{ toJson (lookup "v1" "Secret" "ns" "x") }}`, 1),
+		Entry("after an assignment", `{{ $s := lookup "v1" "Secret" "ns" "x" }}{{ $s = lookup "v1" "Secret" "ns" "y" }}`, 2),
+		Entry("in a pipe", `{{ "x" | lookup "v1" "Secret" "ns" }}`, 1),
+		Entry("with arguments from variables", `{{ lookup $v $k $ns $name }}`, 1),
+		Entry("not in a comment", `{{- /* a lookup "v1" "Secret" here */ -}}`, 0),
+		Entry("not in a fail message", `{{ fail "the lookup found nothing" }}`, 0),
+	)
 })
 
 var _ = Describe("chartValuesFiles", func() {
@@ -138,7 +234,7 @@ var _ = Describe("inlineCredentialKeys", func() {
 		Expect(err).NotTo(HaveOccurred())
 		// store.secret names a Kubernetes Secret; it holds no credential.
 		Expect(found).To(Equal([]string{"secret"}), "a credential-shaped key outside "+
-			"inlineCredentialSources needs a refusal in openvox-ca.validate and a reject case "+
+			"inlineCredentialSources needs a refusal in vx-cadno.validate and a reject case "+
 			"by hand, since chart:test cannot see it; then add it here")
 	})
 
@@ -751,8 +847,8 @@ func newTagGateRepo(constVersion, chartVersion, chartAppVersion string) *tagGate
 		"package version\n\n// preamble\nconst Version = %q\n", constVersion))
 	// apiVersion deliberately precedes version, because a careless ^version:
 	// parse would match it.
-	write("charts/openvox-ca/Chart.yaml", fmt.Sprintf(
-		"apiVersion: v2\nname: openvox-ca\nversion: %s\nappVersion: %q\n",
+	write("charts/vx-cadno/Chart.yaml", fmt.Sprintf(
+		"apiVersion: v2\nname: vx-cadno\nversion: %s\nappVersion: %q\n",
 		chartVersion, chartAppVersion))
 
 	git("add", "-A")
@@ -1199,7 +1295,7 @@ var _ = Describe("the pre-push tag gate", func() {
 		// halves must fail closed: an empty parse is a mismatch, not a pass.
 		repo := newTagGateRepo(version, version, version)
 		Expect(os.WriteFile(
-			filepath.Join(repo.dir, "charts", "openvox-ca", "Chart.yaml"),
+			filepath.Join(repo.dir, "charts", "vx-cadno", "Chart.yaml"),
 			[]byte("apiVersion: v2\nversion: "+version+"\nappVersion: "+version+"\n"), 0o644,
 		)).To(Succeed())
 		repo.git("commit", "--quiet", "--no-gpg-sign", "-a", "-m", "unquoted")
@@ -1207,6 +1303,31 @@ var _ = Describe("the pre-push tag gate", func() {
 		hookOut, err := repo.push("refs/tags/v"+version, repo.git("rev-parse", "HEAD"))
 		Expect(err).To(HaveOccurred())
 		Expect(hookOut).To(ContainSubstring(`appVersion=""`))
+	})
+
+	It("reads the chart from charts/openvox-ca at a commit made before the rename", func() {
+		// Every tag before v1.0.0-beta2 holds the chart there, and git push
+		// --tags sends them all again. Read only from the new directory, such a
+		// commit has no chart, which the gate reads as a mismatch.
+		repo := newTagGateRepo(version, version, version)
+		repo.git("mv", "charts/vx-cadno", "charts/openvox-ca")
+		repo.git("commit", "--quiet", "--no-gpg-sign", "-m", "before the rename")
+
+		out, err := repo.push("refs/tags/v"+version, repo.git("rev-parse", "HEAD"))
+		Expect(err).NotTo(HaveOccurred(), out)
+		Expect(out).To(BeEmpty())
+	})
+
+	It("still refuses a mismatch in a chart read from charts/openvox-ca", func() {
+		// The twin of the spec above: the fallback reads the old directory,
+		// and does not pass whatever it finds there.
+		repo := newTagGateRepo(version, version, "0.8.0")
+		repo.git("mv", "charts/vx-cadno", "charts/openvox-ca")
+		repo.git("commit", "--quiet", "--no-gpg-sign", "-m", "before the rename")
+
+		out, err := repo.push("refs/tags/v"+version, repo.git("rev-parse", "HEAD"))
+		Expect(err).To(HaveOccurred())
+		Expect(out).To(ContainSubstring(`appVersion="0.8.0"`))
 	})
 
 	It("ignores a branch push", func() {

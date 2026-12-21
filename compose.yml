@@ -22,6 +22,9 @@
 # The compose topologies used by the integration test suites live under
 # test/ (test/compose*.yml); they are not deployment examples.
 
+# The project name prefixes the volume's name (openvox-ca_ca-ssl), so renaming
+# it leaves the CA's state behind in the old volume and starts on a new, empty
+# one. It stays openvox-ca for that reason.
 name: openvox-ca
 
 services:
@@ -36,7 +39,7 @@ services:
     # every tag, with a shell, is also published. Both run as uid 65532, so
     # data written by a container that ran as another uid has to be re-owned
     # to 65532:65532 first (docs/container-images.md, "Runtime user").
-    image: ghcr.io/voxpupuli/openvox-ca:edge
+    image: ghcr.io/voxpupuli/vx-cadno:edge
     # No `command:`: the image's own runs the CA from the volume below. A
     # command here replaces it, so restate --cadir if you add one.
     # NOTE: autosign is off by default. Only enable it in dev/test

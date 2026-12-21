@@ -2876,7 +2876,7 @@ var _ = Describe("verifyBackendAliases", func() {
 })
 
 var _ = Describe("verifyChartBackendAliases", func() {
-	// The guard that keeps the chart's openvox-ca.backendKind table in step
+	// The guard that keeps the chart's vx-cadno.backendKind table in step
 	// with ParseBackendKind, driven over content through the seam for the
 	// reason verifyBackendAliases states.
 	const goodGo = "\tBackendFilesystem BackendKind = \"filesystem\"\n" +
@@ -2884,7 +2884,7 @@ var _ = Describe("verifyChartBackendAliases", func() {
 		"\tcase \"\", \"filesystem\", \"fs\":\n\t\treturn BackendFilesystem, nil\n" +
 		"\tcase \"sqlite\", \"sqlite3\":\n\t\treturn BackendSQLite, nil\n"
 	tpl := func(arms string) []byte {
-		return []byte("{{- define \"openvox-ca.backendKind\" -}}\n" + arms + "{{- $kind -}}\n{{- end -}}\n\n")
+		return []byte("{{- define \"vx-cadno.backendKind\" -}}\n" + arms + "{{- $kind -}}\n{{- end -}}\n\n")
 	}
 	goodTpl := tpl("{{- $_ := set $kinds \"filesystem\" (list \"\" \"filesystem\" \"fs\") -}}\n" +
 		"{{- $_ := set $kinds \"sqlite\" (list \"sqlite\" \"sqlite3\") -}}\n")
@@ -2945,8 +2945,8 @@ var _ = Describe("verifyChartBackendAliases", func() {
 
 	// Floors: a side that parses to nothing must refuse, not pass.
 	It("refuses when the template definition can no longer be found", func() {
-		err := verifyChartBackendAliasesIn([]byte("{{- define \"openvox-ca.kind\" -}}{{- end -}}\n\n"), []byte(goodGo))
-		Expect(err).To(MatchError(ContainSubstring("no longer defines openvox-ca.backendKind")))
+		err := verifyChartBackendAliasesIn([]byte("{{- define \"vx-cadno.kind\" -}}{{- end -}}\n\n"), []byte(goodGo))
+		Expect(err).To(MatchError(ContainSubstring("no longer defines vx-cadno.backendKind")))
 	})
 
 	It("refuses when the template table parses to no kinds", func() {
@@ -3081,7 +3081,7 @@ var _ = Describe("verifyImageUIDs", func() {
 
 	It("refuses a values file it cannot parse", func() {
 		Expect(verifyImageUIDsIn(goodAlpine, goodDistroless, []byte("podSecurityContext: [\n"), goodFixture)).To(
-			MatchError(HavePrefix("charts/openvox-ca/values.yaml: ")))
+			MatchError(HavePrefix("charts/vx-cadno/values.yaml: ")))
 	})
 })
 var _ = Describe("verifyMageTargets", func() {
@@ -12992,6 +12992,64 @@ var _ = Describe("the retired command names", func() {
 		// A listing that came back short would pass this vacuously.
 		Expect(scanned).To(BeNumerically(">", 300))
 		Expect(hits).To(BeEmpty(), "the old commands are gone; run vx-cadno or vx-cadno-ctl instead")
+	})
+})
+
+var _ = Describe("the retired image and chart references", func() {
+	// v1.0.0-beta2 moved the images to ghcr.io/voxpupuli/vx-cadno and the
+	// chart to vx-cadno-charts/vx-cadno, and nothing new is published under
+	// the old names. A reference to one does not fail, it just never updates,
+	// so nothing else would notice one a branch written before the rename
+	// brings back. The upgrade guide names them on purpose, and is the one
+	// file left out whole. Everything else that names one is counted, so a
+	// new mention beside them fails as well: the pages that say where the
+	// old releases stay, the chart cases in magefile.go that render the old
+	// image, and the pre-push hook and its specs, which read the chart from
+	// its old path at a tag made before the rename. This spec builds its
+	// pattern in pieces, so it does not match itself.
+	retired := regexp.MustCompile(`ghcr\.io/voxpupuli/` + regexp.QuoteMeta(oldPackage) + `\b|` +
+		regexp.QuoteMeta(oldPackage) + `-charts\b|charts/` + regexp.QuoteMeta(oldPackage) + `\b`)
+	exempt := map[string]bool{"docs/upgrading.md": true}
+	allowed := map[string]int{
+		"README.md": 2, "docs/container-images.md": 1, "docs/operator-cli.md": 1,
+		"magefile.go": 2, "magefile_chart_test.go": 4, ".lefthook/pre-push/verify-tags.sh": 2,
+	}
+
+	It("are named nowhere but where the old releases are", func() {
+		out, err := gitListFiles([]string{"ls-files"})
+		Expect(err).NotTo(HaveOccurred())
+		var hits []string
+		counts := map[string]int{}
+		scanned := 0
+		for _, path := range strings.Split(out, "\n") {
+			if path == "" || exempt[path] || strings.HasPrefix(path, ".claude/") {
+				continue
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				continue // a tracked symlink to a directory, or a file deleted in the worktree
+			}
+			scanned++
+			for i, line := range strings.Split(string(data), "\n") {
+				if retired.MatchString(line) {
+					counts[path]++
+					hits = append(hits, fmt.Sprintf("%s:%d: %s", path, i+1, strings.TrimSpace(line)))
+				}
+			}
+		}
+		// A listing that came back short would pass this vacuously.
+		Expect(scanned).To(BeNumerically(">", 300))
+		var unexpected []string
+		for _, hit := range hits {
+			if path := strings.SplitN(hit, ":", 2)[0]; counts[path] != allowed[path] {
+				unexpected = append(unexpected, hit)
+			}
+		}
+		Expect(unexpected).To(BeEmpty(), "nothing new is published under the old names; use ghcr.io/voxpupuli/vx-cadno and oci://ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno")
+		// An allowance nothing uses any more would let a new mention in.
+		for path, n := range allowed {
+			Expect(counts[path]).To(Equal(n), "%s: update its allowance in this spec", path)
+		}
 	})
 })
 

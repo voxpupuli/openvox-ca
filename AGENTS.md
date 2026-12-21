@@ -32,11 +32,11 @@ Task. Invoke targets with `go run mage.go <Target>` or the `mage` binary:
 | `mage test:backendsRedisGo` | Redis backend Go integration suite (build tag `redis_integration`), under `-race` — needs cgo and a C compiler |
 | `mage test:backendsOpenBao` | OpenBao Transit signer integration suite (build tag `openbao_integration`, `test/compose-backends-openbao.yml`) |
 | `mage test:mixin` | Render the Jsonnet monitoring mixin, check its alerting rules with `promtool check rules` and `promtool test rules`, and refuse a published alert name or `_config` key it no longer has (skips without `jsonnet` or `promtool`) |
-| `mage chart:lint` | Run `helm lint --strict` over the Helm chart, once per fixture in `charts/openvox-ca/ci/` |
+| `mage chart:lint` | Run `helm lint --strict` over the Helm chart, once per fixture in `charts/vx-cadno/ci/` |
 | `mage chart:validate` | Lint the Helm chart, check every rendered fixture against the Kubernetes schemas, and strict-decode each rendered `config.yaml` against the server's schema with `go run ./test/chartconfig` (needs `helm` and `kubeconform`; caches the remote schemas under `.test-output/kubeconform-cache/`, which `mage dev:clean` removes) |
 | `mage chart:test` | Assert what the chart renders, and that each precondition refuses what it claims to |
-| `mage chart:version` | Assert `charts/openvox-ca/Chart.yaml` still tracks `internal/version` |
-| `mage chart:package` | Package the Helm chart to `dist/openvox-ca-<version>.tgz`, as CI does before the publish workflow pushes it |
+| `mage chart:version` | Assert `charts/vx-cadno/Chart.yaml` still tracks `internal/version` |
+| `mage chart:package` | Package the Helm chart to `dist/vx-cadno-<version>.tgz`, as CI does before the publish workflow pushes it |
 
 `golangci-lint` is pinned in CI (`.github/workflows/ci.yml`). Build it with the
 repository's Go toolchain (`go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@<pinned>`);
@@ -539,7 +539,7 @@ prefixes, the `puppet_ca_*` SQL tables, the Puppet cadir layout) stay.
 
 ## Helm chart
 
-The chart in `charts/openvox-ca/` releases in lockstep with the binaries: its
+The chart in `charts/vx-cadno/` releases in lockstep with the binaries: its
 `version` and `appVersion` are both the `internal/version` constant. Four
 places parse those two lines (`mage chart:version`, the shared
 `verify-release-tag` action, the pre-push hook, and the publish workflow, which
@@ -548,7 +548,7 @@ rewrites them together — so never hand-edit one of the version lines on its
 own, and never assume a chart version is `-dev` just because it has a hyphen.
 
 The chart deliberately does **not** enumerate the server's settings as values.
-`config` is written verbatim to `/etc/openvox-ca/config.yaml`, and the
+`config` is written verbatim to `/etc/vx-cadno/config.yaml`, and the
 convenience blocks (`tls`, `ca`, `metrics`, `kubernetesExport`, …) do the
 Kubernetes wiring *and* set the config keys pointing at it, deep-merged with
 `config` winning. Adding a server setting to `docs/configuration.md` therefore
@@ -567,7 +567,7 @@ not a prerequisite for adding a setting, and the two styles sitting side by side
 is expected until someone sweeps the block deliberately.
 
 The one exception is a setting that can hold a credential inline. `config`
-lands in a ConfigMap, so `openvox-ca.validate` refuses every such key it lists
+lands in a ConfigMap, so `vx-cadno.validate` refuses every such key it lists
 in `$credentials`; a new one needs adding there, with a reject case in
 `chart:test`. `chart:test` enforces that for any key in `internal/config`,
 where `config.ServerConfig` and the blocks it embeds are declared, whose yaml
@@ -580,12 +580,12 @@ its refusal and reject case written by hand. A magefile spec fails when a creden
 reminder, but it cannot check that the refusal was written. The
 `inlineCredentialKeys` scan reads tag names, not paths:
 a key in a nested block such as `openbao` still fails the check, but needs a
-`dig` for its path in `openvox-ca.validate` rather than a top-level entry, and
+`dig` for its path in `vx-cadno.validate` rather than a top-level entry, and
 a reject case naming that path (`config.openbao.<key>: set …`). A
 credential named otherwise, or declared outside `internal/config`, it cannot see,
 and the chart would render it in clear text without a word.
 
-Every fixture under `charts/openvox-ca/ci/` is linted and schema-checked in CI,
+Every fixture under `charts/vx-cadno/ci/` is linted and schema-checked in CI,
 and the `config.yaml` it renders is strict-decoded against the server's schema
 with `config.DecodeStrict`, so a key the server does not declare, or a value it
 cannot decode into the field's type, fails there first. Values the server
@@ -603,17 +603,22 @@ also owes a sentinel in the `chart:test` case "interpolated strings are quoted
 so YAML cannot retype them", which is the only thing that notices a missed
 `quote`.
 
-`openvox-ca.backendKind` mirrors `storage.ParseBackendKind` spelling for
+`vx-cadno.backendKind` mirrors `storage.ParseBackendKind` spelling for
 spelling, and `mage dev:check` compares the two
 (`verifyChartBackendAliases`). Change both together: a spelling the chart
 lacks fails open, because every refusal keyed on the backend matches by kind.
 
-Preconditions live in one place, the `openvox-ca.validate` helper, and are
+Preconditions live in one place, the `vx-cadno.validate` helper, and are
 checked from `deployment.yaml`. When a value combination would render something
 a cluster silently mishandles — a route to a port that does not exist, a
 binding to the `default` ServiceAccount — `fail` at install time with the
 remedy in the message, rather than rendering it. Each one needs a matching
-reject case in `chart:test`.
+reject case in `chart:test`. A precondition that has to read the cluster goes
+through `vx-cadno.clusterDeployment`, the chart's one `lookup`, which a case's
+`cluster` field replaces: `helm template` never reaches a cluster, so without
+it the case could not fire. It fetches one Deployment by name, so it needs
+only the `get` that `helm upgrade` already holds; a lookup that lists would
+need `list` from everyone who installs the chart.
 
 ## Commits
 

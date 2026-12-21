@@ -1557,7 +1557,7 @@ var (
 	// those constants' values, and the template's kind table.
 	goBackendArmRE        = regexp.MustCompile(`(?m)^\tcase ((?:"[^"]*", )*"[^"]*"):\n\t\treturn (Backend\w+), nil$`)
 	goBackendConstRE      = regexp.MustCompile(`(?m)^\t(Backend\w+)\s+BackendKind = "([^"]*)"$`)
-	chartBackendKindRE    = regexp.MustCompile(`(?s)\{\{- define "openvox-ca\.backendKind" -\}\}(.*?)\{\{- end -\}\}\n\n`)
+	chartBackendKindRE    = regexp.MustCompile(`(?s)\{\{- define "vx-cadno\.backendKind" -\}\}(.*?)\{\{- end -\}\}\n\n`)
 	chartBackendKindArmRE = regexp.MustCompile(`set \$kinds "([^"]*)" \(list((?: "[^"]*")*)\)`)
 )
 
@@ -1696,14 +1696,14 @@ func verifyBackendAliasesIn(script, spec []byte) error {
 	return nil
 }
 
-// chartHelpersPath is the template file holding openvox-ca.backendKind.
+// chartHelpersPath is the template file holding vx-cadno.backendKind.
 const chartHelpersPath = chartDir + "/templates/_helpers.tpl"
 
 // verifyChartBackendAliases asserts that the Helm chart folds storage_backend
 // spellings onto kinds exactly as ParseBackendKind does, kind for kind.
 //
 // The chart refuses several replicas on the filesystem and sqlite backends,
-// and it can only judge a spelling it knows: openvox-ca.backendKind returns an
+// and it can only judge a spelling it knows: vx-cadno.backendKind returns an
 // unrecognised name unchanged, which matches no kind, so a spelling the server
 // gains and the chart lacks installs a multi-replica single-instance CA with
 // no refusal and no warning. verifyBackendAliases already guards first-boot's
@@ -1751,7 +1751,7 @@ func verifyChartBackendAliasesIn(tpl, spec []byte) error {
 
 	def := chartBackendKindRE.FindSubmatch(tpl)
 	if def == nil {
-		return fmt.Errorf("%s no longer defines openvox-ca.backendKind in the shape this check "+
+		return fmt.Errorf("%s no longer defines vx-cadno.backendKind in the shape this check "+
 			"reads, so its spellings cannot be compared with ParseBackendKind's", chartHelpersPath)
 	}
 	chartKinds := map[string]map[string]bool{}
@@ -1760,7 +1760,7 @@ func verifyChartBackendAliasesIn(tpl, spec []byte) error {
 		// A second `set` for a kind replaces the first in the template, so
 		// merging the two here would pass a table that has lost spellings.
 		if chartKinds[kind] != nil {
-			return fmt.Errorf("%s: openvox-ca.backendKind sets the %s kind more than once, and the "+
+			return fmt.Errorf("%s: vx-cadno.backendKind sets the %s kind more than once, and the "+
 				"template keeps only the last; give each kind one `set $kinds` line", chartHelpersPath, kind)
 		}
 		chartKinds[kind] = map[string]bool{}
@@ -1769,7 +1769,7 @@ func verifyChartBackendAliasesIn(tpl, spec []byte) error {
 		}
 	}
 	if len(chartKinds) == 0 {
-		return fmt.Errorf("%s: openvox-ca.backendKind holds no `set $kinds \"kind\" (list ...)` "+
+		return fmt.Errorf("%s: vx-cadno.backendKind holds no `set $kinds \"kind\" (list ...)` "+
 			"line, so this check cannot read its spellings; update the pattern rather than "+
 			"deleting the check", chartHelpersPath)
 	}
@@ -1790,7 +1790,7 @@ func verifyChartBackendAliasesIn(tpl, spec []byte) error {
 		}
 	}
 	if len(problems) > 0 {
-		return fmt.Errorf("openvox-ca.backendKind (%s) and ParseBackendKind (%s) disagree: %s. "+
+		return fmt.Errorf("vx-cadno.backendKind (%s) and ParseBackendKind (%s) disagree: %s. "+
 			"A spelling the chart lacks fails open, because the multi-replica refusal and the "+
 			"NOTES warnings match by kind; change both together",
 			chartHelpersPath, storageSpecPath, strings.Join(problems, "; "))
@@ -4618,14 +4618,14 @@ func labelListed(out, name string) bool {
 // chartDir is the Helm chart's source directory. The chart ships in lockstep
 // with the binaries: both its version and its appVersion track the
 // internal/version constant, and chart:version is the gate that says so.
-const chartDir = "charts/openvox-ca"
+const chartDir = "charts/vx-cadno"
 
 // kubeconformVersion is the Kubernetes API version the rendered manifests are
 // validated against. Bumping it is how the chart picks up newly-GA fields.
 const kubeconformVersion = "1.37.0"
 
 // kubeconformFloorVersion is the chart's declared kubeVersion floor
-// (charts/openvox-ca/Chart.yaml). Every fixture is validated against it as
+// (charts/vx-cadno/Chart.yaml). Every fixture is validated against it as
 // well as against kubeconformVersion, so the chart README's claim that every
 // value works at the floor is checked rather than asserted. A value that needs
 // more than the floor fails here until it is either dropped from the fixtures
@@ -5236,7 +5236,7 @@ func (Chart) Validate() error {
 		name := chartFixtureName(f)
 
 		fmt.Printf("Rendering the chart with %s values...\n", name)
-		manifest, err := sh.Output("helm", "template", "openvox-ca", chartDir, "-f", f)
+		manifest, err := sh.Output("helm", "template", "vx-cadno", chartDir, "-f", f)
 		if err != nil {
 			return err
 		}
@@ -5331,15 +5331,17 @@ type chartRenderCase struct {
 	sets []string
 	// notes renders the post-install notes as well as the manifests. `helm
 	// template` never evaluates NOTES.txt, and `helm install --dry-run`
-	// reaches for a cluster on Helm 3, so this renders the openvox-ca.notes
+	// reaches for a cluster on Helm 3, so this renders the vx-cadno.notes
 	// template through a probe manifest instead — offline, on both majors.
 	notes bool
 	// valuesYAML supplies values a --set cannot express, as on chartRejectCase:
 	// a key containing a dot, or one that has to keep surrounding whitespace.
 	valuesYAML string
-	// release is the release name to render under; empty means openvox-ca,
+	// release is the release name to render under; empty means vx-cadno,
 	// the chart's own name, which takes fullname's short branch.
-	release  string
+	release string
+	// cluster is what lookup would find, as clusterStubTemplate describes.
+	cluster  string
 	wants    []string
 	notWants []string
 }
@@ -5356,14 +5358,14 @@ type chartRenderCase struct {
 // internal/certstore/certconfig declares managed_certs and serving_cert, whose
 // `secret` block names a Kubernetes Secret rather than holding one; the tag
 // pattern below would read it as a credential. So this scan cannot see a
-// credential added to any of them: it needs an entry in openvox-ca.validate's
+// credential added to any of them: it needs an entry in vx-cadno.validate's
 // refusal and a reject case written by hand. What the three packages hold is
 // pinned in magefile_chart_test.go, which fails when a credential-shaped tag
 // appears there, so that this is not forgotten.
 //
 // The scan reads tag names, not paths, so a key in a nested block such as
 // openbao comes back bare. That is enough to fail the check below; the fix is
-// then a dig for its path in openvox-ca.validate, not a top-level entry, and
+// then a dig for its path in vx-cadno.validate, not a top-level entry, and
 // a reject case expecting "config.openbao.<key>: set ".
 var inlineCredentialSources = []string{"internal/config/*.go"}
 
@@ -5423,7 +5425,7 @@ func inlineCredentialKeysIn(root string, sources []string) ([]string, error) {
 }
 
 // uncoveredCredentialKeys returns the keys no reject case refuses, judged by
-// the per-key line openvox-ca.validate prints: "config.<key>: set ", or
+// the per-key line vx-cadno.validate prints: "config.<key>: set ", or
 // "config.<block>.<key>: set " for a key in a nested block, whose real path is
 // what an operator needs to see.
 func uncoveredCredentialKeys(keys []string, rejects []chartRejectCase) []string {
@@ -5450,7 +5452,10 @@ type chartRejectCase struct {
 	// skipSchema renders with --skip-schema-validation, for a refusal the
 	// template has to make on its own when the schema is not consulted.
 	skipSchema bool
-	wantErr    string
+	// release and cluster are as on chartRenderCase.
+	release string
+	cluster string
+	wantErr string
 	// notWants holds what helm's output must not repeat, such as the
 	// credential a refusal is about: that output ends up in CI logs.
 	notWants []string
@@ -5463,13 +5468,13 @@ type chartRejectCase struct {
 // only the current version's branch is what left a release-time landmine here
 // the first time round.
 func renderWithAppVersion(appVersion string, sets []string) (string, error) {
-	tmp, err := os.MkdirTemp("", "openvox-ca-chart")
+	tmp, err := os.MkdirTemp("", "vx-cadno-chart")
 	if err != nil {
 		return "", err
 	}
 	defer os.RemoveAll(tmp)
 
-	dst := filepath.Join(tmp, "openvox-ca")
+	dst := filepath.Join(tmp, "vx-cadno")
 	if err := sh.Run("cp", "-R", chartDir, dst); err != nil {
 		return "", err
 	}
@@ -5483,7 +5488,7 @@ func renderWithAppVersion(appVersion string, sets []string) (string, error) {
 		return "", err
 	}
 
-	args := []string{"template", "openvox-ca", dst}
+	args := []string{"template", "vx-cadno", dst}
 	for _, s := range sets {
 		args = append(args, "--set", s)
 	}
@@ -5500,7 +5505,7 @@ func helmTemplate(sets []string) (string, error) {
 	return helmRender(false, sets, "")
 }
 
-// notesProbeTemplate renders the openvox-ca.notes template into a manifest, so
+// notesProbeTemplate renders the vx-cadno.notes template into a manifest, so
 // that `helm template` — which ignores NOTES.txt — surfaces it.
 const notesProbeTemplate = `apiVersion: v1
 kind: ConfigMap
@@ -5508,30 +5513,71 @@ metadata:
   name: notes-probe
 data:
   notes: |
-{{ include "openvox-ca.notes" . | indent 4 }}
+{{ include "vx-cadno.notes" . | indent 4 }}
 `
+
+// clusterDeployment is one Deployment as lookup returns it, with only the
+// fields vx-cadno.validate reads.
+func clusterDeployment(name, chartName, release string) string {
+	return fmt.Sprintf(`{"metadata":{"name":%q,"labels":{"app.kubernetes.io/name":%q,"app.kubernetes.io/instance":%q}}}`,
+		name, chartName, release)
+}
+
+// cluster is a namespace holding the given Deployments, as a case's cluster
+// field names it.
+func cluster(deployments ...string) string {
+	return "[" + strings.Join(deployments, ",") + "]"
+}
+
+// clusterStubTemplate stands in for vx-cadno.clusterDeployment, the one
+// template that calls lookup: it finds the Deployment of the name asked for
+// among those a case's cluster field holds, or {} when none has it, as lookup
+// does. `helm template` never reaches a cluster, so lookup finds nothing and
+// the check behind it could not otherwise be made to fire.
+//
+// The file name is what makes it win. Helm parses templates in reverse
+// lexical order, and a later define replaces an earlier one, so a name
+// sorting before _helpers.tpl is parsed after it. A name that sorted after
+// would leave the real lookup in place, and every reject case using cluster
+// would then fail as rendering cleanly, rather than pass for no reason.
+const (
+	clusterStubName     = "_0-cluster-stub.tpl"
+	clusterStubTemplate = `{{- define "vx-cadno.clusterDeployment" -}}{{- $name := .name -}}{{- $found := dict -}}` +
+		`{{- range (fromJsonArray %q) -}}{{- if eq (toString (dig "metadata" "name" "" .)) $name -}}{{- $found = . -}}{{- end -}}{{- end -}}` +
+		`{{- toJson $found -}}{{- end -}}` + "\n"
+)
 
 // helmRender renders the chart, optionally including the post-install notes,
 // and optionally with an extra values file and extra helm arguments.
 func helmRender(notes bool, sets []string, valuesYAML string, extra ...string) (string, error) {
-	return helmRenderAs("openvox-ca", notes, sets, valuesYAML, extra...)
+	return helmRenderIn("vx-cadno", "", notes, sets, valuesYAML, extra...)
 }
 
-// helmRenderAs is helmRender under the given release name.
-func helmRenderAs(release string, notes bool, sets []string, valuesYAML string, extra ...string) (string, error) {
+// helmRenderIn is helmRender under the given release name, in a cluster
+// holding the given Deployments, as clusterStubTemplate describes; empty is
+// the empty cluster `helm template` always sees.
+func helmRenderIn(release, cluster string, notes bool, sets []string, valuesYAML string, extra ...string) (string, error) {
 	dir := chartDir
-	if notes {
-		tmp, err := os.MkdirTemp("", "openvox-ca-notes")
+	if notes || cluster != "" {
+		tmp, err := os.MkdirTemp("", "vx-cadno-render")
 		if err != nil {
 			return "", err
 		}
 		defer os.RemoveAll(tmp)
-		dir = filepath.Join(tmp, "openvox-ca")
+		dir = filepath.Join(tmp, "vx-cadno")
 		if err := sh.Run("cp", "-R", chartDir, dir); err != nil {
 			return "", err
 		}
+	}
+	if notes {
 		probe := filepath.Join(dir, "templates", "zz-notes-probe.yaml")
 		if err := os.WriteFile(probe, []byte(notesProbeTemplate), 0644); err != nil {
+			return "", err
+		}
+	}
+	if cluster != "" {
+		stub := filepath.Join(dir, "templates", clusterStubName)
+		if err := os.WriteFile(stub, fmt.Appendf(nil, clusterStubTemplate, cluster), 0644); err != nil {
 			return "", err
 		}
 	}
@@ -5542,7 +5588,7 @@ func helmRenderAs(release string, notes bool, sets []string, valuesYAML string, 
 	}
 	args = append(args, extra...)
 	if valuesYAML != "" {
-		f, err := os.CreateTemp("", "openvox-ca-values-*.yaml")
+		f, err := os.CreateTemp("", "vx-cadno-values-*.yaml")
 		if err != nil {
 			return "", err
 		}
@@ -5574,7 +5620,7 @@ func (Chart) Test() error {
 
 	// Every case starts from a renderable baseline: without TLS the chart
 	// refuses outright, which is itself asserted in the reject cases below.
-	tls := "tls.existingSecret=openvox-ca-tls"
+	tls := "tls.existingSecret=vx-cadno-tls"
 
 	// Derive the expected default tag from the chart's own appVersion rather
 	// than hard-coding today's. A literal here would assert the constant
@@ -5598,11 +5644,16 @@ func (Chart) Test() error {
 		return err
 	}
 
+	// beta1Release is a cluster holding the Deployment the openvox-ca chart
+	// made for a release of that name, which is how nearly every beta1
+	// release is named, since it takes fullname's short branch.
+	beta1Release := cluster(clusterDeployment("openvox-ca", "openvox-ca", "openvox-ca"))
+
 	renders := []chartRenderCase{
 		{
 			// What `helm upgrade` depends on, which releasing.md covers. The
 			// Deployment's selector is immutable, so a label added to
-			// openvox-ca.selectorLabels fails every upgrade; it is anchored on
+			// vx-cadno.selectorLabels fails every upgrade; it is anchored on
 			// the key after it so that an addition fails here too. Renaming the
 			// claim orphans the CA's volume, and renaming the Deployment or the
 			// Service leaves the old ones behind. Changing any of these needs a
@@ -5610,13 +5661,158 @@ func (Chart) Test() error {
 			name: "the upgrade surface: object names, the Deployment's selector and the claim",
 			sets: []string{tls, "persistence.enabled=true"},
 			wants: []string{
+				"kind: Deployment\nmetadata:\n  name: \"vx-cadno\"\n",
+				"kind: Service\nmetadata:\n  name: \"vx-cadno\"\n",
+				"kind: PersistentVolumeClaim\nmetadata:\n  name: \"vx-cadno\"\n",
+				"  selector:\n    matchLabels:\n      app.kubernetes.io/name: \"vx-cadno\"\n" +
+					"      app.kubernetes.io/instance: \"vx-cadno\"\n  strategy:\n",
+				"persistentVolumeClaim:\n            claimName: \"vx-cadno\"\n",
+				// Not part of the selector, but docs/upgrading.md tells
+				// operators what it changed to, and that the container is
+				// named after the chart.
+				"app.kubernetes.io/component: certificates\n",
+				"      containers:\n        - name: \"vx-cadno\"\n",
+			},
+		},
+		{
+			// The remedy the beta1 release check names. Under it a release the
+			// openvox-ca chart installed keeps every object name and its
+			// selector, which is the whole of the claim the refusal makes.
+			name:    "nameOverride: openvox-ca keeps a beta1 release's names and selector",
+			release: "openvox-ca",
+			cluster: beta1Release,
+			sets:    []string{tls, "persistence.enabled=true", "nameOverride=openvox-ca"},
+			wants: []string{
 				"kind: Deployment\nmetadata:\n  name: \"openvox-ca\"\n",
 				"kind: Service\nmetadata:\n  name: \"openvox-ca\"\n",
 				"kind: PersistentVolumeClaim\nmetadata:\n  name: \"openvox-ca\"\n",
 				"  selector:\n    matchLabels:\n      app.kubernetes.io/name: \"openvox-ca\"\n" +
 					"      app.kubernetes.io/instance: \"openvox-ca\"\n  strategy:\n",
-				"persistentVolumeClaim:\n            claimName: \"openvox-ca\"\n",
+				// The one name nameOverride does not keep, which
+				// docs/upgrading.md says.
+				"      containers:\n        - name: \"vx-cadno\"\n",
 			},
+		},
+		{
+			// The check is per release: another release in the namespace that
+			// the old chart installed is not this one's business, even under
+			// the name this release would have had, which a fullnameOverride
+			// can give it.
+			name:    "a beta1 Deployment of another release does not stop this one",
+			release: "ca",
+			cluster: cluster(clusterDeployment("openvox-ca", "openvox-ca", "openvox-ca"),
+				clusterDeployment("ca-openvox-ca", "openvox-ca", "other")),
+			sets:  []string{tls},
+			wants: []string{"kind: Deployment\nmetadata:\n  name: \"ca-vx-cadno\"\n"},
+		},
+		{
+			// Upgrading a release the new chart installed: its Deployment is
+			// labelled vx-cadno, which is no reason to refuse. The
+			// fullnameOverride gives it the very name the check looks up, and
+			// the instance label matches, so only the name label decides.
+			name:    "a release the vx-cadno chart installed upgrades cleanly",
+			release: "ca",
+			cluster: cluster(clusterDeployment("certs", "vx-cadno", "ca")),
+			sets:    []string{tls, "fullnameOverride=certs"},
+			wants:   []string{"kind: Deployment\nmetadata:\n  name: \"certs\"\n"},
+		},
+		{
+			// A release that set nameOverride had the same name and selector
+			// under the old chart, so the rename does not touch it. The old
+			// chart named it openvox-ca-certs, labelled certs; the check looks
+			// up the name the release would have had without nameOverride,
+			// openvox-ca here, since the release name already contains the
+			// old chart's, and finds nothing there.
+			name:    "a beta1 release with its own nameOverride upgrades cleanly",
+			release: "openvox-ca",
+			cluster: cluster(clusterDeployment("openvox-ca-certs", "certs", "openvox-ca")),
+			sets:    []string{tls, "nameOverride=certs"},
+			wants:   []string{"app.kubernetes.io/name: \"certs\"\n"},
+		},
+		{
+			// The twins of the retired-path reject cases: each keeps the old
+			// directory mounted, which is the other remedy the refusal names.
+			name:  "a path under /var/lib/openvox-ca is allowed while persistence.mountPath keeps it",
+			sets:  []string{tls, "persistence.mountPath=/var/lib/openvox-ca", "config.sql_dsn=file:/var/lib/openvox-ca/ca.db"},
+			wants: []string{"sql_dsn: file:/var/lib/openvox-ca/ca.db", "cadir: /var/lib/openvox-ca\n"},
+		},
+		{
+			name:  "a path under /etc/openvox-ca is allowed while configMount keeps it",
+			sets:  []string{tls, "configMount=/etc/openvox-ca", "config.autosign_config=/etc/openvox-ca/autosign.conf"},
+			wants: []string{"autosign_config: /etc/openvox-ca/autosign.conf"},
+		},
+		{
+			name: "a path under /var/lib/openvox-ca is allowed while extraVolumeMounts mounts it",
+			sets: []string{tls, "config.sql_dsn=file:/var/lib/openvox-ca/ca.db",
+				"extraVolumes[0].name=old", "extraVolumes[0].emptyDir.medium=Memory",
+				"extraVolumeMounts[0].name=old", "extraVolumeMounts[0].mountPath=/var/lib/openvox-ca"},
+			wants: []string{"sql_dsn: file:/var/lib/openvox-ca/ca.db"},
+		},
+		{
+			// A mount above the old directory covers it as well as one at it.
+			name: "a path under /var/lib/openvox-ca is allowed while a mount above it covers it",
+			sets: []string{tls, "config.sql_dsn=file:///var/lib/openvox-ca/ca.db",
+				"extraVolumes[0].name=old", "extraVolumes[0].emptyDir.medium=Memory",
+				"extraVolumeMounts[0].name=old", "extraVolumeMounts[0].mountPath=/var/lib"},
+			wants: []string{"sql_dsn: file:///var/lib/openvox-ca/ca.db"},
+		},
+		{
+			// A mount below the old directory covers the paths under it, and
+			// the reject case of the same mount shows it covers nothing else.
+			name: "a path under /etc/openvox-ca is allowed while a mount below the old directory covers it",
+			sets: []string{tls, "config.crl_chain.file=/etc/openvox-ca/upstream/crls.pem",
+				"extraVolumes[0].name=upstream", "extraVolumes[0].emptyDir.medium=Memory",
+				"extraVolumeMounts[0].name=upstream", "extraVolumeMounts[0].mountPath=/etc/openvox-ca/upstream"},
+			wants: []string{"file: /etc/openvox-ca/upstream/crls.pem"},
+		},
+		{
+			// The chart's own Secret mounts count: kept under the old
+			// directory, the paths the chart writes for them are covered.
+			name:  "tls.mountPath kept under /etc/openvox-ca covers the paths the chart writes for it",
+			sets:  []string{tls, "tls.mountPath=/etc/openvox-ca/tls"},
+			wants: []string{"/etc/openvox-ca/tls/tls.crt"},
+		},
+		{
+			name:  "ca.mountPath kept under /etc/openvox-ca covers the paths the chart writes for it",
+			sets:  []string{tls, "ca.existingSecret=ca-material", "ca.mountPath=/etc/openvox-ca/ca"},
+			wants: []string{"ca_cert_file: /etc/openvox-ca/ca/tls.crt", "ca_key_file: /etc/openvox-ca/ca/tls.key"},
+		},
+		{
+			name:  "caKeyPassphrase.mountPath kept under /etc/openvox-ca covers the path the chart writes for it",
+			sets:  []string{tls, "caKeyPassphrase.existingSecret=ca-passphrase", "caKeyPassphrase.mountPath=/etc/openvox-ca/passphrase"},
+			wants: []string{"ca_key_passphrase_file: /etc/openvox-ca/passphrase/passphrase"},
+		},
+		{
+			// The old Secret mount kept where it was covers the paths under it.
+			name:  "tls.mountPath kept at the old Secret mount covers a path an operator names under it",
+			sets:  []string{tls, "tls.mountPath=/run/secrets/openvox-ca-tls", "config.tls_cert_file=/run/secrets/openvox-ca-tls/tls.crt"},
+			wants: []string{"tls_cert_file: /run/secrets/openvox-ca-tls/tls.crt"},
+		},
+		{
+			// A neighbouring directory is not the old one, and a path that only
+			// contains the old one is somewhere else entirely.
+			name:  "a path that only resembles a retired one is not refused",
+			sets:  []string{tls, "config.sql_dsn=file:/var/lib/openvox-ca2/ca.db", "extraEnv[0].name=X", "extraEnv[0].value=/srv/var/lib/openvox-ca/x"},
+			wants: []string{"sql_dsn: file:/var/lib/openvox-ca2/ca.db"},
+		},
+		{
+			// docs/upgrading.md says the scan does not decode a
+			// percent-encoded path; change that sentence if this changes.
+			name:  "a percent-encoded retired path is not decoded",
+			sets:  []string{tls, "config.sql_dsn=file:/var/lib/openvox%2Dca/ca.db"},
+			wants: []string{"sql_dsn: file:/var/lib/openvox%2Dca/ca.db"},
+		},
+		{
+			// With existingConfigMap the chart renders no ConfigMap, so
+			// config reaches nothing and a retired path in it is inert.
+			name:  "existingConfigMap leaves config out of the retired-path scan",
+			sets:  []string{tls, "existingConfigMap=mine", "config.sql_dsn=file:/var/lib/openvox-ca/ca.db"},
+			wants: []string{"name: \"mine\""},
+		},
+		{
+			name:  "existingConfigMap leaves extraConfigFiles out of the retired-path scan",
+			sets:  []string{tls, "existingConfigMap=mine", "extraConfigFiles.notes\\.txt=see /etc/openvox-ca/autosign.conf"},
+			wants: []string{"name: \"mine\""},
 		},
 		{
 			// The same surface under a release name that does not contain the
@@ -5627,51 +5823,89 @@ func (Chart) Test() error {
 			release: "ca",
 			sets:    []string{tls, "persistence.enabled=true"},
 			wants: []string{
-				"kind: Deployment\nmetadata:\n  name: \"ca-openvox-ca\"\n",
-				"kind: Service\nmetadata:\n  name: \"ca-openvox-ca\"\n",
-				"kind: PersistentVolumeClaim\nmetadata:\n  name: \"ca-openvox-ca\"\n",
-				"  selector:\n    matchLabels:\n      app.kubernetes.io/name: \"openvox-ca\"\n" +
+				"kind: Deployment\nmetadata:\n  name: \"ca-vx-cadno\"\n",
+				"kind: Service\nmetadata:\n  name: \"ca-vx-cadno\"\n",
+				"kind: PersistentVolumeClaim\nmetadata:\n  name: \"ca-vx-cadno\"\n",
+				"  selector:\n    matchLabels:\n      app.kubernetes.io/name: \"vx-cadno\"\n" +
 					"      app.kubernetes.io/instance: \"ca\"\n  strategy:\n",
-				"persistentVolumeClaim:\n            claimName: \"ca-openvox-ca\"\n",
+				"persistentVolumeClaim:\n            claimName: \"ca-vx-cadno\"\n",
 			},
 		},
 		{
 			name:  "an unset tag resolves to the unsuffixed (distroless) tag of the appVersion",
 			sets:  []string{tls, "image.tag=", "image.digest="},
-			wants: []string{"image: \"ghcr.io/voxpupuli/openvox-ca:" + defaultTag + "\""},
+			wants: []string{"image: \"ghcr.io/voxpupuli/vx-cadno:" + defaultTag + "\""},
 		},
 		{
 			name: "an explicit tag is used verbatim, selecting the Alpine variant",
 			sets: []string{tls, "image.tag=0.9.0-alpine"},
 			// The whole point of the rule: the tag is not rewritten, and the
 			// closing quote shows nothing is appended to it.
-			wants: []string{"image: \"ghcr.io/voxpupuli/openvox-ca:0.9.0-alpine\""},
+			wants: []string{"image: \"ghcr.io/voxpupuli/vx-cadno:0.9.0-alpine\""},
 		},
 		{
 			// How an operator pins the default image: an unsuffixed tag stays
 			// unsuffixed.
 			name:  "an explicit unsuffixed tag is used verbatim, pinning the default image",
 			sets:  []string{tls, "image.tag=0.9.0"},
-			wants: []string{"image: \"ghcr.io/voxpupuli/openvox-ca:0.9.0\""},
+			wants: []string{"image: \"ghcr.io/voxpupuli/vx-cadno:0.9.0\""},
 		},
 		{
 			name:     "a digest wins over a tag",
 			sets:     []string{tls, "image.tag=0.9.0", "image.digest=sha256:" + strings.Repeat("a", 64)},
-			wants:    []string{"image: \"ghcr.io/voxpupuli/openvox-ca@sha256:" + strings.Repeat("a", 64) + "\""},
+			wants:    []string{"image: \"ghcr.io/voxpupuli/vx-cadno@sha256:" + strings.Repeat("a", 64) + "\""},
 			notWants: []string{":0.9.0"},
+		},
+		{
+			// The must-pass twin of the retired-image refusal: a release
+			// pinned to a beta1 image under the old name still pulls it.
+			name:  "the old image repository with a tag of its own",
+			sets:  []string{tls, "image.repository=voxpupuli/openvox-ca", "image.tag=1.0.0-beta1"},
+			wants: []string{"image: \"ghcr.io/voxpupuli/openvox-ca:1.0.0-beta1\""},
+		},
+		{
+			// Its digest twin: a digest pins an image that exists wherever
+			// it was pushed, so the refusal leaves it alone too.
+			name:  "the old image repository with a digest of its own",
+			sets:  []string{tls, "image.repository=voxpupuli/openvox-ca", "image.digest=sha256:" + strings.Repeat("b", 64)},
+			wants: []string{"image: \"ghcr.io/voxpupuli/openvox-ca@sha256:" + strings.Repeat("b", 64) + "\""},
+		},
+		{
+			// The refusal matches the old name at a path boundary, so
+			// another project whose name merely ends the same way renders.
+			name:  "a repository that only ends in the old image's name",
+			sets:  []string{tls, "image.repository=example/notvoxpupuli/openvox-ca"},
+			wants: []string{"image: \"ghcr.io/example/notvoxpupuli/openvox-ca:"},
 		},
 		{
 			name:  "config overrides what the tls block computes",
 			sets:  []string{tls, "config.tls_cert=/custom/cert.pem", "config.tls_key=/custom/key.pem"},
 			wants: []string{"tls_cert: /custom/cert.pem", "tls_key: /custom/key.pem"},
 			// The secret is still mounted; only the paths move.
-			notWants: []string{"tls_cert: /run/secrets/openvox-ca-tls/tls.crt"},
+			notWants: []string{"tls_cert: /run/secrets/vx-cadno-tls/tls.crt"},
 		},
 		{
 			name:     "config.verbosity beats the verbosity value, and no flag outranks either",
 			sets:     []string{tls, "verbosity=1", "config.verbosity=2"},
 			wants:    []string{"verbosity: 2"},
 			notWants: []string{"--verbosity"},
+		},
+		{
+			// The three Secret mount points' defaults, which v1.0.0-beta2
+			// moved off the openvox-ca names: both where each Secret is
+			// mounted and the path the chart writes for it, since the
+			// retired-path refusal treats the old ones as covered while they
+			// are the defaults.
+			name: "the Secret mounts default to the vx-cadno paths",
+			sets: []string{tls, "ca.existingSecret=ca-material", "caKeyPassphrase.existingSecret=ca-passphrase"},
+			wants: []string{
+				"tls_cert: /run/secrets/vx-cadno-tls/tls.crt",
+				"ca_cert_file: /run/secrets/vx-cadno-ca/tls.crt",
+				"ca_key_passphrase_file: /run/secrets/vx-cadno-passphrase/passphrase",
+				"mountPath: \"/run/secrets/vx-cadno-tls\"",
+				"mountPath: \"/run/secrets/vx-cadno-ca\"",
+				"mountPath: \"/run/secrets/vx-cadno-passphrase\"",
+			},
 		},
 		{
 			name:  "probes follow the server: HTTPS when a certificate is configured",
@@ -5693,7 +5927,8 @@ func (Chart) Test() error {
 		},
 		{
 			// The twin of the service-links reject case. A Service named
-			// openvox-ca, so the links are OPENVOX_CA_*, which openvox-ca
+			// openvox-ca, as a release installed by the beta1 chart keeps under
+			// nameOverride, so the links are OPENVOX_CA_*, which vx-cadno
 			// never reads and skips when it refuses the old prefix.
 			name:  "service links when the Service would not set VX_CADNO_PORT",
 			sets:  []string{tls, "enableServiceLinks=true", "fullnameOverride=openvox-ca"},
@@ -5707,8 +5942,8 @@ func (Chart) Test() error {
 			// operator may still use it for that case.
 			name:     "an empty config value clears a path the ca block computed",
 			sets:     []string{tls, "ca.existingSecret=ca-material", "config.ca_key_provider=openbao", "config.ca_key_file="},
-			wants:    []string{`ca_key_file: ""`, "ca_cert_file: /run/secrets/openvox-ca-ca/tls.crt"},
-			notWants: []string{"ca_key_file: /run/secrets/openvox-ca-ca/tls.key"},
+			wants:    []string{`ca_key_file: ""`, "ca_cert_file: /run/secrets/vx-cadno-ca/tls.crt"},
+			notWants: []string{"ca_key_file: /run/secrets/vx-cadno-ca/tls.key"},
 		},
 		{
 			// The default branch, which every ca.existingSecret user takes, and
@@ -5718,7 +5953,7 @@ func (Chart) Test() error {
 			// schema-checked and strict-decoded, and none of those needs a key.
 			name:  "ca.existingSecret alone sets both the certificate and key paths",
 			sets:  []string{tls, "ca.existingSecret=ca-material"},
-			wants: []string{"ca_cert_file: /run/secrets/openvox-ca-ca/tls.crt", "ca_key_file: /run/secrets/openvox-ca-ca/tls.key"},
+			wants: []string{"ca_cert_file: /run/secrets/vx-cadno-ca/tls.crt", "ca_key_file: /run/secrets/vx-cadno-ca/tls.key"},
 		},
 		{
 			// The value values.yaml documents for a provider-held key. The
@@ -5728,9 +5963,9 @@ func (Chart) Test() error {
 			name: "ca.certificateOnly sets the certificate path and no key path",
 			sets: []string{tls, "ca.existingSecret=ca-material", "ca.certificateOnly=true", "config.ca_key_provider=openbao"},
 			wants: []string{
-				"ca_cert_file: /run/secrets/openvox-ca-ca/tls.crt",
+				"ca_cert_file: /run/secrets/vx-cadno-ca/tls.crt",
 				"secretName: \"ca-material\"",
-				"mountPath: \"/run/secrets/openvox-ca-ca\"",
+				"mountPath: \"/run/secrets/vx-cadno-ca\"",
 			},
 			notWants: []string{"ca_key_file"},
 		},
@@ -5739,8 +5974,8 @@ func (Chart) Test() error {
 			// stop the operator naming one, which config still wins for.
 			name:     "an explicit config.ca_key_file wins over ca.certificateOnly",
 			sets:     []string{tls, "ca.existingSecret=ca-material", "ca.certificateOnly=true", "config.ca_key_file=/custom/ca_key.pem"},
-			wants:    []string{"ca_key_file: /custom/ca_key.pem", "ca_cert_file: /run/secrets/openvox-ca-ca/tls.crt"},
-			notWants: []string{"ca_key_file: /run/secrets/openvox-ca-ca/tls.key"},
+			wants:    []string{"ca_key_file: /custom/ca_key.pem", "ca_cert_file: /run/secrets/vx-cadno-ca/tls.crt"},
+			notWants: []string{"ca_key_file: /run/secrets/vx-cadno-ca/tls.key"},
 		},
 		{
 			// It qualifies ca.existingSecret and does nothing on its own: no
@@ -5749,8 +5984,8 @@ func (Chart) Test() error {
 			// stopped rendering would satisfy the absences on its own.
 			name:     "ca.certificateOnly without ca.existingSecret renders no CA material",
 			sets:     []string{tls, "ca.certificateOnly=true"},
-			wants:    []string{"cadir: /var/lib/openvox-ca\n"},
-			notWants: []string{"ca_cert_file", "ca_key_file", "/run/secrets/openvox-ca-ca"},
+			wants:    []string{"cadir: /var/lib/vx-cadno\n"},
+			notWants: []string{"ca_cert_file", "ca_key_file", "/run/secrets/vx-cadno-ca"},
 		},
 		{
 			name:     "an explicit RollingUpdate is honoured while persistence is on",
@@ -5786,7 +6021,7 @@ func (Chart) Test() error {
 `,
 			wants: []string{
 				"maxUnavailable: 0", "maxSurge: 1", "whenUnsatisfiable: DoNotSchedule",
-				"app.kubernetes.io/name: openvox-ca\n          matchLabelKeys:\n          - pod-template-hash\n",
+				"app.kubernetes.io/name: vx-cadno\n          matchLabelKeys:\n          - pod-template-hash\n",
 			},
 		},
 		{
@@ -5995,7 +6230,7 @@ config:
     certname: ca.example.com
     names: [ca.example.com]
     renew_before: 720h
-    store: {secret: {name: openvox-ca-serving-tls}}
+    store: {secret: {name: vx-cadno-serving-tls}}
 `,
 			wants:    []string{"kind: Deployment", "scheme: HTTPS"},
 			notWants: []string{"scheme: HTTP\n"},
@@ -6044,15 +6279,15 @@ config:
 			// standing limitation of a chart case, not a gap to close.
 			valuesYAML: `
 config:
-  cadir: /var/lib/openvox-ca/ca
+  cadir: /var/lib/vx-cadno/ca
   serving_cert:
     certname: ca.example.com
     names: [ca.example.com]
     renew_before: 720h
     store:
       files:
-        cert: /var/lib/openvox-ca/tls.crt
-        key: /var/lib/openvox-ca/tls.key
+        cert: /var/lib/vx-cadno/tls.crt
+        key: /var/lib/vx-cadno/tls.key
 `,
 			wants: []string{"kind: Deployment", "scheme: HTTPS"},
 			// A file store needs no API access at all, which is the systemd
@@ -6071,13 +6306,13 @@ config:
 			notes: true,
 			valuesYAML: `
 config:
-  cadir: /var/lib/openvox-ca/ca
+  cadir: /var/lib/vx-cadno/ca
   serving_cert:
     certname: ca.example.com
     names: [ca.example.com]
     renew_before: 720h
     store:
-      files: {cert: /var/lib/openvox-ca/tls.crt, key: /var/lib/openvox-ca/tls.key}
+      files: {cert: /var/lib/vx-cadno/tls.crt, key: /var/lib/vx-cadno/tls.key}
   managed_certs:
     - certname: c.example.com
       names: [c]
@@ -6100,7 +6335,7 @@ config:
     names: [ca.example.com]
     renew_before: 720h
     store:
-      secret: {name: openvox-ca-serving-tls}
+      secret: {name: vx-cadno-serving-tls}
 `,
 			wants:    []string{"will NOT START"},
 			notWants: []string{"kind: Role\n"},
@@ -6128,7 +6363,7 @@ config:
     certname: ca.example.com
     names: [ca.example.com]
     renew_before: 720h
-    store: {secret: {name: openvox-ca-serving-tls}}
+    store: {secret: {name: vx-cadno-serving-tls}}
 `,
 			wants: []string{
 				"opposite and worse",
@@ -6152,15 +6387,15 @@ config:
     names: [ca.example.com]
     renew_before: 720h
     store:
-      secret: {name: openvox-ca-serving-tls, namespace: ca-tls-ns}
+      secret: {name: vx-cadno-serving-tls, namespace: ca-tls-ns}
 `,
 			// Anchored to the Role's own metadata, not to the bare namespace
 			// string: the rendered ConfigMap embeds the operator's config.yaml,
 			// which contains `namespace: ca-tls-ns` verbatim, so the loose form
 			// passed with the namespace expression mutated away entirely.
 			wants: []string{
-				"  name: \"openvox-ca-managed-certs\"\n  namespace: \"ca-tls-ns\"\n",
-				"- openvox-ca-serving-tls",
+				"  name: \"vx-cadno-managed-certs\"\n  namespace: \"ca-tls-ns\"\n",
+				"- vx-cadno-serving-tls",
 			},
 		},
 		{
@@ -6179,11 +6414,11 @@ config:
     renew_before: 720h
     store:
       secret:
-        name: openvox-ca-serving-tls
+        name: vx-cadno-serving-tls
 `,
 			wants: []string{
-				"name: \"openvox-ca-managed-certs\"",
-				"- openvox-ca-serving-tls",
+				"name: \"vx-cadno-managed-certs\"",
+				"- vx-cadno-serving-tls",
 				`verbs: ["get", "patch"]`,
 				"automountServiceAccountToken: true",
 			},
@@ -6203,7 +6438,7 @@ config:
     names: [ca.example.com]
     renew_before: 720h
     store:
-      secret: {name: openvox-ca-serving-tls}
+      secret: {name: vx-cadno-serving-tls}
   managed_certs:
     - certname: puppetserver.example.com
       names: [puppetserver]
@@ -6217,7 +6452,7 @@ config:
 			// belong to *one* rule in one Role. Two Roles, or two rules, would
 			// satisfy a pair of independent substring assertions.
 			wants: []string{
-				"    resourceNames:\n      - openvox-ca-serving-tls\n      - puppetserver-tls\n",
+				"    resourceNames:\n      - puppetserver-tls\n      - vx-cadno-serving-tls\n",
 			},
 		},
 		{
@@ -6241,7 +6476,7 @@ config:
 			wants: []string{
 				// Anchored to the Role's own name: the ConfigMap echoes the
 				// valuesYAML above, so a bare namespace line matches there.
-				"  name: \"openvox-ca-managed-certs\"\n  namespace: \"openvox\"\n",
+				"  name: \"vx-cadno-managed-certs\"\n  namespace: \"openvox\"\n",
 				"- puppetserver-tls",
 				`verbs: ["get", "patch"]`,
 				// The unnarrowable half of the grant, which the export's
@@ -6296,7 +6531,7 @@ config:
           namespace: openvox
 `,
 			wants: []string{
-				"name: \"openvox-ca-managed-certs\"",
+				"name: \"vx-cadno-managed-certs\"",
 				"  annotations:\n    example.com/owner: platform\nrules:",
 				"  annotations:\n    example.com/owner: platform\nroleRef:",
 			},
@@ -6344,7 +6579,7 @@ config:
 			// readiness green.
 			wants: []string{"kind: Deployment", "automountServiceAccountToken: true"},
 			notWants: []string{
-				"name: \"openvox-ca-managed-certs\"",
+				"name: \"vx-cadno-managed-certs\"",
 				"kind: Role\n",
 			},
 		},
@@ -6364,7 +6599,7 @@ config:
       store: {secret: {name: a-tls, namespace: openvox}}
 `,
 			wants:    []string{"kind: Deployment"},
-			notWants: []string{"name: \"openvox-ca-managed-certs\""},
+			notWants: []string{"name: \"vx-cadno-managed-certs\""},
 		},
 		{
 			// The chart cannot read a config it does not render, so it knows
@@ -6413,7 +6648,7 @@ config:
 				// on any rewording, with no regression to show for it.
 				"managedCerts.rbac.create: false",
 			},
-			notWants: []string{"name: \"openvox-ca-managed-certs\""},
+			notWants: []string{"name: \"vx-cadno-managed-certs\""},
 		},
 		{
 			// The other route into configFileKnown false, so the NOTE's cause
@@ -6436,7 +6671,7 @@ config:
 				// export NOTE names the same routes, so notWants rules it out.
 				"(args, or a --config in",
 			},
-			notWants: []string{"name: \"openvox-ca-managed-certs\"", "(existingConfigMap)", "the export targets"},
+			notWants: []string{"name: \"vx-cadno-managed-certs\"", "(existingConfigMap)", "the export targets"},
 		},
 		{
 			// Every other render case configures exactly one entry, so the
@@ -6480,15 +6715,15 @@ config:
 				// only to a line start it matches the ServiceAccount, the
 				// ConfigMap and everything else in the release namespace. Both
 				// held whether or not the default-namespace resolution ran.
-				"  name: \"openvox-ca-managed-certs\"\n  namespace: \"openvox\"\n",
-				"  name: \"openvox-ca-managed-certs\"\n  namespace: \"default\"\n",
+				"  name: \"vx-cadno-managed-certs\"\n  namespace: \"openvox\"\n",
+				"  name: \"vx-cadno-managed-certs\"\n  namespace: \"default\"\n",
 				"      - a-tls",
 				"      - b-tls",
 				"      - c-tls",
 				// The binding's subject is the CA's own namespace, not the
 				// Role's -- a binding that used $ns would be a silent, total
 				// RBAC failure in every namespace but one.
-				"  - kind: ServiceAccount\n    name: \"openvox-ca\"\n    namespace: \"default\"",
+				"  - kind: ServiceAccount\n    name: \"vx-cadno\"\n    namespace: \"default\"",
 			},
 			// The assertion that actually catches a dropped filter. Both names
 			// appearing somewhere is true either way -- there are two Roles --
@@ -6514,7 +6749,7 @@ config:
       renew_before: 720h
       store: {secret: {name: puppetserver-tls, namespace: openvox}}
 `,
-			wants: []string{"openvox-ca admin credential"},
+			wants: []string{"vx-cadno admin credential"},
 		},
 		{
 			// The new apiAccessReason arm. Without a case, removing it makes an
@@ -6552,7 +6787,7 @@ config:
     certname: ca.example.com
     names: [ca.example.com]
     renew_before: 720h
-    store: {secret: {name: openvox-ca-serving-tls}}
+    store: {secret: {name: vx-cadno-serving-tls}}
 `,
 			wants:    []string{"(managed or serving certificates stored in Secrets)"},
 			notWants: []string{"(OpenBao Kubernetes auth)", "(Kubernetes export)"},
@@ -6594,8 +6829,8 @@ config:
 			sets: []string{tls},
 			// Anchored to the pod template: serviceaccount.yaml emits the same
 			// key at column 0 unconditionally, so a bare want cannot fail.
-			wants:    []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: false"},
-			notWants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
+			wants:    []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: false"},
+			notWants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: true"},
 		},
 		{
 			// An unreadable config mounts the token. Asserted against
@@ -6604,12 +6839,12 @@ config:
 			// reached from here. See the note on managedCertsNeedAPI.
 			name:  "an unreadable config mounts the token, because a Secret store may exist",
 			sets:  []string{tls, "existingConfigMap=my-config"},
-			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
+			wants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: true"},
 		},
 		{
 			name:  "OpenBao Kubernetes auth mounts the token too",
 			sets:  []string{tls, "config.ca_key_provider=openbao", "config.openbao.auth_method=kubernetes"},
-			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
+			wants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: true"},
 		},
 		{
 			name: "export targets set through config alone still mount the token",
@@ -6617,7 +6852,7 @@ config:
 			// kubernetesExport.enabled says, so the token decision has to read
 			// the merged config rather than the chart's own flag.
 			sets:  []string{tls, "config.kubernetes_export.targets[0].kind=Secret", "config.kubernetes_export.targets[0].metadata.name=trust", "config.kubernetes_export.targets[0].cert=true"},
-			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
+			wants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: true"},
 		},
 		{
 			name: "a config the chart cannot read mounts the token conservatively",
@@ -6625,7 +6860,7 @@ config:
 			// costs nothing, a missing one fails the export or the key provider
 			// while readiness stays green.
 			sets:  []string{"existingConfigMap=mine"},
-			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
+			wants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: true"},
 		},
 		{
 			name: "a config change rolls the pods",
@@ -6649,7 +6884,7 @@ config:
 			// exists to catch.
 			sets: []string{tls, "ca.existingSecret=ca-material", "caKeyPassphrase.existingSecret=ca-passphrase"},
 			wants: []string{
-				"secretName: \"openvox-ca-tls\"\n            defaultMode: 0600",
+				"secretName: \"vx-cadno-tls\"\n            defaultMode: 0600",
 				"secretName: \"ca-material\"\n            defaultMode: 0600",
 				"secretName: \"ca-passphrase\"\n            defaultMode: 0600",
 			},
@@ -6701,14 +6936,14 @@ config:
 		{
 			name: "a TLSRoute routed to the metrics port numbers it",
 			// ...while a Gateway API backendRef takes the number, which is the
-			// asymmetry openvox-ca.routeBackendName/routeBackendPort exist for.
+			// asymmetry vx-cadno.routeBackendName/routeBackendPort exist for.
 			//
 			// Anchored to the backendRef's own nesting: a bare "port: 9140"
 			// also matches the Service's metrics port, so it would pass even if
 			// the route had regressed to the https port.
 			sets: []string{tls, "metrics.enabled=true", "gateway.tlsRoute.enabled=true", "gateway.tlsRoute.backendPort=metrics"},
 			wants: []string{
-				"- backendRefs:\n        - name: \"openvox-ca\"\n          port: 9140",
+				"- backendRefs:\n        - name: \"vx-cadno\"\n          port: 9140",
 			},
 		},
 		{
@@ -6717,7 +6952,7 @@ config:
 			// rather than that either number appears somewhere.
 			sets: []string{tls, "metrics.enabled=true", "gateway.tlsRoute.enabled=true"},
 			wants: []string{
-				"- backendRefs:\n        - name: \"openvox-ca\"\n          port: 443",
+				"- backendRefs:\n        - name: \"vx-cadno\"\n          port: 443",
 			},
 		},
 		{
@@ -6943,7 +7178,7 @@ gateway:
 				"- name: \"on\"\n",
 				"kubernetes.io/metadata.name: \"yes\"\n",
 				"ingressClassName: \"true\"\n",
-				"app.kubernetes.io/instance: \"openvox-ca\"\n",
+				"app.kubernetes.io/instance: \"vx-cadno\"\n",
 				"- path: \"/\"\n",
 			},
 			// Numeric sentinels only: on, yes and true each have a single
@@ -7056,13 +7291,13 @@ networkPolicy:
 			// is not an uncertainty case — it must be detected outright, the way
 			// tlsConfigured detects VX_CADNO_TLS_CERT there.
 			sets:  []string{tls, "config.ca_key_provider=openbao", "env.VX_CADNO_OPENBAO_AUTH_METHOD=kubernetes"},
-			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
+			wants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: true"},
 		},
 		{
 			name:     "a non-Kubernetes auth method through env does not",
 			sets:     []string{tls, "config.ca_key_provider=openbao", "env.VX_CADNO_OPENBAO_AUTH_METHOD=approle"},
-			wants:    []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: false"},
-			notWants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
+			wants:    []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: false"},
+			notWants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: true"},
 		},
 		{
 			name: "an auth method supplied through extraEnv with a readable value mounts the token",
@@ -7070,22 +7305,23 @@ networkPolicy:
 			// arm below: only that one is reached by `not .value`.
 			sets: []string{tls, "config.ca_key_provider=openbao",
 				"extraEnv[0].name=VX_CADNO_OPENBAO_AUTH_METHOD", "extraEnv[0].value=kubernetes"},
-			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
+			wants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: true"},
 		},
 		{
 			name: "a non-Kubernetes auth method through extraEnv does not",
 			sets: []string{tls, "config.ca_key_provider=openbao",
 				"extraEnv[0].name=VX_CADNO_OPENBAO_AUTH_METHOD", "extraEnv[0].value=approle"},
-			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: false"},
+			wants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: false"},
 		},
 		{
-			// A subcommand run by hand with `kubectl exec` gets no --config,
-			// and the default mount is the retired /etc/openvox-ca, which the
-			// binaries refuse rather than read. The variable is what points
-			// them at the chart's file.
+			// A subcommand run by hand with `kubectl exec` gets no --config.
+			// The default configMount is the binaries' own default path, but
+			// any other, the retired /etc/openvox-ca a beta1 release may keep
+			// included, would leave it reading the image's file or refusing.
+			// The variable is what points it at the chart's file.
 			name:  "everything run in the container is told the chart's config file",
 			sets:  []string{tls},
-			wants: []string{"env:\n            - name: \"VX_CADNO_CONFIG\"\n              value: \"/etc/openvox-ca/config.yaml\""},
+			wants: []string{"env:\n            - name: \"VX_CADNO_CONFIG\"\n              value: \"/etc/vx-cadno/config.yaml\""},
 		},
 		{
 			name:  "the config file it names follows configMount",
@@ -7098,7 +7334,7 @@ networkPolicy:
 			name:     "an operator's VX_CADNO_CONFIG in env replaces the chart's",
 			sets:     []string{tls, "env.VX_CADNO_CONFIG=/srv/own.yaml"},
 			wants:    []string{"- name: \"VX_CADNO_CONFIG\"\n              value: \"/srv/own.yaml\""},
-			notWants: []string{"value: \"/etc/openvox-ca/config.yaml\""},
+			notWants: []string{"value: \"/etc/vx-cadno/config.yaml\""},
 		},
 		{
 			name:     "an operator's VX_CADNO_CONFIG in extraEnv replaces the chart's",
@@ -7132,7 +7368,7 @@ networkPolicy:
 			// and named by the chart's --config, is still the server's.
 			name:  "existingConfigMap still sets VX_CADNO_CONFIG",
 			sets:  []string{tls, "existingConfigMap=site-config"},
-			wants: []string{"- name: \"VX_CADNO_CONFIG\"\n              value: \"/etc/openvox-ca/config.yaml\""},
+			wants: []string{"- name: \"VX_CADNO_CONFIG\"\n              value: \"/etc/vx-cadno/config.yaml\""},
 		},
 		{
 			name: "an auth method passed through extraArgs mounts the token",
@@ -7144,13 +7380,13 @@ networkPolicy:
 			// block dropped from the deployment, the token line alone would still
 			// render, and the chart would be deciding from a flag the container
 			// never receives.
-			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true",
+			wants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: true",
 				"- --openbao-auth-method=kubernetes"},
 		},
 		{
 			name:  "a non-Kubernetes auth method through extraArgs does not",
 			sets:  []string{tls, "config.ca_key_provider=openbao", "extraArgs[0]=--openbao-auth-method=approle"},
-			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: false"},
+			wants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: false"},
 		},
 		{
 			name: "a bare auth-method flag in extraArgs mounts the token",
@@ -7160,7 +7396,7 @@ networkPolicy:
 			// and mount a token that case asserts stays unmounted.
 			sets: []string{tls, "config.ca_key_provider=openbao",
 				"extraArgs[0]=--openbao-auth-method", "extraArgs[1]=kubernetes"},
-			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
+			wants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: true"},
 		},
 		{
 			name: "a --config in extraArgs makes the whole configuration unknown",
@@ -7170,12 +7406,12 @@ networkPolicy:
 			// chart's own config there would withhold it from a pod whose real
 			// config configures export or Kubernetes auth.
 			sets:  []string{tls, "extraArgs[0]=--config=/mnt/other/config.yaml"},
-			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
+			wants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: true"},
 		},
 		{
 			name:  "the separated --config spelling counts too",
 			sets:  []string{tls, "extraArgs[0]=--config", "extraArgs[1]=/mnt/other/config.yaml"},
-			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
+			wants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: true"},
 		},
 		{
 			name: "export configured only through config still gets a Role",
@@ -7193,7 +7429,7 @@ networkPolicy:
 			// correctly configured pod.
 			sets: []string{tls, "config.ca_key_provider=openbao", "config.openbao.auth_method=kubernetes",
 				"env.VX_CADNO_OPENBAO_AUTH_METHOD="},
-			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
+			wants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: true"},
 		},
 		{
 			name:  "the egress NOTE names export even when the wider config is unknown",
@@ -7221,7 +7457,7 @@ networkPolicy:
 			sets: []string{tls, "config.ca_key_provider=openbao",
 				"extraEnv[0].name=VX_CADNO_OPENBAO_AUTH_METHOD",
 				"extraEnv[0].valueFrom.secretKeyRef.name=openbao", "extraEnv[0].valueFrom.secretKeyRef.key=method"},
-			wants: []string{"serviceAccountName: \"openvox-ca\"\n      automountServiceAccountToken: true"},
+			wants: []string{"serviceAccountName: \"vx-cadno\"\n      automountServiceAccountToken: true"},
 		},
 		{
 			name: "a lowercase export target kind passes through as written",
@@ -7238,7 +7474,7 @@ networkPolicy:
 			// that a fixed list of names refused — and the remedy that error
 			// offered, existingConfigMap, is a worse posture than what it blocked.
 			name: "a puppet-server file supplied by hand renders when the chart emits none",
-			valuesYAML: "tls:\n  existingSecret: s\nconfig:\n  puppet_server_file: /etc/openvox-ca/puppet-server\n" +
+			valuesYAML: "tls:\n  existingSecret: s\nconfig:\n  puppet_server_file: /etc/vx-cadno/puppet-server\n" +
 				"extraConfigFiles:\n  puppet-server: |\n    compiler.example.com\n",
 			// Quoted, because configMapData quotes every extraConfigFiles key so a
 			// hostile one cannot contribute YAML structure. Same parsed key.
@@ -7254,7 +7490,7 @@ networkPolicy:
 			// config.autosign_config at it is a working configuration. Removing
 			// the condition on this arm re-refuses it, silently, without this.
 			name: "an autosign.conf supplied by hand renders when the chart emits none",
-			valuesYAML: "tls:\n  existingSecret: s\nconfig:\n  autosign_config: /etc/openvox-ca/autosign.conf\n" +
+			valuesYAML: "tls:\n  existingSecret: s\nconfig:\n  autosign_config: /etc/vx-cadno/autosign.conf\n" +
 				"extraConfigFiles:\n  autosign.conf: |\n    *.agent.example.com\n",
 			wants:    []string{"\"autosign.conf\": |", "*.agent.example.com"},
 			notWants: []string{"\n  autosign.conf: |"},
@@ -7278,12 +7514,12 @@ networkPolicy:
 			// test refused a trailing slash and the conventional <mount>/ca, with a
 			// message asserting they were outside the volume they were in.
 			name:  "a cadir inside the mounted volume renders",
-			sets:  []string{tls, "config.cadir=/var/lib/openvox-ca/ca"},
-			wants: []string{"cadir: /var/lib/openvox-ca/ca"},
+			sets:  []string{tls, "config.cadir=/var/lib/vx-cadno/ca"},
+			wants: []string{"cadir: /var/lib/vx-cadno/ca"},
 		},
 		{
 			name:  "a cadir equal to the mount point with a trailing slash renders",
-			sets:  []string{tls, "config.cadir=/var/lib/openvox-ca/"},
+			sets:  []string{tls, "config.cadir=/var/lib/vx-cadno/"},
 			wants: []string{"kind: Deployment"},
 		},
 		{
@@ -7295,7 +7531,7 @@ networkPolicy:
 			name:     "a pinned persistence.mountPath moves the mount and the derived cadir",
 			sets:     []string{tls, "persistence.mountPath=/var/lib/puppet-ca"},
 			wants:    []string{"mountPath: \"/var/lib/puppet-ca\"\n", "cadir: /var/lib/puppet-ca\n"},
-			notWants: []string{"/var/lib/openvox-ca"},
+			notWants: []string{"/var/lib/vx-cadno"},
 		},
 		{
 			// The documented recipe itself: the release's own cadir and serving
@@ -7315,19 +7551,19 @@ config:
         key: /var/lib/puppet-ca/tls.key
 `,
 			wants:    []string{"mountPath: \"/var/lib/puppet-ca\"\n", "cadir: /var/lib/puppet-ca/ca"},
-			notWants: []string{"/var/lib/openvox-ca"},
+			notWants: []string{"/var/lib/vx-cadno"},
 		},
 		{
 			name: "envFrom stops the TLS precondition firing",
 			// envFrom can carry VX_CADNO_TLS_CERT/KEY from a Secret the chart
 			// never reads, so the guard has to stand down — with no tls block
 			// set, this rendering succeeding *is* the assertion.
-			sets:  []string{"envFrom[0].secretRef.name=openvox-ca-env"},
+			sets:  []string{"envFrom[0].secretRef.name=vx-cadno-env"},
 			wants: []string{"kind: Deployment"},
 		},
 		{
 			name: "a replaced argv stops the TLS precondition firing",
-			sets: []string{"args[0]=--config=/etc/openvox-ca/config.yaml", "args[1]=--tls-cert=/run/tls/tls.crt", "args[2]=--tls-key=/run/tls/tls.key"},
+			sets: []string{"args[0]=--config=/etc/vx-cadno/config.yaml", "args[1]=--tls-cert=/run/tls/tls.crt", "args[2]=--tls-key=/run/tls/tls.key"},
 			// And the chart stops constructing arguments of its own.
 			wants:    []string{"--tls-cert=/run/tls/tls.crt"},
 			notWants: []string{"--verbosity"},
@@ -7665,7 +7901,7 @@ networkPolicy:
 		{
 			name:  "topology constraints default to this release's own pods",
 			sets:  []string{tls},
-			wants: []string{"app.kubernetes.io/name: openvox-ca\n          matchLabelKeys:"},
+			wants: []string{"app.kubernetes.io/name: vx-cadno\n          matchLabelKeys:"},
 		},
 		{
 			// The credential refusal keys on a password, not on sql_dsn being
@@ -7728,8 +7964,8 @@ networkPolicy:
 			// in config, where the server reads it.
 			name:       "a sql_dsn_file stays in config",
 			sets:       []string{tls},
-			valuesYAML: "config:\n  sql_dsn_file: /run/secrets/openvox-ca-db/dsn\n",
-			wants:      []string{"sql_dsn_file: /run/secrets/openvox-ca-db/dsn"},
+			valuesYAML: "config:\n  sql_dsn_file: /run/secrets/vx-cadno-db/dsn\n",
+			wants:      []string{"sql_dsn_file: /run/secrets/vx-cadno-db/dsn"},
 		},
 		{
 			// A SQLite path may hold an @, and its "file:" colon precedes it, so
@@ -7749,8 +7985,8 @@ networkPolicy:
 		{
 			name:       "a SQLite sql_dsn, which is a file path, stays in config",
 			sets:       []string{tls},
-			valuesYAML: "config:\n  sql_dsn: 'file:/var/lib/openvox-ca/ca.db'\n",
-			wants:      []string{"sql_dsn: file:/var/lib/openvox-ca/ca.db"},
+			valuesYAML: "config:\n  sql_dsn: 'file:/var/lib/vx-cadno/ca.db'\n",
+			wants:      []string{"sql_dsn: file:/var/lib/vx-cadno/ca.db"},
 		},
 		{
 			name:  "an empty backend password is not a credential",
@@ -7770,18 +8006,299 @@ networkPolicy:
 
 	rejects := []chartRejectCase{
 		{
+			// Upgraded under the new chart name, a beta1 release would have
+			// its Deployment, Service and claim replaced, and start on an
+			// empty volume.
+			name:    "a release the openvox-ca chart installed, upgraded without nameOverride",
+			release: "openvox-ca",
+			cluster: beta1Release,
+			sets:    []string{tls},
+			wantErr: "Upgraded under the new chart name, the release would get a new Deployment, Service and PersistentVolumeClaim, and vx-cadno would start on the new, empty volume — on the filesystem backend, with a new CA certificate and key of its own.",
+		},
+		{
+			// With the CA key in a Secret nothing bootstraps a new one, and
+			// the loss is the inventory and the CRL: the refusal says so
+			// rather than promise a new key that would not appear.
+			name:    "a beta1 release with ca.existingSecret, upgraded without nameOverride",
+			release: "openvox-ca",
+			cluster: beta1Release,
+			sets:    []string{tls, "ca.existingSecret=ca-material"},
+			wantErr: "with the key from ca.existingSecret but an empty inventory and CRL, so every certificate revoked before, administrator credentials included, would authenticate again.",
+		},
+		{
+			// A nameOverride other than the old chart's name moves a release
+			// that had none to new names just as the new chart name does.
+			name:    "a beta1 release without nameOverride, upgraded with another",
+			release: "openvox-ca",
+			cluster: beta1Release,
+			sets:    []string{tls, "nameOverride=certs"},
+			wantErr: "Upgraded under nameOverride: certs, the release would get a new Deployment",
+		},
+		{
+			// fullnameOverride keeps the object names, but not the selector,
+			// which is immutable, and the refusal says which of the two
+			// outcomes it is.
+			name:    "a beta1 release upgraded with only fullnameOverride",
+			release: "openvox-ca",
+			cluster: beta1Release,
+			sets:    []string{tls, "fullnameOverride=openvox-ca"},
+			wantErr: "the Deployment's selector would change, which Kubernetes refuses, so the upgrade would fail. Set nameOverride: openvox-ca",
+		},
+		{
+			// The old chart named the Deployment fullnameOverride outright,
+			// so that is the name to look up; the release name alone would
+			// find nothing.
+			name:    "a beta1 release with its own fullnameOverride, upgraded without nameOverride",
+			release: "ca",
+			cluster: cluster(clusterDeployment("certs", "openvox-ca", "ca")),
+			sets:    []string{tls, "fullnameOverride=certs"},
+			wantErr: "Deployment \"certs\" belongs to release \"ca\"",
+		},
+		{
+			// A release whose name does not contain the old chart's: the old
+			// chart named its Deployment <release>-openvox-ca.
+			name:    "a beta1 release named otherwise, upgraded without nameOverride",
+			release: "ca",
+			cluster: cluster(clusterDeployment("ca-openvox-ca", "openvox-ca", "ca")),
+			sets:    []string{tls},
+			wantErr: "Deployment \"ca-openvox-ca\" belongs to release \"ca\"",
+		},
+		{
+			// A release whose name contains the old chart's without being it
+			// or starting with it: the old chart used the release name alone.
+			name:    "a beta1 release whose name contains openvox-ca, upgraded without nameOverride",
+			release: "prod-openvox-ca",
+			cluster: cluster(clusterDeployment("prod-openvox-ca", "openvox-ca", "prod-openvox-ca")),
+			sets:    []string{tls},
+			wantErr: "Deployment \"prod-openvox-ca\" belongs to release \"prod-openvox-ca\"",
+		},
+		{
+			// The longest release name Helm allows: <release>-openvox-ca is
+			// 64 characters, and the old chart cut it to 63.
+			name:    "a beta1 release with the longest name, upgraded without nameOverride",
+			release: strings.Repeat("r", 53),
+			cluster: cluster(clusterDeployment(strings.Repeat("r", 53)+"-openvox-c", "openvox-ca", strings.Repeat("r", 53))),
+			sets:    []string{tls},
+			wantErr: "Deployment \"" + strings.Repeat("r", 53) + "-openvox-c\" belongs to release",
+		},
+		{
+			name:    "config naming a path under the retired /var/lib/openvox-ca",
+			sets:    []string{tls, "config.sql_dsn=file:/var/lib/openvox-ca/ca.db"},
+			wantErr: "config names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			// A preStop hook and an exec probe run in the same container, with
+			// the same mounts, so a path they name moves away just the same.
+			name:    "a lifecycle hook naming a retired path",
+			sets:    []string{tls, "lifecycle.preStop.exec.command={/bin/sh,-c,cp /var/lib/openvox-ca/ca.db /backup/}"},
+			wantErr: "lifecycle names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "an exec probe naming a retired path",
+			sets:    []string{tls, "livenessProbe.httpGet=null", "livenessProbe.exec.command={test,-f,/etc/openvox-ca/config.yaml}"},
+			wantErr: "livenessProbe names /etc/openvox-ca/config.yaml, under /etc/openvox-ca,",
+		},
+		{
+			name:    "an exec readiness probe naming a retired path",
+			sets:    []string{tls, "readinessProbe.httpGet=null", "readinessProbe.exec.command={test,-f,/etc/openvox-ca/config.yaml}"},
+			wantErr: "readinessProbe names /etc/openvox-ca/config.yaml, under /etc/openvox-ca,",
+		},
+		{
+			name:    "an exec startup probe naming a retired path",
+			sets:    []string{tls, "startupProbe.httpGet=null", "startupProbe.exec.command={test,-f,/etc/openvox-ca/config.yaml}"},
+			wantErr: "startupProbe names /etc/openvox-ca/config.yaml, under /etc/openvox-ca,",
+		},
+		{
+			// existingConfigMap drops only the two values it stops writing:
+			// the rest still reach the container and are still scanned.
+			name:    "env naming a retired path with existingConfigMap",
+			sets:    []string{tls, "existingConfigMap=mine", "env.VX_CADNO_SQL_DSN=file:/var/lib/openvox-ca/ca.db"},
+			wantErr: "env names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			// The absolute file URI sqlite documents, and the spelling the
+			// beta1 docs gave crl_chain.urls: the path follows a third slash.
+			name:    "config naming a retired path in a file:/// URI",
+			sets:    []string{tls, "config.sql_dsn=file:///var/lib/openvox-ca/ca.db"},
+			wantErr: "config names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			// sqlite ignores a file URI's authority, so the path is what follows it.
+			name:    "config naming a retired path in a file:// URI with a host",
+			sets:    []string{tls, "config.sql_dsn=file://localhost/var/lib/openvox-ca/ca.db"},
+			wantErr: "config names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "config naming a retired path with a doubled slash inside it",
+			sets:    []string{tls, "config.sql_dsn=file:/var/lib//openvox-ca/ca.db"},
+			wantErr: "config names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "config naming a retired path through . and .. segments",
+			sets:    []string{tls, "config.autosign_config=/etc/./puppet/../openvox-ca/autosign.conf"},
+			wantErr: "config names /etc/openvox-ca/autosign.conf, under /etc/openvox-ca,",
+		},
+		{
+			// The old Secret mounts moved too, and the setting that keeps one
+			// is the remedy.
+			name: "config naming a file under an old Secret mount",
+			sets: []string{tls, "config.ca_key_file=/run/secrets/openvox-ca-ca/tls.key"},
+			wantErr: "config names /run/secrets/openvox-ca-ca/tls.key, under /run/secrets/openvox-ca-ca, which this chart no longer mounts" +
+				": v1.0.0-beta2 moved the chart's mounts from /etc/openvox-ca, /var/lib/openvox-ca and /run/secrets/openvox-ca-* to the same paths under the vx-cadno name." +
+				" Left as it is, the path points at the read-only root filesystem or at nothing: a file there is missing, and a store there is a new, empty one." +
+				" Change it to the new directory, keep the old one with ca.mountPath: /run/secrets/openvox-ca-ca, or mount a volume at the path or above it with an extraVolumeMounts entry." +
+				" See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno",
+		},
+		{
+			// The must-fail twin of the kept ca.mountPath render: the
+			// Deployment mounts a Secret's mountPath only while its
+			// existingSecret is set, so without one nothing is there.
+			name:    "a kept Secret mountPath with no Secret to mount there",
+			sets:    []string{tls, "ca.mountPath=/run/secrets/openvox-ca-ca", "config.ca_key_file=/run/secrets/openvox-ca-ca/tls.key"},
+			wantErr: "config names /run/secrets/openvox-ca-ca/tls.key, under /run/secrets/openvox-ca-ca, which this chart no longer mounts",
+		},
+		{
+			name:    "a refused path under an old Secret mount names its mountPath as the remedy",
+			sets:    []string{tls, "extraEnv[0].name=VX_CADNO_TLS_CERT", "extraEnv[0].value=/run/secrets/openvox-ca-tls/tls.crt"},
+			wantErr: "keep the old one with tls.mountPath: /run/secrets/openvox-ca-tls, or mount",
+		},
+		{
+			name:    "a passphrase file under its old Secret mount",
+			sets:    []string{tls, "config.ca_key_passphrase_file=/run/secrets/openvox-ca-passphrase/passphrase"},
+			wantErr: "keep the old one with caKeyPassphrase.mountPath: /run/secrets/openvox-ca-passphrase, or mount",
+		},
+		{
+			name:    "config naming a retired path in a crl_chain URL",
+			sets:    []string{tls, "config.crl_chain.urls[0]=file:///etc/openvox-ca/upstream/other-ca.crl"},
+			wantErr: "config names /etc/openvox-ca/upstream/other-ca.crl, under /etc/openvox-ca,",
+		},
+		{
+			// At the end of a line.
+			name:    "config naming the retired /var/lib/openvox-ca itself",
+			sets:    []string{tls, "config.cadir=/var/lib/openvox-ca"},
+			wantErr: "config names /var/lib/openvox-ca, under /var/lib/openvox-ca,",
+		},
+		{
+			// At the very end of the text, with nothing after it.
+			name:    "env ending in the retired /var/lib/openvox-ca",
+			sets:    []string{tls, "env.VX_CADNO_CADIR=/var/lib/openvox-ca"},
+			wantErr: "env names /var/lib/openvox-ca, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "config naming a path under the retired /etc/openvox-ca",
+			sets:    []string{tls, "config.autosign_config=/etc/openvox-ca/autosign.conf"},
+			wantErr: "config names /etc/openvox-ca/autosign.conf, under /etc/openvox-ca, which this chart no longer mounts",
+		},
+		{
+			// The remedy names the setting that keeps the directory refused.
+			name:    "a refused /etc/openvox-ca path names configMount as the remedy",
+			sets:    []string{tls, "config.autosign_config=/etc/openvox-ca/autosign.conf"},
+			wantErr: "keep the old one with configMount: /etc/openvox-ca, or mount",
+		},
+		{
+			name:    "a refused /var/lib/openvox-ca path names persistence.mountPath as the remedy",
+			sets:    []string{tls, "config.sql_dsn=file:/var/lib/openvox-ca/ca.db"},
+			wantErr: "keep the old one with persistence.mountPath: /var/lib/openvox-ca, or mount",
+		},
+		{
+			// The twin of the render case with the same mount: a mount below
+			// the old directory covers nothing outside itself.
+			name: "a mount below a retired directory does not cover the rest of it",
+			sets: []string{tls, "config.autosign_config=/etc/openvox-ca/autosign.conf",
+				"extraVolumes[0].name=upstream", "extraVolumes[0].emptyDir.medium=Memory",
+				"extraVolumeMounts[0].name=upstream", "extraVolumeMounts[0].mountPath=/etc/openvox-ca/upstream"},
+			wantErr: "config names /etc/openvox-ca/autosign.conf, under /etc/openvox-ca,",
+		},
+		{
+			// A mount at a neighbouring directory is not a mount at the old
+			// one, even when its name is a prefix of the old one's.
+			name: "a mount at a neighbouring directory does not cover a retired one",
+			sets: []string{tls, "config.sql_dsn=file:/var/lib/openvox-ca/ca.db",
+				"extraVolumes[0].name=near", "extraVolumes[0].emptyDir.medium=Memory",
+				"extraVolumeMounts[0].name=near", "extraVolumeMounts[0].mountPath=/var/lib/openvox"},
+			wantErr: "config names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			// A mount below a path does not make the path itself writable:
+			// the directory above the mount is still the root filesystem.
+			name: "a mount below a retired path does not cover the path",
+			sets: []string{tls, "config.cadir=/var/lib/openvox-ca",
+				"extraVolumes[0].name=below", "extraVolumes[0].emptyDir.medium=Memory",
+				"extraVolumeMounts[0].name=below", "extraVolumeMounts[0].mountPath=/var/lib/openvox-ca/ca"},
+			wantErr: "config names /var/lib/openvox-ca, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "env naming a path under a retired directory",
+			sets:    []string{tls, "env.VX_CADNO_SQL_DSN=file:/var/lib/openvox-ca/ca.db"},
+			wantErr: "env names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "extraEnv naming a path under a retired directory",
+			sets:    []string{tls, "extraEnv[0].name=VX_CADNO_SQL_DSN", "extraEnv[0].value=file:/var/lib/openvox-ca/ca.db"},
+			wantErr: "extraEnv names /var/lib/openvox-ca/ca.db, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "extraArgs naming a path under a retired directory",
+			sets:    []string{tls, "extraArgs[0]=--autosign-config=/etc/openvox-ca/autosign.conf"},
+			wantErr: "extraArgs names /etc/openvox-ca/autosign.conf, under /etc/openvox-ca,",
+		},
+		{
+			name:    "args naming a path under a retired directory",
+			sets:    []string{tls, "args[0]=--config=/etc/openvox-ca/config.yaml"},
+			wantErr: "args names /etc/openvox-ca/config.yaml, under /etc/openvox-ca,",
+		},
+		{
+			// A wrapper command is a value the chart writes into the pod too.
+			name:    "command naming a path under a retired directory",
+			sets:    []string{tls, "command[0]=sh", "command[1]=-c", "command[2]=exec vx-cadno --cadir=/var/lib/openvox-ca"},
+			wantErr: "command names /var/lib/openvox-ca, under /var/lib/openvox-ca,",
+		},
+		{
+			name:    "extraConfigFiles naming a path under a retired directory",
+			sets:    []string{tls, "extraConfigFiles.notes\\.txt=see /etc/openvox-ca/autosign.conf"},
+			wantErr: "extraConfigFiles names /etc/openvox-ca/autosign.conf, under /etc/openvox-ca,",
+		},
+		{
 			// The must-fail twin of the pinned-mountPath renders: the same
 			// cadir without the pin is outside the volume, which is what the
 			// pin exists to fix. Without this, a template that ignored the pin
 			// and a containment check that ignored the mount would both pass.
 			name:    "a cadir under another mount point is refused without the pin",
 			sets:    []string{tls, "config.cadir=/var/lib/puppet-ca/ca"},
-			wantErr: "outside the volume mounted at \"/var/lib/openvox-ca\"",
+			wantErr: "outside the volume mounted at \"/var/lib/vx-cadno\"",
 		},
 		{
 			name:    "no TLS on a non-loopback address, which the server refuses to serve",
 			sets:    []string{},
 			wantErr: "refuse to start",
+		},
+		{
+			// What --reuse-values leaves a beta1 release with: the old
+			// repository, and no tag, so the chart's own version, which was
+			// never published there.
+			name:    "the old image repository with the chart's own version",
+			sets:    []string{tls, "image.repository=voxpupuli/openvox-ca"},
+			wantErr: "Set image.repository: voxpupuli/vx-cadno, keeping any mirror prefix in front of it.",
+		},
+		{
+			// A mirror or pull-through cache holds only what was published
+			// upstream, so the refusal does not depend on the registry.
+			name:    "the old image repository through a mirror",
+			sets:    []string{tls, "image.registry=registry.example.com", "image.repository=voxpupuli/openvox-ca"},
+			wantErr: "image.repository is voxpupuli/openvox-ca, the old voxpupuli/openvox-ca image,",
+		},
+		{
+			// A pull-through cache that files upstream images under a
+			// project of its own, as Harbor's proxy-cache projects do.
+			name:    "the old image repository behind a cache's project prefix",
+			sets:    []string{tls, "image.registry=harbor.example.com", "image.repository=ghcr-proxy/voxpupuli/openvox-ca"},
+			wantErr: "image.repository is ghcr-proxy/voxpupuli/openvox-ca, the old voxpupuli/openvox-ca image,",
+		},
+		{
+			// The whole reference in the repository, with no registry.
+			name:    "the old image repository with the registry written into it",
+			sets:    []string{tls, "image.registry=", "image.repository=mirror.example.com/voxpupuli/openvox-ca"},
+			wantErr: "image.repository is mirror.example.com/voxpupuli/openvox-ca, the old voxpupuli/openvox-ca image,",
 		},
 		{
 			name:    "a ServiceMonitor for an exporter that is switched off",
@@ -7816,7 +8333,7 @@ networkPolicy:
 		},
 		{
 			// A Service named vx-cadno, so its link variable is
-			// VX_CADNO_PORT, which openvox-ca reads as its port and refuses
+			// VX_CADNO_PORT, which vx-cadno reads as its port and refuses
 			// as not a number. Its twin, the render case "service links when
 			// the Service would not set VX_CADNO_PORT", differs only in its
 			// fullnameOverride.
@@ -8160,7 +8677,7 @@ extraEnv:
 			wantErr: "outside the volume mounted at",
 		},
 		{
-			// The chart itself produces this one: openvox-ca.config writes
+			// The chart itself produces this one: vx-cadno.config writes
 			// tls_cert/tls_key from tls.existingSecret, so the pair renders a
 			// config.yaml the server refuses and the pod CrashLoopBackOffs.
 			name: "config.serving_cert alongside tls.existingSecret",
@@ -8237,7 +8754,7 @@ config:
     names: [ca.example.com]
     renew_before: 720h
     store:
-      files: {cert: /var/lib/openvox-ca/serving/tls.crt, key: /var/lib/openvox-ca/serving/tls.key}
+      files: {cert: /var/lib/vx-cadno/serving/tls.crt, key: /var/lib/vx-cadno/serving/tls.key}
 `,
 			wantErr: "inside the cadir",
 		},
@@ -8298,15 +8815,15 @@ config:
 			name: "a serving_cert key file inside the cadir",
 			valuesYAML: `
 config:
-  cadir: /var/lib/openvox-ca/ca
+  cadir: /var/lib/vx-cadno/ca
   serving_cert:
     certname: ca.example.com
     names: [ca.example.com]
     renew_before: 720h
     store:
       files:
-        cert: /var/lib/openvox-ca/tls.crt
-        key: /var/lib/openvox-ca/ca/tls.key
+        cert: /var/lib/vx-cadno/tls.crt
+        key: /var/lib/vx-cadno/ca/tls.key
 `,
 			wantErr: "inside the cadir",
 		},
@@ -8317,16 +8834,16 @@ config:
 			name: "a serving_cert chain file inside the cadir",
 			valuesYAML: `
 config:
-  cadir: /var/lib/openvox-ca/ca
+  cadir: /var/lib/vx-cadno/ca
   serving_cert:
     certname: ca.example.com
     names: [ca.example.com]
     renew_before: 720h
     store:
       files:
-        cert: /var/lib/openvox-ca/tls.crt
-        key: /var/lib/openvox-ca/tls.key
-        ca: /var/lib/openvox-ca/ca/chain.pem
+        cert: /var/lib/vx-cadno/tls.crt
+        key: /var/lib/vx-cadno/tls.key
+        ca: /var/lib/vx-cadno/ca/chain.pem
 `,
 			wantErr: "inside the cadir",
 		},
@@ -8431,13 +8948,13 @@ config:
 			name: "a serving_cert file store whose key alone escapes the volume",
 			valuesYAML: `
 config:
-  cadir: /var/lib/openvox-ca/ca
+  cadir: /var/lib/vx-cadno/ca
   serving_cert:
     certname: ca.example.com
     names: [ca.example.com]
     renew_before: 720h
     store:
-      files: {cert: /var/lib/openvox-ca/tls.crt, key: /srv/tls.key, ca: /var/lib/openvox-ca/ca.pem}
+      files: {cert: /var/lib/vx-cadno/tls.crt, key: /srv/tls.key, ca: /var/lib/vx-cadno/ca.pem}
 `,
 			wantErr: "outside the volume mounted at",
 		},
@@ -8449,13 +8966,13 @@ config:
 			name: "a serving_cert file store whose chain alone escapes the volume",
 			valuesYAML: `
 config:
-  cadir: /var/lib/openvox-ca/ca
+  cadir: /var/lib/vx-cadno/ca
   serving_cert:
     certname: ca.example.com
     names: [ca.example.com]
     renew_before: 720h
     store:
-      files: {cert: /var/lib/openvox-ca/tls.crt, key: /var/lib/openvox-ca/tls.key, ca: /srv/ca.pem}
+      files: {cert: /var/lib/vx-cadno/tls.crt, key: /var/lib/vx-cadno/tls.key, ca: /srv/ca.pem}
 `,
 			wantErr: "outside the volume mounted at",
 		},
@@ -8844,7 +9361,7 @@ config:
 	} {
 		name := fmt.Sprintf("appVersion %s resolves to %s", tc.appVersion, tc.wantTag)
 		out, err := renderWithAppVersion(tc.appVersion, []string{tls})
-		want := "image: \"ghcr.io/voxpupuli/openvox-ca:" + tc.wantTag + "\""
+		want := "image: \"ghcr.io/voxpupuli/vx-cadno:" + tc.wantTag + "\""
 		switch {
 		case err != nil:
 			fmt.Printf("FAIL  %s\n      render failed: %v\n", name, err)
@@ -8906,9 +9423,9 @@ config:
 	for _, tc := range renders {
 		release := tc.release
 		if release == "" {
-			release = "openvox-ca"
+			release = "vx-cadno"
 		}
-		out, err := helmRenderAs(release, tc.notes, tc.sets, tc.valuesYAML)
+		out, err := helmRenderIn(release, tc.cluster, tc.notes, tc.sets, tc.valuesYAML)
 		if err != nil {
 			fmt.Printf("FAIL  %s\n      render failed: %v\n", tc.name, err)
 			failures++
@@ -8939,7 +9456,11 @@ config:
 		if tc.skipSchema {
 			extra = append(extra, "--skip-schema-validation")
 		}
-		out, err := helmRender(false, tc.sets, tc.valuesYAML, extra...)
+		release := tc.release
+		if release == "" {
+			release = "vx-cadno"
+		}
+		out, err := helmRenderIn(release, tc.cluster, false, tc.sets, tc.valuesYAML, extra...)
 		switch {
 		case err == nil:
 			fmt.Printf("FAIL  rejects %s\n      rendered successfully instead of failing\n", tc.name)
@@ -8976,7 +9497,7 @@ config:
 	for _, key := range credentialKeys {
 		name := fmt.Sprintf("config.%s is refused by a reject case", key)
 		if slices.Contains(uncovered, key) {
-			fmt.Printf("FAIL  %s\n      no reject case expects \"config.%s: set \" (or the key under its block's path); add it to $credentials in openvox-ca.validate (or, in a nested block, a dig for its path) and a case here\n", name, key)
+			fmt.Printf("FAIL  %s\n      no reject case expects \"config.%s: set \" (or the key under its block's path); add it to $credentials in vx-cadno.validate (or, in a nested block, a dig for its path) and a case here\n", name, key)
 			failures++
 		} else {
 			fmt.Printf("ok    %s\n", name)
@@ -9010,7 +9531,7 @@ func (Chart) Package() error {
 	if err != nil {
 		return err
 	}
-	tarball := filepath.Join("dist", fmt.Sprintf("openvox-ca-%s.tgz", ver))
+	tarball := filepath.Join("dist", fmt.Sprintf("vx-cadno-%s.tgz", ver))
 	if _, err := os.Stat(tarball); err != nil {
 		return fmt.Errorf("expected chart package %s was not produced: %w", tarball, err)
 	}

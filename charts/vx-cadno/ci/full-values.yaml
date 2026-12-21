@@ -35,9 +35,9 @@ config:
   openbao:
     addr: https://openbao.pki.svc:8200
     transit_mount: transit
-    key_name: openvox-ca
+    key_name: vx-cadno
     auth_method: kubernetes
-    kubernetes_role: openvox-ca
+    kubernetes_role: vx-cadno
   leaf_validity_days: 365
   puppet_datetime_format: true
   # The two cross-CA features, which the chart models with no value of its own:
@@ -108,14 +108,14 @@ kubernetesExport:
   targets:
     - kind: Secret
       metadata:
-        name: openvox-ca-trust
+        name: vx-cadno-trust
         labels:
           app.kubernetes.io/part-of: puppet
       cert: true
       crl: true
     - kind: ConfigMap
       metadata:
-        name: openvox-ca-crl
+        name: vx-cadno-crl
         namespace: monitoring
       crl: true
       crl_key: ca_crl.pem
@@ -135,7 +135,7 @@ extraEnv:
         key: password
 envFrom:
   - configMapRef:
-      name: openvox-ca-extra
+      name: vx-cadno-extra
     prefix: VX_CADNO_
 
 extraVolumes:
@@ -144,10 +144,10 @@ extraVolumes:
       secretName: etcd-client-tls
   - name: upstream-crls
     secret:
-      secretName: openvox-ca-upstream-crls
+      secretName: vx-cadno-upstream-crls
   - name: server-ca-trust
     secret:
-      secretName: openvox-ca-server-ca-trust
+      secretName: vx-cadno-server-ca-trust
 extraVolumeMounts:
   - name: etcd-tls
     mountPath: /run/secrets/etcd
@@ -270,7 +270,7 @@ gateway:
     # Exercises the rules override on the TLS side too, not just httpRoute.
     rules:
       - backendRefs:
-          - name: '{{ include "openvox-ca.fullname" . }}'
+          - name: '{{ include "vx-cadno.fullname" . }}'
             port: 8140
   httpRoute:
     enabled: true
@@ -285,7 +285,7 @@ gateway:
               type: PathPrefix
               value: /puppet-ca/v1/certificate_revocation_list
         backendRefs:
-          - name: '{{ include "openvox-ca.fullname" . }}'
+          - name: '{{ include "vx-cadno.fullname" . }}'
             port: 8140
 
 networkPolicy:
@@ -342,8 +342,8 @@ extraObjects:
   - apiVersion: v1
     kind: Secret
     metadata:
-      name: '{{ include "openvox-ca.fullname" . }}-extra'
-      namespace: '{{ include "openvox-ca.namespace" . }}'
+      name: '{{ include "vx-cadno.fullname" . }}-extra'
+      namespace: '{{ include "vx-cadno.namespace" . }}'
     type: Opaque
     stringData:
       note: rendered through tpl

@@ -29,15 +29,15 @@ var _ = Describe("checkManifest", func() {
 	// A manifest shaped like `helm template` output: comment headers, a
 	// document separator before every object, and objects of other kinds.
 	manifest := func(config string) string {
-		return "---\n# Source: openvox-ca/templates/serviceaccount.yaml\n" +
-			"apiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: openvox-ca\n" +
-			"---\n# Source: openvox-ca/templates/configmap.yaml\n" +
-			"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: openvox-ca\n" +
+		return "---\n# Source: vx-cadno/templates/serviceaccount.yaml\n" +
+			"apiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: vx-cadno\n" +
+			"---\n# Source: vx-cadno/templates/configmap.yaml\n" +
+			"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: vx-cadno\n" +
 			"data:\n  config.yaml: |\n" + config
 	}
 
 	It("accepts a config the server would start with, and counts it", func() {
-		n, err := checkManifest(manifest("    cadir: /var/lib/openvox-ca\n    port: 8140\n"))
+		n, err := checkManifest(manifest("    cadir: /var/lib/vx-cadno\n    port: 8140\n"))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(n).To(Equal(1))
 	})
@@ -45,7 +45,7 @@ var _ = Describe("checkManifest", func() {
 	It("refuses an unknown key, naming the ConfigMap and the key", func() {
 		_, err := checkManifest(manifest("    cadir: /x\n    encrypt_ca_kye: true\n"))
 		Expect(err).To(MatchError(And(
-			ContainSubstring(`ConfigMap "openvox-ca"`),
+			ContainSubstring(`ConfigMap "vx-cadno"`),
 			ContainSubstring(`unknown key "encrypt_ca_kye"`))))
 	})
 
@@ -59,10 +59,10 @@ var _ = Describe("checkManifest", func() {
 	// Matched by the key it carries, not by name: a release named anything
 	// else renames the ConfigMap, and must not slip past.
 	It("checks a ConfigMap whatever it is named", func() {
-		_, err := checkManifest("---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: my-release-openvox-ca\n" +
+		_, err := checkManifest("---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: my-release-vx-cadno\n" +
 			"data:\n  config.yaml: |\n    prot: 8140\n")
 		Expect(err).To(MatchError(And(
-			ContainSubstring(`ConfigMap "my-release-openvox-ca"`),
+			ContainSubstring(`ConfigMap "my-release-vx-cadno"`),
 			ContainSubstring(`unknown key "prot"`))))
 	})
 
@@ -93,8 +93,8 @@ var _ = Describe("checkManifests", func() {
 	}
 
 	It("counts across manifests and names the file that failed", func() {
-		good := write("good.yaml", configMap("openvox-ca", "    port: 8140\n"))
-		bad := write("bad.yaml", configMap("openvox-ca", "    prot: 8140\n"))
+		good := write("good.yaml", configMap("vx-cadno", "    port: 8140\n"))
+		bad := write("bad.yaml", configMap("vx-cadno", "    prot: 8140\n"))
 
 		n, err := checkManifests([]string{good})
 		Expect(err).NotTo(HaveOccurred())
@@ -108,7 +108,7 @@ var _ = Describe("checkManifests", func() {
 	// would still have counted something and the floor would not fire in its
 	// place: the error has to be the read's own.
 	It("fails on a manifest it cannot read", func() {
-		good := write("good.yaml", configMap("openvox-ca", "    port: 8140\n"))
+		good := write("good.yaml", configMap("vx-cadno", "    port: 8140\n"))
 		_, err := checkManifests([]string{good, filepath.Join(GinkgoT().TempDir(), "absent.yaml")})
 		Expect(err).To(MatchError(ContainSubstring("absent.yaml")))
 		Expect(err.Error()).NotTo(ContainSubstring("no ConfigMap carrying"))
@@ -118,7 +118,7 @@ var _ = Describe("checkManifests", func() {
 	// ConfigMap after the bad document would otherwise go unchecked.
 	It("fails on a manifest document it cannot decode", func() {
 		bad := write("bad.yaml", "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: x\ndata: [not, a, map]\n"+
-			configMap("openvox-ca", "    prot: 8140\n"))
+			configMap("vx-cadno", "    prot: 8140\n"))
 		_, err := checkManifests([]string{bad})
 		Expect(err).To(MatchError(ContainSubstring("reading the rendered manifest")))
 	})
