@@ -563,7 +563,7 @@ jobs:
 
   # -- Migration integration tests --------------------------------------------
   # Boots a real VoxPupuli Puppet Server, creates a genuine CA, then imports
-  # it into openvox-ca and verifies the full migration path.
+  # it into vx-cadno and verifies the full migration path.
   migration:
     name: Migration tests
     runs-on: ubuntu-latest

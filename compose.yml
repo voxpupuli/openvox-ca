@@ -1,4 +1,4 @@
-# Compose deployment for openvox-ca using the published container images.
+# Compose deployment for vx-cadno using the published container images.
 #
 # Quick start:
 #   docker compose up -d        (or: podman-compose up -d)
@@ -28,6 +28,8 @@
 name: openvox-ca
 
 services:
+  # The service keeps the old name too: renamed, `docker compose up` would
+  # start a second container beside the running one, contending for port 8140.
   openvox-ca:
     # `:edge` until 1.0.0, the first release `:latest` will name: pre-releases
     # never move `:latest`, so it does not exist yet. Either is a floating

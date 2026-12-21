@@ -1,11 +1,11 @@
-# Migrating from OpenVox Server (or Puppet Server) to openvox-ca
+# Migrating from OpenVox Server (or Puppet Server) to vx-cadno
 
 This guide walks through replacing the certificate authority built into OpenVox
-Server (or Puppet Server) with `vx-cadno`. openvox-ca uses the same HTTP API
+Server (or Puppet Server) with `vx-cadno`. vx-cadno uses the same HTTP API
 and reads and writes the same CA directory, so it starts on OpenVox Server's
 cadir as it stands, with no import step, and the directory can be handed back
 to OpenVox Server the same way. Agents keep their certificates; whether they
-need `ca_server` changed depends on where openvox-ca runs (see [Agent
+need `ca_server` changed depends on where vx-cadno runs (see [Agent
 configuration](#agent-configuration)).
 
 OpenVox Server is the Vox Pupuli fork of Puppet Server and keeps the same
@@ -20,7 +20,7 @@ both; where a path or command is shown, it is identical on each.
 - Maintenance window: agents cannot sign new certs during migration
 
 **On Debian, make sure the package is held back.** The `.deb` starts
-openvox-ca as it installs, and on an OpenVox Server host that would put a second
+vx-cadno as it installs, and on an OpenVox Server host that would put a second
 writer on Server's CA directory before step 6 has disabled Server's CA. The
 package leaves itself neither enabled nor started when it finds an existing CA
 (in `/etc/puppetlabs/puppet/ssl/ca`, the `cadir` in `config.yaml`, or
@@ -42,11 +42,11 @@ vx-cadno` if you masked it. The EL package never starts on install.
 ```
 1. Back up the existing CA directory
 2. Identify the CA directory
-3. Run openvox-ca as the directory's owner
-4. Point openvox-ca at the directory
+3. Run vx-cadno as the directory's owner
+4. Point vx-cadno at the directory
 5. (or import it into a separate directory instead)
 6. Disable the built-in CA in OpenVox Server
-7. Start openvox-ca
+7. Start vx-cadno
 8. Verify agent connectivity
 ```
 
@@ -54,7 +54,7 @@ vx-cadno` if you masked it. The EL package never starts on install.
 
 ```bash
 PUPPET_SSL=/etc/puppetlabs/puppet/ssl
-BACKUP_DIR=/root/openvox-ca-backup-$(date +%Y%m%d)
+BACKUP_DIR=/root/vx-cadno-backup-$(date +%Y%m%d)
 
 cp -a "$PUPPET_SSL" "$BACKUP_DIR"
 echo "Backed up to $BACKUP_DIR"
@@ -85,12 +85,14 @@ openssl rsa  -noout -modulus -in "$CA_KEY"  | md5sum
 # Both MD5 sums must match
 ```
 
-## Step 3: Run openvox-ca as the directory's owner
+<a id="step-3-run-openvox-ca-as-the-directorys-owner"></a>
+
+## Step 3: Run vx-cadno as the directory's owner
 
 OpenVox Server runs as `puppet`, and creates its key and inventory readable by
-that user and its group only. openvox-ca, sharing the directory, has to run as
+that user and its group only. vx-cadno, sharing the directory, has to run as
 the same user: it could not read OpenVox Server's key otherwise, and OpenVox
-Server could not read the files openvox-ca creates if the directory were ever
+Server could not read the files vx-cadno creates if the directory were ever
 handed back.
 
 **This is already satisfied: there is nothing to change.** The shipped
@@ -101,19 +103,21 @@ guide can read it. No drop-in and no group membership is needed.
 
 What sharing the account costs is set out in [why `puppet` and not a private
 account](systemd.md#why-puppet-and-not-a-private-account). OpenVox Server keeps
-running as `puppet` after step 6, so it can read what openvox-ca keeps in the
+running as `puppet` after step 6, so it can read what vx-cadno keeps in the
 cadir's `private/`: the inventory integrity key and any server-generated keys,
 as well as the CA key, which it could read already. Importing into a separate
 directory instead (step 5) does not change that, because both still run as
 `puppet`.
 
-## Step 4: Point openvox-ca at the CA directory
+<a id="step-4-point-openvox-ca-at-the-ca-directory"></a>
+
+## Step 4: Point vx-cadno at the CA directory
 
 ```bash
 NEW_CADIR="$PUPPET_SSL/ca"   # or /etc/puppetlabs/puppetserver/ca
 ```
 
-There is nothing to import or rebuild. openvox-ca finds the CA key at
+There is nothing to import or rebuild. vx-cadno finds the CA key at
 `ca_key.pem`, where OpenVox Server keeps it, and reads `inventory.txt` as
 OpenVox Server wrote it, including the history of certificates since revoked or
 expired, so `vx-cadno-ctl revoke --certname` works for certificates OpenVox
@@ -133,18 +137,18 @@ repeat it.
 
 If the cadir holds certificates or pending requests for certnames ending in `.`
 or `-`, which OpenVox Server accepted before 8.19.0, every start logs a `WARN`
-naming them. openvox-ca, like OpenVox Server 8.19.0 and later, will not issue a
+naming them. vx-cadno, like OpenVox Server 8.19.0 and later, will not issue a
 certificate for such a name. The existing certificates keep working and
 renewing, and can be revoked and cleaned by name; a pending request for one can
 never be signed, so clean it with `vx-cadno-ctl clean`.
 
 [Sharing the cadir with OpenVox Server](storage-backends.md#sharing-the-cadir-with-openvox-server)
-has the details, including the one thing to do when going back to openvox-ca
+has the details, including the one thing to do when going back to vx-cadno
 after OpenVox Server has signed on the directory again.
 
 ## Step 5: Importing into a separate directory instead
 
-If you would rather openvox-ca had a directory of its own, import the CA
+If you would rather vx-cadno had a directory of its own, import the CA
 material into a new one and copy the rest across as it is:
 
 ```bash
@@ -168,10 +172,10 @@ the same passphrase source on the server; see [CA key encryption at
 rest](ca-key-security.md#ca-key-encryption-at-rest). The key in `$PUPPET_SSL`
 stays as it was, in plaintext.
 
-Copy `inventory.txt` rather than rebuilding it from `signed/`: openvox-ca reads
+Copy `inventory.txt` rather than rebuilding it from `signed/`: vx-cadno reads
 it as OpenVox Server wrote it, and a rebuild loses every entry whose certificate
 is no longer in `signed/`. Copy `serial` too, over the `0001` that `import`
-writes. openvox-ca does not use it, since it generates random serial numbers,
+writes. vx-cadno does not use it, since it generates random serial numbers,
 but OpenVox Server issues from it, and given this directory with a counter of
 `0001` it would issue serial numbers it has already used. The last line gives
 the directory to the user the shipped unit runs vx-cadno as, since the
@@ -216,13 +220,13 @@ in storage is kept at the front, and only if there is none is an empty CRL
 generated. Re-running the import with a newer ancestor bundle therefore
 refreshes the ancestor CRLs, without exporting and concatenating your own first.
 
-Ancestor CRLs cannot be re-signed by openvox-ca, so they have to be replaced
+Ancestor CRLs cannot be re-signed by vx-cadno, so they have to be replaced
 before they lapse. There are two ways. Re-importing is one, and its limits are
 worth reading before you rely on it: see [Refreshing ancestor
 CRLs](#refreshing-ancestor-crls) below. The other is the
 [`crl_chain`](configuration.md#publishing-an-upstream-crl-chain) block, which
 keeps the ancestors current without an operator remembering to act before each
-`nextUpdate`: `crl_chain.urls` has openvox-ca fetch each ancestor's CRL itself,
+`nextUpdate`: `crl_chain.urls` has vx-cadno fetch each ancestor's CRL itself,
 and `crl_chain.file` has it re-read a PEM bundle that something else keeps
 current.
 Either way, watch `vx_cadno_crl_chain_next_update_timestamp_seconds{issuer}` —
@@ -248,11 +252,11 @@ sed -i \
   "$CA_CFG"
 ```
 
-Configure `puppet.conf` to point to openvox-ca:
+Configure `puppet.conf` to point to vx-cadno:
 
 ```ini
 [main]
-ca_server = openvox-ca.example.com
+ca_server = vx-cadno.example.com
 ca_port   = 8140
 ```
 
@@ -261,32 +265,34 @@ configuration file setting `port: 8141`, because a package is what gets
 installed beside OpenVox Server and Server binds 8140 itself. Release tarballs
 ship no configuration file, and the container images ship one that sets only
 `serving_cert`, so both stay on 8140. Set `ca_port`
-to whichever port openvox-ca actually serves on — see [installing
+to whichever port vx-cadno actually serves on — see [installing
 from a package](systemd.md#the-packages-listen-on-8141).
 
-## Step 7: Start openvox-ca
+<a id="step-7-start-openvox-ca"></a>
 
-First, generate a TLS server certificate for openvox-ca itself. Nothing renews
-this one — for a permanent installation, [openvox-ca's own serving
-certificate](configuration.md#openvox-cas-own-serving-certificate) issues and
+## Step 7: Start vx-cadno
+
+First, generate a TLS server certificate for vx-cadno itself. Nothing renews
+this one — for a permanent installation, [vx-cadno's own serving
+certificate](configuration.md#vx-cadnos-own-serving-certificate) issues and
 renews it instead, and is the only route that does so unattended once the CA
 key is held at a provider.
 
 ```bash
 vx-cadno generate \
   --cadir    "$NEW_CADIR" \
-  --certname openvox-ca.example.com \
+  --certname vx-cadno.example.com \
   --ttl      8760h \
-  --key-out  "$NEW_CADIR/private/openvox-ca.example.com_key.pem" \
+  --key-out  "$NEW_CADIR/private/vx-cadno.example.com_key.pem" \
   >/dev/null
 
 # Or, if you prefer a DNS SAN for the old puppet-master hostname:
 vx-cadno generate \
   --cadir    "$NEW_CADIR" \
-  --certname openvox-ca.example.com \
+  --certname vx-cadno.example.com \
   --ttl      8760h \
-  --dns      openvox-ca.example.com,puppet-master.example.com \
-  --key-out  "$NEW_CADIR/private/openvox-ca.example.com_key.pem" \
+  --dns      vx-cadno.example.com,puppet-master.example.com \
+  --key-out  "$NEW_CADIR/private/vx-cadno.example.com_key.pem" \
   >/dev/null
 ```
 
@@ -311,9 +317,9 @@ Two details worth copying exactly. `--cadir` is required here because this guide
 configures everything by flag and never writes a config file — without it the
 command exits with `cadir is required`. And the certificate is **not** captured
 by redirecting stdout: `generate` already writes it to
-`$NEW_CADIR/signed/openvox-ca.example.com.pem` through the storage layer, which
-is the path the server is pointed at below. Redirecting into that path would
-make the shell truncate it before the command runs, and openvox-ca would then
+`$NEW_CADIR/signed/vx-cadno.example.com.pem` through the storage layer, which
+is the path vx-cadno is pointed at below. Redirecting into that path would
+make the shell truncate it before the command runs, and vx-cadno would then
 refuse to issue because a (zero-length, undecodable) certificate already exists
 for that name. If you want a second copy elsewhere, use `--cert-out` with a path
 outside the cadir.
@@ -322,13 +328,13 @@ outside the cadir.
 # Production start with TLS
 vx-cadno \
   --cadir    "$NEW_CADIR" \
-  --hostname openvox-ca.example.com \
-  --tls-cert "$NEW_CADIR/signed/openvox-ca.example.com.pem" \
-  --tls-key  "$NEW_CADIR/private/openvox-ca.example.com_key.pem" \
+  --hostname vx-cadno.example.com \
+  --tls-cert "$NEW_CADIR/signed/vx-cadno.example.com.pem" \
+  --tls-key  "$NEW_CADIR/private/vx-cadno.example.com_key.pem" \
   --puppet-server puppet-master.example.com
 ```
 
-Whether agents need `ca_server` changed depends on where openvox-ca runs; see
+Whether agents need `ca_server` changed depends on where vx-cadno runs; see
 [Agent configuration](#agent-configuration).
 
 For a permanent installation, run it as a service rather than from a shell —
@@ -341,7 +347,7 @@ the next upgrade. See [using a different CA
 directory](systemd.md#using-a-different-ca-directory).
 
 **On a packaged install that is two units, not one.** The packages add
-`vx-cadno-first-boot.service`, which provisions openvox-ca and therefore
+`vx-cadno-first-boot.service`, which provisions vx-cadno and therefore
 writes into `cadir` as well, under its own `ProtectSystem=strict`. Both units
 need the moved directory granted, or provisioning fails on a read-only
 filesystem the next time it mints.
@@ -349,12 +355,12 @@ filesystem the next time it mints.
 ## Step 8: Verify
 
 ```bash
-# Check openvox-ca is serving
-curl -sfk https://openvox-ca.example.com:8140/puppet-ca/v1/certificate/ca | head -1
+# Check vx-cadno is serving
+curl -sfk https://vx-cadno.example.com:8140/puppet-ca/v1/certificate/ca | head -1
 
 # List all certificates, as the admin named by --puppet-server in step 7
 vx-cadno-ctl \
-  --server-url  https://openvox-ca.example.com:8140 \
+  --server-url  https://vx-cadno.example.com:8140 \
   --ca-cert     "$NEW_CADIR/ca_crt.pem" \
   --client-cert "$PUPPET_SSL/certs/puppet-master.example.com.pem" \
   --client-key  "$PUPPET_SSL/private_keys/puppet-master.example.com.pem" \
@@ -368,15 +374,15 @@ puppet agent --test --noop
 
 Some limits worth knowing before you rely on re-import as a refresh mechanism.
 
-> **The bundle replaces the stored ancestor set wholesale.** Only *openvox-ca's
-> own* CRL is recovered from storage; ancestors are taken solely from what you
-> supply. So a refresh bundle must contain **every** ancestor CRL, not just the
-> one that changed — supplying a new root CRL alone drops the intermediate's,
-> which is exactly the loss this preservation exists to prevent. (Re-*signing*
-> preserves ancestors; importing replaces them. The two paths differ
-> deliberately: the file you hand to `import` is authoritative.)
+> **The bundle replaces the stored ancestor set wholesale.** Only *the CA
+> certificate's own* CRL is recovered from storage; ancestors are taken solely
+> from what you supply. So a refresh bundle must contain **every** ancestor
+> CRL, not just the one that changed — supplying a new root CRL alone drops
+> the intermediate's, which is exactly the loss this preservation exists to
+> prevent. (Re-*signing* preserves ancestors; importing replaces them. The two
+> paths differ deliberately: the file you hand to `import` is authoritative.)
 >
-> **Ancestor CRLs age in place.** openvox-ca cannot re-sign another CA's list,
+> **Ancestor CRLs age in place.** vx-cadno cannot re-sign another CA's list,
 > so whatever was imported stays until something replaces it, and it must be
 > replaced before its own `nextUpdate` lapses.
 > `vx_cadno_crl_chain_next_update_timestamp_seconds{issuer}` reports each
@@ -404,18 +410,18 @@ Some limits worth knowing before you rely on re-import as a refresh mechanism.
 > Running `import` with no `--crl-chain` leaves the stored CRL chain as it is
 > and still performs both checks on it. It is not read-only: it rewrites the CA
 > key and certificate from `--private-key` and `--cert-bundle`, so give it the
-> stored ones, and it runs only while openvox-ca is stopped.
+> stored ones, and it runs only while vx-cadno is stopped.
 >
 > **`import` writes to a local filesystem directory only.** It takes `--cadir` and
 > constructs filesystem storage directly; unlike `migrate` it has no
-> `--source-config`/`--dest-config`. If openvox-ca runs on **sqlite, postgres,
-> mysql, etcd or redis**, re-importing writes to a directory the server never
+> `--source-config`/`--dest-config`. If vx-cadno runs on **sqlite, postgres,
+> mysql, etcd or redis**, re-importing writes to a directory vx-cadno never
 > reads, prints `CA certificate and key imported into <dir>`, and changes
 > nothing — the live chain expires anyway. (SQLite is in that list: it keeps the
 > CRL in its database file, so a cadir-based import misses it exactly as a
 > networked backend does. See [storage backends](storage-backends.md).)
 
-On those backends the refresh is a round trip with openvox-ca stopped, and the
+On those backends the refresh is a round trip with vx-cadno stopped, and the
 return leg needs `--force` because the destination still holds a CA
 certificate. **Back up the destination first** — `migrate` is not
 transactional, and the write-back covers the cert, key, inventory, inventory
@@ -473,8 +479,8 @@ vx-cadno-ctl migrate --source-config scratch.yaml --dest-config live.yaml --forc
 rm -rf "$SCRATCH"
 ```
 
-On the **filesystem** backend `import` does write where the server reads, and
-openvox-ca must be stopped: that backend supports one running instance, so
+On the **filesystem** backend `import` does write where vx-cadno reads, so
+vx-cadno must be stopped: that backend supports one running instance, so
 `import` is refused while a server holds the store and tells you which process
 does. This is not a limitation of `import` but the shape of the backend —
 nothing reconciles what two processes would each hold in memory (see
@@ -501,14 +507,14 @@ running, to republish the exported copies.
 
 ## Directory layout mapping
 
-| OpenVox / Puppet Server | openvox-ca | Notes |
+| OpenVox / Puppet Server | vx-cadno | Notes |
 | --- | --- | --- |
 | `ssl/ca/ca_crt.pem` | `<cadir>/ca_crt.pem` | Same filename |
 | `ssl/ca/ca_key.pem` | `<cadir>/ca_key.pem` | Same filename |
 | `ssl/ca/ca_crl.pem` | `<cadir>/ca_crl.pem` | Same filename |
 | `ssl/ca/signed/*.pem` | `<cadir>/signed/*.pem` | Same structure |
 | `ssl/ca/inventory.txt` | `<cadir>/inventory.txt` | Same format; read and appended to in place |
-| `ssl/ca/serial` | (not used) | Left alone; openvox-ca uses random 128-bit serials |
+| `ssl/ca/serial` | (not used) | Left alone; vx-cadno uses random 128-bit serials |
 | `ssl/ca/requests/*.pem` | `<cadir>/requests/*.pem` | Same structure |
 | `ssl/certs/ca.pem` | (not needed) | Symlink; agents fetch CA cert via API |
 | `ssl/crl.pem` | (not needed) | Symlink; agents fetch CRL via API |
@@ -549,7 +555,7 @@ CRL are both public and need no grant at all.
 decides whether either remedy below can work at all. Both are scoped to
 certificates **signed by the CA certificate**. If the caller holds a certificate
 from a [`client_ca`](configuration.md#trusting-client-certificates-from-another-ca)
-issuer — the usual shape when the servers and operators administering openvox-ca
+issuer — the usual shape when the servers and operators administering vx-cadno
 sit under a sibling intermediate — then neither `--puppet-server` nor
 `pp_cli_auth` reaches them: their admin grant is that entry's `admin_cns` and
 `allow_pp_cli_auth`. The denial log line carries a `client.domain` field naming
@@ -629,7 +635,7 @@ Those agents must re-enrol.
 
 **There is no opt-out**, and none is planned: the gate is what stops vx-cadno
 reissuing under the CA certificate's authority a name another issuer assigned,
-so re-enrolment is the resolution. openvox-ca's own issuer refusal, which no
+so re-enrolment is the resolution. vx-cadno's own issuer refusal, which no
 shipped configuration reaches (see above), would log
 `Renewal rejected: certificate not eligible`, or
 `Auto-renewal rejected: certificate not eligible` for the empty-body form, each
@@ -652,14 +658,14 @@ there is none.
 | `puppetserver ca setup` | `vx-cadno-ctl setup --cadir <path>` | |
 | `puppetserver ca import` | `vx-cadno-ctl import --cadir <path> ...` | |
 | `puppetserver ca generate` | `vx-cadno-ctl generate --certname <name>` | Needs a running server. Use `vx-cadno generate --certname <name> --ttl <duration>` to mint offline, which is also the only way to mint a *new* `pp_cli_auth` certificate |
-| `puppetserver ca migrate` | Not provided | Upstream moves the CA directory to Puppet Server's own location. openvox-ca starts on the directory where it is. `vx-cadno-ctl migrate` is a different command, which copies a store between [storage backends](storage-backends.md#migrating-between-backends) |
-| `puppetserver ca prune` | Not provided | [#647](https://github.com/voxpupuli/openvox-ca/issues/647). The opt-in expired-certificate cleanup ([`enable_expired_cert_cleanup`](configuration.md#config-file)) removes expired certificates from the CRL on a timer |
-| `puppetserver ca delete` | Not provided | [#649](https://github.com/voxpupuli/openvox-ca/issues/649). The same cleanup deletes expired certificates from storage. `clean` deletes one subject's certificate, but revokes it as well |
-| `puppetserver ca enable --infracrl` | Not provided | openvox-ca has no infrastructure-only CRL |
+| `puppetserver ca migrate` | Not provided | Upstream moves the CA directory to Puppet Server's own location. vx-cadno starts on the directory where it is. `vx-cadno-ctl migrate` is a different command, which copies a store between [storage backends](storage-backends.md#migrating-between-backends) |
+| `puppetserver ca prune` | Not provided | [#647](https://github.com/voxpupuli/vx-cadno/issues/647). The opt-in expired-certificate cleanup ([`enable_expired_cert_cleanup`](configuration.md#config-file)) removes expired certificates from the CRL on a timer |
+| `puppetserver ca delete` | Not provided | [#649](https://github.com/voxpupuli/vx-cadno/issues/649). The same cleanup deletes expired certificates from storage. `clean` deletes one subject's certificate, but revokes it as well |
+| `puppetserver ca enable --infracrl` | Not provided | vx-cadno has no infrastructure-only CRL |
 
 `--certname` takes one name per run. A comma-separated list, as `puppetserver
 ca` accepts, is refused as an invalid name, and `list` takes no `--certname`
-([#646](https://github.com/voxpupuli/openvox-ca/issues/646)). The removed
+([#646](https://github.com/voxpupuli/vx-cadno/issues/646)). The removed
 `puppet cert list`, `sign`, `revoke` and `clean` commands map to the same
 `vx-cadno-ctl` subcommands as their `puppetserver ca` counterparts.
 
@@ -669,13 +675,13 @@ The exit statuses are listed in [the operator CLI reference](operator-cli.md#exi
 
 ### Serial numbers
 
-openvox-ca uses cryptographically random 128-bit serial numbers instead of
+vx-cadno uses cryptographically random 128-bit serial numbers instead of
 sequential integers. This is a security improvement (CA/Browser Forum
 guidance) but means serial numbers will look different from what you're
 used to. The `serial` file from old Puppet CAs is ignored and left as it is, so
 OpenVox Server carries on from its own counter if the directory is handed back.
 `inventory.txt` then holds both kinds side by side, and OpenVox Server and
-openvox-ca both read it.
+vx-cadno both read it.
 
 The status endpoints still send `serial_number` as a JSON number, as OpenVox
 Server does, but a 128-bit value is too large for a parser that reads JSON
@@ -716,11 +722,11 @@ a CSR-body renewal (re-key) takes only the new public key from its CSR. So an
 imported certificate holding IP, email or URI SANs keeps them through
 auto-renewal and re-key alike, and the setting is never consulted on renewal.
 See [certificate renewal](api.md#certificate-renewal). The generate paths are not filtered either
-— `vx-cadno generate --dns` on the openvox-ca host and the admin-only
+— `vx-cadno generate --dns` on the vx-cadno host and the admin-only
 `POST /generate/{subject}?dns=` — because their names come from an administrator
 rather than from an agent's CSR.
 
-The refusal names no entries back to the requester; look in openvox-ca's log at
+The refusal names no entries back to the requester; look in vx-cadno's log at
 `WARN` for which ones were refused.
 
 ### Duplicate certificate requests
@@ -739,7 +745,7 @@ requests](configuration.md#duplicate-certificate-requests) for what it does.
 
 ### Auth-arc OID stripping
 
-openvox-ca strips Puppet authorization-arc OIDs (`1.3.6.1.4.1.34380.1.3.*`)
+vx-cadno strips Puppet authorization-arc OIDs (`1.3.6.1.4.1.34380.1.3.*`)
 from CSRs during signing as a security measure to prevent privilege
 escalation. This means you cannot create admin certificates (with
 `pp_cli_auth`) by submitting a CSR through the API. That is deliberate and
@@ -753,14 +759,14 @@ vx-cadno generate --cadir "$NEW_CADIR" --certname admin-cli \
   --ttl 8760h --pp-cli-auth --key-out admin-cli_key.pem > admin-cli.crt
 ```
 
-Run it on the openvox-ca host, against the server's own configuration. No
+Run it on the vx-cadno host, against vx-cadno's own configuration. No
 running server, no admin certificate, and no API — and on the filesystem backend
 this guide configures, **stop vx-cadno first if it is already running**:
 `generate` is refused while a server holds the store, and names the process
 holding it (see [running alongside a live
 server](operator-cli.md#running-alongside-a-live-server)). During the migration
-itself this costs nothing, because openvox-ca has not been started yet.
-`--cadir` is spelled out because this guide configures the server entirely by
+itself this costs nothing, because vx-cadno has not been started yet.
+`--cadir` is spelled out because this guide configures vx-cadno entirely by
 flag and never writes `/etc/vx-cadno/config.yaml`; where that file does exist,
 the command reads the cadir from it and the flag can be dropped.
 
@@ -768,7 +774,7 @@ This is not merely a shorter recipe than signing with `openssl` by hand. It
 needs no access to the raw CA key, so it works under `ca_key_provider: openbao`
 — where the key never leaves the vault — and under `encrypt_ca_key`, neither of
 which can be fed to `openssl x509 -req` at all. And the certificate it produces
-is one openvox-ca can see: it takes a serial from openvox-ca's own generator, is
+is one vx-cadno can see: it takes a serial from vx-cadno's own generator, is
 written to the inventory, appears in `vx-cadno-ctl list --all`, is swept by
 the expiry job, and can be revoked by name.
 
@@ -790,12 +796,12 @@ certificate.
 #### Certificates you already minted with openssl
 
 Admin certificates signed directly with the CA key, with `openssl` or anything
-else outside openvox-ca, have no inventory row, which means
+else outside vx-cadno, have no inventory row, which means
 `vx-cadno-ctl revoke --certname` cannot find them and `--force` cannot replace
-them: they were never in openvox-ca's storage. They are nonetheless valid,
+them: they were never in vx-cadno's storage. They are nonetheless valid,
 CA-signed, admin-granting credentials until they expire.
 
-To retire one, register it first so openvox-ca can see it, then revoke it:
+To retire one, register it first so vx-cadno can see it, then revoke it:
 
 ```bash
 # 1. With the server running, authenticated by the very certificate you are
@@ -808,7 +814,7 @@ vx-cadno-ctl revoke --certname admin-tool
 # 3. Allow one crl_sync_interval_sec (60s by default) for every replica to
 #    reload the CRL; no restart is needed.
 #
-# 4. Stop openvox-ca before re-minting. On the filesystem backend this guide
+# 4. Stop vx-cadno before re-minting. On the filesystem backend this guide
 #    configures, generate is refused while a server holds the store.
 #    See docs/operator-cli.md#running-alongside-a-live-server.
 systemctl stop vx-cadno
@@ -824,22 +830,22 @@ importing is a prerequisite for revoking here, not an alternative to it.
 
 ### Autosign plugin permissions
 
-openvox-ca refuses to run an autosign plugin that anyone but root or its own
+vx-cadno refuses to run an autosign plugin that anyone but root or its own
 user could replace. The plugin, every symlink leading to it and every directory
-above it must be owned by root or openvox-ca's user, and the plugin and those
+above it must be owned by root or vx-cadno's user, and the plugin and those
 directories must not be group- or world-writable. The check runs at startup,
 where a failure stops vx-cadno, and again before every run. A plugin carried
 over from an existing deployment, such as one in a group-writable code tree, may
 need tightening before cutover. The rules, their two exemptions and the opt-out
 are in [the autosign executable's path](configuration.md#the-autosign-executables-path).
-A plugin also runs with a fixed `PATH`, openvox-ca's `HOME` and `LANG`, and none
-of openvox-ca's other environment variables, so one that reads its settings from
+A plugin also runs with a fixed `PATH`, vx-cadno's `HOME` and `LANG`, and none
+of vx-cadno's other environment variables, so one that reads its settings from
 the environment, or calls a tool outside that `PATH` by its bare name, needs
 changing too; see [autosigning](configuration.md#autosigning).
 
 ### No `puppet cert` compatibility shim
 
-openvox-ca does not accept `puppet cert` command syntax directly. Use
+vx-cadno does not accept `puppet cert` command syntax directly. Use
 `vx-cadno-ctl` instead (see the CLI command mapping table above). The HTTP
 API is the one agents already use, with the differences listed in
 [Differences from OpenVox Server](api.md#differences-from-openvox-server); what
@@ -848,9 +854,9 @@ changes is the CLI tool name and its flag syntax.
 ### Agent configuration
 
 Agents need no configuration changes only where they already use a separate CA
-server, and openvox-ca takes over its hostname and port. OpenVox Server and
-openvox-ca cannot share a hostname and port, so moving the CA off a single
-OpenVox Server always means pointing agents at openvox-ca with `ca_server` in
+server, and vx-cadno takes over its hostname and port. OpenVox Server and
+vx-cadno cannot share a hostname and port, so moving the CA off a single
+OpenVox Server always means pointing agents at vx-cadno with `ca_server` in
 each agent's `puppet.conf`:
 
 ```ini
@@ -860,15 +866,15 @@ ca_server = new-ca-hostname.example.com
 
 ## Rollback
 
-If openvox-ca is using OpenVox Server's directory in place (step 4), rolling
+If vx-cadno is using OpenVox Server's directory in place (step 4), rolling
 back changes nothing in it:
 
 ```bash
-# Keep a copy of the inventory as openvox-ca leaves it, outside the cadir, for
-# the check before any return to openvox-ca (see below)
+# Keep a copy of the inventory as vx-cadno leaves it, outside the cadir, for
+# the check before any return to vx-cadno (see below)
 cp "$NEW_CADIR/inventory.txt" /root/inventory-at-handback.txt
 
-# Stop openvox-ca, and keep it stopped: the unit is enabled, and would start
+# Stop vx-cadno, and keep it stopped: the unit is enabled, and would start
 # again at the next boot on the directory OpenVox Server now holds
 systemctl disable --now vx-cadno
 
@@ -882,12 +888,12 @@ systemctl restart puppetserver
 ```
 
 Then undo the `ca_server` change from step 6, on the server and on every agent
-you pointed at openvox-ca (see [Agent configuration](#agent-configuration)), so
+you pointed at vx-cadno (see [Agent configuration](#agent-configuration)), so
 they use OpenVox Server's CA again. Until you do, certificate requests, renewals
-and CRL refreshes go to openvox-ca, which is no longer running.
+and CRL refreshes go to vx-cadno, which is no longer running.
 
-OpenVox Server finds the certificates openvox-ca issued and revoked, and can
-list, revoke and clean them. That holds while openvox-ca has run as OpenVox
+OpenVox Server finds the certificates vx-cadno issued and revoked, and can
+list, revoke and clean them. That holds while vx-cadno has run as OpenVox
 Server's user and kept the CA key as a plain file in the directory; see
 [Sharing the cadir with OpenVox Server](storage-backends.md#sharing-the-cadir-with-openvox-server).
 After an import into a separate directory (step 5), point OpenVox Server's
@@ -903,7 +909,7 @@ pending in `superseded.json` does not carry over: OpenVox Server ignores that
 file. Retire pending ones with `vx-cadno-ctl revoke --serial <hex>` before
 stopping vx-cadno if they must be in force under OpenVox Server.
 
-To return to openvox-ca afterwards, stop OpenVox Server's CA and, if it signed
+To return to vx-cadno afterwards, stop OpenVox Server's CA and, if it signed
 anything in the meantime, run [`vx-cadno rebuild-inventory-hmac`](operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity),
 checking the inventory against the copy kept above, before
 `systemctl enable --now vx-cadno`. That is the only preparation.

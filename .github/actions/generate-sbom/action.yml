@@ -106,6 +106,6 @@ runs:
           exit 1
         fi
         if ! grep -q -- "^${module}@" "$RUNNER_TEMP/purls.cdx"; then
-          echo "::error::${base}: the main module $module is absent; this SBOM does not describe openvox-ca"
+          echo "::error::${base}: the main module $module is absent; this SBOM does not describe vx-cadno"
           exit 1
         fi

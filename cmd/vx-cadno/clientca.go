@@ -102,7 +102,7 @@ func buildClientCAPool(caCertPEM []byte, auth *api.AuthConfig) (*x509.CertPool, 
 	block, _ := pem.Decode(caCertPEM)
 	if block == nil {
 		return nil, fmt.Errorf("the stored CA certificate is not PEM, so the TLS " +
-			"handshake would not advertise the CA certificate to openvox-ca's own agents")
+			"handshake would not advertise the CA certificate to the agents whose certificates it signed")
 	}
 	ownCert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
@@ -164,7 +164,7 @@ func buildTrustDomains(cfg *serverConfig, ownCert *x509.Certificate, adminCNs ma
 			// admin admission.
 			// NIST 800-53: AC-6 (Least Privilege)
 			slog.Warn("client_ca entry honours pp_cli_auth: any certificate this issuer stamps "+
-				"with pp_cli_auth=true is an administrator of openvox-ca",
+				"with pp_cli_auth=true is an administrator of vx-cadno",
 				"client_ca", entry.Name)
 		}
 
@@ -260,7 +260,7 @@ func warnAboutPartialCRLs(entry *config.ClientCA, set *api.ClientCRLSet) {
 	}
 	slog.Warn("Not counting client CRLs that cover only part of their issuer's revocations: "+
 		"a delta CRL, or one scoped to an issuing distribution point, lists a fraction of "+
-		"what its issuer has revoked, and openvox-ca is handed a file rather than fetching the "+
+		"what its issuer has revoked, and vx-cadno is handed a file rather than fetching the "+
 		"rest. The serials they name are still enforced; they just cannot show this issuer "+
 		"is covered. Deliver the issuer's full CRL.",
 		"client_ca", entry.Name, "path", entry.CRLFile,

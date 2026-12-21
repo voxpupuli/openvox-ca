@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI agents and human contributors working on **openvox-ca**, which
+Guidance for AI agents and human contributors working on **vx-cadno**, which
 issues and revokes the X.509 certificates that OpenVox and Puppet agents and
 servers use to authenticate to each other. It is written in Go.
 
@@ -55,7 +55,7 @@ convention — do not add plain `testing.T` test functions (other than the singl
 suite bootstrap per package), and do not introduce `testify` or any other
 assertion library. The one legacy exception is `internal/signer/openbao`, whose
 older plain `testing.T` tests run beside its Ginkgo bootstrap until
-[#713](https://github.com/voxpupuli/openvox-ca/issues/713) converts them; they
+[#713](https://github.com/voxpupuli/vx-cadno/issues/713) converts them; they
 are not a precedent.
 
 ### Suite bootstrap
@@ -211,7 +211,7 @@ Conventions:
   quietly green. Adding an issuance surface means adding it to one of those two
   lists, not leaving it out of both.
 - `internal/api/contract_test.go` is the third: the Puppet CA API contract,
-  which checks openvox-ca's responses against ones recorded from OpenVox Server
+  which checks vx-cadno's responses against ones recorded from OpenVox Server
   under `internal/api/testdata/contract/`. Never hand-edit that directory;
   change `test/contract/record` and re-record, as
   [docs/development/testing.md](docs/development/testing.md#the-puppet-ca-api-contract)
@@ -313,7 +313,7 @@ the inventory, in-memory caches) must follow
 ## File permissions: create narrow, never correct
 
 **A file that can contain key material is never created with world access, and
-openvox-ca never changes the mode of a file it did not create.**
+vx-cadno never changes the mode of a file it did not create.**
 
 Two halves, and both matter:
 
@@ -347,7 +347,7 @@ Two halves, and both matter:
   files makes an arbitrary-uid platform work. Such a restart also has to
   reacquire the same-host locks, and for as long as their files were created
   0600 in a 0750 directory it failed there whatever the data files allowed.
-  Since [#493](https://github.com/voxpupuli/openvox-ca/issues/493) they are
+  Since [#493](https://github.com/voxpupuli/vx-cadno/issues/493) they are
   `lockFilePerm` (0660) in a `lockDirPerm` (0770) directory, ceilings the umask
   narrows like the database's, and `sql_sqlite_perms_test.go` pins the two
   together. Even now it holds only for state in the SQLite database and its
@@ -480,14 +480,14 @@ credential stays out: the configuration is often a ConfigMap, and the
 
 ## Describing the project: not "a CA"
 
-openvox-ca is not a general-purpose certificate authority, and operator-facing
+vx-cadno is not a general-purpose certificate authority, and operator-facing
 text never calls it one. It issues and revokes the X.509 certificates that
 OpenVox and Puppet agents and servers use to authenticate to each other. That
 covers documentation, help, error and log messages, package and chart text, and
 mixin descriptions. "CA" carries a meaning to some readers that this project
 does not take on.
 
-- The program is "openvox-ca", "it" or "every replica". It is never "the CA",
+- The program is "vx-cadno", "it" or "every replica". It is never "the CA",
   "this CA", "the CA server" or "certificate authority". Avoid bare "the
   server" in text you write or touch, which reads as OpenVox Server.
 - X.509 objects and roles keep their names: "the CA certificate", "the CA
@@ -501,7 +501,7 @@ does not take on.
   signature against the CA certificate. That also covers whatever OpenVox
   Server signed with the same key before a migration. Write "signed by the CA
   certificate" or "issued under the CA certificate", and "the CA certificate's
-  own CRL"; never "issued by openvox-ca" or "openvox-ca's own CRL", which are
+  own CRL"; never "issued by vx-cadno" or "vx-cadno's own CRL", which are
   narrower and false for a migrated estate.
 - Operator-facing strings follow this wherever they live, `internal/ca`'s
   error and log messages included. Go comments, spec names, the `internal/ca`
@@ -511,7 +511,7 @@ does not take on.
 
 ## Compatibility contracts (do not rename)
 
-openvox-ca is a drop-in for the OpenVox/Puppet Server CA. The following
+vx-cadno is a drop-in for the OpenVox/Puppet Server CA. The following
 identifiers are contracts and **must not** be rebranded. Some are preserved for
 compatibility with OpenVox/Puppet Server; the rest are this project's own
 published names, which existing deployments are bound to just as firmly:
@@ -531,7 +531,7 @@ documentation tells an operator to depend on, not only what its list names)
 needs a new major version, except as its security-fix reservation allows.
 
 One sanctioned exception is in progress: the project is being renamed before
-v1.0.0-beta2 ([#738](https://github.com/voxpupuli/openvox-ca/issues/738)), so
+v1.0.0-beta2 ([#738](https://github.com/voxpupuli/vx-cadno/issues/738)), so
 this project's own names above, and the others that declaration covers, are
 changing in that series of pull requests. Each of them updates its own bullet
 here. The Puppet-compatibility names (`/puppet-ca/v1`, the `puppet-ca` storage

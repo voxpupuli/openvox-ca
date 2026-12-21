@@ -69,7 +69,7 @@ func checkManifests(paths []string) (int, error) {
 		}
 		n, err := checkManifest(string(data))
 		if err != nil {
-			return total, fmt.Errorf("%s renders a config.yaml openvox-ca would refuse to start "+
+			return total, fmt.Errorf("%s renders a config.yaml vx-cadno would refuse to start "+
 				"with: %w", path, err)
 		}
 		total += n

@@ -791,7 +791,7 @@ var _ = Describe("vx-cadno generate", func() {
 			_, stderr, err := runGenerate("--cadir", caDir, "--certname", "puppet.example.com",
 				"--ttl", "8760h", "--force", "--key-out", keyPath("serving-new"))
 			Expect(err).NotTo(HaveOccurred())
-			Expect(stderr).To(ContainSubstring("openvox-ca's own hostname"))
+			Expect(stderr).To(ContainSubstring("vx-cadno's own hostname"))
 		})
 	})
 

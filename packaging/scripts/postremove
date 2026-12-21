@@ -45,12 +45,12 @@ fi
 # -- Debian: purge -------------------------------------------------------------
 
 # Removal keeps everything above, on both formats. A deb PURGE is the one place
-# the package may remove the CA's data, and it asks first (openvox-ca#251):
+# the package may remove the CA's data, and it asks first (vx-cadno#251):
 # vx-cadno/purge_ca_data, high priority, defaulting to false -- the shape
 # mariadb-server uses for its databases, and for the same reason. The data is
 # irreplaceable and the package cannot know whether the operator means it, so
 # the safe answer is the default: a purge nobody answers -- non-interactive, or
-# with nothing preseeded -- keeps the CA. The EL package never offers this (openvox-ca#252).
+# with nothing preseeded -- keeps the CA. The EL package never offers this (vx-cadno#252).
 #
 # What "the CA's data" means is narrow on purpose: the default CA directory and
 # the aliases provisioning made to it, each only if it is still the link
@@ -133,7 +133,7 @@ if [ "${1:-}" = purge ]; then
 	done
 
 	# The CLI's configuration, which provisioning writes rather than the
-	# package ships (openvox-ca#639), so dpkg does not know to remove it. It is
+	# package ships (vx-cadno#639), so dpkg does not know to remove it. It is
 	# configuration like the file above, and removed on the same terms. rm
 	# unlinks a symlink rather than following it, and /etc/vx-cadno is
 	# root's, so nothing here can be steered elsewhere. The directory is

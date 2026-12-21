@@ -51,8 +51,8 @@ tests:
               instance: ca-1:9140
               issuer: Long Root
             exp_annotations:
-              description: "The CRL issued by Long Root and republished by ca-1:9140 reaches NextUpdate in 5d 22h 0m 0s. openvox-ca cannot reissue it: get a current one from the issuing CA, through crl_chain.urls or crl_chain.file."
-              summary: "An upstream CRL published by openvox-ca is approaching its NextUpdate."
+              description: "The CRL issued by Long Root and republished by ca-1:9140 reaches NextUpdate in 5d 22h 0m 0s. vx-cadno cannot reissue it: get a current one from the issuing CA, through crl_chain.urls or crl_chain.file."
+              summary: "An upstream CRL published by vx-cadno is approaching its NextUpdate."
 
   # A 72-hour CRL: a fifth of its life is 14h24m, less than the 1-day floor, so
   # the floor sets the boundary, crossed at 48h. The fraction alone would stay
@@ -77,8 +77,8 @@ tests:
               instance: ca-1:9140
               issuer: Short Root
             exp_annotations:
-              description: "The CRL issued by Short Root and republished by ca-1:9140 reaches NextUpdate in 22h 0m 0s. openvox-ca cannot reissue it: get a current one from the issuing CA, through crl_chain.urls or crl_chain.file."
-              summary: "An upstream CRL published by openvox-ca is approaching its NextUpdate."
+              description: "The CRL issued by Short Root and republished by ca-1:9140 reaches NextUpdate in 22h 0m 0s. vx-cadno cannot reissue it: get a current one from the issuing CA, through crl_chain.urls or crl_chain.file."
+              summary: "An upstream CRL published by vx-cadno is approaching its NextUpdate."
 
   # Where the lifetime cannot be worked out the floor alone applies, at the
   # same 48h boundary as the case above: an issuer with no thisUpdate series,
@@ -106,13 +106,13 @@ tests:
               instance: ca-1:9140
               issuer: Old CA
             exp_annotations:
-              description: "The CRL issued by Old CA and republished by ca-1:9140 reaches NextUpdate in 22h 0m 0s. openvox-ca cannot reissue it: get a current one from the issuing CA, through crl_chain.urls or crl_chain.file."
-              summary: "An upstream CRL published by openvox-ca is approaching its NextUpdate."
+              description: "The CRL issued by Old CA and republished by ca-1:9140 reaches NextUpdate in 22h 0m 0s. vx-cadno cannot reissue it: get a current one from the issuing CA, through crl_chain.urls or crl_chain.file."
+              summary: "An upstream CRL published by vx-cadno is approaching its NextUpdate."
           - exp_labels:
               severity: warning
               job: vx-cadno
               instance: ca-1:9140
               issuer: Backwards Root
             exp_annotations:
-              description: "The CRL issued by Backwards Root and republished by ca-1:9140 reaches NextUpdate in 22h 0m 0s. openvox-ca cannot reissue it: get a current one from the issuing CA, through crl_chain.urls or crl_chain.file."
-              summary: "An upstream CRL published by openvox-ca is approaching its NextUpdate."
+              description: "The CRL issued by Backwards Root and republished by ca-1:9140 reaches NextUpdate in 22h 0m 0s. vx-cadno cannot reissue it: get a current one from the issuing CA, through crl_chain.urls or crl_chain.file."
+              summary: "An upstream CRL published by vx-cadno is approaching its NextUpdate."

@@ -186,7 +186,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 			nil, nil),
 		caReady: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "", "ca_ready"),
-			"1 when openvox-ca has finished initialising and can serve requests, 0 otherwise.",
+			"1 when vx-cadno has finished initialising and can serve requests, 0 otherwise.",
 			nil, nil),
 		crlUpdateFailures: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "crl", "update_failures_total"),
@@ -198,7 +198,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 				"inventory read while resolving the subject's serial. Not every revocation that "+
 				"missed the CRL lands here: one refused at a cross-node lock acquisition, or at a "+
 				"same-host one on filesystem and SQLite, fails ahead of any CRL work and is not "+
-				"counted here, so this is a lower bound (where openvox-ca swallows such a failure, the "+
+				"counted here, so this is a lower bound (where vx-cadno swallows such a failure, the "+
 				"renewal and reissue retire steps count it on vx_cadno_supersede_failures_total and "+
 				"a clean's revoke step on vx_cadno_clean_failures_total), while on filesystem and "+
 				"SQLite a revocation that queued past lockTimeout behind another goroutine in this "+
@@ -224,7 +224,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 			prometheus.BuildFQName(namespace, "inventory_verify", "failures_total"),
 			"Total failed periodic inventory verifications, by reason. reason=\"tampered\" is a "+
 				"pass whose integrity value no longer matched the inventory: an edit made behind "+
-				"openvox-ca's back, and the one to alert on. reason=\"read_error\" is a pass that "+
+				"vx-cadno's back, and the one to alert on. reason=\"read_error\" is a pass that "+
 				"could not read the inventory at all. Every replica verifies on every backend, "+
 				"once per inventory_verify_interval_sec.",
 			[]string{"reason"}, nil),
@@ -295,7 +295,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 		supersedePending: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "supersede", "pending"),
 			"Certificates a renewal has replaced that are still inside their overlap window and "+
-				"not yet revoked. Each one is a credential openvox-ca still accepts even though "+
+				"not yet revoked. Each one is still a valid credential even though "+
 				"something newer has taken its place, so this measures the exposure "+
 				"superseded_cert_revoke_after_sec buys. Read from storage, so after a failed gather "+
 				"it is the last successful one's value, for up to an hour. It returns to zero as the sweep drains "+
@@ -391,7 +391,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 				"entry over https:// or file:///, none serving the CA certificate's own CRL, no two "+
 				"naming the same ancestor) no longer served them, or because their certificate has "+
 				"left the stored CA bundle, so nothing signs that CRL any more. The removal is "+
-				"honoured but cannot be undone here, because openvox-ca cannot re-sign another CA's "+
+				"honoured but cannot be undone here, because vx-cadno cannot re-sign another CA's "+
 				"list. A deliberate removal increments this on the pass that applies it; a `cat` "+
 				"glob that matched one file fewer, or a URL list missing an entry, increments it "+
 				"the same way, which is why it is worth an alert. The log line names which cause "+
@@ -430,7 +430,7 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 				"from a crl_chain.urls entry once per fetch round, which also counts as a fetch "+
 				"failure. The published CRL is kept, so revocation is unaffected; a rising value "+
 				"means the source is stale, rolled back or replayed. Check whatever refreshes "+
-				"the file, or the upstream behind the URL, not the CA bundle. With several openvox-ca "+
+				"the file, or the upstream behind the URL, not the CA bundle. With several vx-cadno "+
 				"replicas and mirror entries, a short burst just after an upstream republishes is a "+
 				"lagging mirror and harmless; a rise that persists is not.",
 			nil, nil),

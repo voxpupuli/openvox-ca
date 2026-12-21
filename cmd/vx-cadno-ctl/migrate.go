@@ -97,8 +97,8 @@ func newMigrateCmd() *cobra.Command {
 backend: the CA certificate and key, public key, CRL, serial, inventory (with
 its integrity HMAC), all pending CSRs and all signed certificates.
 
-Both backends are described by ordinary openvox-ca config files (the same YAML
-format the server reads): --source-config selects the backend to read from and
+Both backends are described by ordinary vx-cadno config files (the same YAML
+format vx-cadno reads): --source-config selects the backend to read from and
 --dest-config the backend to write to. Any pair of backends may be combined, so
 this can import a filesystem cadir into a database, move data between databases
 (e.g. Valkey to PostgreSQL), or export a database back to a directory of files.
@@ -229,8 +229,8 @@ local filesystem under cadir, never in a storage backend.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&sourceConfig, "source-config", "", "Path to openvox-ca config file describing the SOURCE backend")
-	cmd.Flags().StringVar(&destConfig, "dest-config", "", "Path to openvox-ca config file describing the DESTINATION backend")
+	cmd.Flags().StringVar(&sourceConfig, "source-config", "", "Path to vx-cadno config file describing the SOURCE backend")
+	cmd.Flags().StringVar(&destConfig, "dest-config", "", "Path to vx-cadno config file describing the DESTINATION backend")
 	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing CA data in the destination backend")
 	cmd.Flags().BoolVar(&allowUnverified, storage.AllowUnverifiedSourceFlag, false,
 		"Migrate a source whose inventory does not verify against its integrity value")

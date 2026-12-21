@@ -33,7 +33,7 @@
 #   - /etc/sysconfig is a directory. A second guard, not the one that makes
 #     this EL-only: the deb does not ship this script, and its drop-in clears
 #     the oneshot's ExecStartPost=, because it records the same values through
-#     debconf instead (openvox-ca#251);
+#     debconf instead (vx-cadno#251);
 #   - it has not decided before, which the record under /var/lib/vx-cadno
 #     says.
 #
@@ -49,7 +49,7 @@
 # The file is not packaged, so rpm never compares it and it can never produce
 # an .rpmnew. That is the point: the shipped /etc/vx-cadno/config.yaml is
 # %config(noreplace) and must never be edited by the package, or its operator
-# stops receiving changed defaults on upgrade (see openvox-ca#252).
+# stops receiving changed defaults on upgrade (see vx-cadno#252).
 #
 # Nothing here fails the unit. A non-zero ExecStartPost= fails
 # vx-cadno-first-boot.service, and the service with it, over values a working
@@ -258,7 +258,7 @@ tmp=$(mktemp "$SYSCONFIG_DIR/.vx-cadno.XXXXXX") || {
 }
 {
 	printf '%s\n' \
-		"# Written by openvox-ca's first-boot provisioning, once for this host, on the" \
+		"# Written by vx-cadno's first-boot provisioning, once for this host, on the" \
 		"# first run that linked its serving certificate. It is not part of the package" \
 		"# and is never rewritten: it is yours to edit. Its values outrank both" \
 		"# /etc/vx-cadno/config.yaml and Environment= in any drop-in, and take effect" \
@@ -266,7 +266,7 @@ tmp=$(mktemp "$SYSCONFIG_DIR/.vx-cadno.XXXXXX") || {
 		"# if you add credentials to it." \
 		"#" \
 		"# VX_CADNO_CERTNAME is the name provisioning mints this host's certificate under." \
-		"# VX_CADNO_PUPPET_SERVER is openvox-ca's admin allow-list, and replaces puppet_server" \
+		"# VX_CADNO_PUPPET_SERVER is vx-cadno's admin allow-list, and replaces puppet_server" \
 		"# in the configuration file rather than adding to it." \
 		"#" \
 		"# See /usr/share/doc/vx-cadno/docs/systemd.md." &&
@@ -279,7 +279,7 @@ if [ "$written" -eq 0 ]; then
 	info "recorded \"$name\" in $TARGET"
 	record_decision
 else
-	warn "could not write $TARGET. openvox-ca serves without it; its node certificate is not an" \
+	warn "could not write $TARGET. vx-cadno serves without it; its node certificate is not an" \
 		"admin until puppet_server names \"$name\"."
 fi
 exit 0

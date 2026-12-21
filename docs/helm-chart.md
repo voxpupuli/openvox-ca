@@ -1,13 +1,13 @@
 # Deploying with Helm
 
 The `vx-cadno` Helm chart deploys vx-cadno on Kubernetes. It is maintained in
-this repository under [`charts/vx-cadno`](https://github.com/voxpupuli/openvox-ca/tree/main/charts/vx-cadno) and released
-in lockstep with the server: the chart's `version` and `appVersion` are always
+this repository under [`charts/vx-cadno`](https://github.com/voxpupuli/vx-cadno/tree/main/charts/vx-cadno) and released
+in lockstep with vx-cadno: the chart's `version` and `appVersion` are always
 the release version, so chart `0.9.0` deploys vx-cadno `0.9.0` and defaults
 to that release's image.
 
 This is the narrative guide. The exhaustive values table is the
-[chart's own README](https://github.com/voxpupuli/openvox-ca/blob/main/charts/vx-cadno/README.md); the settings you place in
+[chart's own README](https://github.com/voxpupuli/vx-cadno/blob/main/charts/vx-cadno/README.md); the settings you place in
 `config` are documented in [configuring the server](configuration.md).
 
 ## Installing
@@ -63,8 +63,13 @@ repository signed:
 ```console
 $ cosign verify ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno:X.Y.Z \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-    --certificate-identity-regexp '^https://github\.com/voxpupuli/openvox-ca/\.github/workflows/helm-chart\.yml@refs/tags/v'
+    --certificate-identity-regexp '^https://github\.com/voxpupuli/vx-cadno/\.github/workflows/helm-chart\.yml@refs/tags/v'
 ```
+
+Charts up to 1.0.0-beta1 were published and signed under the old name, so
+verify those as `ghcr.io/voxpupuli/openvox-ca-charts/openvox-ca:X.Y.Z`, with
+`voxpupuli/openvox-ca` in place of `voxpupuli/vx-cadno` in the identity. See
+[upgrading](upgrading.md#repository-and-signing-identities).
 
 The rolling development chart is signed too, but from `main` rather than from a
 tag, so its certificate identity ends `@refs/heads/main` and the pattern above
@@ -343,7 +348,7 @@ than refusing an install it cannot judge. In those modes
 the probes assume HTTPS, and it is on you to set `httpGet.scheme` if the server
 is actually serving cleartext.
 
-**A renewed `tls.existingSecret` certificate needs a signal or a restart — nothing sends one.** (A `config.serving_cert` certificate needs neither: the reconcile loop installs it on the listener itself. See [vx-cadno's own serving certificate](configuration.md#openvox-cas-own-serving-certificate).)
+**A renewed `tls.existingSecret` certificate needs a signal or a restart — nothing sends one.** (A `config.serving_cert` certificate needs neither: the reconcile loop installs it on the listener itself. See [vx-cadno's own serving certificate](configuration.md#vx-cadnos-own-serving-certificate).)
 vx-cadno re-reads the keypair on `SIGHUP` and serves it to new handshakes
 without dropping connections in flight (see
 [reloading configuration](configuration.md#reloading-configuration)), and the
@@ -814,7 +819,7 @@ networkPolicy:
     - monitoring
 ```
 
-A [Jsonnet alerting mixin](https://github.com/voxpupuli/openvox-ca/tree/main/mixin) ships with the project for the expiry and
+A [Jsonnet alerting mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin) ships with the project for the expiry and
 export-failure alerts. Its selector is a fixed `job="vx-cadno"`, and the
 chart leaves `metrics.serviceMonitor.jobLabel` empty so the Prometheus Operator
 derives `job` from the Service name.
@@ -930,7 +935,7 @@ Four things about that are easy to get wrong:
   OpenBao's peer here, not vx-cadno's. Egress to the API is needed for
   [Kubernetes export](#kubernetes-export), for
   [managed certificates](#managed-certificates) kept in a Secret, and for
-  [vx-cadno's own serving certificate](configuration.md#openvox-cas-own-serving-certificate)
+  [vx-cadno's own serving certificate](configuration.md#vx-cadnos-own-serving-certificate)
   kept in one, all of which really do call it. Listing it unconditionally opens
   a hole the deployment does not use.
 - **A certificate in a Secret needs that egress; one in local files does not.**
@@ -1046,7 +1051,7 @@ because the export needs neither `get` nor those namespaces.
 
 **`config.serving_cert` feeds the same Role.** vx-cadno's own serving
 certificate is a second source of Secret targets — see [vx-cadno's own serving
-certificate](configuration.md#openvox-cas-own-serving-certificate) — and it needs
+certificate](configuration.md#vx-cadnos-own-serving-certificate) — and it needs
 the same grant for the same reason, so its Secret joins the list rather than
 getting a Role of its own. Two entries whose Secrets share a namespace share one
 Role. The difference is what a refusal costs: a component certificate vx-cadno
@@ -1096,7 +1101,7 @@ authenticates again. Either stop vx-cadno and move the tree into the new
 put the pair in another directory under `persistence.mountPath` that something
 creates — rule 3 still applies to it. The same caveat, with the non-Kubernetes
 wording, is under [vx-cadno's own serving
-certificate](configuration.md#openvox-cas-own-serving-certificate).
+certificate](configuration.md#vx-cadnos-own-serving-certificate).
 
 ```yaml
 managedCerts:

@@ -164,6 +164,7 @@ var _ = Describe("CA bundle parsing and ordering", func() {
 			Expect(err).NotTo(HaveOccurred())
 			err = ca.ValidateCABundleOrder(certs)
 			Expect(err).To(MatchError(ContainSubstring("IsCA=false")))
+			Expect(err).To(MatchError(ContainSubstring("the bundle must start with the CA certificate itself")))
 		})
 
 		It("rejects an empty certificate list", func() {

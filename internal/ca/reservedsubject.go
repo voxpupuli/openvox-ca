@@ -43,7 +43,7 @@ const reservedKeySubject = "ca"
 // CSR carries the requester's own public key, so nothing here writes a private
 // key for it. That remedy is left to the documentation, because it does not
 // fit a managed certificate, which never involves a CSR.
-var ErrReservedSubject = errors.New(`the subject "ca" is reserved: openvox-ca generates ` +
+var ErrReservedSubject = errors.New(`the subject "ca" is reserved: vx-cadno generates ` +
 	`no private key for it, because its key file for "ca" would be ` +
 	`private/ca_key.pem, which is easily mistaken for the CA key. ` +
 	`Choose another certname`)

@@ -3,9 +3,9 @@
 # Shared postinstall for the deb and the rpm. Its jobs: make sure the `puppet`
 # account exists and owns what it must, and make sure systemd knows about the
 # units. Then, per format: on the deb, render /etc/default/vx-cadno from
-# debconf through ucf, and enable and start the service (openvox-ca#251); on
+# debconf through ucf, and enable and start the service (vx-cadno#251); on
 # rpm's first install, apply the preset and say what to run next
-# (openvox-ca#252).
+# (vx-cadno#252).
 #
 # It is shared rather than per-format because the two formats install the same
 # units, the same binaries and the same /etc/vx-cadno/config.yaml. What does
@@ -225,8 +225,8 @@ fi
 # package, units, files and directories, and its environment prefix -- are
 # spelt from these two, once each, so that a sweep of this file for them by
 # substring finds the one line rather than turning an old name into a new
-# one. Prose that names openvox-ca in comments and messages is not spelt this
-# way.
+# one. Prose that names the old package in comments and messages is not spelt
+# this way.
 OLD_PACKAGE=openvox-ca # the package vx-cadno replaces
 OLD_ENV_PREFIX=OPENVOX_CA_ # the old prefix; VX_CADNO_ replaced it
 
@@ -411,7 +411,7 @@ fi
 
 # The configuration file is 0640 and can hold credentials, so the service must
 # be able to read it and nothing else should. Without this it stays root:root
-# and openvox-ca -- which runs as `puppet` -- cannot read its own
+# and vx-cadno -- which runs as `puppet` -- cannot read its own
 # configuration, including the cadir it refuses to start without.
 #
 # The symlink check comes first and is not decoration. `chown` has
@@ -427,11 +427,11 @@ fi
 if [ -L "$CONFIG" ]; then
 	warn "$CONFIG is a symlink, so this package will not change its owner or mode --" \
 		"both would apply to whatever it points at, which is not ours to alter. If that link is" \
-		"deliberate, give its target root:puppet and mode 0640 yourself; openvox-ca runs as" \
+		"deliberate, give its target root:puppet and mode 0640 yourself; vx-cadno runs as" \
 		"\`puppet\` and must be able to read it."
 elif [ -f "$CONFIG" ]; then
 	chown --no-dereference root:puppet "$CONFIG" || warn \
-		"could not give $CONFIG to root:puppet. openvox-ca runs as \`puppet\` and will not be able to" \
+		"could not give $CONFIG to root:puppet. vx-cadno runs as \`puppet\` and will not be able to" \
 		"read its own configuration, including the cadir it refuses to start without."
 	chmod 0640 "$CONFIG" || warn "could not set mode 0640 on $CONFIG; it may be readable by others."
 fi
@@ -447,7 +447,7 @@ fi
 # by checksum, so a runtime writer would be recorded as operator drift and
 # prompt on the next upgrade about a change the package itself made. Not a
 # dpkg conffile, and not in the package at all -- two managers on one path is
-# the bug this avoids (openvox-ca#251).
+# the bug this avoids (vx-cadno#251).
 #
 # The same rule as EL's record-environment for what is left out, kept in step
 # with it by hand: a value the operator has already chosen.
@@ -567,7 +567,7 @@ render_default_file() {
 	}
 	if {
 		printf '%s\n' \
-			"# Install-time values for openvox-ca, rendered by the package from debconf and" \
+			"# Install-time values for vx-cadno, rendered by the package from debconf and" \
 			"# kept by ucf: once you edit it, a change from the package asks you first, or" \
 			"# unattended keeps yours and leaves its version as .ucf-dist; unedited, it is" \
 			"# replaced. To change the name, run 'dpkg-reconfigure vx-cadno'." \
@@ -575,7 +575,7 @@ render_default_file() {
 			"# These outrank /etc/vx-cadno/config.yaml and Environment= in any drop-in." \
 			"# VX_CADNO_PUPPET_SERVER replaces puppet_server in config.yaml rather than" \
 			"# adding to it, and takes effect on 'systemctl restart vx-cadno'." \
-			"# VX_CADNO_CERTNAME takes effect only when openvox-ca re-provisions: see the" \
+			"# VX_CADNO_CERTNAME takes effect only when vx-cadno re-provisions: see the" \
 			"# re-mint steps in the documentation below. Keep this file root-only (0600)" \
 			"# if you add credentials to it." \
 			"#" \
@@ -585,7 +585,7 @@ render_default_file() {
 	} >"$tmp" && ucf --three-way --debconf-ok "$tmp" "$DEFAULT_FILE" && ucfr vx-cadno "$DEFAULT_FILE"; then
 		:
 	else
-		warn "could not update $DEFAULT_FILE through ucf. openvox-ca works without it, but" \
+		warn "could not update $DEFAULT_FILE through ucf. vx-cadno works without it, but" \
 			"provisioning will choose the name itself and the node certificate will not be an" \
 			"admin until puppet_server names it."
 	fi
@@ -702,7 +702,7 @@ esac
 # vx-cadno-first-boot.service IS enabled, and that is not the same thing.
 # Its [Install] section carries only RequiredBy=vx-cadno.service, so enabling
 # it installs one symlink into vx-cadno.service.requires/ and nothing that
-# any target pulls in. It therefore runs when openvox-ca first starts and at no
+# any target pulls in. It therefore runs when vx-cadno first starts and at no
 # other time -- which on the deb is this install's own start, and on the rpm is
 # the operator's `enable --now` (or the next boot, where a site preset enables
 # vx-cadno.service itself; see the preset at the foot of this file).
@@ -945,7 +945,7 @@ elif [ "${1:-}" = 1 ]; then
 	# builtin, rather than cat: under `set -e` a message that could fail would
 	# fail the install, and a message is the last thing that should.
 	printf '%s\n' \
-		"openvox-ca is installed but not running. To create its CA certificate and key and start it:" \
+		"vx-cadno is installed but not running. To create its CA certificate and key and start it:" \
 		"" \
 		"    systemctl enable --now vx-cadno" \
 		"" \
@@ -956,7 +956,7 @@ fi
 
 # -- Debian: enable and start ------------------------------------------------
 
-# Debian's convention is that installing a daemon starts it (openvox-ca#251),
+# Debian's convention is that installing a daemon starts it (vx-cadno#251),
 # and this is what dh_installsystemd would generate for that. Last, because
 # starting the service pulls in the provisioning oneshot only once the enable
 # above has given it its RequiredBy= link -- and because debconf has to be let

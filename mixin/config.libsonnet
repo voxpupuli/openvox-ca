@@ -1,7 +1,7 @@
 {
   _config+:: {
     // vxCadnoSelector matches the Prometheus targets that scrape the
-    // openvox-ca exporter. Override it to pin the alerts to a specific job,
+    // vx-cadno exporter. Override it to pin the alerts to a specific job,
     // namespace, or instance — e.g. 'job="vx-cadno",namespace="pki"'.
     vxCadnoSelector: 'job="vx-cadno"',
 
@@ -16,7 +16,7 @@
     caExpiryCriticalSeconds: 7 * 24 * 3600,  // 7 days
 
     // --- CRL expiry ---
-    // openvox-ca auto-refreshes its CRL, so an approaching NextUpdate usually
+    // vx-cadno auto-refreshes its CRL, so an approaching NextUpdate usually
     // means the refresher is wedged. Warn a few days out; page once it has
     // lapsed.
     crlExpiryWarningSeconds: 3 * 24 * 3600,  // 3 days
@@ -74,7 +74,7 @@
     upstreamCRLExpiryWarningSeconds: 0,
 
     // --- Upstream CRL chain health ---
-    // Calibrated to openvox-ca's crl_chain.refresh_interval_sec. All four chain
+    // Calibrated to vx-cadno's crl_chain.refresh_interval_sec. All four chain
     // counters increment per *evaluation*, and the file is evaluated on every
     // CRL amendment as well as on each refresh pass, so on a busy deployment
     // they track revocation rate. What the window is sized against is the floor
@@ -101,7 +101,7 @@
     // How long a crl_chain.urls entry may go without a usable, current CRL
     // before VxCadnoUpstreamCRLFetchStale fires.
     //
-    // Sized against openvox-ca's crl_chain.refresh_interval_sec (default 1h). A
+    // Sized against vx-cadno's crl_chain.refresh_interval_sec (default 1h). A
     // healthy entry is never older than about one interval, and the rule's for:
     // adds crlChainFor before it fires, so it fires only once the interval
     // exceeds this plus crlChainFor; what the margin above one interval buys is
@@ -109,7 +109,7 @@
     // backed-off retries after it, stay quiet, while an entry that has
     // delivered nothing usable for three intervals does not. Keep it at least
     // twice refresh_interval_sec, and raise it with that setting: the mixin
-    // cannot see openvox-ca's configuration. At the default here, an interval
+    // cannot see vx-cadno's configuration. At the default here, an interval
     // above about 97 minutes lets one failed round fire it (two intervals of
     // age, held for crlChainFor), and one above about 3h15m fires it between
     // healthy rounds.
@@ -136,7 +136,7 @@
     // Its own, not crlChainWindow, because it is sized against a threshold.
     //
     // Under a persistent fault the fetch job's backoff is capped at
-    // openvox-ca's crl_chain.refresh_interval_sec (default 1h), so a failing
+    // vx-cadno's crl_chain.refresh_interval_sec (default 1h), so a failing
     // entry counts at least once per interval. increase() over a range sees the
     // steps *after* its first sample, so to see crlChainFetchFailureThreshold
     // of them it must span one more interval than that: crlChainFetchWindow >=
@@ -145,7 +145,7 @@
     // fault that never clears flaps -- mixin/tests.yaml drives exactly that
     // case, at 2h -- and the extra interval is margin for retries that land a
     // little more than an interval apart. Raise it if you raise either the
-    // threshold or the interval: the mixin cannot see openvox-ca's
+    // threshold or the interval: the mixin cannot see vx-cadno's
     // configuration. A fault that starts after a clean round still fires at any
     // interval -- the backoff restarts at 30 seconds, so the first retries land
     // within minutes -- but the alert cannot hold. At the default here, an
@@ -168,8 +168,8 @@
     // --- Destructive operations ---
     // VxCadnoDestructiveOperationsHigh fires when more than
     // destructiveOpsThreshold subjects are revoked or cleaned across the
-    // replicas of one openvox-ca deployment within destructiveOpsWindow. The
-    // defaults carry openvox-ca's own per-client warning (more than 5 in a
+    // replicas of one vx-cadno deployment within destructiveOpsWindow. The
+    // defaults carry vx-cadno's own per-client warning (more than 5 in a
     // minute) over to the whole deployment at the same average rate, but not
     // the same sensitivity to a short burst: up to 25 in one minute and then
     // nothing stays under this, where the warning fires at the sixth. Shorten
@@ -206,7 +206,7 @@
     signerUnresponsiveFor: '5m',
 
     // --- CRL update failures ---
-    // openvox-ca may fail to amend its CRL (a revocation it cannot record, or a
+    // vx-cadno may fail to amend its CRL (a revocation it cannot record, or a
     // CRL it cannot re-sign or write). Some of these are best-effort and
     // swallowed — e.g. the revoke step of a clean, or of a renewal on a
     // deployment that has set superseded_cert_revoke_after_sec to 0 — leaving
@@ -242,10 +242,10 @@
     // that cannot be read, or whose lock cannot be taken, fails at least once
     // an hour even on a deployment revoking nothing, and sooner on a busy one.
     // Not where disable_crl_refresh is set: there is no refresh pass then, and
-    // only the amendments openvox-ca attempts count. Nor for a CRL that reads
+    // only the amendments vx-cadno attempts count. Nor for a CRL that reads
     // but cannot be signed or written: the pass signs and writes only when the
     // CRL is due for re-signing (a third of its validity, about every 20 days
-    // at the defaults), so such a fault counts once per amendment openvox-ca
+    // at the defaults), so such a fault counts once per amendment vx-cadno
     // attempts.
     //
     // Size the window to hold threshold + 1 refresh intervals. A persisting
@@ -256,7 +256,7 @@
     // crl_refresh_interval_sec: a window too short to hold the threshold never
     // fires at all.
     //
-    // What the threshold gives up is a single failure openvox-ca does not
+    // What the threshold gives up is a single failure vx-cadno does not
     // retry: the best-effort revocation in a clean, or of a certificate a
     // renewal or a managed certificate's reissue replaced where its revocation
     // is immediate (superseded_cert_revoke_after_sec, or the entry's
@@ -382,7 +382,7 @@
     // retry succeeds; 'for' only debounces a failure that is corrected moments
     // later.
     //
-    // Keep it comfortably above openvox-ca's export retry interval, which is a
+    // Keep it comfortably above vx-cadno's export retry interval, which is a
     // compile-time constant of two minutes and not configurable. Lowering this
     // below that pages on every blip the retry would have cleared by itself;
     // raising it leaves a persistently failing target unreported for longer.
@@ -403,17 +403,17 @@
     k8sExportNotRunningFor: '30m',
 
     // How long a file export target may go without a successful sync before
-    // VxCadnoFileExportStale considers it stale, in seconds. openvox-ca syncs
+    // VxCadnoFileExportStale considers it stale, in seconds. vx-cadno syncs
     // every file_export.interval_sec (60s by default, 300s at most) and a
     // success is stamped whether or not the file needed rewriting, so this only
-    // has to outlast a couple of attempts at the longest interval openvox-ca
+    // has to outlast a couple of attempts at the longest interval vx-cadno
     // accepts. Keep it at least twice that ceiling; internal/fileexport's specs
     // fail if it drops below.
     fileExportStaleAfterSeconds: 600,
 
     // Dwell on top of that. Short, because the threshold above already
     // tolerates several failed attempts; together they page fifteen minutes
-    // after the last confirmed-current sync, and five minutes after openvox-ca
+    // after the last confirmed-current sync, and five minutes after vx-cadno
     // starts when its targets have never synced at all. A CRL copy has days of
     // validity left when this fires on the default crl_validity_days, which is
     // the headroom the alert exists to spend.

@@ -229,7 +229,7 @@ func (l *fileLocks) acquire(ctx context.Context, name string) (Unlocker, error) 
 		}
 		if locked {
 			if waiting {
-				slog.Info("Acquired the openvox-ca lock the other process was holding", "name", name)
+				slog.Info("Acquired the vx-cadno lock the other process was holding", "name", name)
 			}
 			return &fileUnlocker{f: f, local: local, path: path}, nil
 		}
@@ -242,7 +242,7 @@ func (l *fileLocks) acquire(ctx context.Context, name string) (Unlocker, error) 
 			// from a hang. Mirrors the announcement EnsureReady makes before its
 			// own migration lock.
 			waiting = true
-			slog.Info("Waiting for the openvox-ca lock: another process on this host holds it",
+			slog.Info("Waiting for the vx-cadno lock: another process on this host holds it",
 				"name", name, "lock_file", path)
 		}
 
@@ -253,7 +253,7 @@ func (l *fileLocks) acquire(ctx context.Context, name string) (Unlocker, error) 
 			_ = f.Close()
 			local.Unlock()
 			return nil, fmt.Errorf(
-				"another process on this host holds the openvox-ca lock %q (%s): %w", name, path, ctx.Err())
+				"another process on this host holds the vx-cadno lock %q (%s): %w", name, path, ctx.Err())
 		case <-timer.C:
 		}
 		backoff = min(backoff*2, fileLockRetryMax)
@@ -315,7 +315,7 @@ func (l *fileLocks) unwritableStore(err error, what string) error {
 // store is exactly the read-only snapshot unwritableStore exists for.
 func (l *fileLocks) inaccessibleLockFile(err error, path string) error {
 	if isSymlinkRefusal(err) {
-		return fmt.Errorf("opening same-host lock file %s: %w (it is a symbolic link; openvox-ca only "+
+		return fmt.Errorf("opening same-host lock file %s: %w (it is a symbolic link; vx-cadno only "+
 			"ever creates lock files as plain files, so something else put this here — remove it, and "+
 			"check who can write %s)", path, err, l.dir)
 	}
@@ -329,7 +329,7 @@ func (l *fileLocks) inaccessibleLockFile(err error, path string) error {
 	if errors.Is(err, fs.ErrPermission) {
 		return fmt.Errorf("opening same-host lock file %s: %w (%s, and this process runs as uid %d; "+
 			"another user — typically a ctl command run under sudo — owns it, so `chown -R` the lock "+
-			"directory back to the user openvox-ca runs as; on a platform that starts each run as a "+
+			"directory back to the user vx-cadno runs as; on a platform that starts each run as a "+
 			"different uid in the store's group, which only a SQLite store supports, the store must "+
 			"have been created under a umask that keeps group write, such as 0002)",
 			path, err, obstruction(path, l.dir), os.Geteuid())
@@ -359,12 +359,12 @@ func verifyLockFile(f *os.File, path string) error {
 		return fmt.Errorf("checking same-host lock file %s: %w", path, err)
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("same-host lock file %s is not a regular file (%s); openvox-ca only ever "+
+		return fmt.Errorf("same-host lock file %s is not a regular file (%s); vx-cadno only ever "+
 			"creates lock files as plain files, so something else put this here — remove it",
 			path, info.Mode().Type())
 	}
 	if n, ok := statNlink(info); ok && n != 1 {
-		return fmt.Errorf("same-host lock file %s has %d hard links; openvox-ca only ever creates "+
+		return fmt.Errorf("same-host lock file %s has %d hard links; vx-cadno only ever creates "+
 			"lock files with one, so another name for this file exists — remove the lock file, "+
 			"and find what else it is linked to before trusting that file", path, n)
 	}

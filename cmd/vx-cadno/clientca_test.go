@@ -315,7 +315,11 @@ var _ = Describe("client_ca configuration", func() {
 			// the alternative to failing is a pool built without our own CA in it,
 			// which silently unauthenticates the entire fleet. Fail loudly instead.
 			_, err := buildClientCAPool([]byte("not a certificate"), nil)
-			Expect(err).To(MatchError(ContainSubstring("not PEM")))
+			Expect(err).To(MatchError(SatisfyAll(
+				ContainSubstring("not PEM"),
+				// Issuer sense: what the handshake would lose is the agents the
+				// CA certificate signed, not the ones vx-cadno happened to issue.
+				ContainSubstring("the agents whose certificates it signed"))))
 
 			bad := append([]byte{}, pemOf(ownCA)...)
 			_, err = buildClientCAPool(
@@ -1782,7 +1786,7 @@ var _ = Describe("client_ca startup warnings", func() {
 		}, config.RevocationRequire)
 
 		Expect(out).To(ContainSubstring("honours pp_cli_auth"))
-		Expect(out).To(ContainSubstring("administrator of openvox-ca"))
+		Expect(out).To(ContainSubstring("administrator of vx-cadno"))
 	})
 
 	It("warns that a grant spans every anchor in a multi-anchor entry", func() {

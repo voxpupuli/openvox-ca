@@ -1487,7 +1487,7 @@ func (c *CA) SaveRequest(ctx context.Context, subject string, csrPEM []byte) (bo
 				// cannot say why; this is where the operator finds out.
 				slog.Error("Refusing to autosign: the pending CSR changed while the autosign policy ran",
 					"subject", subject,
-					"remedy", "the subject lock was lost during the run, so check the storage backend's lock lease and the openvox-ca process for long pauses; then review the pending CSR and sign or reject it")
+					"remedy", "the subject lock was lost during the run, so check the storage backend's lock lease and the vx-cadno process for long pauses; then review the pending CSR and sign or reject it")
 			}
 			return err
 		}
