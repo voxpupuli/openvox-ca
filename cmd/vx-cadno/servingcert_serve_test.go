@@ -220,14 +220,18 @@ var _ = Describe("the serve command with a self-provisioned serving certificate"
 			Expect(err).To(MatchError(ContainSubstring("failed to listen on "+unassigned)),
 				"precondition: the command must fail at the bind, after its shutdown goroutine exists")
 
-			var msgs []string
+			// Everything the command sent before it returned, which does not
+			// depend on how quickly the recorder reads the socket.
+			msgs := sentNotifications(rec)
+			Expect(msgs).To(ContainElement(ContainSubstring("Starting the HTTP server")),
+				"precondition: the recorder must have heard the command, or the absence below proves nothing")
+			// And a while longer, since a goroutine the command left running
+			// could still announce a drain after the barrier.
 			Consistently(func() []string {
 				msgs = append(msgs, drainNotifications(rec)...)
 				return msgs
 			}, "250ms").ShouldNot(ContainElement(HavePrefix("STOPPING=1")),
 				"a failed start told the service manager it was draining connections")
-			Expect(msgs).To(ContainElement(ContainSubstring("Starting the HTTP server")),
-				"precondition: the recorder must have heard the command, or the absence above proves nothing")
 		})
 	})
 
@@ -505,23 +509,6 @@ func appendConfig(configPath, yaml string) {
 	_, err = f.WriteString(yaml)
 	Expect(err).NotTo(HaveOccurred())
 	Expect(f.Close()).To(Succeed())
-}
-
-// drainNotifications returns every notification rec holds now, without
-// waiting for more.
-func drainNotifications(rec *notifyRecorder) []string {
-	var msgs []string
-	for {
-		select {
-		case msg, ok := <-rec.msgs:
-			if !ok {
-				return msgs
-			}
-			msgs = append(msgs, msg)
-		default:
-			return msgs
-		}
-	}
 }
 
 // serveCommandGoroutines returns the stack of every goroutine the serve

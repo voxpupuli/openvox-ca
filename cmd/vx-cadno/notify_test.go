@@ -41,6 +41,7 @@ import (
 // recording every notification the process under test sends.
 type notifyRecorder struct {
 	msgs chan string
+	path string
 }
 
 // startNotifyRecorder binds a datagram socket, points $NOTIFY_SOCKET at it and
@@ -56,7 +57,7 @@ func startNotifyRecorder(env map[string]string) *notifyRecorder {
 	Expect(err).NotTo(HaveOccurred())
 	DeferCleanup(func() { conn.Close() })
 
-	r := &notifyRecorder{msgs: make(chan string, 64)}
+	r := &notifyRecorder{msgs: make(chan string, 64), path: path}
 	go func() {
 		buf := make([]byte, 8192)
 		for {
@@ -85,6 +86,57 @@ func startNotifyRecorder(env map[string]string) *notifyRecorder {
 		setEnv(k, v)
 	}
 	return r
+}
+
+// drainNotifications returns every notification rec holds now, without
+// waiting for more. On its own it races the recorder's goroutine, which may
+// not yet have read what was sent: call it from Eventually or Consistently,
+// or use sentNotifications.
+func drainNotifications(rec *notifyRecorder) []string {
+	var msgs []string
+	for {
+		select {
+		case msg, ok := <-rec.msgs:
+			if !ok {
+				return msgs
+			}
+			msgs = append(msgs, msg)
+		default:
+			return msgs
+		}
+	}
+}
+
+// notifyBarrier is a datagram no notifier sends, so its arrival marks the end
+// of everything queued on the socket before it.
+const notifyBarrier = "VX_CADNO_TEST_BARRIER=1\n"
+
+// sentNotifications returns every notification queued on rec's socket so far,
+// in order, waiting for all of them to reach the recorder. Call it only once
+// the senders have finished: a notifier's send is a synchronous datagram
+// write, so after the code under test has returned, everything it sent is
+// already queued, and a barrier sent now arrives behind it. The recorder drops
+// what its buffer cannot hold, so this suits a spec that reads a handful of
+// messages, not one that has left more than 64 unread.
+//
+// Calling drainNotifications once instead is a race: the recorder's goroutine
+// may not have read the socket yet, so on a loaded runner or under -race the
+// drain comes back empty or short (#376).
+func sentNotifications(rec *notifyRecorder) []string {
+	GinkgoHelper()
+	conn, err := net.DialUnix("unixgram", nil, &net.UnixAddr{Name: rec.path, Net: "unixgram"})
+	Expect(err).NotTo(HaveOccurred())
+	_, err = conn.Write([]byte(notifyBarrier))
+	Expect(err).NotTo(HaveOccurred())
+	Expect(conn.Close()).To(Succeed())
+
+	var seen []string
+	Eventually(func() []string {
+		seen = append(seen, drainNotifications(rec)...)
+		return seen
+	}).Should(ContainElement(notifyBarrier), "the barrier never reached the recorder")
+	Expect(seen[len(seen)-1]).To(Equal(notifyBarrier), "a datagram arrived after the barrier")
+	return seen[:len(seen)-1]
 }
 
 // unsetSpecEnv removes an environment variable for the duration of the spec,
