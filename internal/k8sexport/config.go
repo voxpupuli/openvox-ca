@@ -21,10 +21,10 @@
 // server-side apply so each export is an idempotent create-or-update.
 //
 // The exporter authenticates with the pod's in-cluster ServiceAccount, so it is
-// only available when openvox-ca itself runs inside a Kubernetes cluster.
+// only available when vx-cadno itself runs inside a Kubernetes cluster.
 package k8sexport
 
-import "github.com/voxpupuli/openvox-ca/internal/k8sexport/exportconfig"
+import "github.com/voxpupuli/vx-cadno/internal/k8sexport/exportconfig"
 
 // The configuration types live in exportconfig, which does not import
 // client-go, so that a binary decoding the server's configuration need not link

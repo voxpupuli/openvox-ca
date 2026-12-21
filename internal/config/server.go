@@ -19,12 +19,12 @@
 package config
 
 import (
-	"github.com/voxpupuli/openvox-ca/internal/certstore/certconfig"
-	"github.com/voxpupuli/openvox-ca/internal/fileexport/fileexportconfig"
-	"github.com/voxpupuli/openvox-ca/internal/k8sexport/exportconfig"
+	"github.com/voxpupuli/vx-cadno/internal/certstore/certconfig"
+	"github.com/voxpupuli/vx-cadno/internal/fileexport/fileexportconfig"
+	"github.com/voxpupuli/vx-cadno/internal/k8sexport/exportconfig"
 )
 
-// ServerConfig is the openvox-ca server's configuration file: every key the
+// ServerConfig is vx-cadno's configuration file: every key the
 // server accepts, and nothing else. cmd/vx-cadno defines its serverConfig on
 // it and adds the defaults, the environment overlay and the accessors; it lives
 // here so that vx-cadno-ctl migrate, which reads the same files, can decode
@@ -138,7 +138,7 @@ type ServerConfig struct {
 	// The default is a ceiling rather than a tuning — it exists to stop
 	// unbounded growth, not to match any particular signer. Deployments using
 	// an isolated signer over IPC or ca_key_provider: openbao should set this
-	// to what that signer can actually sustain, which openvox-ca has no way to
+	// to what that signer can actually sustain, which vx-cadno has no way to
 	// discover.
 	CASigningConcurrency int `yaml:"ca_signing_concurrency"`
 

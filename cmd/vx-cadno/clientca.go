@@ -29,9 +29,9 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/voxpupuli/openvox-ca/internal/api"
-	"github.com/voxpupuli/openvox-ca/internal/config"
-	"github.com/voxpupuli/openvox-ca/internal/constants"
+	"github.com/voxpupuli/vx-cadno/internal/api"
+	"github.com/voxpupuli/vx-cadno/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/constants"
 )
 
 // parseAnchorBundle reads a PEM bundle of trust anchors.

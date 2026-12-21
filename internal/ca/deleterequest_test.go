@@ -38,7 +38,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // deleteFailBackend fails Delete on one subject's CSR key with a fault that is

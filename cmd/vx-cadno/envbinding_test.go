@@ -33,7 +33,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // Every boolean and integer environment variable used to be parsed in place,

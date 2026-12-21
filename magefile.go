@@ -1562,7 +1562,7 @@ var (
 )
 
 // verifyBackendAliases asserts that first-boot accepts exactly the spellings
-// of the filesystem backend that openvox-ca itself accepts, and that the
+// of the filesystem backend that vx-cadno itself accepts, and that the
 // postinstall's copy, which decides whether replacing openvox-ca on the deb
 // enables first-boot, matches first-boot's (verifyPostinstallBackendAliasesIn).
 //
@@ -1637,7 +1637,7 @@ func verifyBackendAliasesIn(script, spec []byte) error {
 	m := shellBackendAliasesRE.FindSubmatch(script)
 	if m == nil {
 		return fmt.Errorf("%s no longer sets FILESYSTEM_BACKEND_ALIASES=\"...\", so the spellings "+
-			"provisioning accepts can no longer be compared with the ones openvox-ca accepts",
+			"provisioning accepts can no longer be compared with the ones vx-cadno accepts",
 			firstBootScriptPath)
 	}
 	shell := map[string]bool{}
@@ -1681,16 +1681,16 @@ func verifyBackendAliasesIn(script, spec []byte) error {
 	slices.Sort(extra)
 
 	if len(missing) > 0 {
-		return fmt.Errorf("openvox-ca accepts %v as the filesystem backend but %s does not, so a host "+
-			"configured that way is a filesystem deployment to the server and a hard refusal to "+
+		return fmt.Errorf("vx-cadno accepts %v as the filesystem backend but %s does not, so a host "+
+			"configured that way is a filesystem deployment to vx-cadno and a hard refusal to "+
 			"provisioning -- and because the oneshot is RequiredBy=vx-cadno.service, the service "+
 			"will not start either. Add them to FILESYSTEM_BACKEND_ALIASES",
 			missing, firstBootScriptPath)
 	}
 	if len(extra) > 0 {
-		return fmt.Errorf("%s accepts %v as the filesystem backend but openvox-ca (%s "+
+		return fmt.Errorf("%s accepts %v as the filesystem backend but vx-cadno (%s "+
 			"ParseBackendKind) does not, so provisioning would bootstrap a filesystem CA for a "+
-			"backend the server will not read it from. Remove them from "+
+			"backend vx-cadno will not read it from. Remove them from "+
 			"FILESYSTEM_BACKEND_ALIASES", firstBootScriptPath, extra, storageSpecPath)
 	}
 	return nil
@@ -1778,14 +1778,14 @@ func verifyChartBackendAliasesIn(tpl, spec []byte) error {
 	for _, kind := range slices.Sorted(maps.Keys(goKinds)) {
 		for _, a := range slices.Sorted(maps.Keys(goKinds[kind])) {
 			if !chartKinds[kind][a] {
-				problems = append(problems, fmt.Sprintf("%q is %s to openvox-ca but unknown to the chart", a, kind))
+				problems = append(problems, fmt.Sprintf("%q is %s to vx-cadno but unknown to the chart", a, kind))
 			}
 		}
 	}
 	for _, kind := range slices.Sorted(maps.Keys(chartKinds)) {
 		for _, a := range slices.Sorted(maps.Keys(chartKinds[kind])) {
 			if !goKinds[kind][a] {
-				problems = append(problems, fmt.Sprintf("%q is %s to the chart but not to openvox-ca", a, kind))
+				problems = append(problems, fmt.Sprintf("%q is %s to the chart but not to vx-cadno", a, kind))
 			}
 		}
 	}
@@ -1818,7 +1818,7 @@ var (
 // Helm chart's podSecurityContext and the integration fixture all name one uid
 // and gid.
 //
-// The CA's private keys are written 0600 and openvox-ca never changes the owner
+// The CA's private keys are written 0600 and vx-cadno never changes the owner
 // of an existing file, so where the kubelet does not re-group a volume through
 // fsGroup, data one of them wrote is unreadable to another running as a
 // different uid. Each Dockerfile's build guards pin its value against itself
@@ -3455,7 +3455,7 @@ func buildDistVariant(distDir, ver string, v distVariantSpec) (string, error) {
 	bins := distBinaries()
 	archive := filepath.Join(distDir, distArchiveName(ver, v.name))
 
-	tmpDir, err := os.MkdirTemp("", "openvox-ca-dist-*")
+	tmpDir, err := os.MkdirTemp("", "vx-cadno-dist-*")
 	if err != nil {
 		return "", err
 	}
@@ -3814,7 +3814,7 @@ func buildVariantPackages(distDir, ver string, v distVariantSpec) ([]string, err
 			filepath.Base(archive), distDir, v.name)
 	}
 
-	stage, err := os.MkdirTemp("", "openvox-ca-pkg-*")
+	stage, err := os.MkdirTemp("", "vx-cadno-pkg-*")
 	if err != nil {
 		return nil, err
 	}
@@ -4550,12 +4550,7 @@ func (Release) Prepare(ver string) error {
 
 	isDev := strings.HasSuffix(ver, "-dev")
 	title := "Release v" + ver
-	body := fmt.Sprintf(`Sets the release version to %s. Once this merges, cut the release by pushing the tag (see docs/development/releasing.md):
-
-    git fetch %s
-    git tag -a v%s %s/main -m "vx-cadno %s"
-    git push %s v%s
-`, ver, remote, ver, remote, ver, remote, ver)
+	body := releasePRBody(ver, remote)
 	if isDev {
 		title = "Bump version to " + ver
 		body = fmt.Sprintf("Post-release bump so builds from main identify as %s rather than as the release.\n", ver)
@@ -4591,6 +4586,25 @@ func (Release) Prepare(ver string) error {
 // auto-generated release notes. Release.Prepare puts it on the PRs it opens,
 // and any other PR with nothing to tell an operator may carry it too.
 const releaseNotesSkipLabel = "skip-changelog"
+
+// releaseTagMessage is the annotation of the tag that cuts release ver: what
+// the PR release:prepare opens tells the maintainer to write (releasePRBody),
+// and what docs/development/releasing.md shows. A spec holds both to this.
+func releaseTagMessage(ver string) string {
+	return "vx-cadno " + ver
+}
+
+// releasePRBody is the body of the PR Release.Prepare opens for release ver,
+// which tells the maintainer how to tag once it merges. It is separate so that
+// a spec can hold its tag step to releaseTagMessage, as releasing.md's is.
+func releasePRBody(ver, remote string) string {
+	return fmt.Sprintf(`Sets the release version to %s. Once this merges, cut the release by pushing the tag (see docs/development/releasing.md):
+
+    git fetch %s
+    git tag -a v%s %s/main -m %q
+    git push %s v%s
+`, ver, remote, ver, remote, releaseTagMessage(ver), remote, ver)
+}
 
 // releasePRCreateArgs is the `gh` argument list Release.Prepare opens its PR
 // with. It is separate so that a spec can pin the label on it: Prepare itself
@@ -9845,21 +9859,75 @@ func mixinNames() (alerts, configKeys []string, err error) {
 // mixinRendering is one way Test.Mixin renders the mixin: the file it writes
 // under .test-output, a jsonnet object merged over the mixin (empty for the
 // defaults), and the mixin/ tests file that runs against it.
-type mixinRendering struct{ rendered, override, tests string }
+// mixinRendering is one configuration of the mixin Test.Mixin renders:
+// the file it writes, the Jsonnet override that configures it (empty for the
+// defaults), the promtool suite that runs against it, and the vxCadnoSelector
+// that configuration selects, which mixinSelectorProblems holds every rule to.
+type mixinRendering struct{ rendered, override, tests, selector string }
 
 // mixinRenderings are the renderings Test.Mixin checks. Each tests file names
 // its rendering in its rule_files, so the two have to agree; the path is
-// relative to that file, hence the ../ there. The second rendering exists
+// relative to that file, hence the ../ there. The other renderings exist
 // because some rule terms change nothing at the default configuration:
 // upstreamCRLExpiryWarningSeconds is a floor that defaults to 0, so only a
 // non-zero one can show the floor arm of VxCadnoUpstreamCRLExpiringSoon
-// doing anything. It also moves upstreamCRLExpiryWarningFraction off its
-// default, so the cases there show the rule reads that key too.
+// doing anything; that rendering also moves upstreamCRLExpiryWarningFraction
+// off its default, so the cases there show the rule reads that key too. And at
+// the default selector every job label is "vx-cadno", the program's own name,
+// so only another selector shows a description reading the job from the
+// series rather than printing the name.
 var mixinRenderings = []mixinRendering{
-	{"mixin-alerts.yaml", "", "tests.yaml"},
+	{"mixin-alerts.yaml", "", "tests.yaml", mixinDefaultSelector},
 	{"mixin-alerts-floor.yaml",
 		"{ _config+:: { upstreamCRLExpiryWarningSeconds: 86400, upstreamCRLExpiryWarningFraction: 0.2 } }",
-		"tests-floor.yaml"},
+		"tests-floor.yaml", mixinDefaultSelector},
+	{"mixin-alerts-selector.yaml", `{ _config+:: { vxCadnoSelector: 'job="pki/vx-cadno"' } }`,
+		"tests-selector.yaml", `job="pki/vx-cadno"`},
+}
+
+// mixinDefaultSelector is vxCadnoSelector's default in mixin/config.libsonnet.
+const mixinDefaultSelector = `job="vx-cadno"`
+
+// mixinSeriesRe matches the name of a series vx-cadno exports.
+var mixinSeriesRe = regexp.MustCompile(`\bvx_cadno_[a-z0-9_]+`)
+
+// mixinSelectorProblems reports each series a rendered rule's expression
+// names without opening its matcher with selector. Every rule substitutes
+// vxCadnoSelector into its matchers, first, so a rule that hard-coded the
+// default job or dropped the selector would still render, parse and pass its
+// promtool cases, which only ever reach the rules they name: under any other
+// selector it would match nothing and never fire. Only exprs are read; the
+// annotations name series in prose.
+func mixinSelectorProblems(rendered []byte, selector string) ([]string, error) {
+	var doc struct {
+		Groups []struct {
+			Rules []struct {
+				Alert  string `yaml:"alert"`
+				Record string `yaml:"record"`
+				Expr   string `yaml:"expr"`
+			} `yaml:"rules"`
+		} `yaml:"groups"`
+	}
+	if err := yaml.Unmarshal(rendered, &doc); err != nil {
+		return nil, err
+	}
+	var problems []string
+	series := 0
+	for _, g := range doc.Groups {
+		for _, r := range g.Rules {
+			for _, m := range mixinSeriesRe.FindAllStringIndex(r.Expr, -1) {
+				series++
+				if !strings.HasPrefix(r.Expr[m[1]:], "{"+selector) {
+					problems = append(problems, fmt.Sprintf("%s%s: %s does not select %s",
+						r.Alert, r.Record, r.Expr[m[0]:m[1]], selector))
+				}
+			}
+		}
+	}
+	if series == 0 {
+		return nil, errors.New("no rule expression names a vx_cadno_ series")
+	}
+	return problems, nil
 }
 
 // unwiredMixinSuites returns the suites, paths to mixin tests files, that no
@@ -9881,10 +9949,13 @@ func unwiredMixinSuites(suites []string, renderings []mixinRendering) []string {
 // Mixin renders the Jsonnet monitoring mixin and checks the alerting rules it
 // produces: `promtool check rules` for syntax, then `promtool test rules` for
 // the behaviour of the ones whose expressions are not simple thresholds (see
-// mixin/tests.yaml). It renders twice, the second time with a one-day
-// upstreamCRLExpiryWarningSeconds and a fraction of a fifth, and runs
-// mixin/tests-floor.yaml against that: the floor defaults to 0, where its arm
-// of VxCadnoUpstreamCRLExpiringSoon changes nothing a test could see.
+// mixin/tests.yaml). It renders twice more: with a one-day
+// upstreamCRLExpiryWarningSeconds and a fraction of a fifth, for
+// mixin/tests-floor.yaml, since the floor defaults to 0, where its arm of
+// VxCadnoUpstreamCRLExpiringSoon changes nothing a test could see; and with
+// the selector mixin/README.md shows, for mixin/tests-selector.yaml. Every
+// rendering's rules are also held to its selector by mixinSelectorProblems,
+// which reaches the rules no promtool case names.
 //
 // The mixin ships rules but no Go code, so nothing else in the suite would
 // notice a malformed selector substitution, or an expression that parses fine
@@ -9926,6 +9997,14 @@ func (Test) Mixin() error {
 		}
 		if err := os.WriteFile(rendered, []byte(out), 0600); err != nil {
 			return fmt.Errorf("writing %s: %w", rendered, err)
+		}
+		problems, err := mixinSelectorProblems([]byte(out), r.selector)
+		if err != nil {
+			return fmt.Errorf("reading %s: %w", rendered, err)
+		}
+		if len(problems) > 0 {
+			return fmt.Errorf("%s: rules that ignore vxCadnoSelector:\n  %s",
+				rendered, strings.Join(problems, "\n  "))
 		}
 		if err := sh.RunV("promtool", "check", "rules", rendered); err != nil {
 			return err
@@ -10114,11 +10193,11 @@ func (Test) MigrationHelpers() error {
 	return sh.RunV("bash", "test/migration/http-helpers-test.sh")
 }
 
-// Migration builds the openvox-ca image and runs the migration integration test
+// Migration builds the vx-cadno image and runs the migration integration test
 // suites. The first imports a genuine VoxPupuli Puppet Server CA into
-// openvox-ca, then verifies that the migrated CA can serve old certs, sign new
+// vx-cadno, then verifies that the migrated CA can serve old certs, sign new
 // ones, revoke, and clean. The second hands one cadir between OpenVox Server
-// and openvox-ca and back twice, with each issuing and revoking on what the
+// and vx-cadno and back twice, with each issuing and revoking on what the
 // other left (test/roundtrip/roundtrip.sh). It runs even when the first fails,
 // so a red job reports both.
 //
@@ -10139,7 +10218,7 @@ func (Test) Migration() error {
 	fmt.Println("Tearing down migration stack...")
 	_ = runCompose(nil, "-f", "test/compose-migration.yml", "down", "--volumes")
 
-	// The round trip builds the same openvox-ca-integ:latest image itself
+	// The round trip builds the same vx-cadno-integ:latest image itself
 	// (cached after the build above), so it does not depend on this target
 	// having run; it stops and starts its two services itself and tears its
 	// stack down.
@@ -10149,7 +10228,7 @@ func (Test) Migration() error {
 	return errors.Join(err, rtErr)
 }
 
-// BackendsRedis builds the openvox-ca image and runs the full Puppet stack
+// BackendsRedis builds the vx-cadno image and runs the full Puppet stack
 // integration suite against a Redis-backed CA topology with two replicas
 // sharing a single Redis prefix. Validates: catalog application end-to-end
 // over Redis-backed storage; cert blobs offloaded to Redis (not local disk);
@@ -10329,7 +10408,7 @@ func (Test) BackendsOpenBao() error {
 	// name) rather than a fixed, predictable path in a shared /tmp: on a shared
 	// or self-hosted runner a pre-planted symlink at a known path could
 	// otherwise redirect this write.
-	secretIDDir, err := os.MkdirTemp("", "openvox-ca-openbao-test")
+	secretIDDir, err := os.MkdirTemp("", "vx-cadno-openbao-test")
 	if err != nil {
 		return fmt.Errorf("creating secret_id temp dir: %w", err)
 	}
@@ -11324,7 +11403,7 @@ func (Dev) VulncheckSince(base string) error {
 // against accepted.
 func vulncheckSince(headDir, logDir, base, hostOS, hostArch string, accepted []vulncheckAcceptance) error {
 	return vulncheckDrive(logDir, hostOS, hostArch, accepted, func(out io.Writer) (*vulncheckBase, func(), error) {
-		dir, err := os.MkdirTemp("", "openvox-ca-vulncheck-base-")
+		dir, err := os.MkdirTemp("", "vx-cadno-vulncheck-base-")
 		if err != nil {
 			return nil, nil, err
 		}
@@ -11769,12 +11848,12 @@ func (Dev) Clean() error {
 	return sh.Rm("bin")
 }
 
-// Container creates a minimal scratch OCI image from the openvox-ca binary and
+// Container creates a minimal scratch OCI image from the vx-cadno binary and
 // loads it into the local Docker / Podman daemon.
 //
 // Configuration (via environment variables):
 //
-//	IMAGE_NAME   Target tag       (default: openvox-ca-go:latest)
+//	IMAGE_NAME   Target tag       (default: vx-cadno-go:latest)
 //	BINARY_PATH  Source binary    (default: ./bin/vx-cadno)
 func (Dev) Container() error {
 	cfg := ContainerConfig{}
@@ -11822,7 +11901,7 @@ func (Dev) Container() error {
 // -- types and helpers --------------------------------------------------------─
 
 type ContainerConfig struct {
-	Image  string `env:"IMAGE_NAME" envDefault:"openvox-ca-go:latest"`
+	Image  string `env:"IMAGE_NAME" envDefault:"vx-cadno-go:latest"`
 	Binary string `env:"BINARY_PATH" envDefault:"./bin/vx-cadno"`
 }
 

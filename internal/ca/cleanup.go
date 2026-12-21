@@ -27,7 +27,7 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // CleanupExpiredCerts removes certificates whose NotAfter is older than retain

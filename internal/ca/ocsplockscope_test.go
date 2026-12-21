@@ -32,9 +32,9 @@ import (
 	. "github.com/onsi/gomega"
 	xocsp "golang.org/x/crypto/ocsp"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // parkingSigner wraps the CA key and stops inside Sign, so a spec can hold a
@@ -186,7 +186,7 @@ var _ = Describe("OCSP response signing and the CA lock", func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-ocsp-lockscope")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-ocsp-lockscope")
 		Expect(err).NotTo(HaveOccurred())
 		myCA = setupOCSPCA(tmpDir)
 	})

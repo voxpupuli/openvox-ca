@@ -36,10 +36,10 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	dto "github.com/prometheus/client_model/go"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/constants"
-	"github.com/voxpupuli/openvox-ca/internal/metrics"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/constants"
+	"github.com/voxpupuli/vx-cadno/internal/metrics"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // roleValues returns the RoleLabel value of every metric in the named family,

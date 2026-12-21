@@ -28,7 +28,7 @@ import (
 	"path/filepath"
 
 	"github.com/spf13/cobra"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // newRenewCmd registers vx-cadno-ctl's "renew" subcommand: renew the

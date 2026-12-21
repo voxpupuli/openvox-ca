@@ -35,8 +35,8 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 var _ = Describe("CA Renew", func() {
@@ -101,7 +101,7 @@ var _ = Describe("CA Renew", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-renew-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-renew-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -338,7 +338,7 @@ var _ = Describe("CA AutoRenew", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-autorenew-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-autorenew-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)

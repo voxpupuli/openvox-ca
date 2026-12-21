@@ -32,7 +32,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // What the autosign executable leaves behind once a run is over (#660): the
@@ -49,7 +49,7 @@ var _ = Describe("Autosign executable descendants", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-autosign-exec-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-autosign-exec-test")
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(os.RemoveAll, tmpDir)
 		csrPEM, csr = buildCSR("test-node.example.com")

@@ -1,10 +1,10 @@
-# Multi-host integration test topology for openvox-ca.
+# Multi-host integration test topology for vx-cadno.
 #
 # Services
 # --------
-#   openvox-ca   - CA server (no autosign; operators must sign manually)
+#   vx-cadno   - CA server (no autosign; operators must sign manually)
 #   test-runner - Separate container acting as both puppet-agent and operator.
-#                 Communicates with openvox-ca over the internal network,
+#                 Communicates with vx-cadno over the internal network,
 #                 validating true cross-host behaviour.
 #
 # Usage (from project root):
@@ -14,16 +14,16 @@
 # Environment variables honoured by test-runner:
 #   DO_LOAD=true    Enable concurrency / load tests (default: false)
 
-name: openvox-ca-integ
+name: vx-cadno-integ
 
 services:
 
   # -- CA server ------------------------------------------------------------─
-  openvox-ca:
+  vx-cadno:
     build:
       context: ..
       dockerfile: test/Dockerfile.run
-    image: openvox-ca-integ:latest
+    image: vx-cadno-integ:latest
     # autosign=false so the test-runner must explicitly sign via vx-cadno-ctl,
     # exercising the full operator workflow.
     # WARNING: --no-tls-required and --insecure-allow-plain-http-generate are
@@ -35,7 +35,7 @@ services:
       - --autosign-config=false
       - --no-tls-required
       - --insecure-allow-plain-http-generate
-      - --crl-url=http://openvox-ca:8140/puppet-ca/v1/certificate_revocation_list/ca
+      - --crl-url=http://vx-cadno:8140/puppet-ca/v1/certificate_revocation_list/ca
       - --enable-ocsp               # Group 15 queries the OCSP responder
       - -v=1
     expose:
@@ -50,15 +50,15 @@ services:
       start_period: 8s
 
   # -- Test runner ----------------------------------------------------------─
-  # Simulates a separate host (puppet-agent + operator) talking to openvox-ca
-  # over the compose network using the DNS name "openvox-ca".
+  # Simulates a separate host (puppet-agent + operator) talking to vx-cadno
+  # over the compose network using the DNS name "vx-cadno".
   test-runner:
-    image: openvox-ca-integ:latest
+    image: vx-cadno-integ:latest
     depends_on:
-      openvox-ca:
+      vx-cadno:
         condition: service_healthy
     environment:
-      - CA_URL=http://openvox-ca:8140
+      - CA_URL=http://vx-cadno:8140
       - DO_LOAD=${DO_LOAD:-false}
     volumes:
       # Mount the test script read-only; :z relabels for SELinux (required on RHEL/CentOS).

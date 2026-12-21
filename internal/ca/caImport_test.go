@@ -30,9 +30,9 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 var _ = Describe("ImportCA", func() {
@@ -40,7 +40,7 @@ var _ = Describe("ImportCA", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-import-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-import-test")
 		Expect(err).NotTo(HaveOccurred())
 	})
 

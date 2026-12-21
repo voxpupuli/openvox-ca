@@ -25,8 +25,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/certstore"
-	"github.com/voxpupuli/openvox-ca/internal/fileexport"
+	"github.com/voxpupuli/vx-cadno/internal/certstore"
+	"github.com/voxpupuli/vx-cadno/internal/fileexport"
 )
 
 // checkFileExport validates the file_export block and refuses a target that

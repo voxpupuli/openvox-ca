@@ -87,7 +87,7 @@ var _ = Describe("validateKey", func() {
 		Entry("a certificate key", CertKey("node1.example.com")),
 		// Upstream Puppet allows a space in a certname, so an OpenVox Server
 		// cadir can hold one. Refusing it would make that entry unreadable and
-		// stop a migration at it; ca.ValidateSubject refuses it at openvox-ca's
+		// stop a migration at it; ca.ValidateSubject refuses it at vx-cadno's
 		// own entry points instead.
 		Entry("a subject containing a space", CSRKey("puppet ca host")),
 		Entry("a subject containing a non-breaking space", CertKey("a b")),

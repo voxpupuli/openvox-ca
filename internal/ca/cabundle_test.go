@@ -31,9 +31,9 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // caCertWithKeyUsage builds a single self-signed CA certificate carrying ku,
@@ -192,7 +192,7 @@ var _ = Describe("CA bundle parsing and ordering", func() {
 
 		It("accepts pathlen:0, which is the correct profile for this CA", func() {
 			// pathlen:0 permits issuing end-entity certificates and forbids
-			// issuing further CAs. openvox-ca issues only end-entity
+			// issuing further CAs. vx-cadno issues only end-entity
 			// certificates, so this is a well-formed sub-CA, not a fault.
 			certs := caCertWithProfile(x509.KeyUsageCertSign|x509.KeyUsageCRLSign, true)
 			Expect(certs[0].MaxPathLenZero).To(BeTrue(),

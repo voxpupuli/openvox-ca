@@ -32,7 +32,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // buildCSR returns a PEM-encoded CSR and parsed *x509.CertificateRequest for
@@ -61,7 +61,7 @@ var _ = Describe("CheckAutosign", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-autosign-check-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-autosign-check-test")
 		Expect(err).NotTo(HaveOccurred())
 		csrPEM, csr = buildCSR("test-node.example.com")
 	})

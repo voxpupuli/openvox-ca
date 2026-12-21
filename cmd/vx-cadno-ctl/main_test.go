@@ -26,7 +26,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/voxpupuli/openvox-ca/internal/version"
+	"github.com/voxpupuli/vx-cadno/internal/version"
 )
 
 // saveCtlGlobals registers a DeferCleanup restoring the package-level flag

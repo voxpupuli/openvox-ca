@@ -1,20 +1,20 @@
-# Full Puppet stack integration test topology, but with openvox-ca configured
+# Full Puppet stack integration test topology, but with vx-cadno configured
 # to use the Redis (Valkey-compatible) storage backend.
 #
 # Mirrors compose-puppet.yml so the two suites can run in parallel without
 # stomping on each other (distinct project name, distinct host port mappings,
-# distinct named volumes). The openvox-ca, puppet-master, openvoxdb, postgres
+# distinct named volumes). The vx-cadno, puppet-master, openvoxdb, postgres
 # and puppet-client services are functionally identical to compose-puppet.yml
-# -- only openvox-ca's storage configuration changes, and a new "redis" service
+# -- only vx-cadno's storage configuration changes, and a new "redis" service
 # is added.
 #
 # Services
 # --------
 #   redis          - Vanilla Redis 7 instance used as the CA's storage backend.
-#   openvox-ca      - Primary Go CA. storage-backend=redis. Used by the master
+#   vx-cadno      - Primary Go CA. storage-backend=redis. Used by the master
 #                    and client as the CA endpoint (so the existing puppet-stack
 #                    TAP suite runs unchanged against this replica).
-#   openvox-ca-2    - Second CA replica sharing the same Redis prefix. Exists to
+#   vx-cadno-2    - Second CA replica sharing the same Redis prefix. Exists to
 #                    exercise the distributed bootstrap lock, the cross-replica
 #                    AppendLine concurrency path, and to prove the storage
 #                    layer is the actual single source of truth (a CSR signed
@@ -31,7 +31,7 @@
 #
 # The test suite is in test/backends/redis-stack.sh.
 
-name: openvox-ca-backends-redis
+name: vx-cadno-backends-redis
 
 services:
 
@@ -54,17 +54,17 @@ services:
 
   # -- Go CA replica 1 (TLS enabled, storage = redis) ---------------------─
   # This is the CA the master/client/openvoxdb talk to. Its TLS service cert
-  # has CN=openvox-ca so the existing puppet-stack TAP assertions work without
+  # has CN=vx-cadno so the existing puppet-stack TAP assertions work without
   # modification.
-  openvox-ca:
+  vx-cadno:
     build:
       context: ..
       dockerfile: test/Dockerfile.run
-    image: openvox-ca-integ:latest
-    hostname: openvox-ca
+    image: vx-cadno-integ:latest
+    hostname: vx-cadno
     # Redis-aware bootstrap entrypoint. Differs from the filesystem variant
     # in that it captures the TLS cert from vx-cadno-ctl stdout instead of
-    # reading <cadir>/signed/openvox-ca.pem (which only exists for the
+    # reading <cadir>/signed/vx-cadno.pem (which only exists for the
     # filesystem backend).
     entrypoint: ["/bin/bash", "/etc/vx-cadno/entrypoint.sh"]
     environment:
@@ -73,15 +73,15 @@ services:
       - VX_CADNO_REDIS_ADDRS=redis:6379
       # Both CA replicas share this prefix -- that's the whole point of the
       # multi-replica test: prove they see the same state.
-      - VX_CADNO_REDIS_KEY_PREFIX=openvox-ca-integ
+      - VX_CADNO_REDIS_KEY_PREFIX=vx-cadno-integ
       # Used by ca-entrypoint-redis.sh.
       - VX_CADNO_REDIS_HOST=redis
       - VX_CADNO_REDIS_PORT=6379
-      - VX_CADNO_HOSTNAME=openvox-ca
-      - VX_CADNO_DNS_ALT_NAMES=openvox-ca,localhost
+      - VX_CADNO_HOSTNAME=vx-cadno
+      - VX_CADNO_DNS_ALT_NAMES=vx-cadno,localhost
       # Authorise replica 2's service cert as a peer admin so cross-replica
       # admin calls work in tests.
-      - VX_CADNO_PEER_HOSTNAMES=openvox-ca-2
+      - VX_CADNO_PEER_HOSTNAMES=vx-cadno-2
       # Prometheus exporter, for the same reason as compose-puppet.yml: the
       # shared puppet-stack.sh asserts on vx_cadno_supersede_pending, and on
       # this backend there is no superseded.json to read instead.
@@ -117,25 +117,25 @@ services:
       start_period: 30s
 
   # -- Go CA replica 2 (same Redis prefix) -------------------------------─
-  # Started simultaneously with openvox-ca to exercise the distributed
+  # Started simultaneously with vx-cadno to exercise the distributed
   # bootstrap lock. Once running, redis-stack.sh's Phase 2 talks to it
   # directly to confirm it serves the same blobs as replica 1.
-  openvox-ca-2:
+  vx-cadno-2:
     build:
       context: ..
       dockerfile: test/Dockerfile.run
-    image: openvox-ca-integ:latest
-    hostname: openvox-ca-2
+    image: vx-cadno-integ:latest
+    hostname: vx-cadno-2
     entrypoint: ["/bin/bash", "/etc/vx-cadno/entrypoint.sh"]
     environment:
       - VX_CADNO_STORAGE_BACKEND=redis
       - VX_CADNO_REDIS_ADDRS=redis:6379
-      - VX_CADNO_REDIS_KEY_PREFIX=openvox-ca-integ
+      - VX_CADNO_REDIS_KEY_PREFIX=vx-cadno-integ
       - VX_CADNO_REDIS_HOST=redis
       - VX_CADNO_REDIS_PORT=6379
-      - VX_CADNO_HOSTNAME=openvox-ca-2
-      - VX_CADNO_DNS_ALT_NAMES=openvox-ca-2,localhost
-      - VX_CADNO_PEER_HOSTNAMES=openvox-ca
+      - VX_CADNO_HOSTNAME=vx-cadno-2
+      - VX_CADNO_DNS_ALT_NAMES=vx-cadno-2,localhost
+      - VX_CADNO_PEER_HOSTNAMES=vx-cadno
     volumes:
       - ../docker/puppet/ca-entrypoint-redis.sh:/etc/vx-cadno/entrypoint.sh:ro,z
       # Distinct named volume: per-subject leaf private keys are local on each
@@ -146,7 +146,7 @@ services:
       - "8140"
     ports:
       - "8242:8140"
-    # See the restart rationale on the openvox-ca service above: a replica that
+    # See the restart rationale on the vx-cadno service above: a replica that
     # loses the bootstrap race must be able to restart and recover from shared
     # Redis state rather than staying dead for the whole run.
     restart: on-failure
@@ -168,7 +168,7 @@ services:
     hostname: puppet-master
     environment:
       - PUPPET_FQDN=puppet-master
-      - VX_CADNO_HOST=openvox-ca
+      - VX_CADNO_HOST=vx-cadno
       - VX_CADNO_PORT=8140
       - OPENVOXDB_HOST=openvoxdb
       - OPENVOXDB_PORT=8081
@@ -180,7 +180,7 @@ services:
     ports:
       - "8240:8140"
     depends_on:
-      openvox-ca:
+      vx-cadno:
         condition: service_started
     healthcheck:
       test: ["CMD-SHELL",
@@ -215,7 +215,7 @@ services:
       OPENVOXSERVER_HOSTNAME: puppet-master
       OPENVOXSERVER_PORT: "8140"
       CERTNAME: openvoxdb
-      VX_CADNO_HOST: openvox-ca
+      VX_CADNO_HOST: vx-cadno
       VX_CADNO_PORT: "8140"
       OPENVOXDB_POSTGRES_HOSTNAME: postgres
       OPENVOXDB_POSTGRES_PORT: "5432"

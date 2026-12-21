@@ -20,7 +20,7 @@
 // taking on the rest of the tree.
 package constants
 
-// MetricsNamespace is the Prometheus namespace every openvox-ca metric is
+// MetricsNamespace is the Prometheus namespace every vx-cadno metric is
 // registered under, so each series is exported as vx_cadno_<subsystem>_<name>.
 // It is an operator-facing contract: dashboards, recording rules and the
 // shipped mixin's alerts all match on it.

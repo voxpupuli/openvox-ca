@@ -77,6 +77,11 @@ stay signed as they were, so keep the old identity to verify those.
 shows the new one. The [alerting mixin](#metrics-and-alerts) is vendored from
 the new path too.
 
+The Go module is renamed with it, to `github.com/voxpupuli/vx-cadno`. Its
+packages are all `internal/` or commands, so nothing imports it, but building
+from source with `go install` names the new path:
+`go install github.com/voxpupuli/vx-cadno/cmd/vx-cadno@v1.0.0-beta2`.
+
 ### Container images: renamed to vx-cadno
 
 The images are now published as `ghcr.io/voxpupuli/vx-cadno`, with the same

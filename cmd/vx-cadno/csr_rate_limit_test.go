@@ -29,7 +29,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // The CSR rate limit must honour the same "0 disables, unset uses the default"
@@ -57,7 +57,7 @@ var _ = Describe("CSR rate-limit resolution", func() {
 	Describe("config-file layer", func() {
 		writeConfig := func(body string) string {
 			dir := GinkgoT().TempDir()
-			path := filepath.Join(dir, "openvox-ca.yaml")
+			path := filepath.Join(dir, "vx-cadno.yaml")
 			Expect(os.WriteFile(path, []byte(body), 0o600)).To(Succeed())
 			return path
 		}

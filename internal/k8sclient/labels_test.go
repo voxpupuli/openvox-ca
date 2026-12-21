@@ -21,7 +21,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/k8sclient"
+	"github.com/voxpupuli/vx-cadno/internal/k8sclient"
 )
 
 // The label both features apply, which docs/kubernetes-export.md tells

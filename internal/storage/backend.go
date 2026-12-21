@@ -130,7 +130,7 @@ func validateKey(key string) error {
 //
 // Whitespace is deliberately allowed. Upstream Puppet permits a space in a
 // certname, so an OpenVox Server cadir can hold one, and refusing it here would
-// make that entry unreadable and stop a migration at it. openvox-ca's own entry
+// make that entry unreadable and stop a migration at it. vx-cadno's own entry
 // points refuse spaces already, through ca.ValidateSubject.
 func validateKeyName(name string) error {
 	if name == "" {

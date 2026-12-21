@@ -28,8 +28,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // caOnDisk returns the CA certificate the cadir actually holds, and the raw
@@ -84,7 +84,7 @@ var _ = Describe("setup subcommand output", func() {
 		// not interchangeable with clearCtlEnv above. `setup` reaches
 		// PersistentPreRunE like every other subcommand, which resolves a
 		// config file and fails the command outright if it cannot be parsed;
-		// on a machine that really runs openvox-ca that resolves to the host's
+		// on a machine that really runs vx-cadno that resolves to the host's
 		// own /etc/vx-cadno/ctl.yaml. clearCtlEnv does not cover this, because
 		// VX_CADNO_CTL_CONFIG is deliberately absent from ctlEnvVars -- that
 		// list is the vars applyCtlEnv reads, and the config path is resolved

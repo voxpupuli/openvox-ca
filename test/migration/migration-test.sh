@@ -1,8 +1,8 @@
 #!/bin/bash
-# Migration integration test: VoxPupuli Puppet Server CA → openvox-ca.
+# Migration integration test: VoxPupuli Puppet Server CA → vx-cadno.
 #
 # Runs inside the test-runner container (the integration fixture image built
-# from test/Dockerfile.run, not the published openvox-ca image) with the old
+# from test/Dockerfile.run, not the published vx-cadno image) with the old
 # Puppet Server's CA directory mounted at /old-ca (read-only).
 #
 # Prerequisites (handled by test/compose-migration.yml):
@@ -26,7 +26,7 @@
 #
 # The one retry policy worth stating explicitly: pre-flight checks against the
 # old Puppet Server may retry, because that server is fixture.  Assertions
-# about openvox-ca's own conduct (Phase 5 onwards) must not, because retrying
+# about vx-cadno's own conduct (Phase 5 onwards) must not, because retrying
 # there would hide the intermittent faults this suite exists to catch.
 # Phase 4's readiness wait polls sixty times and is not a counter-example: it
 # waits for the server to have started, which is a precondition, not a verdict
@@ -46,12 +46,12 @@ require_fixture_commands || exit 1
 # -- Configuration ------------------------------------------------------------
 OLD_CA_URL="https://old-puppet:8140"
 OLD_CA_DIR="/old-ca"
-NEW_CA_DIR=$(mktemp -d /tmp/openvox-ca-migration.XXXXXX)
+NEW_CA_DIR=$(mktemp -d /tmp/vx-cadno-migration.XXXXXX)
 NEW_CA_PORT=8140
 WORK_DIR=$(mktemp -d /tmp/migration-work.XXXXXX)
 RUN_ID=$(date +%s%N | tail -c 8)
 
-# The openvox-ca under test runs as a background process inside this
+# The vx-cadno under test runs as a background process inside this
 # container, not as a compose service, so -- unlike old-puppet -- its output
 # never reaches the CI log by compose's stream interleaving.  It used to go to
 # /dev/null, which meant a server that failed to start surfaced only as
@@ -59,7 +59,7 @@ RUN_ID=$(date +%s%N | tail -c 8)
 # and replay the tail when the run fails.  (This is the migration suite's
 # equivalent of the failure-log dump the other compose harnesses gained in
 # #207; the service that needed it here just is not a container.)
-NEW_CA_LOG="$WORK_DIR/openvox-ca.log"
+NEW_CA_LOG="$WORK_DIR/vx-cadno.log"
 NEW_CA_LOG_TAIL=200
 
 # -- TAP helpers --------------------------------------------------------------
@@ -85,13 +85,13 @@ fail() {
 # container-log dumps.
 dump_new_ca_log() {
     if [ ! -s "$NEW_CA_LOG" ]; then
-        printf '# ---- openvox-ca under test wrote no log ----\n' >&2
+        printf '# ---- vx-cadno under test wrote no log ----\n' >&2
         return 0
     fi
-    printf '# ---- last %d log lines from the openvox-ca under test ----\n' \
+    printf '# ---- last %d log lines from the vx-cadno under test ----\n' \
         "$NEW_CA_LOG_TAIL" >&2
     tail -n "$NEW_CA_LOG_TAIL" "$NEW_CA_LOG" >&2
-    printf '# ---- end of openvox-ca log ----\n' >&2
+    printf '# ---- end of vx-cadno log ----\n' >&2
 }
 
 cleanup() {
@@ -108,7 +108,7 @@ cleanup() {
     # kill above so the server's shutdown lines are flushed, before the rm
     # below so the file still exists.
     if [ "$_rc" -ne 0 ] || [ "$FAILURES" -gt 0 ]; then
-        printf '\n# Run failed (exit %d, %d failed assertions) -- openvox-ca log follows\n' \
+        printf '\n# Run failed (exit %d, %d failed assertions) -- vx-cadno log follows\n' \
             "$_rc" "$FAILURES" >&2
         dump_new_ca_log
     fi
@@ -163,7 +163,7 @@ _old_signed_count=$(find "$OLD_CA_DIR/signed" -name '*.pem' -type f 2>/dev/null 
 #
 # This is the assertion #208 was filed about. It is a pre-flight check on the
 # fixture -- the migration itself is Phase 3 onwards -- so a bounded retry is
-# legitimate here in a way it would not be for an assertion about openvox-ca.
+# legitimate here in a way it would not be for an assertion about vx-cadno.
 # The observed failure was a clean 200 at the server with nothing usable
 # arriving at the client, so the retry is keyed on the body containing a
 # certificate and not merely on the status code.
@@ -230,9 +230,9 @@ _old_ca_fp=$(openssl x509 -noout -fingerprint -sha256 \
     -in "$OLD_CA_DIR/ca_crt.pem" 2>&1 | diag_oneline) || true
 
 # ═════════════════════════════════════════════════════════════════════════════
-# Phase 3 -- Import old CA into openvox-ca
+# Phase 3 -- Import old CA into vx-cadno
 # ═════════════════════════════════════════════════════════════════════════════
-printf '\n# Phase 3 -- Import old CA into openvox-ca\n'
+printf '\n# Phase 3 -- Import old CA into vx-cadno\n'
 
 # 3a: Import using vx-cadno-ctl.
 _import_out=$(vx-cadno-ctl import \
@@ -278,7 +278,7 @@ _new_signed_count=$(find "$NEW_CA_DIR/signed" -name '*.pem' -type f 2>/dev/null 
 
 # 3e: Copy the inventory as it is.
 #
-# openvox-ca reads OpenVox Server's inventory lines ("0x0002 ... /CN=agent") in
+# vx-cadno reads OpenVox Server's inventory lines ("0x0002 ... /CN=agent") in
 # place, so the file is carried over untouched rather than rebuilt from
 # signed/. A rebuild lost the history of revoked and expired entries, and wrote
 # lines in a format OpenVox Server's own reader does not resolve.
@@ -302,9 +302,9 @@ done
             "missing:${_inv_missing}; inventory: $(diag_oneline < "$NEW_CA_DIR/inventory.txt")"
 
 # ═════════════════════════════════════════════════════════════════════════════
-# Phase 4 -- Start openvox-ca with imported material
+# Phase 4 -- Start vx-cadno with imported material
 # ═════════════════════════════════════════════════════════════════════════════
-printf '\n# Phase 4 -- Start openvox-ca with imported CA\n'
+printf '\n# Phase 4 -- Start vx-cadno with imported CA\n'
 
 vx-cadno --cadir "$NEW_CA_DIR" \
     --host 127.0.0.1 --port "$NEW_CA_PORT" \
@@ -357,7 +357,7 @@ if [ "$_new_ready" != "true" ]; then
     else
         _proc_state="process $_NEW_CA_PID already exited"
     fi
-    fail "openvox-ca starts with imported CA" \
+    fail "vx-cadno starts with imported CA" \
          "no ready response after ${_i} attempts over ${_ready_elapsed}s (bound: ${READY_ATTEMPTS} x (${READY_MAX_TIME}s + ${READY_SLEEP}s)); $_proc_state; last probe: $_HTTP_INFO"
     # No dump here: the EXIT trap below dumps on any non-zero exit, and doing
     # it in both places would print the log twice.
@@ -369,12 +369,12 @@ if [ "$_new_ready" != "true" ]; then
         $(( T - FAILURES )) "$FAILURES" "$T"
     exit 1
 fi
-pass "openvox-ca starts with imported CA"
+pass "vx-cadno starts with imported CA"
 
 # ═════════════════════════════════════════════════════════════════════════════
 # Phase 5 -- Verify the migrated CA works
 # ═════════════════════════════════════════════════════════════════════════════
-# From here on the subject is openvox-ca's own conduct, so every request is a
+# From here on the subject is vx-cadno's own conduct, so every request is a
 # single attempt: http_get, never http_get_retry.
 printf '\n# Phase 5 -- Verify migrated CA\n'
 
@@ -426,7 +426,7 @@ if [ -n "$_old_pre_existing" ]; then
         || fail "New CA: pre-existing old cert (${_old_pre_existing}) fetchable" \
                 "$_HTTP_INFO"
 else
-    # Not an assertion about openvox-ca at all: the fixture offered nothing to
+    # Not an assertion about vx-cadno at all: the fixture offered nothing to
     # check. A TAP SKIP directive rather than a bare pass, so a consumer can
     # see that coverage disappeared -- as a plain pass this was indistinguish-
     # able from the real check having run.
@@ -533,8 +533,8 @@ http_ok "BEGIN CERTIFICATE" \
             "subject=${_NEW_AGENT} $_HTTP_INFO"
 
 # 6i: OpenVox Server's lines are still there, byte for byte, ahead of whatever
-# openvox-ca appended -- including the migrated agent's, which Phase 6 revoked
-# and cleaned. openvox-ca appends; it does not rewrite.
+# vx-cadno appended -- including the migrated agent's, which Phase 6 revoked
+# and cleaned. vx-cadno appends; it does not rewrite.
 head -c "$(wc -c < "$OLD_CA_DIR/inventory.txt")" "$NEW_CA_DIR/inventory.txt" \
     > "$WORK_DIR/inventory.prefix" 2>/dev/null
 assert_files_identical "New CA: OpenVox Server's inventory lines are untouched" \

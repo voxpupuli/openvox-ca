@@ -24,9 +24,9 @@
 // that goes stale.
 //
 // It holds one piece of policy, deliberately: the managed-by label every
-// object this CA maintains carries, and the helper that merges it in. That is
+// object vx-cadno maintains carries, and the helper that merges it in. That is
 // here rather than in either feature because the claim "one selector finds
-// everything openvox-ca owns" is a contract *between* them, not a fact about
+// everything vx-cadno owns" is a contract *between* them, not a fact about
 // either, and docs/kubernetes-export.md publishes it to operators. Both
 // packages previously held their own copy, each asserting in a comment that it
 // matched the other, with nothing making it so.
@@ -41,10 +41,11 @@ import (
 	"k8s.io/client-go/rest"
 )
 
-// The managed-by label marks every object openvox-ca maintains in a cluster,
+// The managed-by label marks every object vx-cadno maintains in a cluster,
 // whichever feature wrote it: a kubernetes_export target, or the Secret a
-// managed certificate lives in. One selector therefore finds everything this CA
-// owns, which is what docs/kubernetes-export.md tells operators to rely on.
+// managed certificate lives in. One selector therefore finds everything
+// vx-cadno owns, which is what docs/kubernetes-export.md tells operators to
+// rely on.
 //
 // It lives here, in the package both features already depend on for their
 // client, because that claim is a contract between them rather than a fact
@@ -60,7 +61,7 @@ const (
 // WithManagedByLabel returns configured with the managed-by label added.
 //
 // The label always wins, so ownership cannot be masked by an operator setting
-// the same key -- a selector that skipped an object this CA is overwriting
+// the same key -- a selector that skipped an object vx-cadno is overwriting
 // would be worse than no selector. The input is never modified: callers hold
 // configuration that outlives the call and is read again on the next pass.
 func WithManagedByLabel(configured map[string]string) map[string]string {

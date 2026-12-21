@@ -217,13 +217,13 @@ func (c *CA) marshalCAKeyForStorage(key crypto.Signer) ([]byte, error) {
 //
 // The subject is resolved before the key, and deliberately so: a run that
 // cannot determine a subject must not leave a newly created CA key behind. At a
-// provider that key may not be removable with openvox-ca at all, and it is the
+// provider that key may not be removable with vx-cadno at all, and it is the
 // state Init refuses to start over.
 //
 // The request deliberately carries no BasicConstraints extension. A parent CA
-// sets basic constraints from its own policy, and openvox-ca's own signing path
+// sets basic constraints from its own policy, and vx-cadno's own signing path
 // rejects CSRs asserting CA:TRUE — so requesting it would produce an artefact a
-// sibling openvox-ca could not sign.
+// sibling vx-cadno could not sign.
 func (c *CA) BuildCSR(ctx context.Context, hostname string, create bool) ([]byte, error) {
 	subject, rawSubject, err := c.csrSubject(ctx, hostname)
 	if err != nil {

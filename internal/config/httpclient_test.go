@@ -21,13 +21,13 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/config"
 )
 
 var _ = Describe("HTTPClientConfig", func() {
 	decode := func(doc string) (config.HTTPClientConfig, error) {
 		var out config.HTTPClientConfig
-		err := config.DecodeStrict([]byte(doc), &out, "openvox-ca")
+		err := config.DecodeStrict([]byte(doc), &out, "vx-cadno")
 		return out, err
 	}
 
@@ -37,7 +37,7 @@ var _ = Describe("HTTPClientConfig", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(c.FollowsRedirects()).To(BeTrue())
 			Expect(c.HTTP2Enabled()).To(BeTrue())
-			// Prometheus defaults this to false; openvox-ca deliberately does
+			// Prometheus defaults this to false; vx-cadno deliberately does
 			// not, and that difference is documented.
 			Expect(c.ProxiesFromEnvironment()).To(BeTrue())
 			Expect(c.Validate("http_config")).To(Succeed())

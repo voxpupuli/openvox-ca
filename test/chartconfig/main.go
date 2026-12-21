@@ -44,7 +44,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/voxpupuli/openvox-ca/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/config"
 )
 
 func main() {

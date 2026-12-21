@@ -154,7 +154,7 @@ var _ = Describe("Exit status", func() {
 		)
 
 		// Puppet Server's revocation answers 409 only for a subject holding an
-		// unsigned request, which puppetserver ca reports as 24. openvox-ca
+		// unsigned request, which puppetserver ca reports as 24. vx-cadno
 		// also answers 409 when the stored CRL was not signed by its CA, and
 		// then nothing can be revoked at all: only the state read back decides.
 		DescribeTable("by subject name, refused with a 409",

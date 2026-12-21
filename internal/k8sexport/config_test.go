@@ -21,7 +21,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/k8sexport"
+	"github.com/voxpupuli/vx-cadno/internal/k8sexport"
 )
 
 var _ = Describe("Config", func() {

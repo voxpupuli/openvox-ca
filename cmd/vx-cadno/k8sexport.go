@@ -22,8 +22,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/k8sexport"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/k8sexport"
 )
 
 // k8sExportRetryInterval is how long a failed export cycle waits before it is

@@ -22,7 +22,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // runCRLChainRefresher re-reads crl_chain.file and rewrites the published CRL

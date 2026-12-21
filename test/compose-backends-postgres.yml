@@ -13,7 +13,7 @@
 # switch TLS on at runtime with ALTER SYSTEM, which is why the DSN's role must
 # stay the superuser POSTGRES_USER creates.
 
-name: openvox-ca-backends-postgres
+name: vx-cadno-backends-postgres
 
 services:
   postgres:

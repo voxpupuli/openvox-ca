@@ -21,7 +21,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // VerifyInventory reads the whole inventory through the verifying path and

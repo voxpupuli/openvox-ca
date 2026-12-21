@@ -27,7 +27,7 @@ import (
 
 func TestOpenvoxCA(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "openvox-ca Command Suite")
+	RunSpecs(t, "vx-cadno Command Suite")
 }
 
 // Every spec runs with the retired config.yaml pointed at a path that does not

@@ -122,6 +122,14 @@ npm ci --prefix .github/markdownlint --ignore-scripts
 .github/markdownlint/node_modules/.bin/markdownlint-cli2 --fix
 ```
 
+markdownlint checks each page on its own. The magefile suite
+(`mage test:magefile`) checks what crosses pages: that a link to a heading on
+another page still lands on one, that the cosign and `gh attestation`
+identities the pages pin still name this repository's signing workflows, that
+releasing.md's tag step matches the one `mage release:prepare` gives, and
+that no page names the project's old name more often than it is allowed to. Run
+it after renaming a heading or touching any of those.
+
 The packages' maintainer scripts are linted with
 [ShellCheck](https://github.com/koalaman/shellcheck) **v0.11.0**, the version
 CI pins, and as POSIX `sh` rather than the shell on your machine: they run

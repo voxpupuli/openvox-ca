@@ -27,7 +27,7 @@ import (
 	. "github.com/onsi/gomega"
 	xocsp "golang.org/x/crypto/ocsp"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
 )
 
 // These cover the sibling defect raised on issue #183: per-process OCSP state
@@ -46,7 +46,7 @@ var _ = Describe("OCSP cache invalidation on every CRL install", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-crlinstall-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-crlinstall-test")
 		Expect(err).NotTo(HaveOccurred())
 		signer = setupOCSPCA(tmpDir)
 		replica = attachReplica(tmpDir)

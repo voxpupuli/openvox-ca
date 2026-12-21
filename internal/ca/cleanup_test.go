@@ -34,9 +34,9 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
-	"github.com/voxpupuli/openvox-ca/internal/testutil"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // cleanupInventoryFormat matches the layout the signing path writes and
@@ -149,7 +149,7 @@ var _ = Describe("CA CleanupExpiredCerts", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-cleanup-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-cleanup-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)
@@ -433,7 +433,7 @@ var _ = Describe("CA CleanMultiple", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-cleanmultiple-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-cleanmultiple-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)

@@ -21,7 +21,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/voxpupuli/openvox-ca/internal/httpserver"
+	"github.com/voxpupuli/vx-cadno/internal/httpserver"
 )
 
 // In an _test.go file so these are compiled only for tests and never become

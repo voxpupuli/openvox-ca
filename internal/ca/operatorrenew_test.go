@@ -32,8 +32,8 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 var _ = Describe("CA RenewStored", func() {
@@ -126,7 +126,7 @@ var _ = Describe("CA RenewStored", func() {
 
 	BeforeEach(func() {
 		var err error
-		tmpDir, err = os.MkdirTemp("", "openvox-ca-renewstored-test")
+		tmpDir, err = os.MkdirTemp("", "vx-cadno-renewstored-test")
 		Expect(err).NotTo(HaveOccurred())
 
 		store = storage.New(tmpDir)

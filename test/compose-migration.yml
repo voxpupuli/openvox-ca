@@ -1,4 +1,4 @@
-# Migration integration test: OpenVox Server CA -> openvox-ca.
+# Migration integration test: OpenVox Server CA -> vx-cadno.
 #
 # Topology
 # --------
@@ -19,7 +19,7 @@
 #   podman-compose -f test/compose-migration.yml up --build \
 #       --exit-code-from test-runner --abort-on-container-exit
 
-name: openvox-ca-migration
+name: vx-cadno-migration
 
 services:
 
@@ -65,7 +65,7 @@ services:
     build:
       context: ..
       dockerfile: test/Dockerfile.run
-    image: openvox-ca-integ:latest
+    image: vx-cadno-integ:latest
     user: "0:0"
     depends_on:
       old-puppet:

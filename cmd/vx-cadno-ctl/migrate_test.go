@@ -25,7 +25,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // writeFile is a test helper that writes data to path, failing the spec on error.
@@ -111,13 +111,13 @@ var _ = Describe("migrate command", func() {
 		It("accepts a whole server config, nested blocks included", func() {
 			cfg := filepath.Join(GinkgoT().TempDir(), "server.yaml")
 			writeFile(cfg, `
-cadir: /var/lib/openvox-ca
+cadir: /var/lib/vx-cadno
 host: 0.0.0.0
 port: 8140
 tls_cert: /etc/vx-cadno/tls.crt
 encrypt_ca_key: true
 storage_backend: sqlite
-sql_dsn: file:/var/lib/openvox-ca/ca.db
+sql_dsn: file:/var/lib/vx-cadno/ca.db
 ca_key_provider: openbao
 openbao:
   addr: https://bao:8200
@@ -137,8 +137,8 @@ managed_certs:
 			c, err := loadMigrateConfig(cfg)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(c.StorageBackend).To(Equal("sqlite"))
-			Expect(c.SQLDSN).To(Equal("file:/var/lib/openvox-ca/ca.db"))
-			Expect(c.CADir).To(Equal("/var/lib/openvox-ca"))
+			Expect(c.SQLDSN).To(Equal("file:/var/lib/vx-cadno/ca.db"))
+			Expect(c.CADir).To(Equal("/var/lib/vx-cadno"))
 		})
 
 		// A misspelt storage_backend used to fall back to the filesystem

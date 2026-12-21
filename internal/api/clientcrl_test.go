@@ -31,7 +31,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/voxpupuli/openvox-ca/internal/api"
+	"github.com/voxpupuli/vx-cadno/internal/api"
 )
 
 // numberedCRLFrom is crlFrom with the CRL number under the caller's control,

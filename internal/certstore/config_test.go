@@ -32,9 +32,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 
-	"github.com/voxpupuli/openvox-ca/internal/ca"
-	"github.com/voxpupuli/openvox-ca/internal/certstore"
-	"github.com/voxpupuli/openvox-ca/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/certstore"
+	"github.com/voxpupuli/vx-cadno/internal/config"
 )
 
 // decode parses a `managed_certs:` document with the decoder the server's own
@@ -47,7 +47,7 @@ func decode(doc string) certstore.Config {
 	var wrapper struct {
 		Certs certstore.Config `yaml:"managed_certs"`
 	}
-	Expect(config.DecodeStrict([]byte(doc), &wrapper, "openvox-ca")).To(Succeed())
+	Expect(config.DecodeStrict([]byte(doc), &wrapper, "vx-cadno")).To(Succeed())
 	return wrapper.Certs
 }
 
@@ -55,7 +55,7 @@ func decodeErr(doc string) error {
 	var wrapper struct {
 		Certs certstore.Config `yaml:"managed_certs"`
 	}
-	return config.DecodeStrict([]byte(doc), &wrapper, "openvox-ca")
+	return config.DecodeStrict([]byte(doc), &wrapper, "vx-cadno")
 }
 
 // minimal is a small entry that validates, with an explicit renew window: a
@@ -1164,9 +1164,9 @@ managed_certs:
 		It("names it in a reserved-path collision, on the side it owns", func() {
 			err := single(`    names: [ca]
     renew_before: 720h
-    store: {files: {cert: /var/lib/openvox-ca/ca.pem, key: /k.pem}}
+    store: {files: {cert: /var/lib/vx-cadno/ca.pem, key: /k.pem}}
 `).CheckReservedPathsIn(servingCert, []certstore.ReservedPath{
-				{Setting: "cadir", Path: "/var/lib/openvox-ca", Tree: true},
+				{Setting: "cadir", Path: "/var/lib/vx-cadno", Tree: true},
 			})
 
 			// Both sides are now distinguishable: the entry is the serving
@@ -1192,7 +1192,7 @@ managed_certs:
 		It("names the block when a reserved path cannot be compared", func() {
 			err := single(`    names: [ca]
     renew_before: 720h
-    store: {files: {cert: /var/lib/openvox-ca/ca.pem, key: /k.pem}}
+    store: {files: {cert: /var/lib/vx-cadno/ca.pem, key: /k.pem}}
 `).CheckReservedPathsIn(servingCert, []certstore.ReservedPath{
 				{Setting: "cadir", Path: "relative/cadir", Tree: true},
 			})
@@ -1559,17 +1559,17 @@ managed_certs:
     store: {files: {cert: ` + cert + `, key: ` + key + `}}
 `)
 		}
-		cadir := certstore.ReservedPath{Setting: "cadir", Path: "/var/lib/openvox-ca", Tree: true}
+		cadir := certstore.ReservedPath{Setting: "cadir", Path: "/var/lib/vx-cadno", Tree: true}
 
 		It("refuses a path inside a reserved tree", func() {
-			err := files("/var/lib/openvox-ca/ca/a.pem", "/etc/a-key.pem").
+			err := files("/var/lib/vx-cadno/ca/a.pem", "/etc/a-key.pem").
 				CheckReservedPaths([]certstore.ReservedPath{cadir})
 			Expect(err).To(MatchError(ContainSubstring("is inside cadir")))
-			Expect(err).To(MatchError(ContainSubstring("/var/lib/openvox-ca/ca/a.pem")))
+			Expect(err).To(MatchError(ContainSubstring("/var/lib/vx-cadno/ca/a.pem")))
 		})
 
 		It("refuses the reserved directory itself", func() {
-			err := files("/var/lib/openvox-ca", "/etc/a-key.pem").
+			err := files("/var/lib/vx-cadno", "/etc/a-key.pem").
 				CheckReservedPaths([]certstore.ReservedPath{cadir})
 			Expect(err).To(MatchError(ContainSubstring("cadir")))
 		})
@@ -1596,13 +1596,13 @@ managed_certs:
 			}
 			Expect(files("/srv/a.pem", "/srv/a-key.pem").CheckReservedPaths(reserved)).
 				To(Succeed(), "an unset setting must not refuse an unrelated store")
-			Expect(files("/var/lib/openvox-ca/ca/a.pem", "/srv/a-key.pem").CheckReservedPaths(reserved)).
+			Expect(files("/var/lib/vx-cadno/ca/a.pem", "/srv/a-key.pem").CheckReservedPaths(reserved)).
 				To(MatchError(ContainSubstring("is inside cadir")),
 					"an unset setting earlier in the list must not end the check")
 		})
 
 		It("allows a sibling whose name starts with the reserved tree's", func() {
-			Expect(files("/var/lib/openvox-ca-components/a.pem", "/var/lib/openvox-ca-components/a-key.pem").
+			Expect(files("/var/lib/vx-cadno-components/a.pem", "/var/lib/vx-cadno-components/a-key.pem").
 				CheckReservedPaths([]certstore.ReservedPath{cadir})).To(Succeed())
 		})
 
@@ -1635,7 +1635,7 @@ managed_certs:
 		// Every spelling of one path is one path. The store writes the cleaned
 		// form, so the check compares the cleaned form too.
 		It("sees through a path spelled with .. and doubled separators", func() {
-			err := files("/var/lib//openvox-ca/x/../ca/a.pem", "/etc/a-key.pem").
+			err := files("/var/lib//vx-cadno/x/../ca/a.pem", "/etc/a-key.pem").
 				CheckReservedPaths([]certstore.ReservedPath{cadir})
 			Expect(err).To(MatchError(ContainSubstring("is inside cadir")))
 		})
@@ -1646,7 +1646,7 @@ managed_certs:
   - certname: a.example.com
     names: [a]
     renew_before: 720h
-    store: {files: {cert: /etc/a.pem, key: /etc/a-key.pem, ca: /var/lib/openvox-ca/ca/ca_crt.pem}}
+    store: {files: {cert: /etc/a.pem, key: /etc/a-key.pem, ca: /var/lib/vx-cadno/ca/ca_crt.pem}}
 `)
 			Expect(cfg.CheckReservedPaths([]certstore.ReservedPath{cadir})).
 				To(MatchError(ContainSubstring("its ca at")))

@@ -18,7 +18,7 @@
 package main
 
 import (
-	"github.com/voxpupuli/openvox-ca/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // writePublicFile writes public PEM material to an operator-supplied --out path,
