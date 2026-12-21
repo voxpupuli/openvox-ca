@@ -174,7 +174,7 @@ else
     # digest, which Renovate moves (see renovate.json). The repository
     # metadata is kept rather than cleaned, so each scenario's install
     # resolves dependencies from it instead of fetching it again.
-    dockerfile='FROM registry.access.redhat.com/ubi10/ubi-init:10.3@sha256:db1ae210ea0bc0a5f54064c294df84056b1a54abbe5afd9bc6fd85a9fb08cee7
+    dockerfile='FROM registry.access.redhat.com/ubi10/ubi-init:10.3@sha256:bb9be1453a38337778acf8f8e7a3b75199124ae220bff162e08a27d0da925cdb
 RUN dnf install -y systemd openssl procps-ng cpio
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]'
