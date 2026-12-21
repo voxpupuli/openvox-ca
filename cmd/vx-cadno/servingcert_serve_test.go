@@ -507,23 +507,6 @@ func appendConfig(configPath, yaml string) {
 	Expect(f.Close()).To(Succeed())
 }
 
-// drainNotifications returns every notification rec holds now, without
-// waiting for more.
-func drainNotifications(rec *notifyRecorder) []string {
-	var msgs []string
-	for {
-		select {
-		case msg, ok := <-rec.msgs:
-			if !ok {
-				return msgs
-			}
-			msgs = append(msgs, msg)
-		default:
-			return msgs
-		}
-	}
-}
-
 // serveCommandGoroutines returns the stack of every goroutine the serve
 // command's RunE started and that is still running. Before #546 those were
 // created by RunE itself, a closure named newRootCmd.func…; now they are

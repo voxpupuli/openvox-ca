@@ -863,16 +863,7 @@ var _ = Describe("Launcher supervisor loop", func() {
 			Expect(err.Error()).NotTo(ContainSubstring("frontend"))
 			Expect(err.Error()).NotTo(ContainSubstring("%!w(<nil>)"))
 
-			var seen []string
-			for {
-				select {
-				case m := <-rec.msgs:
-					seen = append(seen, m)
-					continue
-				default:
-				}
-				break
-			}
+			seen := sentNotifications(rec)
 			Expect(seen).NotTo(BeEmpty())
 			Expect(seen[len(seen)-1]).To(ContainSubstring("The signer process exited unexpectedly (boom)"),
 				"the corrected status must name the failed child")
@@ -898,16 +889,7 @@ var _ = Describe("Launcher supervisor loop", func() {
 			Expect(err.Error()).To(ContainSubstring("signer process exited unexpectedly"))
 			Expect(err.Error()).NotTo(ContainSubstring("frontend"))
 
-			var seen []string
-			for {
-				select {
-				case m := <-rec.msgs:
-					seen = append(seen, m)
-					continue
-				default:
-				}
-				break
-			}
+			seen := sentNotifications(rec)
 			Expect(seen).NotTo(BeEmpty())
 			Expect(seen[len(seen)-1]).To(ContainSubstring("The signer process exited unexpectedly (boom)"),
 				"the status must name the failed child, not the killed peer")
@@ -925,16 +907,7 @@ var _ = Describe("Launcher supervisor loop", func() {
 			Expect(err.Error()).NotTo(ContainSubstring("%!w(<nil>)"))
 			Expect(err.Error()).To(ContainSubstring("exited unexpectedly"))
 
-			var seen []string
-			for {
-				select {
-				case m := <-rec.msgs:
-					seen = append(seen, m)
-					continue
-				default:
-				}
-				break
-			}
+			seen := sentNotifications(rec)
 			Expect(seen).NotTo(BeEmpty())
 			Expect(seen[len(seen)-1]).To(ContainSubstring("STATUS=The signer process exited unexpectedly; stopping"))
 			Expect(seen[len(seen)-1]).NotTo(ContainSubstring("<nil>"))
@@ -950,16 +923,7 @@ var _ = Describe("Launcher supervisor loop", func() {
 			exitCh <- childResult{"frontend", nil}
 			Eventually(done).Should(Receive())
 
-			var seen []string
-			for {
-				select {
-				case m := <-rec.msgs:
-					seen = append(seen, m)
-					continue
-				default:
-				}
-				break
-			}
+			seen := sentNotifications(rec)
 			Expect(seen).NotTo(BeEmpty())
 			Expect(seen[len(seen)-1]).To(ContainSubstring("The signer process exited unexpectedly"),
 				"the cause must be the last status the service manager sees")
