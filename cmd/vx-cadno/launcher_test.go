@@ -918,14 +918,26 @@ var _ = Describe("Launcher supervisor loop", func() {
 			// the way out. Without the second send that generic line is the
 			// last thing on the socket, and `systemctl status` shows it
 			// instead of the named failure.
+			const drainText = "Shutting down: draining connections"
+			drainer := sdnotify.New()
+			DeferCleanup(func() { Expect(drainer.Close()).To(Succeed()) })
+
 			done := run()
 			exitCh <- childResult{"signer", errors.New("boom")}
+			// The fake frontend publishes nothing itself, so publish its drain
+			// status for it, at the point the real one does: once it has been
+			// told to stop and before its exit is reported. Without this the
+			// first send is already the last thing on the socket, and the spec
+			// passes whether or not the cause is re-sent.
+			Eventually(frontend.got).Should(ContainElement(syscall.SIGTERM))
+			drainer.Stopping(drainText)
 			exitCh <- childResult{"frontend", nil}
 			Eventually(done).Should(Receive())
 
 			seen := sentNotifications(rec)
-			Expect(seen).NotTo(BeEmpty())
-			Expect(seen[len(seen)-1]).To(ContainSubstring("The signer process exited unexpectedly"),
+			Expect(seen).To(ContainElement(ContainSubstring(drainText)),
+				"precondition: the frontend's drain status must reach the recorder, or this proves nothing")
+			Expect(seen[len(seen)-1]).To(ContainSubstring("The signer process exited unexpectedly (boom)"),
 				"the cause must be the last status the service manager sees")
 		})
 	})
