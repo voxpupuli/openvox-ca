@@ -8936,6 +8936,18 @@ config:
 			wantErr: "tls.existingSecret supplies a server TLS key but nothing supplies its certificate",
 		},
 		{
+			name:    "listen.host as an IPv6 address without brackets",
+			sets:    []string{tls, "listen.host=::"},
+			wantErr: `the listen address "::" has an IPv6 address without brackets`,
+		},
+		{
+			// v1.0.0-beta1 logged the failed bind and served without the
+			// exporter, so an upgrade can bring this one along unnoticed.
+			name:    "metrics.host as an IPv6 address without brackets",
+			sets:    []string{tls, "metrics.enabled=true", "metrics.host=::"},
+			wantErr: `the metrics listen address ":::9140" has an IPv6 address without brackets`,
+		},
+		{
 			// The separated spelling, which is what makes the prefix match
 			// rather than an equality match the right test.
 			name: "config.serving_cert alongside a separated --tls-key in extraArgs",

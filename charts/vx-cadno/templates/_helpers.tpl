@@ -1304,6 +1304,18 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- fail (printf "vx-cadno will refuse to start: %s supplies a server TLS key but nothing supplies its certificate, and it needs both to serve TLS. Set config.tls_cert (or VX_CADNO_TLS_CERT in env/extraEnv) as well, or use tls.existingSecret, which supplies both; to run without TLS, remove %s." $tlsKey $tlsKey) -}}
 {{- end -}}
 {{- $host := dig "host" "" $config | toString -}}
+{{/*
+  An IPv6 address without brackets cannot be told from the port after it, so
+  the server refuses either listen address spelled that way (#834). With
+  metrics_listen that means a colon left over once the port is taken off.
+*/}}
+{{- if regexMatch `^[^\[]*:` $host -}}
+{{- fail (printf "vx-cadno will refuse to start: the listen address %q has an IPv6 address without brackets, or a port, in it. Set listen.host to the address alone, with an IPv6 one in brackets, such as \"[::]\"." $host) -}}
+{{- end -}}
+{{- $metricsListen := dig "metrics_listen" "" $config | toString -}}
+{{- if regexMatch `^[^\[]*:.*:` $metricsListen -}}
+{{- fail (printf "vx-cadno will refuse to start: the metrics listen address %q has an IPv6 address without brackets in it. Set metrics.host to the address in brackets, such as \"[::]\"." $metricsListen) -}}
+{{- end -}}
 {{- $loopback := or (hasPrefix "127." $host) (eq $host "localhost") -}}
 {{- if and (ne (include "vx-cadno.tlsConfigured" .) "true") (not (dig "no_tls_required" false $config)) (not $loopback) -}}
 {{- fail (printf "vx-cadno will refuse to start: no server TLS certificate is configured and the listen address (%s) is not loopback, which it rejects as vulnerable to certificate injection.\n\nSet one of:\n  tls.existingSecret       a kubernetes.io/tls Secret holding the server certificate (recommended; Puppet agents require HTTPS)\n  config.tls_cert/tls_key  paths to a certificate you mount yourself\n  config.serving_cert      let vx-cadno issue and renew its own, into a Secret or a file pair\n  env/extraEnv             VX_CADNO_TLS_CERT and VX_CADNO_TLS_KEY, to feed those paths in from a Secret\n  config.no_tls_required   true, only behind a trusted TLS proxy that re-originates TLS\n  listen.host              127.0.0.1 or localhost, for a sidecar-only deployment" $host) -}}

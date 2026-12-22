@@ -18,6 +18,8 @@
 package main
 
 import (
+	"log/slog"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -114,5 +116,122 @@ var _ = Describe("tls_cert and tls_key", func() {
 		Expect(cfg.checkTLSPair()).To(Succeed())
 		_, err := buildServingCert(cfg, GinkgoT().TempDir(), "", stubCACerts{})
 		Expect(err).To(MatchError(ContainSubstring("mutually exclusive")))
+	})
+})
+
+// Both addresses are bound last, after the CA has been created, so a mistake
+// left to the bind cost a first start a CA it should not have written (#834).
+var _ = Describe("the listen addresses", func() {
+	DescribeTable("are refused when nothing could ever bind them, before anything is written",
+		func(yaml string, env map[string]string, args []string, want string) {
+			left, err := startToFork(yaml, env, args...)
+			Expect(err).To(MatchError(ContainSubstring(want)))
+			Expect(left).To(BeEmpty(), "a refused start must write nothing to the cadir")
+		},
+		Entry("a port over 65535, as a flag", "", nil, []string{"--port=65536"},
+			"port must be between 0 and 65535 (got 65536)"),
+		Entry("a port over 65535, in the file", "port: 99999\n", nil, nil,
+			"port must be between 0 and 65535 (got 99999)"),
+		Entry("a port over 65535, in the environment", "", map[string]string{"VX_CADNO_PORT": "99999"}, nil,
+			"port must be between 0 and 65535 (got 99999)"),
+		Entry("a negative port", "port: -1\n", nil, nil,
+			"port must be between 0 and 65535 (got -1)"),
+		Entry("an IPv6 host without brackets", "", nil, []string{"--host=::1"},
+			`host "::1" is not an address to listen on`),
+		Entry("a metrics port over 65535, in the file", "metrics_listen: 127.0.0.1:99999\n", nil, nil,
+			`metrics_listen "127.0.0.1:99999" is not an address to listen on`),
+		Entry("a metrics port over 65535, as a flag", "", nil, []string{"--metrics-listen=:65536"},
+			`metrics_listen ":65536" is not an address to listen on`),
+		Entry("a metrics port over 65535, in the environment", "",
+			map[string]string{"VX_CADNO_METRICS_LISTEN": "127.0.0.1:99999"}, nil,
+			`metrics_listen "127.0.0.1:99999" is not an address to listen on`),
+		Entry("a metrics address with no port", "metrics_listen: 127.0.0.1\n", nil, nil,
+			`metrics_listen "127.0.0.1" is not an address to listen on`),
+	)
+
+	DescribeTable("are accepted when a listener could bind them",
+		func(yaml string, args ...string) {
+			_, err := startToFork(yaml, nil, args...)
+			Expect(err).To(MatchError(errStubbedFork))
+		},
+		Entry("the highest port", "port: 65535\n"),
+		Entry("port 0, for one the kernel chooses", "port: 0\n"),
+		Entry("a port out of range in the file that a flag puts right", "port: 99999\n", "--port=8140"),
+		Entry("a bracketed IPv6 host", "", "--host=[::1]"),
+		Entry("a metrics port on every address", "metrics_listen: :9140\n"),
+		Entry("a bracketed IPv6 metrics address", "metrics_listen: '[::1]:9140'\n"),
+		Entry("a metrics port by service name", "metrics_listen: localhost:http\n"),
+	)
+
+	Describe("in the log", func() {
+		var caDir, logPath string
+
+		BeforeEach(func() {
+			clearServerEnv()
+			caDir = GinkgoT().TempDir()
+			bootstrapCAInDir(caDir, "ca.example.com")
+			logPath = filepath.Join(GinkgoT().TempDir(), "server.log")
+			// The command points the default logger at logfile and leaves it
+			// there.
+			DeferCleanup(slog.SetDefault, slog.Default())
+		})
+
+		logged := func() string {
+			GinkgoHelper()
+			data, err := os.ReadFile(logPath)
+			Expect(err).NotTo(HaveOccurred())
+			return string(data)
+		}
+
+		// busyAddr is a loopback address something else is listening on.
+		busyAddr := func() *net.TCPAddr {
+			GinkgoHelper()
+			l, err := net.Listen("tcp", "127.0.0.1:0")
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(l.Close)
+			return l.Addr().(*net.TCPAddr)
+		}
+
+		It("are announced once they are bound", func() {
+			configPath := withMetricsListen(serveConfig(caDir, "", "127.0.0.1", freeLoopbackPort(), false))
+			appendConfig(configPath, "logfile: "+logPath+"\n")
+			addr := startServe(configPath)
+
+			Expect(logged()).To(ContainSubstring(`"msg":"Listening","role":"single-process","address":"` + addr + `"`))
+			// Unordered against READY=1: the exporter binds in its own goroutine.
+			Eventually(logged).Should(ContainSubstring("Prometheus metrics exporter enabled"))
+		})
+
+		// With port 0 the log is the only place the chosen port appears.
+		It("are announced by the port the kernel chose", func() {
+			configPath := serveConfig(caDir, "", "127.0.0.1", 0, false)
+			appendConfig(configPath, "metrics_listen: 127.0.0.1:0\nlogfile: "+logPath+"\n")
+			startServe(configPath)
+
+			Expect(logged()).To(MatchRegexp(`"msg":"Listening",.*"address":"127\.0\.0\.1:[1-9]`))
+			Eventually(logged).Should(MatchRegexp(
+				`"msg":"Prometheus metrics exporter enabled",.*"address":"127\.0\.0\.1:[1-9]`))
+		})
+
+		It("leave no Listening line when the port is taken", func() {
+			configPath := serveConfig(caDir, "", "127.0.0.1", busyAddr().Port, false)
+			appendConfig(configPath, "logfile: "+logPath+"\n")
+
+			Expect(runServeBounded(configPath)).To(MatchError(ContainSubstring("failed to listen on")))
+			Expect(logged()).To(ContainSubstring("Starting vx-cadno"),
+				"the command must have been logging for its silence to mean anything")
+			Expect(logged()).NotTo(ContainSubstring(`"msg":"Listening"`))
+		})
+
+		// A taken metrics port still does not stop the server, only the claim
+		// that the exporter is up.
+		It("do not claim an exporter when the metrics port is taken", func() {
+			configPath := serveConfig(caDir, "", "127.0.0.1", freeLoopbackPort(), false)
+			appendConfig(configPath, "metrics_listen: "+busyAddr().String()+"\nlogfile: "+logPath+"\n")
+			startServe(configPath)
+
+			Eventually(logged).Should(ContainSubstring("Metrics exporter failed"))
+			Expect(logged()).NotTo(ContainSubstring("Prometheus metrics exporter enabled"))
+		})
 	})
 })

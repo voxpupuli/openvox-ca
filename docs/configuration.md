@@ -14,8 +14,8 @@ re-asserting inventory integrity when vx-cadno will not start.
 | --- | --- | --- |
 | `--config` | `""` | Path to YAML config file (auto-detected at `/etc/vx-cadno/config.yaml`) |
 | `--cadir` | `""` | CA storage directory (keys, certs, CSRs, CRL); required via flag, env, or config |
-| `--host` | `0.0.0.0` | Listen address |
-| `--port` | `8140` | Listen port |
+| `--host` | `0.0.0.0` | Listen address. Write an IPv6 address in brackets, such as `[::1]` |
+| `--port` | `8140` | Listen port, up to 65535; anything else refuses startup. `0` lets the kernel choose one |
 | `--hostname` | `""` | CN suffix for a bootstrapped CA (`Puppet CA: <hostname>`); defaults to `puppet` when empty |
 | `--autosign-config` | `""` | Autosign mode: `true`, `false`, or path to a file/executable |
 | `--tls-cert` | `""` | Server TLS certificate PEM (enables HTTPS when set with `--tls-key`) |
@@ -29,7 +29,7 @@ re-asserting inventory integrity when vx-cadno will not start.
 | `--ocsp-url` | `""` | OCSP responder URL to embed in issued certificates. Does not serve the responder; see `--enable-ocsp` |
 | `--enable-ocsp` | `false` | Serve the unauthenticated OCSP responder at `/ocsp`. See [serving OCSP](#serving-ocsp) |
 | `--crl-url` | `""` | CRL distribution point URL to embed in issued certificates |
-| `--metrics-listen` | `""` | Address for the Prometheus exporter (e.g. `127.0.0.1:9140`); empty disables it. See [metrics & monitoring](metrics.md) |
+| `--metrics-listen` | `""` | Address for the Prometheus exporter (e.g. `127.0.0.1:9140`); empty disables it. One that is not a host and a valid port refuses startup. See [metrics & monitoring](metrics.md) |
 | `--encrypt-ca-key` | `false` | Encrypt the CA private key at rest (AES-256-GCM + Argon2id). See [CA key security](ca-key-security.md) |
 | `--insecure-allow-world-readable-keys` | `false` | Start even when CA key material is readable by every local account, warning loudly instead of refusing. Treat the key as compromised if you need this |
 | `--insecure-allow-unsafe-autosign-path` | `false` | Run the autosign executable even when someone other than root or vx-cadno's own user could replace it, warning instead of refusing. See [the autosign executable's path](#the-autosign-executables-path) |

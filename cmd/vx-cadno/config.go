@@ -22,6 +22,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -470,6 +471,48 @@ func (c *serverConfig) checkTLSPair() error {
 	}
 	return refusal("tls_key", "--tls-key", "tls_cert", "--tls-cert", "VX_CADNO_TLS_CERT")
 }
+
+// checkListenAddresses refuses a host, port or metrics_listen that no listener
+// could ever bind. The addresses are bound last, after the CA has been created, so
+// left to the bind a mistyped port on a first start wrote a CA and then exited
+// (#834); on metrics_listen it was only logged, and left the server running
+// with no exporter.
+//
+// Only what can be told without binding: a port another process holds is the
+// bind's to report. Port 0 is accepted, for a port the kernel chooses. Called,
+// like checkTLSPair, on the merged configuration.
+func (c *serverConfig) checkListenAddresses() error {
+	var errs []error
+	if c.Port < 0 || c.Port > maxPort {
+		errs = append(errs, fmt.Errorf("port must be between 0 and %d (got %d)", maxPort, c.Port))
+	}
+	// An IPv6 address without its brackets, which the bind reads as a port.
+	if _, _, err := net.SplitHostPort(c.listenAddress()); err != nil {
+		errs = append(errs, fmt.Errorf("host %q is not an address to listen on (%w): "+
+			"write an IPv6 address in brackets, such as [::1]", c.Host, err))
+	}
+	if c.MetricsListen != "" {
+		// Split and looked up as net.Listen does, so that every spelling it
+		// takes (":9140", "localhost:http") passes here too.
+		_, port, err := net.SplitHostPort(c.MetricsListen)
+		if err == nil {
+			_, err = net.LookupPort("tcp", port)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("metrics_listen %q is not an address to listen on (%w): "+
+				"set it to a host and a port between 0 and %d, such as 127.0.0.1:9140", c.MetricsListen, err, maxPort))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// listenAddress is the address the API listens on.
+func (c *serverConfig) listenAddress() string {
+	return fmt.Sprintf("%s:%d", c.Host, c.Port)
+}
+
+// maxPort is the highest TCP port number.
+const maxPort = 65535
 
 // maxManagedCertIntervalSec is the ceiling on managed_cert_interval_sec, for
 // the reason maxLeafBackdateSec exists and one more: a value that wraps the

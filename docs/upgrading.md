@@ -340,6 +340,12 @@ before you upgrade.
   Set [both, or neither](configuration.md#serving-certificate). The Helm chart
   refuses the same at install, unless your values hide the settings from it,
   as `args` and `envFrom` do.
+- **A `metrics_listen` that nothing could listen on**: no port, a port over
+  65535, or an IPv6 address without brackets (`::1:9140` for `[::1]:9140`).
+  v1.0.0-beta1 logged the failure and ran without the exporter. The Helm chart
+  refuses a `metrics.host` or `listen.host` without its brackets at install. An
+  out-of-range `port` never served, but is now refused before a first start
+  creates a CA rather than after.
 
 ### Configuration directory
 

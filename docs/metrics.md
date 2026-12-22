@@ -26,6 +26,10 @@ serves plain HTTP at `/metrics`, regardless of the API's TLS configuration. In
 the default isolated-process mode it runs inside the frontend process (the
 signer process has no network exposure).
 
+An address that nothing could listen on, with no port or a port over 65535,
+refuses startup. A port that another process already holds does not: vx-cadno
+logs `Metrics exporter failed` and serves the Puppet API without the exporter.
+
 > **Security:** the certificate metrics expose node hostnames (certificate
 > subjects) as label values. That includes
 > `vx_cadno_managed_certificate_configured` and

@@ -1203,6 +1203,9 @@ func newRootCmd() *cobra.Command {
 			if err := cfg.checkTLSPair(); err != nil {
 				return err
 			}
+			if err := cfg.checkListenAddresses(); err != nil {
+				return err
+			}
 			// Only the frontend uses it, but it is checked here, before role
 			// dispatch and the --daemon fork, so that a typo refuses where the
 			// operator sees it and before the signer initialises the CA.
@@ -1679,8 +1682,7 @@ func newRootCmd() *cobra.Command {
 				srv.AuthConfig = authCfg
 			}
 
-			addr := fmt.Sprintf("%s:%d", cfg.Host, cfg.Port)
-			slog.Info("Listening", "address", addr)
+			addr := cfg.listenAddress()
 
 			// --- Prometheus exporter ---
 			// The exporter owns a private registry holding the Go/process
@@ -1735,7 +1737,6 @@ func newRootCmd() *cobra.Command {
 			var metricsServer *http.Server
 			if exporter != nil {
 				metricsServer = exporter.NewServer(cfg.MetricsListen)
-				slog.Info("Prometheus metrics exporter enabled", "address", cfg.MetricsListen, "path", "/metrics")
 			}
 
 			// certs holds the operator-supplied TLS keypair, and stays nil in
@@ -1909,9 +1910,17 @@ func newRootCmd() *cobra.Command {
 
 			if metricsServer != nil {
 				serveGoroutines.Go(func(context.Context) {
+					// Bound explicitly, as the API's listener is below, so that
+					// the exporter is announced only once it can be scraped.
+					metricsLn, err := net.Listen("tcp", cfg.MetricsListen)
+					if err != nil {
+						slog.Error("Metrics exporter failed", "error", err)
+						return
+					}
+					slog.Info("Prometheus metrics exporter enabled", "address", metricsLn.Addr().String(), "path", "/metrics")
 					// Returns once the shutdown goroutine above has shut the server
 					// down; a Shutdown that comes first makes this return at once.
-					if err := metricsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+					if err := metricsServer.Serve(metricsLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
 						slog.Error("Metrics exporter failed", "error", err)
 					}
 				})
@@ -1926,6 +1935,10 @@ func newRootCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("failed to listen on %s: %w", addr, err)
 			}
+			// What was bound, not what was asked for: port 0 has the kernel
+			// choose one, and this and the status line are what report it.
+			addr = ln.Addr().String()
+			slog.Info("Listening", "address", addr)
 
 			// SIGHUP re-reads the file-backed configuration: the TLS keypair
 			// (so a renewed server certificate does not need a restart) and
