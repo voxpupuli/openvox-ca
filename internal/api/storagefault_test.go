@@ -371,15 +371,17 @@ var _ = Describe("API answers when storage fails", func() {
 		})
 
 		DescribeTable("still answers 409 for a refusal that a retry will not change",
-			func(arrange func()) {
+			func(arrange func(), reason string) {
 				arrange()
 				rr := putStatus(pending, "signed")
 				Expect(rr.Code).To(Equal(http.StatusConflict))
-				Expect(rr.Body.String()).To(Equal("conflict\n"))
+				// The reason, whole: a bare "conflict" sends the operator to
+				// the logs of whichever replica answered (#839).
+				Expect(rr.Body.String()).To(Equal(reason + "\n"))
 			},
 			Entry("the stored CSR cannot be decoded", func() {
 				Expect(myCA.Storage.SaveCSR(ctx, pending, []byte("not a CSR"))).To(Succeed())
-			}),
+			}, "failed to decode CSR PEM for "+pending),
 			Entry("the key is below policy", func() {
 				key, err := rsa.GenerateKey(rand.Reader, 1024)
 				Expect(err).NotTo(HaveOccurred())
@@ -388,11 +390,12 @@ var _ = Describe("API answers when storage fails", func() {
 				Expect(err).NotTo(HaveOccurred())
 				Expect(myCA.Storage.SaveCSR(ctx, pending,
 					pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der}))).To(Succeed())
-			}),
+			}, "rejecting certificate for "+pending+": public key does not meet the CA key-strength policy: "+
+				"RSA public key size 1024 is below the minimum of 2048 bits"),
 			Entry("the CA certificate has expired", func() {
 				expired := myCA.CACert.NotAfter.Add(time.Hour)
 				myCA.IssueClock = func() time.Time { return expired }
-			}),
+			}, "ca certificate has expired"),
 		)
 
 		It("lists a request it could not look up under signing-errors, not no-csr", func() {

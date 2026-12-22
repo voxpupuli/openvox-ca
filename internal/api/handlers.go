@@ -405,7 +405,9 @@ func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
 				// useful operator signal.
 				http.Error(w, err.Error(), http.StatusConflict)
 			} else if signRefused(err) {
-				http.Error(w, "conflict", http.StatusConflict)
+				// Surfaced for the same reason. See signRefused for why the
+				// text is safe to return.
+				http.Error(w, err.Error(), http.StatusConflict)
 			} else if errors.Is(err, ca.ErrNotInitialized) {
 				http.Error(w, "vx-cadno not ready", http.StatusServiceUnavailable)
 			} else {
@@ -518,6 +520,11 @@ const unservicedBody = "vx-cadno could not service this request; see the vx-cadn
 // on rather than a fault: the key is below policy, the stored CSR is unusable,
 // or the CA certificate has expired. Retrying changes none of them, so they
 // answer 409 where a fault answers 503.
+//
+// The caller returns their text, so only an error whose text cannot name a
+// storage path belongs here. The key policy's holds the certname and the key's
+// size, curve or type; csrValidationError states the case for the CSR's; and
+// the CA certificate's is fixed.
 func signRefused(err error) bool {
 	return errors.Is(err, ca.ErrKeyPolicy) ||
 		errors.Is(err, ca.ErrCACertExpired) ||

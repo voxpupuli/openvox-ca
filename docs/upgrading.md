@@ -412,6 +412,11 @@ certificate; they could answer `409`, or take it as absent and go ahead.
 `404` and `409` keep their other meanings; see [when storage
 fails](api.md#when-storage-fails).
 
+A request refused for a weak key, for a CSR that cannot be parsed or because the
+CA certificate has expired still gets a `409`, whose body now gives the reason
+instead of `conflict`
+([#839](https://github.com/voxpupuli/vx-cadno/issues/839)).
+
 ### Outbound requests
 
 Requests vx-cadno makes, such as fetching upstream CRLs from
