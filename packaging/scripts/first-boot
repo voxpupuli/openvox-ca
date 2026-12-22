@@ -868,8 +868,9 @@ vx-cadno-first-boot', or supply the credential out of band as $cert and $key."
 }
 
 # 4. The agent-side copies of the CA certificate and the CRL, as symlinks into
-#    the CA directory -- puppet's own layout, so an agent on this host finds
-#    them where it expects and they cannot go stale.
+#    the CA directory, so an agent on this host finds them where it expects.
+#    They are current for as long as they stay links, which on a host with an
+#    agent is about a day: see warn_unexported_crl.
 link_ca_material() {
 	# Both aliases point INTO the CA directory, so they have to follow it when
 	# the operator moves cadir -- which packaging/config/config.yaml invites.
@@ -884,8 +885,8 @@ link_ca_material() {
 	# the service presents, with nothing logged.
 	case "$CADIR" in
 	"$SSLDIR"/*)
-		# Inside the ssl tree: keep the relative form, which is puppet's own
-		# layout and leaves the tree movable as a unit. $SSLDIR/certs/ca.pem
+		# Inside the ssl tree: keep the relative form, which leaves the tree
+		# movable as a unit. $SSLDIR/certs/ca.pem
 		# resolves its target against $SSLDIR/certs, hence the leading "..";
 		# $SSLDIR/crl.pem resolves against $SSLDIR, and so has none.
 		rel=${CADIR#"$SSLDIR"/}
@@ -900,6 +901,63 @@ link_ca_material() {
 		link_if_absent "$SSLDIR/crl.pem" "$CADIR/ca_crl.pem"
 		;;
 	esac
+	warn_unexported_crl
+}
+
+# server_installed reports whether OpenVox Server is installed, running or
+# not, by its unit file: postinstall's test of the same name, from the same
+# four directories, kept here because the two scripts share no library.
+server_installed() {
+	for root in "${VX_CADNO_DROPIN_ROOT:-/etc/systemd/system}" \
+		"${VX_CADNO_SYSTEMD_RUNTIME:-/run/systemd/system}" \
+		"${VX_CADNO_VENDOR_UNIT_ROOT:-/usr/lib/systemd/system}" \
+		"${VX_CADNO_LEGACY_UNIT_ROOT:-/lib/systemd/system}"; do
+		if [ -e "$root/puppetserver.service" ]; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+# crl_is_exported reports whether $CONFIG has a file_export target at
+# $SSLDIR/crl.pem. A line-by-line reading, like read_config_key, and only a
+# warning hangs on it. The two ways to be wrong are not equal: a spelling it
+# misses costs a needless warning, while a target it wrongly takes for this one
+# hides a warning that is needed. So it reads the file_export block alone, puts
+# each entry of a flow mapping on a line of its own, and compares whole paths.
+crl_is_exported() {
+	[ -r "$CONFIG" ] || return 1
+	sed -e '/^[[:space:]]*#/d' -e 's/[[:space:]]#.*$//' "$CONFIG" |
+		sed -n '/^file_export:/,/^[^[:space:]]/p' | tr '{},' '[\n*]' |
+		sed -n 's/^[[:space:]-]*path:[[:space:]]*//p' |
+		sed -e 's/[[:space:]]*$//' -e "s/^\\([\"']\\)\\(.*\\)\\1\$/\\2/" |
+		grep -qxF "$SSLDIR/crl.pem"
+}
+
+# warn_unexported_crl says that OpenVox Server on this host may keep serving
+# agents that have been revoked (#825). Server checks each agent against
+# $SSLDIR/crl.pem, and only its built-in CA kept that file current. On a
+# takeover the file is a copy Server's CA left behind, which link_if_absent
+# rightly leaves alone. On a new install it is the link made above, but this
+# host's agent replaces that with a copy on its first run after the CA
+# certificate is a day old, so a link is no better and is warned about too.
+#
+# Said on every run, since every boot without the export is another chance
+# for a revocation to go unnoticed. Silent without OpenVox Server: an agent
+# alone uses the file only to check the servers it connects to, as every other
+# agent does with its own copy.
+warn_unexported_crl() {
+	server_installed || return 0
+	if crl_is_exported; then
+		return 0
+	fi
+	warn "OpenVox Server is installed here and checks agents against $SSLDIR/crl.pem, which
+nothing keeps current: no file_export target in $CONFIG names it. After you revoke a
+certificate, OpenVox Server goes on accepting it until this host's own agent refreshes that file,
+up to a day later by default, and for good if no agent runs here. A symbolic link there does not
+help, because the agent replaces it with a copy. Add the file_export target, and the systemd
+drop-in it needs, as step 8 of
+/usr/share/doc/vx-cadno/docs/migrating-from-puppet-server.md describes."
 }
 
 # 5. The server's own keypair, under the stable names the packaged

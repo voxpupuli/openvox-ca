@@ -44,6 +44,7 @@ import (
 	"github.com/sassoftware/go-rpmutils"
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/voxpupuli/vx-cadno/internal/config"
 	"github.com/voxpupuli/vx-cadno/internal/version"
 )
 
@@ -5574,6 +5575,15 @@ func firstBootHostPins() []string {
 		// `systemd-run`) would otherwise have every spec drop a marker into
 		// a real directory. A spec about the marker sets it in extraEnv.
 		"RUNTIME_DIRECTORY=",
+
+		// Redirected: where the script looks for puppetserver.service. A host
+		// that runs OpenVox Server would otherwise have every spec warn about
+		// its CRL. A spec that wants Server installed points one of these at
+		// a directory holding the unit file.
+		"VX_CADNO_DROPIN_ROOT=" + pin,
+		"VX_CADNO_SYSTEMD_RUNTIME=" + pin,
+		"VX_CADNO_VENDOR_UNIT_ROOT=" + pin,
+		"VX_CADNO_LEGACY_UNIT_ROOT=" + pin,
 	}
 }
 
@@ -10133,6 +10143,157 @@ var _ = Describe("first-boot's provisioning steps", func() {
 		It("writes no unresolved-name marker when the name resolved", func() {
 			Expect(filepath.Join(sslDir, "vx-cadno-certname-unresolved")).NotTo(BeAnExistingFile())
 		})
+	})
+
+	// OpenVox Server checks agents against $SSLDIR/crl.pem. On a takeover that
+	// is a copy its own CA left behind, which provisioning must not replace,
+	// and nothing updates it any more: Server goes on serving agents that have
+	// been revoked (#825). The link made on a new install is no better, because
+	// the host's agent replaces it with a copy.
+	Describe("a host where OpenVox Server reads the CRL", func() {
+		var units, crl, cfg string
+		const warning = "OpenVox Server is installed here and checks agents against"
+
+		BeforeEach(func() {
+			units = GinkgoT().TempDir()
+			crl = filepath.Join(sslDir, "crl.pem")
+			cfg = filepath.Join(GinkgoT().TempDir(), "config.yaml")
+			Expect(os.WriteFile(filepath.Join(units, "puppetserver.service"), nil, 0o644)).To(Succeed())
+		})
+
+		provision := func(config string, extraEnv ...string) string {
+			GinkgoHelper()
+			Expect(os.WriteFile(cfg, []byte(config), 0o644)).To(Succeed())
+			r := runFirstBootScript(sslDir, binDir, "ca.example.com",
+				append([]string{"VX_CADNO_CONFIG=" + cfg}, extraEnv...)...)
+			Expect(r.ok).To(BeTrue(), "provisioning failed: %s", r.output)
+			return r.output
+		}
+
+		It("warns about a copy already there, and leaves the copy alone", func() {
+			Expect(os.WriteFile(crl, []byte("SERVERS-COPY\n"), 0o644)).To(Succeed())
+
+			out := provision("port: 8141\n", "VX_CADNO_VENDOR_UNIT_ROOT="+units)
+			Expect(out).To(And(
+				ContainSubstring(warning+" "+crl),
+				ContainSubstring("no file_export target in "+cfg),
+				ContainSubstring("migrating-from-puppet-server.md"),
+			))
+			info, err := os.Lstat(crl)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(info.Mode().IsRegular()).To(BeTrue(), "the copy was replaced")
+			Expect(os.ReadFile(crl)).To(BeEquivalentTo("SERVERS-COPY\n"))
+		})
+
+		It("warns about the link it has just made, on this run and the next", func() {
+			for range 2 {
+				Expect(provision("port: 8141\n", "VX_CADNO_VENDOR_UNIT_ROOT="+units)).To(ContainSubstring(warning))
+				Expect(os.Readlink(crl)).To(Equal("ca/ca_crl.pem"))
+			}
+		})
+
+		DescribeTable("finds OpenVox Server's unit wherever systemd reads units from",
+			func(root string) {
+				Expect(provision("port: 8141\n", root+"="+units)).To(ContainSubstring(warning))
+			},
+			Entry("an administrator's", "VX_CADNO_DROPIN_ROOT"),
+			Entry("the runtime directory", "VX_CADNO_SYSTEMD_RUNTIME"),
+			Entry("a package's", "VX_CADNO_VENDOR_UNIT_ROOT"),
+			Entry("a package's, before the /usr merge", "VX_CADNO_LEGACY_UNIT_ROOT"),
+		)
+
+		// The specs redirect these directories, so none of them would notice a
+		// wrong default, and a wrong one means silence on a real host.
+		It("looks by default in the directories postinstall looks in", func() {
+			defaults := func(script string) map[string]string {
+				GinkgoHelper()
+				text, err := os.ReadFile(filepath.Join("packaging", "scripts", script))
+				Expect(err).NotTo(HaveOccurred())
+				found := map[string]string{}
+				for _, m := range regexp.MustCompile(
+					`\$\{(VX_CADNO_(?:DROPIN_ROOT|SYSTEMD_RUNTIME|VENDOR_UNIT_ROOT|LEGACY_UNIT_ROOT)):-([^}]*)\}`,
+				).FindAllStringSubmatch(string(text), -1) {
+					found[m[1]] = m[2]
+				}
+				return found
+			}
+			Expect(defaults("first-boot")).To(HaveLen(4))
+			Expect(defaults("first-boot")).To(Equal(defaults("postinstall")))
+		})
+
+		It("says nothing where OpenVox Server is not installed", func() {
+			Expect(os.WriteFile(crl, []byte("AN-AGENTS-COPY\n"), 0o644)).To(Succeed())
+			Expect(provision("port: 8141\n")).NotTo(ContainSubstring(warning))
+		})
+
+		DescribeTable("says nothing once a file_export target names the file",
+			func(target string) {
+				config := "file_export:\n  targets:\n" + strings.ReplaceAll(target, "CRL", crl) + "\n"
+				// The spelling has to be one the server reads as this target, or
+				// the silence would be wrong.
+				var parsed struct {
+					FileExport struct {
+						Targets []struct{ Path string }
+					} `yaml:"file_export"`
+				}
+				Expect(yaml.Unmarshal([]byte(config), &parsed)).To(Succeed())
+				Expect(parsed.FileExport.Targets).To(ContainElement(HaveField("Path", crl)))
+
+				Expect(provision(config, "VX_CADNO_VENDOR_UNIT_ROOT="+units)).NotTo(ContainSubstring(warning))
+			},
+			Entry("as the documentation writes it", "    - path: CRL\n      material: crl"),
+			Entry("with the material first", "    - material: crl\n      path: CRL"),
+			Entry("as a flow mapping", "    - {path: CRL, material: crl}"),
+			Entry("quoted", "    - path: \"CRL\"\n      material: crl"),
+			Entry("single-quoted", "    - path: 'CRL'\n      material: crl"),
+			Entry("with a comment after it", "    - path: CRL # for OpenVox Server\n      material: crl"),
+			Entry("as the second target", "    - path: /srv/trust/crl.pem\n      material: crl\n    - path: CRL\n      material: crl"),
+			Entry("as the first of two in one flow sequence",
+				"    [{path: CRL, material: crl}, {path: /srv/trust/crl.pem, material: crl}]"),
+		)
+
+		DescribeTable("still warns when the configuration does not export the file",
+			func(config string) {
+				Expect(provision(strings.ReplaceAll(config, "CRL", crl),
+					"VX_CADNO_VENDOR_UNIT_ROOT="+units)).To(ContainSubstring(warning))
+			},
+			Entry("a commented-out block, as shipped",
+				"# file_export:\n#   targets:\n#     - path: CRL\n#       material: crl\n"),
+			Entry("a target for another file",
+				"file_export:\n  targets:\n    - path: /srv/trust/crl.pem\n      material: crl\n"),
+			Entry("a target commented out below a live one",
+				"file_export:\n  targets:\n    - path: /srv/trust/crl.pem\n      material: crl\n#    - path: CRL\n"),
+			Entry("a target whose path only ends with the file's",
+				"file_export:\n  targets:\n    - path: /srv/chrootCRL\n      material: crl\n"),
+			Entry("a target whose path only begins with the file's",
+				"file_export:\n  targets:\n    - path: CRL.new\n      material: crl\n"),
+			Entry("the file named only in a comment after another target",
+				"file_export:\n  targets:\n    - path: /srv/trust/crl.pem # was: path: CRL\n      material: crl\n"),
+			Entry("the file named only as another setting's CRL",
+				"file_export:\n  targets: []\nclient_ca:\n  - crl_file: CRL\n"),
+			Entry("the file named only as a path in another block",
+				"file_export:\n  targets: []\nother:\n  - path: CRL\n"),
+		)
+	})
+
+	// The block the packaged configuration carries commented out has to be
+	// one the server accepts as it stands. That first-boot recognises it is
+	// checked by exports_crl in test/packages/install-verify.sh.
+	It("ships a commented-out export the server would accept", func() {
+		shipped, err := os.ReadFile("packaging/config/config.yaml")
+		Expect(err).NotTo(HaveOccurred())
+		_, block, found := strings.Cut(string(shipped), "\n# file_export:\n")
+		Expect(found).To(BeTrue(), "packaging/config/config.yaml no longer carries a commented-out file_export block")
+		live := "file_export:\n"
+		for line := range strings.Lines(block) {
+			live += strings.TrimPrefix(line, "# ")
+		}
+		var cfg config.ServerConfig
+		Expect(config.DecodeStrict([]byte(live), &cfg, "vx-cadno")).To(Succeed())
+		Expect(cfg.FileExport.Validate()).To(Succeed())
+		Expect(cfg.FileExport.Targets).To(HaveLen(1))
+		Expect(cfg.FileExport.Targets[0].Path).To(Equal("/etc/puppetlabs/puppet/ssl/crl.pem"))
+		Expect(cfg.FileExport.Targets[0].Material).To(BeEquivalentTo("crl"))
 	})
 
 	// openvox-ca's package named the serving links openvox-ca-server.pem,

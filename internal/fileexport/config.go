@@ -21,10 +21,10 @@
 // `hostcrl`. It is optional: when no targets are configured nothing in this
 // package runs.
 //
-// It exists for the deployments that have no such file already. With the
-// filesystem backend the CA's own directory holds a CRL that is current by
-// construction, and the packages link the Puppet-compatible paths into it.
-// PostgreSQL, MySQL, etcd and Redis have no directory to link to.
+// Any backend can need it. PostgreSQL, MySQL, etcd and Redis have no CA
+// directory for such a path to link to. The filesystem backend has one, but a
+// link into it does not last on a host that runs an agent, which replaces it
+// with a copy, and a host migrated from OpenVox Server has a copy already.
 //
 // # Freshness
 //

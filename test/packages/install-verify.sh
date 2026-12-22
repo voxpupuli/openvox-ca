@@ -444,6 +444,47 @@ place_ca() {
          chown -R puppet:puppet /etc/puppetlabs"
 }
 
+# exports_crl turns the current host, already serving, into one OpenVox Server
+# set up -- ssl/ca a link to the real CA directory, crl.pem a copy that nothing
+# updates, puppetserver.service installed -- and follows step 8 of the migration
+# guide on it (vx-cadno#825). The drop-in grants the parent of a linked CA
+# directory, which made that directory read-only until the unit bind-mounted
+# it: the service started and then refused every revocation. So the revocation
+# is the check, and only systemd itself can make it.
+exports_crl() {
+    local cadir=/etc/puppetlabs/puppetserver/ca
+    # The latest run's journal alone: earlier ones warned, as they should.
+    local log='journalctl --no-pager -o cat "_SYSTEMD_INVOCATION_ID=$(systemctl show -p InvocationID --value vx-cadno-first-boot.service)" >/root/first-boot.log &&
+         grep -F "provisioning complete" /root/first-boot.log'
+    check "the host is laid out as OpenVox Server leaves it" \
+        "systemctl stop vx-cadno.service && mkdir -p ${cadir%/*} && mv $SSL/ca $cadir && ln -s $cadir $SSL/ca &&
+         rm $SSL/crl.pem && install -o puppet -g puppet -m 0644 $cadir/ca_crl.pem $SSL/crl.pem &&
+         printf '[Service]\nExecStart=/bin/true\n' >/etc/systemd/system/puppetserver.service"
+    check "provisioning warns that nothing keeps OpenVox Server's CRL current" \
+        "systemctl restart vx-cadno-first-boot.service && systemctl start vx-cadno.service &&
+         $log && grep -F 'checks agents against $SSL/crl.pem' /root/first-boot.log"
+    # The shipped block, uncommented, with an interval short enough to wait for.
+    check "the shipped file_export block is uncommented and its directory granted" \
+        "sed -i -e '/^# file_export:/,\$ s/^# //' /etc/vx-cadno/config.yaml &&
+         sed -i -e 's/^file_export:/&\n  interval_sec: 1/' /etc/vx-cadno/config.yaml &&
+         mkdir -p /etc/systemd/system/vx-cadno.service.d &&
+         printf '[Service]\nReadWritePaths=-%s\nReadOnlyPaths=-%s/private_keys -%s/certs\n' $SSL $SSL $SSL \
+             >/etc/systemd/system/vx-cadno.service.d/crl-export.conf &&
+         systemctl daemon-reload"
+    check "provisioning no longer warns" \
+        "systemctl restart vx-cadno-first-boot.service vx-cadno.service &&
+         $log && ! grep -F 'checks agents against' /root/first-boot.log"
+    check "a certificate can be issued and revoked through the linked CA directory" \
+        "for i in \$(seq 20); do vx-cadno-ctl list >/dev/null 2>&1 && break; sleep 1; done
+         vx-cadno-ctl generate --certname revoked.example.test >/root/revoked.pem &&
+         vx-cadno-ctl revoke --certname revoked.example.test"
+    check "and the revocation reaches the CRL OpenVox Server reads" \
+        "serial=\$(openssl x509 -in /root/revoked.pem -noout -serial | cut -d= -f2) && test -n \"\$serial\" &&
+         for i in \$(seq 20); do
+             openssl crl -in $SSL/crl.pem -noout -text | grep -qi \"Serial Number: 0*\$serial\" && exit 0; sleep 1
+         done; false"
+}
+
 # -- Debian ------------------------------------------------------------------
 deb_scenarios() {
     # The main line: install, upgrade, remove, purge both ways, preseed.
@@ -612,6 +653,13 @@ deb_scenarios() {
     said "and does not start, naming OpenVox Server" "OpenVox Server (puppetserver.service) is installed"
     check "and neither enables nor starts it" \
         'test "$(systemctl is-enabled vx-cadno.service)" != enabled && ! systemctl is-active --quiet vx-cadno.service'
+
+    # OpenVox Server on the same host: its CRL, and its linked CA directory.
+    start export ca.example.test
+    check "no policy-rc.d forbids starts on this host" 'rm -f /usr/sbin/policy-rc.d'
+    install_first
+    judge "the package installs"
+    exports_crl
 
     # vx-cadno replaces openvox-ca in one install (#738): apt removes
     # openvox-ca, keeping its configuration files, and vx-cadno's postinst
@@ -785,6 +833,13 @@ rpm_scenarios() {
     ca_unchanged "after adoption"
     serves ca.example.test /root/placed-ca.pem
     ctl_reaches ca.example.test
+
+    # OpenVox Server on the same host: its CRL, and its linked CA directory.
+    start export ca.example.test
+    install_first
+    judge "the package installs"
+    check "enabling and starting it provisions" 'systemctl enable --now vx-cadno.service'
+    exports_crl
 
     # vx-cadno replaces openvox-ca in one install (#738): dnf installs
     # vx-cadno, whose %post moves what openvox-ca left and takes over its

@@ -123,3 +123,21 @@ port: 8141
 # /usr/share/doc/vx-cadno/docs/systemd.md.
 #
 # puppet_server: ca.example.com
+
+# If OpenVox Server runs on this host, keep the CRL it checks agents against
+# current. OpenVox Server reads /etc/puppetlabs/puppet/ssl/crl.pem, which its
+# built-in CA used to update. With that CA off, only this host's agent does,
+# about once a day. Until then, or for good if no agent runs here, OpenVox
+# Server goes on serving an agent after you revoke its certificate. With this,
+# vx-cadno rewrites the file within a minute of a revocation, and OpenVox
+# Server picks it up without a restart.
+#
+# Uncommenting this is half of it: the units let the service write to the CA
+# directory alone, so it also needs a drop-in. Step 8 of
+# /usr/share/doc/vx-cadno/docs/migrating-from-puppet-server.md has it, and
+# /usr/share/doc/vx-cadno/docs/file-export.md the full reference.
+#
+# file_export:
+#   targets:
+#     - path: /etc/puppetlabs/puppet/ssl/crl.pem
+#       material: crl

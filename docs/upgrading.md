@@ -15,6 +15,49 @@ Puppet-compatibility names do not change: the `/puppet-ca/v1` routes, the
 Puppet CA directory layout and file names, the `puppet-ca` etcd and Redis key
 prefixes, and the `puppet_ca_*` SQL tables.
 
+### OpenVox Server on the same host: it may be accepting revoked agents
+
+This is not new in beta2, and it does not need the upgrade. If OpenVox Server
+runs on a host with vx-cadno or openvox-ca, whether you migrated it or installed
+the package beside it, act on it now.
+
+OpenVox Server checks agents against its own copy of the CRL,
+`/etc/puppetlabs/puppet/ssl/crl.pem`. The beta1 documentation said that file
+needed nothing from you. In fact nothing updates it except an agent on the same
+host, about once a day, so OpenVox Server goes on serving an agent for up to a
+day after you revoke its certificate, or for good if no agent runs there.
+Restarting OpenVox Server does not help.
+
+- Have vx-cadno keep the file current, as [step 8 of the migration
+  guide](migrating-from-puppet-server.md#step-8-keep-openvox-servers-crl-current)
+  now describes: a `file_export` target and a systemd drop-in. OpenVox Server on
+  other hosts, compilers included, needs the shorter agent setting described
+  there instead. The upgrade keeps your own `config.yaml`, so it does not add
+  the target for you. First-boot provisioning now warns on such a host until
+  one is there.
+- Check it afterwards: [step 9](migrating-from-puppet-server.md#step-9-verify)
+  revokes a throwaway certificate and confirms that OpenVox Server refuses it.
+- **On beta1, that drop-in needs one more path.** Where
+  `/etc/puppetlabs/puppet/ssl/ca` is a symbolic link, as `puppetserver ca setup`
+  makes it, the drop-in beta1's file export page gave makes the real CA
+  directory read-only. openvox-ca then starts, but every signing and revocation
+  fails. Until you upgrade, put the target in `/etc/openvox-ca/config.yaml`,
+  and use this drop-in instead of the one in step 8:
+
+  ```ini
+  # /etc/systemd/system/openvox-ca.service.d/file-export.conf
+  [Service]
+  ReadWritePaths=-/etc/puppetlabs/puppet/ssl -/etc/puppetlabs/puppetserver/ca
+  ReadOnlyPaths=-/etc/puppetlabs/puppet/ssl/private_keys -/etc/puppetlabs/puppet/ssl/certs
+  ```
+
+  When you upgrade, move that drop-in to
+  `/etc/systemd/system/vx-cadno.service.d/` first: one left where it is [stops
+  the packages from starting
+  vx-cadno](#packages-vx-cadno-replaces-openvox-ca). beta2's unit no longer
+  needs the second path. If you install the unit from a release tarball,
+  install the new one with the new binaries.
+
 ### Your migration backup may not hold the CA key
 
 If you migrated from OpenVox Server or Puppet Server with this project's guide,
