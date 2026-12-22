@@ -117,7 +117,9 @@ directory beside the database file for `sqlite`. So:
 - **Nothing to clean up after a crash.** The kernel releases an `flock` when the
   holding process dies, however it dies. There is no stale lock to remove and no
   lock file that needs deleting — see the note on `locks/` under
-  [the filesystem backend](#filesystem-backend-default).
+  [the filesystem backend](#filesystem-backend-default). There can be leftover
+  processes to stop, if [only the launcher was
+  killed](#what-the-lock-cannot-do-and-why-the-rule-matters-more-than-it-does).
 - **Under `--daemon` the refusal comes before the fork.** That flag re-execs
   vx-cadno and discards the child's output, so a refusal raised there would reach
   nobody: you would be told vx-cadno had started, get a zero exit, and have
@@ -128,7 +130,7 @@ directory beside the database file for `sqlite`. So:
   failure. A server that is already running does not, which is the case this
   exists for.
 
-Under the default isolated-process topology the lock is held by the supervisor
+Under the default isolated-process topology the lock is held by the launcher
 process, once, on behalf of the signer and frontend children it starts. One
 instance means one `vx-cadno` service, not one operating-system process.
 
@@ -152,6 +154,18 @@ unsupported thing is attempted on one host. It cannot do more than that:
   an error naming it, and nothing is followed or changed. `vx-cadno` only
   ever creates lock files as plain files, so remove it by hand and find out who
   put it there.
+- **Killing the launcher releases the lock while vx-cadno is still serving.**
+  The launcher holds the lock for the signer and frontend processes it starts.
+  If the launcher alone is killed with `SIGKILL`, by `kill -9` or by the
+  kernel's out-of-memory killer, those two keep running and answering requests
+  with no lock held. A second `vx-cadno` on another port then starts normally on
+  the same store. One on the same port cannot bind it and exits, but under
+  `--daemon` nobody sees that: the command reports success and the leftover
+  processes go on answering. systemd and container runtimes stop the leftovers
+  themselves, so this matters when vx-cadno runs from a shell or with
+  `--daemon`. Before starting it again, look for them with `pgrep -ax vx-cadno`
+  and stop them with `pkill -x vx-cadno`, which stops every `vx-cadno` on the
+  host.
 - **Where the store cannot be locked at all** — a filesystem without `flock(2)`,
   a read-only mount — the server logs a warning and starts anyway, because
   refusing over a lock that is unavailable rather than held would stop an
