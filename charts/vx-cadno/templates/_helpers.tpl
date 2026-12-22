@@ -903,13 +903,14 @@ certificate the other copy could plainly see.
 chart cannot see what is in it. That is the same reason configFullyKnown gates
 the callers rather than this helper.
 
-**The two callers ask different questions of this and must keep doing so.**
+**The three callers ask different questions of this and must keep doing so.**
 tlsConfigured needs BOTH halves, because the server refuses tls_cert without
 tls_key and a chart that called one half "configured" would set HTTPS probes
 against a listener that never binds. validate's conflict check needs EITHER
 half, because either one alongside serving_cert is the contradiction it
-refuses. Collapsing them onto one non-emptiness test reintroduces the first
-bug; that was tried and `tls_cert` alone stopped being refused at install.
+refuses. validate's pair check needs EXACTLY ONE, which the server refuses on
+any listen address. Collapsing the first two onto one non-emptiness test was
+tried, and reported half a pair as configured.
 */}}
 {{- define "vx-cadno.tlsSources" -}}
 {{- $config := include "vx-cadno.config" . | fromYaml -}}
@@ -947,8 +948,12 @@ bug; that was tried and `tls_cert` alone stopped being refused at install.
 {{- end -}}
 {{- range .Values.extraArgs -}}
 {{- $arg := . | toString -}}
-{{- if hasPrefix "--tls-cert" $arg }}{{ $cert = printf "extraArgs %s" $arg }}{{ end -}}
-{{- if hasPrefix "--tls-key" $arg }}{{ $key = printf "extraArgs %s" $arg }}{{ end -}}
+{{/*
+  "--tls-cert=" with nothing after it clears what a lower route set, which the
+  server honours for a flag though not for an empty variable.
+*/}}
+{{- if hasPrefix "--tls-cert" $arg }}{{ $cert = ternary "" (printf "extraArgs %s" $arg) (eq $arg "--tls-cert=") }}{{ end -}}
+{{- if hasPrefix "--tls-key" $arg }}{{ $key = ternary "" (printf "extraArgs %s" $arg) (eq $arg "--tls-key=") }}{{ end -}}
 {{- end -}}
 {{- dict "cert" $cert "key" $key | toJson -}}
 {{- end -}}
@@ -1284,6 +1289,20 @@ CrashLoopBackOff or a Service that silently routes nowhere.
   correctly does not qualify.
 */}}
 {{- if eq (include "vx-cadno.configFullyKnown" .) "true" -}}
+{{/*
+  Half a pair is refused by the server whatever the listen address and
+  no_tls_required say, so it is checked on its own and before them. Not beside
+  serving_cert: the conflict above has already refused either half there.
+*/}}
+{{- $tls := include "vx-cadno.tlsSources" . | fromJson -}}
+{{- $tlsCert := dig "cert" "" $tls -}}
+{{- $tlsKey := dig "key" "" $tls -}}
+{{- if and $tlsCert (not $tlsKey) -}}
+{{- fail (printf "vx-cadno will refuse to start: %s supplies a server TLS certificate but nothing supplies its key, and it needs both to serve TLS. Set config.tls_key (or VX_CADNO_TLS_KEY in env/extraEnv) as well, or use tls.existingSecret, which supplies both; to run without TLS, remove %s." $tlsCert $tlsCert) -}}
+{{- end -}}
+{{- if and $tlsKey (not $tlsCert) -}}
+{{- fail (printf "vx-cadno will refuse to start: %s supplies a server TLS key but nothing supplies its certificate, and it needs both to serve TLS. Set config.tls_cert (or VX_CADNO_TLS_CERT in env/extraEnv) as well, or use tls.existingSecret, which supplies both; to run without TLS, remove %s." $tlsKey $tlsKey) -}}
+{{- end -}}
 {{- $host := dig "host" "" $config | toString -}}
 {{- $loopback := or (hasPrefix "127." $host) (eq $host "localhost") -}}
 {{- if and (ne (include "vx-cadno.tlsConfigured" .) "true") (not (dig "no_tls_required" false $config)) (not $loopback) -}}

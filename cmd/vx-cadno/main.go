@@ -1197,6 +1197,12 @@ func newRootCmd() *cobra.Command {
 			if err := cfg.CAKeyProviderConfig.Validate(); err != nil {
 				return err
 			}
+			// Here, on the merged configuration and before the --daemon fork
+			// and the role dispatch, so that a refusal reaches the operator
+			// and comes before the signer writes a CA.
+			if err := cfg.checkTLSPair(); err != nil {
+				return err
+			}
 			// Only the frontend uses it, but it is checked here, before role
 			// dispatch and the --daemon fork, so that a typo refuses where the
 			// operator sees it and before the signer initialises the CA.

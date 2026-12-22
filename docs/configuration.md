@@ -467,6 +467,13 @@ the storage backend. The values are never printed.
 > hand, but nothing then renews it — and it is mutually exclusive with the pair
 > described here.
 
+**Set both, or neither.** vx-cadno refuses to start with only one of `tls_cert`
+and `tls_key`, naming the one that is missing, rather than serve plain HTTP as
+if neither were set. It judges the settings after [every
+source](#precedence) has been applied, so one may come from the file and the
+other from the environment or a flag, and `--tls-cert= --tls-key=` clears a pair
+the file sets.
+
 `tls_cert` and `tls_key` name a **serving certificate signed by the CA
 certificate**, not `ca_crt.pem` and `ca_key.pem` themselves. The CA certificate
 exists to sign other certificates, not to identify a server: its `keyUsage` is

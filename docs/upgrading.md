@@ -328,6 +328,19 @@ contending for port 8140.
   release whose Service is named `vx-cadno`, which would set
   `VX_CADNO_PORT=tcp://…`.
 
+### Configurations that are now refused
+
+vx-cadno now refuses to start on these mistakes, which v1.0.0-beta1 accepted
+without a word. Check your configuration file, environment and flags for them
+before you upgrade.
+
+- **Only one of `tls_cert` and `tls_key`.** v1.0.0-beta1 ignored the one that
+  was set and served plain HTTP, with no client authentication, wherever
+  plain HTTP was allowed: on a loopback address, or with `no_tls_required`.
+  Set [both, or neither](configuration.md#serving-certificate). The Helm chart
+  refuses the same at install, unless your values hide the settings from it,
+  as `args` and `envFrom` do.
+
 ### Configuration directory
 
 - The default configuration files move from `/etc/openvox-ca` to

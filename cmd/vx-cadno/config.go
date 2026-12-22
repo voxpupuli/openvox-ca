@@ -442,6 +442,35 @@ func (c *serverConfig) tlsEnabled() bool {
 	return (c.TLSCert != "" && c.TLSKey != "") || c.ServingCert != nil
 }
 
+// checkTLSPair refuses exactly one of tls_cert and tls_key, naming the one that
+// is missing. tlsEnabled needs both, so half a pair would otherwise start the
+// server in plain HTTP as if neither had been set: on a loopback address, or
+// with no_tls_required, that is an admin API with no client authentication and
+// no word of the certificate that was dropped (#832).
+//
+// Called once flags have been applied, because the halves may come from
+// different places: a certificate in the config file with its key in the
+// environment is a whole pair, and --tls-cert= --tls-key= clears one. The
+// offline subcommands do not call it, since they serve nothing and cannot see
+// the flags that may complete the pair.
+//
+// Silent when serving_cert is set: either half beside it is refused by
+// buildServingCert, and asking for the other half would be the wrong advice.
+func (c *serverConfig) checkTLSPair() error {
+	if c.ServingCert != nil || (c.TLSCert == "") == (c.TLSKey == "") {
+		return nil
+	}
+	refusal := func(set, setFlag, missing, missingFlag, missingEnv string) error {
+		return fmt.Errorf("%s is set but %s is not, and vx-cadno needs both to serve TLS: "+
+			"set %s too (%s or %s also work), or clear %s (%s=) to run without TLS",
+			set, missing, missing, missingFlag, missingEnv, set, setFlag)
+	}
+	if c.TLSKey == "" {
+		return refusal("tls_cert", "--tls-cert", "tls_key", "--tls-key", "VX_CADNO_TLS_KEY")
+	}
+	return refusal("tls_key", "--tls-key", "tls_cert", "--tls-cert", "VX_CADNO_TLS_CERT")
+}
+
 // maxManagedCertIntervalSec is the ceiling on managed_cert_interval_sec, for
 // the reason maxLeafBackdateSec exists and one more: a value that wraps the
 // seconds-to-nanoseconds multiply into a non-positive duration reaches
