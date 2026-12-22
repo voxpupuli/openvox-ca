@@ -467,6 +467,25 @@ the storage backend. The values are never printed.
 - The packages' first-boot provisioning refuses what vx-cadno does, before it
   creates anything.
 
+### Variables vx-cadno does not recognise
+
+A non-empty `VX_CADNO_*` variable that vx-cadno does not recognise is ignored,
+with a warning at startup that names it but never prints its value:
+
+```text
+level=WARN msg="The environment sets VX_CADNO_ variables that vx-cadno does not recognise, and ignores: check their spelling against docs/configuration.md" role=launcher variables=[VX_CADNO_ENCRYPT_CAKEY]
+```
+
+That is a warning where an unknown key in the config file is a refusal, because
+an environment is shared with whatever else runs in it. Look for it after
+changing a variable: a misspelt one leaves its setting at the default. The
+offline subcommands name each one in a line of the report they start with, on
+standard error, or on standard output from `rebuild-inventory-hmac`.
+
+It leaves out the variables Kubernetes sets for service links, vx-cadno-ctl's
+`VX_CADNO_CTL_*`, and the ones the packages use themselves, such as
+`VX_CADNO_CERTNAME`.
+
 ## Serving certificate
 
 > vx-cadno can also issue and renew this certificate itself, which removes the

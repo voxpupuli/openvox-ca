@@ -491,4 +491,9 @@ func reportResolvedConfig(w io.Writer, resolvedFile string, cfg *serverConfig) {
 	_, _ = fmt.Fprintf(w, "Using config file: %s\n", from)
 	_, _ = fmt.Fprintf(w, "Storage backend: %s; CA key provider: %s; cadir: %s\n",
 		backend, provider, cfg.CADir)
+	// The serve command's warnUnknownEnv, for commands that have no log.
+	for _, name := range unknownServerEnv() {
+		_, _ = fmt.Fprintf(w, "Warning: ignoring environment variable %s, which vx-cadno does not recognise: "+
+			"check its spelling against docs/configuration.md\n", name)
+	}
 }

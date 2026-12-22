@@ -345,4 +345,21 @@ var _ = Describe("reportResolvedConfig", func() {
 		Expect(out.String()).To(ContainSubstring("filesystem"))
 		Expect(out.String()).To(ContainSubstring("CA key provider: file"))
 	})
+
+	It("names a variable it does not recognise, and not its value", func() {
+		clearServerEnv()
+		setEnv("VX_CADNO_SQL_DNS", "postgres://ca:hunter2@db/ca")
+		var out bytes.Buffer
+		reportResolvedConfig(&out, "", &serverConfig{})
+		Expect(out.String()).To(ContainSubstring("Warning: ignoring environment variable VX_CADNO_SQL_DNS"))
+		Expect(out.String()).NotTo(ContainSubstring("hunter2"))
+	})
+
+	It("warns of nothing when it recognises every variable", func() {
+		clearServerEnv()
+		setEnv("VX_CADNO_SQL_DSN", "postgres://ca@db/ca")
+		var out bytes.Buffer
+		reportResolvedConfig(&out, "", &serverConfig{})
+		Expect(out.String()).NotTo(ContainSubstring("Warning"))
+	})
 })

@@ -327,6 +327,10 @@ contending for port 8140.
   refused. The chart's refusal of `enableServiceLinks: true` now applies to a
   release whose Service is named `vx-cadno`, which would set
   `VX_CADNO_PORT=tcp://…`.
+- vx-cadno now [warns at
+  startup](configuration.md#variables-vx-cadno-does-not-recognise) about a
+  `VX_CADNO_*` variable it does not recognise, and still starts. Check the log
+  after the upgrade: a misspelt variable was ignored without a word before.
 
 ### Configurations that are now refused
 
