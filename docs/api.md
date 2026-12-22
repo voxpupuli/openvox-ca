@@ -5,11 +5,28 @@ the `puppetserver ca` / `puppet ssl` tooling, already use — the Puppet CA API.
 
 All endpoints are served under both the bare path and `/puppet-ca/v1/<path>`, so vx-cadno can be used directly by agents or placed behind a proxy that strips the prefix.
 
+## When storage fails
+
+A `404 Not Found` for a certificate, a request, a status or the CRL means storage
+said it is not there. When vx-cadno could not read it, because the database is
+unreachable or a file is unreadable, it answers `503 Service Unavailable`
+instead, which says nothing about whether the object exists. An agent waiting for its certificate
+treats the `503` as an error, waits, and tries again.
+
+The body names what could not be read and sends you to the vx-cadno log, where
+the cause is. The cause is not in the response because it can name storage paths.
+For the `GET` routes that serve a single object, the log line is a warning at
+most once a minute on each route, so that polling agents cannot fill the log
+during an outage; the rest are logged at debug level.
+
+`/healthz/ready` does not check storage, so it stays `200` through such a
+failure.
+
 ## Certificate status
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/certificate_status/{subject}` | Get status: `signed`, `requested`, or `revoked` |
+| `GET` | `/certificate_status/{subject}` | Get status: `signed`, `requested`, or `revoked`; `404 Not Found` when the subject has neither a certificate nor a request, and `503 Service Unavailable` when either [could not be read](#when-storage-fails) |
 | `PUT` | `/certificate_status/{subject}` | Change state (`signed` or `revoked`); supports `cert_ttl` (seconds). `revoked` returns `404 Not Found`, with a body naming the subject, when the inventory has no entry for it and no request is queued for it; `409 Conflict` when the subject has only an unsigned CSR, matching Puppet Server, which decides this on whether a request exists; `503 Service Unavailable` when it cannot read whether one is queued, since neither other answer would be measured; and `409 Conflict` when the stored CRL was not signed by the CA certificate this process loaded — see the note below. `signed` returns `409 Conflict` when the queued CSR requests subject alternative names policy refuses ([`allow_subject_alt_names`](configuration.md#subject-alternative-names-requested-by-a-csr)) or extensions that disallow signing; both carry a body naming the cause. It also returns `409 Conflict` for a CSR queued under a subject ending in `.` or `-` before vx-cadno refused such names: the body begins `Subject hostname format is invalid`, as OpenVox Server's does, and says to clean the request, since nothing will make it signable. With no pending CSR, `signed` decides as OpenVox Server does, on whether the subject was ever issued: `409 Conflict` with the body `Cannot sign certificate for host <subject> without a certificate request` when it holds a certificate or an inventory entry (so a revoked or cleaned one too), `404 Not Found` when it has neither, and `503 Service Unavailable`, with the cause in the vx-cadno log, when storage could not say which |
 | `DELETE` | `/certificate_status/{subject}` | Revoke + delete cert and CSR (`puppet cert clean`). The delete happens even if the revocation fails, as does the deletion of any pending request — see the note below and [Authorization tiers](#authorization-tiers) |
 | `PUT` | `/certificate_status_by_serial/{serial}` | Revoke one specific serial, rather than whatever is newest for a subject — see [Revocation by serial](#revocation-by-serial); admin-only |
@@ -251,10 +268,10 @@ the lock budget reaches the response write with the connection's deadline
 already spent, so expect a dropped connection rather than the `503` above. The
 `DeleteRequest failed` line in the serving replica's log is the authoritative
 record. To settle it from the outside, repeat the `DELETE` — it is a safe
-retry, and its three answers distinguish all three outcomes. Do not reach for
-`GET /certificate_request/{subject}`: that route reports a storage failure as
-`404` as well, so it cannot tell "no longer queued" from "could not tell you",
-which is the conflation this endpoint avoids.
+retry, and its three answers distinguish all three outcomes. `GET
+/certificate_request/{subject}` tells the same three apart without deleting
+anything: `200`, `404`, or `503` when [the request could not be
+read](#when-storage-fails).
 
 ### Duplicate certificate requests
 

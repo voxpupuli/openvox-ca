@@ -210,6 +210,7 @@ type Server struct {
 
 	csrLimiter     *ipRateLimiter
 	csrLimitedWarn logThrottle
+	readFaults     readFaultLog
 	ocspLimiter    *ipRateLimiter
 	destructiveOps *destructiveOpTracker
 }
@@ -315,13 +316,20 @@ func (s *Server) handleGetStatus(w http.ResponseWriter, r *http.Request) {
 	certPEM, err := s.CA.Storage.GetCert(r.Context(), subject)
 	if err == nil {
 		state := "signed"
-		if s.CA.IsRevoked(r.Context(), subject) {
+		if s.CA.IsRevokedCert(subject, certPEM) {
 			state = "revoked"
 		}
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(certStatusFromCert(subject, certPEM, state, s.timeFormat(), s.SerialNumberFormat, s.StatusFingerprintAlgorithms)); err != nil {
 			slog.Warn("encode response failed", "error", err)
 		}
+		return
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		// Not on to the CSR: "requested" is only true of a subject known to
+		// hold no certificate, and vx-cadno-ctl revoke reads it as nothing to
+		// revoke.
+		s.answerUnreadable(w, r, "GET certificate_status", "the certificate", subject, err)
 		return
 	}
 
@@ -332,6 +340,10 @@ func (s *Server) handleGetStatus(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewEncoder(w).Encode(certStatusFromCSR(subject, csrPEM, s.StatusFingerprintAlgorithms)); err != nil {
 			slog.Warn("encode response failed", "error", err)
 		}
+		return
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		s.answerUnreadable(w, r, "GET certificate_status", "the certificate request", subject, err)
 		return
 	}
 
@@ -705,8 +717,12 @@ func (s *Server) handleGetCert(w http.ResponseWriter, r *http.Request) {
 	// Special case: "ca" returns the CA cert.
 	if subject == "ca" {
 		certPEM, err := s.CA.Storage.GetCACert(r.Context())
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
 			http.Error(w, "CA cert not found", http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			s.answerUnreadable(w, r, "GET certificate/ca", "the CA certificate", "", err)
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain")
@@ -720,8 +736,15 @@ func (s *Server) handleGetCert(w http.ResponseWriter, r *http.Request) {
 	}
 
 	certPEM, err := s.CA.Storage.GetCert(r.Context(), subject)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
+		// An agent polls here until its certificate is signed, and reads 404,
+		// and nothing else, as "not signed yet" (NeedCert in openvox's
+		// lib/puppet/ssl/state_machine.rb).
 		http.Error(w, "certificate not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		s.answerUnreadable(w, r, "GET certificate", "the certificate", subject, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain")
@@ -819,8 +842,7 @@ func (s *Server) handleGetCRL(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "CRL not found", http.StatusNotFound)
 			return
 		}
-		slog.Warn("GET certificate_revocation_list/ca: could not read the CRL", "error", err)
-		http.Error(w, "could not read the CRL; see the server log", http.StatusServiceUnavailable)
+		s.answerUnreadable(w, r, "GET certificate_revocation_list/ca", "the CRL", "", err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain")
@@ -876,8 +898,12 @@ func (s *Server) handleGetRequest(w http.ResponseWriter, r *http.Request) {
 	slog.Debug("GET certificate_request", "subject", subject, "client", clientOf(r))
 
 	csrPEM, err := s.CA.Storage.GetCSR(r.Context(), subject)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		http.Error(w, "CSR not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		s.answerUnreadable(w, r, "GET certificate_request", "the certificate request", subject, err)
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain")

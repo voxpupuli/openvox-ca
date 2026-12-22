@@ -511,7 +511,7 @@ var _ = Describe("API Workflow", func() {
 				backend.fail[storage.KeyCRL] = true
 				rr := getCRL()
 				Expect(rr.Code).To(Equal(http.StatusServiceUnavailable))
-				Expect(rr.Body.String()).To(ContainSubstring("could not read the CRL; see the server log"))
+				Expect(rr.Body.String()).To(ContainSubstring("could not read the CRL; see the vx-cadno log"))
 				Expect(rr.Body.String()).NotTo(ContainSubstring("backend unavailable"),
 					"the cause can name storage paths, so it stays out of the response")
 				Expect(logBuf.String()).To(ContainSubstring("backend unavailable"))

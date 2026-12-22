@@ -386,6 +386,17 @@ said openvox-ca: a replica that is not ready yet answers
 `503 vx-cadno not ready`, for example, rather than `openvox-ca not ready`.
 Update any log alert, saved search or probe that matches on the old text.
 
+A storage failure is no longer reported as something else
+([#830](https://github.com/voxpupuli/vx-cadno/issues/830)). If a script or a
+monitor of yours branches on these status codes, note that each is now
+`503 Service Unavailable`, with the cause in the vx-cadno log:
+
+- fetching a certificate, the CA certificate, a request or a status that could
+  not be read (was `404`).
+
+`404` keeps its other meaning; see [when storage
+fails](api.md#when-storage-fails).
+
 ### Outbound requests
 
 Requests vx-cadno makes, such as fetching upstream CRLs from
