@@ -1181,8 +1181,12 @@ section is only that:
   import cannot write it back. That is the `--out` route in the procedure, which
   cannot be combined with `--force`, and which ends in `vx-cadno-ctl
   reissue-crl` — an admin API call needing a client certificate whose CN is in
-  `puppetServers`. The chart neither mounts one nor documents obtaining one, so
-  plan that credential before you start.
+  `puppetServers`, or one carrying `pp_cli_auth`. The chart does not mount one,
+  so plan that credential before you start: [create your first
+  administrator](container-images.md#create-your-first-administrator) shows how
+  to mint one, and [running alongside a live
+  server](operator-cli.md#running-alongside-a-live-server) what differs on
+  Kubernetes.
 
 Everything else about the resulting deployment — storage, TLS, export — is
 unchanged; only the certificate's issuer differs.

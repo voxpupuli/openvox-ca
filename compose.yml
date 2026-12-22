@@ -11,9 +11,14 @@
 # default server name, `puppet`, verifies it as it stands, and the CA's
 # signing key stays out of the network-facing process.
 #
+# Managing it with vx-cadno-ctl needs an administrator's certificate, which a
+# new deployment does not have yet. See "Create your first administrator" in
+# docs/container-images.md.
+#
 # To serve another name, or to configure anything else, mount your own file
 # over /etc/vx-cadno/config.yaml (the commented line under `volumes:`). It
-# replaces the baked one entirely. See "Running" in docs/container-images.md.
+# replaces the baked one entirely. See "Configuring the container" in
+# docs/container-images.md.
 #
 # See docs/container-images.md for the available image tags, and
 # docs/configuration.md for the full configuration reference (mTLS,

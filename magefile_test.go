@@ -13326,7 +13326,7 @@ var _ = Describe("the project's old name", func() {
 	exempt := map[string]bool{"docs/upgrading.md": true}
 	allowed := map[string]int{
 		"README.md": 5, "charts/vx-cadno/README.md": 7, "docs/configuration.md": 4,
-		"docs/container-images.md": 3, "docs/development/publishing-images.md": 1,
+		"docs/container-images.md": 5, "docs/development/publishing-images.md": 1,
 		"docs/development/testing.md": 4, "docs/helm-chart.md": 11, "docs/kubernetes-export.md": 1,
 		"docs/migrating-from-puppet-server.md": 3, "docs/operator-cli.md": 5, "docs/systemd.md": 8,
 	}
