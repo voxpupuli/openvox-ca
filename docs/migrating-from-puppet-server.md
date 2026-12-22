@@ -16,7 +16,8 @@ both; where a path or command is shown, it is identical on each.
 
 - `vx-cadno` and `vx-cadno-ctl` binaries built and installed
 - Access to the existing OpenVox/Puppet Server CA directory
-  (typically `/etc/puppetlabs/puppet/ssl` or `/etc/puppetlabs/puppetserver/ca`)
+  (typically `/etc/puppetlabs/puppetserver/ca`, with `/etc/puppetlabs/puppet/ssl/ca`
+  a symbolic link to it; see [step 2](#step-2-identify-your-ca-files))
 - Maintenance window: agents cannot sign new certs during migration
 
 **On Debian, make sure the package is held back.** The `.deb` starts
@@ -56,20 +57,40 @@ vx-cadno` if you masked it. The EL package never starts on install.
 PUPPET_SSL=/etc/puppetlabs/puppet/ssl
 BACKUP_DIR=/root/vx-cadno-backup-$(date +%Y%m%d)
 
-cp -a "$PUPPET_SSL" "$BACKUP_DIR"
-echo "Backed up to $BACKUP_DIR"
+mkdir -m 0700 "$BACKUP_DIR" &&
+  cp -a "$PUPPET_SSL" "$BACKUP_DIR/ssl" &&
+  cp -a "$PUPPET_SSL/ca/." "$BACKUP_DIR/ca" &&
+  cmp "$PUPPET_SSL/ca/ca_key.pem" "$BACKUP_DIR/ca/ca_key.pem" &&
+  echo "Backed up to $BACKUP_DIR" ||
+  echo "BACKUP FAILED: do not go on" >&2
 ```
+
+The CA directory is copied separately because `$PUPPET_SSL/ca` is usually a
+symbolic link (see step 2). `cp -a` copies a link as a link, so
+`$BACKUP_DIR/ssl/ca` still points at the live directory, and only
+`$BACKUP_DIR/ca` holds the files. The `cmp` is there because a backup without
+the CA key cannot restore anything.
+
+**The backup holds the CA key, unencrypted.** Anyone who can read it can issue a
+certificate for any node, or for an administrator. The commands above make the
+directory readable by root alone. Keep it that way: encrypt it before it leaves
+this host, keep it out of any general backup that others can read, and delete it
+once you no longer need it to go back.
 
 ## Step 2: Identify your CA files
 
-OpenVox Server (and Puppet Server) store CA material in one of two locations
-depending on version:
+Where the CA directory is depends on which release set it up:
 
-| Version | CA directory |
+| Set up by | CA directory |
 | --- | --- |
-| OpenVox / Puppet Server 6+ (monolithic) | `/etc/puppetlabs/puppet/ssl/ca/` |
-| OpenVox / Puppet Server 6+ (external CA) | `/etc/puppetlabs/puppetserver/ca/` |
+| OpenVox Server, or Puppet Server 7 and later | `/etc/puppetlabs/puppetserver/ca/`, with `/etc/puppetlabs/puppet/ssl/ca` a symbolic link to it |
+| Puppet Server 6 and earlier, including a server upgraded since then on which nobody ran `puppetserver ca migrate` | `/etc/puppetlabs/puppet/ssl/ca/`, a real directory |
 | Older Puppet | `/var/lib/puppet/ssl/ca/` |
+
+`ls -ld /etc/puppetlabs/puppet/ssl/ca` shows which of the first two you have.
+This guide uses `/etc/puppetlabs/puppet/ssl/ca`, which reaches the files in
+both. If it is a link, leave it as one: both OpenVox Server and vx-cadno follow
+it.
 
 Find your CA cert and key:
 
@@ -900,8 +921,8 @@ After an import into a separate directory (step 5), point OpenVox Server's
 `cadir` at it or copy it back over the original. If the
 import used `--encrypt-ca-key`, the directory's key is encrypted and OpenVox
 Server cannot sign with it. Before pointing OpenVox Server at the directory,
-replace its `ca_key.pem` with the original plaintext key (from `$PUPPET_SSL`,
-or the backup from step 1); when copying back, copy everything but the key, so
+replace its `ca_key.pem` with the original plaintext key (from `$PUPPET_SSL/ca`,
+or `ca/` in the backup from step 1); when copying back, copy everything but the key, so
 the original's stays in place.
 
 Either way, a [delayed revocation](configuration.md#delayed-supersession) still
@@ -914,4 +935,5 @@ anything in the meantime, run [`vx-cadno rebuild-inventory-hmac`](operator-cli.m
 checking the inventory against the copy kept above, before
 `systemctl enable --now vx-cadno`. That is the only preparation.
 
-The backup from step 1 remains the way back from anything else.
+The backup from step 1 remains the way back from anything else. Its `ca/` holds
+the CA directory and its `ssl/` the rest of the tree.

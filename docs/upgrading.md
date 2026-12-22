@@ -15,6 +15,16 @@ Puppet-compatibility names do not change: the `/puppet-ca/v1` routes, the
 Puppet CA directory layout and file names, the `puppet-ca` etcd and Redis key
 prefixes, and the `puppet_ca_*` SQL tables.
 
+### Your migration backup may not hold the CA key
+
+If you migrated from OpenVox Server or Puppet Server with this project's guide,
+check the backup its step 1 made. `/etc/puppetlabs/puppet/ssl/ca` is usually a
+symbolic link, and step 1 copied the link rather than the directory behind it.
+`find /root/*-backup-* -name ca_key.pem` should print a path. If it prints
+nothing, back up the CA directory as [step
+1](migrating-from-puppet-server.md#step-1-back-up-the-existing-ca) now shows,
+and keep that copy as safe as the CA key it holds.
+
 ### PostgreSQL and MySQL: stop every replica before you upgrade
 
 The keys and names the SQL backends lock with now derive from the new name.
