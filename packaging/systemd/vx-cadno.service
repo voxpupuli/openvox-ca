@@ -169,9 +169,13 @@ ReadWritePaths=/etc/puppetlabs/puppet/ssl/ca
 # parent too, as a file_export target at /etc/puppetlabs/puppet/ssl/crl.pem
 # needs. systemd then drops the entry above as redundant before it resolves the
 # link, and the real directory stays read-only: vx-cadno starts, and every
-# signing and revocation fails. A bind mount is not dropped (checked on systemd
-# 257), and grants nothing beyond the directory the link leads to. The "-" skips
-# it where the directory does not exist.
+# signing and revocation fails. A bind mount is not dropped, and grants nothing
+# beyond the directory the link leads to.
+#
+# With the "-", a missing directory no longer stops the unit at 226/NAMESPACE,
+# as ReadWritePaths= alone did. vx-cadno starts, finds the filesystem read-only,
+# and exits saying so; it cannot create a CA there. The mounts come out the same
+# on systemd 239, 249, 252, 255 and 257.
 BindPaths=-/etc/puppetlabs/puppet/ssl/ca
 
 # Hardening. vx-cadno signs with the CA private key, the key behind every

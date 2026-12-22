@@ -5781,9 +5781,9 @@ var _ = Describe("the provisioning oneshot's unit", func() {
 	// drop-in grants the parent -- as a file_export target at ssl/crl.pem
 	// needs (#825) -- ReadWritePaths= no longer reaches through it: the
 	// service starts and then cannot sign or revoke. The bind mount is what
-	// still does, so it has to name the same directory. The "-" keeps it from
-	// adding a failure of its own where the directory is absent;
-	// ReadWritePaths= still requires it in the unit as shipped.
+	// still does, so it has to name the same directory. With the "-", a
+	// missing directory is reported by vx-cadno, which names it, and not by
+	// systemd as 226/NAMESPACE.
 	It("keeps the service's CA directory writable through a symbolic link", func() {
 		service, err := unitDirectives(filepath.Join("packaging", "systemd", distUnitFile))
 		Expect(err).NotTo(HaveOccurred())
