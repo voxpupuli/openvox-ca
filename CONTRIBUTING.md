@@ -31,7 +31,10 @@ guide is the human-friendly entry point; where the two overlap, AGENTS.md wins.
   [Testing](docs/development/testing.md). Present by default on most systems; a
   slim container image may not have one. The product build is unaffected — it
   is still `CGO_ENABLED=0`.
-- Docker or Podman with the Compose plugin, for the integration and stack tests
+- Docker with the Compose plugin, or Podman with
+  [podman-compose](https://github.com/containers/podman-compose) 1.6.0 or later,
+  for the integration and stack tests. Where your distribution packages an older
+  podman-compose, `pip install podman-compose` provides a current one
 - Only to run the vulnerability scan locally (CI always runs it):
   [govulncheck](https://go.dev/doc/tutorial/govulncheck)
   (`go install golang.org/x/vuln/cmd/govulncheck@v1.11.0`)

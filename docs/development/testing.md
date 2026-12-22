@@ -207,6 +207,14 @@ behind a Go build tag and driven by a `mage` target:
 | `mage test:backendsRedisGo` | Redis backend Go integration suite (build tag `redis_integration`), under `-race` — needs cgo and a C compiler |
 | `mage test:backendsOpenBao` | OpenBao Transit signer integration suite (build tag `openbao_integration`) |
 
+The PostgreSQL, MySQL, OpenBao and Redis Go suites start their service with
+`up -d --wait`, which podman-compose has only had since 1.6.0. An older one
+fails with `unrecognized arguments: --wait`. Where your distribution packages an
+older version, `pip install podman-compose` provides a current one, in a virtual
+environment if your system's Python refuses to install outside one. `mage` uses
+the first `podman-compose` on your `PATH`, and falls back to `docker compose`
+only when there is none.
+
 See [storage backends](../storage-backends.md) and
 [`AGENTS.md`](../../AGENTS.md) for the build tags and per-backend detail.
 
