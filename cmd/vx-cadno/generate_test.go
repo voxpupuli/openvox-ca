@@ -289,9 +289,33 @@ var _ = Describe("vx-cadno generate", func() {
 		BeforeEach(func() { bootstrapCAInDir(caDir, "puppet.example.com") })
 
 		It("requires a ttl rather than defaulting to five years", func() {
-			_, _, err := runGenerate("--cadir", caDir, "--certname", "web01",
+			stdout, stderr, err := runGenerate("--cadir", caDir, "--certname", "web01",
 				"--key-out", keyPath("web01"))
-			Expect(err).To(MatchError(ContainSubstring(`"ttl" not set`)))
+			Expect(err).To(MatchError(`required flag(s) "ttl" not set: --ttl is how long ` +
+				`the certificate should be valid, e.g. --ttl 8760h for one year`))
+
+			// Refused before the command does anything: it reports the
+			// configuration it resolved first of all, so silence here is what
+			// shows it never started.
+			Expect(stdout).To(BeEmpty())
+			Expect(stderr).To(BeEmpty())
+			Expect(keyPath("web01")).NotTo(BeAnExistingFile())
+			Expect(storage.New(caDir).HasCert(context.Background(), "web01")).To(BeFalse())
+		})
+
+		It("names every missing flag when --ttl is not the only one", func() {
+			_, _, err := runGenerate("--cadir", caDir)
+			Expect(err).To(MatchError(SatisfyAll(
+				ContainSubstring(`required flag(s) "certname", "ttl" not set`),
+				ContainSubstring("e.g. --ttl 8760h for one year"),
+			)))
+		})
+
+		// The explanation is --ttl's, so it must not follow a complaint about
+		// some other flag.
+		It("does not explain --ttl when it was given", func() {
+			_, _, err := runGenerate("--cadir", caDir, "--ttl", "1h")
+			Expect(err).To(MatchError(`required flag(s) "certname" not set`))
 		})
 
 		// MarkFlagRequired only asserts the flag was given. Without an explicit
