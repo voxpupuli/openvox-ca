@@ -298,7 +298,7 @@ vx-cadno-ctl renew --certname component.example.com --keep-key > component.pem
 vx-cadno-ctl import-cert --certname legacy-node.example.com --cert-file legacy-node_cert.pem
 
 # Bootstrap a new CA offline (no server required)
-vx-cadno-ctl setup --cadir /etc/puppetlabs/puppet/ssl --hostname puppet.example.com
+vx-cadno-ctl setup --cadir /etc/puppetlabs/puppet/ssl/ca --hostname puppet.example.com
 
 # A cadir that already holds a CA is loaded, not re-bootstrapped, and the run
 # reports which happened:
@@ -314,7 +314,7 @@ vx-cadno-ctl setup --cadir /etc/puppetlabs/puppet/ssl --hostname puppet.example.
 
 # Import an external CA cert/key offline
 vx-cadno-ctl import \
-  --cadir      /etc/puppetlabs/puppet/ssl \
+  --cadir      /etc/puppetlabs/puppet/ssl/ca \
   --cert-bundle ca_cert.pem \
   --private-key ca_key.pem \
   --crl-chain   ca_crl.pem     # optional; omitting it leaves the stored CRL
