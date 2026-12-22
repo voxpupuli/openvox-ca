@@ -346,6 +346,17 @@ before you upgrade.
   refuses a `metrics.host` or `listen.host` without its brackets at install. An
   out-of-range `port` never served, but is now refused before a first start
   creates a CA rather than after.
+- **A negative number** in any setting that takes a whole number, except `-1`
+  where it is [how the setting spells "use the
+  default"](configuration.md#config-file). v1.0.0-beta1 read a negative as the
+  default, so `crl_validity_days: -5` ran with a 30-day CRL. Remove the setting
+  to keep running as you were. Do not replace the value with `0` in
+  `ca_path_length`, `csr_rate_limit`, `ocsp_rate_limit`,
+  `ca_signing_concurrency` or `superseded_cert_revoke_after_sec`, where it means
+  something else: in the two rate limits it switches the limit off. `verbosity`
+  was the one setting where a negative was not the default: it logged at trace
+  level, which is `2`. `vx-cadno-ctl migrate` refuses a negative number in the
+  storage settings of either of its files.
 
 ### Configuration directory
 

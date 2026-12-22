@@ -23,9 +23,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/spf13/pflag"
 )
 
 // startToFork runs the serve command as an operator would, with the given
@@ -233,5 +235,96 @@ var _ = Describe("the listen addresses", func() {
 			Eventually(logged).Should(ContainSubstring("Metrics exporter failed"))
 			Expect(logged()).NotTo(ContainSubstring("Prometheus metrics exporter enabled"))
 		})
+	})
+})
+
+// A negative number used to read as "use the default", with nothing said, from
+// every source: crl_validity_days: -5 published a 30-day CRL (#833).
+var _ = Describe("a negative number", func() {
+	DescribeTable("is refused from any source, naming the setting",
+		func(yaml string, env map[string]string, args []string, want string) {
+			left, err := startToFork(yaml, env, args...)
+			Expect(err).To(MatchError(ContainSubstring(want)))
+			Expect(left).To(BeEmpty(), "a refused start must write nothing to the cadir")
+		},
+		Entry("in the file", "crl_validity_days: -5\n", nil, nil, "crl_validity_days must not be negative (got -5)"),
+		Entry("in the environment", "", map[string]string{"VX_CADNO_CRL_VALIDITY_DAYS": "-5"}, nil,
+			"crl_validity_days must not be negative (got -5)"),
+		Entry("as a flag", "", nil, []string{"--csr-rate-limit=-5"}, "csr_rate_limit must not be less than -1 (got -5)"),
+		Entry("in the file, for a setting that has a flag", "ocsp_rate_limit: -5\n", nil, nil,
+			"ocsp_rate_limit must not be less than -1 (got -5)"),
+	)
+
+	// Bound by bound, because each binding chooses its own gate, and one that
+	// dropped a negative would hide it from the check.
+	It("is refused from every integer variable", func() {
+		tried := 0
+		for _, b := range serverEnvBindings() {
+			if _, ok := b.field(&serverConfig{}).(*int); !ok {
+				continue
+			}
+			tried++
+			_, err := startToFork("", map[string]string{b.name: "-5"})
+			Expect(err).To(MatchError(ContainSubstring("got -5")), b.name)
+		}
+		Expect(tried).To(BeNumerically(">=", 35), "has this spec stopped finding the integer variables?")
+	})
+
+	DescribeTable("is accepted where it is how a setting spells unset, or a flag replaces it",
+		func(yaml string, args ...string) {
+			_, err := startToFork(yaml, nil, args...)
+			Expect(err).To(MatchError(errStubbedFork))
+		},
+		Entry("every setting documented to take -1", "ca_path_length: -1\ncsr_rate_limit: -1\nocsp_rate_limit: -1\n"+
+			"ca_signing_concurrency: -1\nsuperseded_cert_revoke_after_sec: -1\n"),
+		Entry("a flag over the file", "csr_rate_limit: -5\n", "--csr-rate-limit=30"),
+	)
+
+	// The offline subcommands read the same settings, and take none of the
+	// server's flags, so for them nothing is left to replace a negative value.
+	DescribeTable("is refused by the offline subcommands",
+		func(yaml, want string, args ...string) {
+			clearServerEnv()
+			cmd := newRootCmd()
+			cmd.SetOut(GinkgoWriter)
+			cmd.SetErr(GinkgoWriter)
+			cmd.SetArgs(append(args, "--config", writeTempConfig(yaml), "--cadir", GinkgoT().TempDir()))
+			Expect(cmd.Execute()).To(MatchError(ContainSubstring(want)))
+		},
+		Entry("generate, a setting without a flag", "leaf_validity_days: -5\n",
+			"leaf_validity_days must not be negative (got -5)",
+			"generate", "--certname", "node.example.com", "--ttl", "24h"),
+		Entry("generate, a setting the server has a flag for", "verbosity: -1\n",
+			"verbosity must not be negative (got -1)",
+			"generate", "--certname", "node.example.com", "--ttl", "24h"),
+		Entry("csr", "ca_signing_concurrency: -5\n",
+			"ca_signing_concurrency must not be less than -1 (got -5)", "csr"),
+		Entry("import-ca-cert", "ca_signing_concurrency: -5\n",
+			"ca_signing_concurrency must not be less than -1 (got -5)",
+			"import-ca-cert", "--cert-bundle", os.DevNull),
+		Entry("rebuild-inventory-hmac", "verbosity: -1\n",
+			"verbosity must not be negative (got -1)", "rebuild-inventory-hmac"),
+	)
+
+	// The listener's settings are the server's, whose command line may be
+	// replacing them; the offline subcommands never read them.
+	It("is left alone in the listener's settings by the offline subcommands", func() {
+		clearServerEnv()
+		_, err := loadOfflineConfig(writeTempConfig("port: -1\ncsr_rate_limit: -5\nocsp_rate_limit: -5\n"))
+		Expect(err).NotTo(HaveOccurred())
+	})
+
+	// loadServerConfig leaves these to the serve command, which checks them
+	// once the flags are in. One missing here would refuse a value a flag had
+	// replaced; one too many would leave it unchecked by healthcheck, and by
+	// the offline subcommands if loadOfflineConfig skipped it too.
+	It("waits for the flags in exactly the settings that have an integer one", func() {
+		var flagged []string
+		newRootCmd().Flags().VisitAll(func(f *pflag.Flag) {
+			if f.Value.Type() == "int" {
+				flagged = append(flagged, strings.ReplaceAll(f.Name, "-", "_"))
+			}
+		})
+		Expect(integerFlagSettings).To(ConsistOf(flagged))
 	})
 })

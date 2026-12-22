@@ -66,6 +66,11 @@ func loadMigrateConfig(path string) (migrateFileConfig, error) {
 	if err := config.DecodeStrict(data, &full, "vx-cadno-ctl migrate"); err != nil {
 		return c, fmt.Errorf("parsing %s: %w", path, err)
 	}
+	// The storage settings only: they are what migrate uses, and the source
+	// file may be the last thing an older release ran on.
+	if err := config.CheckNotNegative(full.StorageConfig); err != nil {
+		return c, fmt.Errorf("%s: %w", path, err)
+	}
 	c.CADir = full.CADir
 	c.EncryptCAKey = full.EncryptCAKey
 	c.CAKeyPassphraseFile = full.CAKeyPassphraseFile

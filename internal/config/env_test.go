@@ -80,12 +80,10 @@ var _ = Describe("EnvInt", func() {
 		},
 		Entry("nil keeps -1", "-1", nil, -1),
 		Entry("nil keeps 0", "0", nil, 0),
-		Entry("Positive drops -1", "-1", config.Positive, 5),
-		Entry("Positive drops 0", "0", config.Positive, 5),
-		Entry("Positive keeps 1", "1", config.Positive, 1),
-		Entry("NonNegative drops -1", "-1", config.NonNegative, 5),
-		Entry("NonNegative keeps 0", "0", config.NonNegative, 0),
-		Entry("NonNegative keeps 1", "1", config.NonNegative, 1),
+		// Kept so that CheckNotNegative can refuse it, as from the file.
+		Entry("NonZero keeps -1", "-1", config.NonZero, -1),
+		Entry("NonZero drops 0", "0", config.NonZero, 5),
+		Entry("NonZero keeps 1", "1", config.NonZero, 1),
 	)
 
 	It("leaves the value alone when the variable is empty", func() {
@@ -122,9 +120,9 @@ var _ = Describe("EnvInt", func() {
 			Expect(dst).To(Equal(5))
 		},
 		Entry("a duration", "0s", nil, "set it to a whole number", "service link"),
-		Entry("a decimal", "1.5", config.Positive, "set it to a whole number", "service link"),
+		Entry("a decimal", "1.5", config.NonZero, "set it to a whole number", "service link"),
 		Entry("a mistyped port", "80x0", nil, "set it to a whole number", "service link"),
-		Entry("a TCP service link", "tcp://10.0.0.1:8140", config.NonNegative,
+		Entry("a TCP service link", "tcp://10.0.0.1:8140", config.NonZero,
 			"enableServiceLinks: false", "set it to a whole number"),
 		Entry("a UDP service link", "udp://10.0.0.1:53", nil,
 			"enableServiceLinks: false", "set it to a whole number"),

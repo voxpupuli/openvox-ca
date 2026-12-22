@@ -126,6 +126,16 @@ with nothing in the log to say so. The keys inside `labels` and `annotations`
 are data rather than settings, and take any name. A second YAML document after
 a `---` is refused for the same reason, since only the first would be read.
 
+**A negative number refuses startup too**, from the file, the environment or a
+flag, in every setting that takes a whole number. `0` is how most of them spell
+"use the default", and a negative used to be read the same way, so
+`crl_validity_days: -5` published a 30-day CRL without a word. The exception is
+`-1` in `ca_path_length`, `csr_rate_limit`, `ocsp_rate_limit`,
+`ca_signing_concurrency` and `superseded_cert_revoke_after_sec`, which is how
+those spell "use the default", because `0` means something else in each. Anything
+lower is refused. The offline subcommands refuse one too, except in `port`,
+`csr_rate_limit` and `ocsp_rate_limit`, which they do not use.
+
 **Example `/etc/vx-cadno/config.yaml`:**
 
 ```yaml
@@ -3418,12 +3428,13 @@ both accepted, as is a bare `25165824`. SI spellings are not — `64MB`, `64M`,
 guessing which was meant is worse than refusing. Neither may be below 8MiB: a
 share under the Go runtime's own footprint is arithmetically valid and
 operationally a process that collects continuously. A `memory_budget_percent`
-that is non-zero and outside 1-100 is likewise rejected. In each of these cases
+over 100 is likewise rejected. In each of these cases
 the built-in default is used and **the launcher logs a warning naming the key and
-the value it ignored**, so a mistyped reservation does not pass unnoticed. An
-`VX_CADNO_MEMORY_BUDGET_PERCENT` that is not an integer at all never reaches
-the launcher: like every integer environment variable, it refuses startup with
-an error naming the variable (see [environment variables](#environment-variables)).
+the value it ignored**, so a mistyped reservation does not pass unnoticed. A
+negative `memory_budget_percent`, or a `VX_CADNO_MEMORY_BUDGET_PERCENT` that is
+not an integer at all, never reaches the launcher: like every other integer
+setting, it refuses startup (see [config file](#config-file) and [environment
+variables](#environment-variables)).
 
 Nothing is divided at all in three cases. One is logged as a **warning**,
 because the operator stated a ceiling and did not get the division: a budget too
@@ -3541,7 +3552,7 @@ same `<subject>.<action>` form.
 
 On `SIGTERM` or `SIGINT`, the frontend HTTP server calls `http.Server.Shutdown()` with a drain context (wired via `signal.NotifyContext`) so in-flight requests (signing, CRL, OCSP) drain cleanly before the process exits. The request context is cancelled on signal, and the command returns normally rather than calling `os.Exit` on its error paths, so deferred storage and signer cleanup always runs. Before it does, the command stops its background jobs (CRL refresh and sync, the managed-certificate reconcile, the superseded-certificate sweep, the Kubernetes export and the rest) and waits for each to finish, so none of them is still writing to the store when it closes. Connections get the drain budget below: a request still running when it runs out is not waited for.
 
-The drain budget defaults to **25 seconds** and is configurable via `shutdown_timeout_sec` (config file) or `VX_CADNO_SHUTDOWN_TIMEOUT_SEC` (environment); a non-positive value falls back to the default.
+The drain budget defaults to **25 seconds** and is configurable via `shutdown_timeout_sec` (config file) or `VX_CADNO_SHUTDOWN_TIMEOUT_SEC` (environment); `0` selects the default.
 
 In the default isolated-process deployment, the supervisor gives its child processes the drain budget **plus a 3-second headroom** (28 seconds by default) before force-killing anything that has not exited, so the drain is never truncated.
 

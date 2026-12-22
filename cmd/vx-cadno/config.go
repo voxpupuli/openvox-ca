@@ -152,8 +152,45 @@ func loadServerConfig(configFile string) (*serverConfig, error) {
 			"(30 days, got %d): a tamper check that runs less often than that is not "+
 			"checking", maxInventoryVerifyIntervalSec, cfg.InventoryVerifyIntervalSec)
 	}
+	// After the checks above, which say more about the settings they cover.
+	if err := config.CheckNotNegative(cfg, integerFlagSettings...); err != nil {
+		return nil, err
+	}
 
 	return cfg, nil
+}
+
+// loadOfflineConfig is loadServerConfig for the subcommands that work on the
+// store themselves. They have no flag for verbosity or ca_signing_concurrency
+// and use both, so nothing later can replace a negative one, and it is refused
+// here. The settings still skipped are the listener's: these commands never
+// read them, and a flag may be replacing them on the server's command line.
+//
+// healthcheck keeps to loadServerConfig. It runs beside a server that may have
+// such a flag, and must not call that server unhealthy over the file.
+func loadOfflineConfig(configFile string) (*serverConfig, error) {
+	cfg, err := loadServerConfig(configFile)
+	if err != nil {
+		return nil, err
+	}
+	if err := config.CheckNotNegative(cfg, "port", "csr_rate_limit", "ocsp_rate_limit"); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+// integerFlagSettings names, by YAML key, the settings an integer flag of the
+// serve command can also set. loadServerConfig leaves a negative value in one
+// of them for the serve command to refuse once its flags are applied, since a
+// flag may have replaced it. loadOfflineConfig checks the ones the offline
+// subcommands use.
+var integerFlagSettings = []string{
+	"port",
+	"verbosity",
+	"csr_rate_limit",
+	"ocsp_rate_limit",
+	"rate_limit_ipv6_prefix_length",
+	"ca_signing_concurrency",
 }
 
 // shutdownDrain resolves the frontend's graceful HTTP-drain budget, falling
@@ -383,9 +420,9 @@ const (
 
 // expiredCertRetention resolves the grace period the cleanup job applies after a
 // certificate's NotAfter before removing it, falling back to
-// defaultExpiredCertRetention when unset. A zero value selects the default; set
-// a negative ExpiredCertRetentionSec is not representable, so operators wanting
-// "remove as soon as expired" should set a small positive value.
+// defaultExpiredCertRetention when unset. A zero value selects the default and
+// a negative one is refused at startup, so operators wanting "remove as soon as
+// expired" should set a small positive value.
 func (c *serverConfig) expiredCertRetention() time.Duration {
 	if c.ExpiredCertRetentionSec > 0 {
 		return time.Duration(c.ExpiredCertRetentionSec) * time.Second
@@ -408,9 +445,7 @@ func (c *serverConfig) expiredCertCleanupInterval() time.Duration {
 // Zero is an operator's explicit "revoke immediately", not an absent value, so
 // it is honoured rather than replaced by the default — which is the whole point
 // of the -1 unset sentinel and the reason this cannot use the `> 0` shape its
-// interval neighbours use. Any other negative value is treated as unset too:
-// nothing else is representable in the YAML int, and reading a typo as the
-// default is the same answer an absent key gets.
+// interval neighbours use. Any other negative value is refused at startup.
 func (c *serverConfig) supersededCertRevokeAfter() time.Duration {
 	if c.SupersededCertRevokeAfterSec >= 0 {
 		return time.Duration(c.SupersededCertRevokeAfterSec) * time.Second
@@ -624,7 +659,7 @@ func applyServerEnv(cfg *serverConfig) error {
 	if v := os.Getenv("VX_CADNO_CLIENT_REVOCATION_POLICY"); v != "" {
 		cfg.ClientRevocationPolicy = v
 	}
-	errs = append(errs, config.EnvInt("VX_CADNO_CLIENT_CRL_REFRESH_INTERVAL_SEC", &cfg.ClientCRLRefreshIntervalSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_CLIENT_CRL_REFRESH_INTERVAL_SEC", &cfg.ClientCRLRefreshIntervalSec, config.NonZero))
 	errs = append(errs, config.EnvBool("VX_CADNO_ALLOW_PUBLIC_STATUS", &cfg.AllowPublicStatus))
 	if v := os.Getenv("VX_CADNO_OCSP_URL"); v != "" {
 		cfg.OCSPUrl = v
@@ -635,7 +670,7 @@ func applyServerEnv(cfg *serverConfig) error {
 	if v := os.Getenv("VX_CADNO_METRICS_LISTEN"); v != "" {
 		cfg.MetricsListen = v
 	}
-	errs = append(errs, config.EnvInt("VX_CADNO_SHUTDOWN_TIMEOUT_SEC", &cfg.ShutdownTimeoutSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_SHUTDOWN_TIMEOUT_SEC", &cfg.ShutdownTimeoutSec, config.NonZero))
 	if v := os.Getenv("VX_CADNO_MEMORY_RESERVE_LAUNCHER"); v != "" {
 		cfg.MemoryReserveLauncher = v
 	}
@@ -667,21 +702,21 @@ func applyServerEnv(cfg *serverConfig) error {
 		cfg.CASubjectProvince = v
 	}
 	errs = append(errs, config.EnvInt("VX_CADNO_CA_PATH_LENGTH", &cfg.CAPathLength, nil))
-	errs = append(errs, config.EnvInt("VX_CADNO_CA_VALIDITY_DAYS", &cfg.CAValidityDays, config.Positive))
-	errs = append(errs, config.EnvInt("VX_CADNO_LEAF_VALIDITY_DAYS", &cfg.LeafValidityDays, config.Positive))
-	errs = append(errs, config.EnvInt("VX_CADNO_CRL_VALIDITY_DAYS", &cfg.CRLValidityDays, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_CA_VALIDITY_DAYS", &cfg.CAValidityDays, config.NonZero))
+	errs = append(errs, config.EnvInt("VX_CADNO_LEAF_VALIDITY_DAYS", &cfg.LeafValidityDays, config.NonZero))
+	errs = append(errs, config.EnvInt("VX_CADNO_CRL_VALIDITY_DAYS", &cfg.CRLValidityDays, config.NonZero))
 	errs = append(errs, config.EnvBool("VX_CADNO_DISABLE_CRL_REFRESH", &cfg.DisableCRLRefresh))
-	errs = append(errs, config.EnvInt("VX_CADNO_CRL_REFRESH_INTERVAL_SEC", &cfg.CRLRefreshIntervalSec, config.Positive))
-	errs = append(errs, config.EnvInt("VX_CADNO_CRL_REFRESH_BEFORE_SEC", &cfg.CRLRefreshBeforeSec, config.Positive))
-	errs = append(errs, config.EnvInt("VX_CADNO_CRL_SYNC_INTERVAL_SEC", &cfg.CRLSyncIntervalSec, config.Positive))
-	errs = append(errs, config.EnvInt("VX_CADNO_OCSP_INDEX_SYNC_INTERVAL_SEC", &cfg.OCSPIndexSyncIntervalSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_CRL_REFRESH_INTERVAL_SEC", &cfg.CRLRefreshIntervalSec, config.NonZero))
+	errs = append(errs, config.EnvInt("VX_CADNO_CRL_REFRESH_BEFORE_SEC", &cfg.CRLRefreshBeforeSec, config.NonZero))
+	errs = append(errs, config.EnvInt("VX_CADNO_CRL_SYNC_INTERVAL_SEC", &cfg.CRLSyncIntervalSec, config.NonZero))
+	errs = append(errs, config.EnvInt("VX_CADNO_OCSP_INDEX_SYNC_INTERVAL_SEC", &cfg.OCSPIndexSyncIntervalSec, config.NonZero))
 	errs = append(errs, config.EnvBool("VX_CADNO_ENABLE_OCSP", &cfg.EnableOCSP))
-	errs = append(errs, config.EnvInt("VX_CADNO_INVENTORY_VERIFY_INTERVAL_SEC", &cfg.InventoryVerifyIntervalSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_INVENTORY_VERIFY_INTERVAL_SEC", &cfg.InventoryVerifyIntervalSec, config.NonZero))
 	errs = append(errs, config.EnvInt("VX_CADNO_OCSP_RATE_LIMIT", &cfg.OCSPRateLimit, nil))
 	errs = append(errs, config.EnvInt("VX_CADNO_RATE_LIMIT_IPV6_PREFIX_LENGTH", &cfg.RateLimitIPv6PrefixLength, nil))
 	errs = append(errs, config.EnvBool("VX_CADNO_ENABLE_EXPIRED_CERT_CLEANUP", &cfg.EnableExpiredCertCleanup))
-	errs = append(errs, config.EnvInt("VX_CADNO_EXPIRED_CERT_RETENTION_SEC", &cfg.ExpiredCertRetentionSec, config.Positive))
-	errs = append(errs, config.EnvInt("VX_CADNO_EXPIRED_CERT_CLEANUP_INTERVAL_SEC", &cfg.ExpiredCertCleanupIntervalSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_EXPIRED_CERT_RETENTION_SEC", &cfg.ExpiredCertRetentionSec, config.NonZero))
+	errs = append(errs, config.EnvInt("VX_CADNO_EXPIRED_CERT_CLEANUP_INTERVAL_SEC", &cfg.ExpiredCertCleanupIntervalSec, config.NonZero))
 	errs = append(errs, config.EnvInt("VX_CADNO_CSR_RATE_LIMIT", &cfg.CSRRateLimit, nil))
 	errs = append(errs, config.EnvInt("VX_CADNO_SIGNING_CONCURRENCY", &cfg.CASigningConcurrency, nil))
 	errs = append(errs, config.EnvBool("VX_CADNO_ENCRYPT_CA_KEY", &cfg.EncryptCAKey))
@@ -713,7 +748,7 @@ func applyServerEnv(cfg *serverConfig) error {
 	// bound of n >= 0 would silently drop exactly the documented way to say
 	// "go back to the default" when a config file has set a window.
 	errs = append(errs, config.EnvInt("VX_CADNO_SUPERSEDED_CERT_REVOKE_AFTER_SEC", &cfg.SupersededCertRevokeAfterSec, nil))
-	errs = append(errs, config.EnvInt("VX_CADNO_SUPERSEDED_CERT_SWEEP_INTERVAL_SEC", &cfg.SupersededCertSweepIntervalSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_SUPERSEDED_CERT_SWEEP_INTERVAL_SEC", &cfg.SupersededCertSweepIntervalSec, config.NonZero))
 	// Not gated on n > 0: a negative value has to reach validation to be
 	// refused, and discarding it here would leave the operator with the
 	// default and no error. A non-numeric one is refused by EnvInt itself.
@@ -741,8 +776,8 @@ func applyServerEnv(cfg *serverConfig) error {
 	if v := os.Getenv("VX_CADNO_ETCD_PASSWORD"); v != "" {
 		cfg.EtcdPassword = v
 	}
-	errs = append(errs, config.EnvInt("VX_CADNO_ETCD_DIAL_TIMEOUT_SEC", &cfg.EtcdDialTimeoutSec, config.Positive))
-	errs = append(errs, config.EnvInt("VX_CADNO_ETCD_REQUEST_TIMEOUT_SEC", &cfg.EtcdRequestTimeoutSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_ETCD_DIAL_TIMEOUT_SEC", &cfg.EtcdDialTimeoutSec, config.NonZero))
+	errs = append(errs, config.EnvInt("VX_CADNO_ETCD_REQUEST_TIMEOUT_SEC", &cfg.EtcdRequestTimeoutSec, config.NonZero))
 	if v := os.Getenv("VX_CADNO_ETCD_TLS_CA_FILE"); v != "" {
 		cfg.EtcdTLSCAFile = v
 	}
@@ -767,7 +802,7 @@ func applyServerEnv(cfg *serverConfig) error {
 	if v := os.Getenv("VX_CADNO_REDIS_SENTINEL_PASSWORD"); v != "" {
 		cfg.RedisSentinelPassword = v
 	}
-	errs = append(errs, config.EnvInt("VX_CADNO_REDIS_DB", &cfg.RedisDB, config.NonNegative))
+	errs = append(errs, config.EnvInt("VX_CADNO_REDIS_DB", &cfg.RedisDB, nil))
 	if v := os.Getenv("VX_CADNO_REDIS_USERNAME"); v != "" {
 		cfg.RedisUsername = v
 	}
@@ -777,9 +812,9 @@ func applyServerEnv(cfg *serverConfig) error {
 	if v := os.Getenv("VX_CADNO_REDIS_KEY_PREFIX"); v != "" {
 		cfg.RedisKeyPrefix = v
 	}
-	errs = append(errs, config.EnvInt("VX_CADNO_REDIS_DIAL_TIMEOUT_SEC", &cfg.RedisDialTimeoutSec, config.Positive))
-	errs = append(errs, config.EnvInt("VX_CADNO_REDIS_REQUEST_TIMEOUT_SEC", &cfg.RedisRequestTimeoutSec, config.Positive))
-	errs = append(errs, config.EnvInt("VX_CADNO_REDIS_LOCK_TTL_SEC", &cfg.RedisLockTTLSec, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_REDIS_DIAL_TIMEOUT_SEC", &cfg.RedisDialTimeoutSec, config.NonZero))
+	errs = append(errs, config.EnvInt("VX_CADNO_REDIS_REQUEST_TIMEOUT_SEC", &cfg.RedisRequestTimeoutSec, config.NonZero))
+	errs = append(errs, config.EnvInt("VX_CADNO_REDIS_LOCK_TTL_SEC", &cfg.RedisLockTTLSec, config.NonZero))
 	if v := os.Getenv("VX_CADNO_REDIS_TLS_CA_FILE"); v != "" {
 		cfg.RedisTLSCAFile = v
 	}
@@ -795,10 +830,10 @@ func applyServerEnv(cfg *serverConfig) error {
 	if v := os.Getenv("VX_CADNO_SQL_DSN_FILE"); v != "" {
 		cfg.SQLDSNFile = v
 	}
-	errs = append(errs, config.EnvInt("VX_CADNO_SQL_REQUEST_TIMEOUT_SEC", &cfg.SQLRequestTimeoutSec, config.Positive))
-	errs = append(errs, config.EnvInt("VX_CADNO_SQL_MIGRATION_TIMEOUT_SEC", &cfg.SQLMigrationTimeoutSec, config.Positive))
-	errs = append(errs, config.EnvInt("VX_CADNO_SQL_MAX_OPEN_CONNS", &cfg.SQLMaxOpenConns, config.Positive))
-	errs = append(errs, config.EnvInt("VX_CADNO_SQL_MAX_IDLE_CONNS", &cfg.SQLMaxIdleConns, config.Positive))
+	errs = append(errs, config.EnvInt("VX_CADNO_SQL_REQUEST_TIMEOUT_SEC", &cfg.SQLRequestTimeoutSec, config.NonZero))
+	errs = append(errs, config.EnvInt("VX_CADNO_SQL_MIGRATION_TIMEOUT_SEC", &cfg.SQLMigrationTimeoutSec, config.NonZero))
+	errs = append(errs, config.EnvInt("VX_CADNO_SQL_MAX_OPEN_CONNS", &cfg.SQLMaxOpenConns, config.NonZero))
+	errs = append(errs, config.EnvInt("VX_CADNO_SQL_MAX_IDLE_CONNS", &cfg.SQLMaxIdleConns, config.NonZero))
 	if v := os.Getenv("VX_CADNO_SQL_TLS_CA_FILE"); v != "" {
 		cfg.SQLTLSCAFile = v
 	}

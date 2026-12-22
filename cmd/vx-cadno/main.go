@@ -1206,6 +1206,11 @@ func newRootCmd() *cobra.Command {
 			if err := cfg.checkListenAddresses(); err != nil {
 				return err
 			}
+			// loadServerConfig has refused a negative value everywhere but in
+			// the settings a flag may have replaced since.
+			if err := config.CheckNotNegative(cfg); err != nil {
+				return err
+			}
 			// Only the frontend uses it, but it is checked here, before role
 			// dispatch and the --daemon fork, so that a typo refuses where the
 			// operator sees it and before the signer initialises the CA.

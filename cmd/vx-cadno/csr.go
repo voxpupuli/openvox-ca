@@ -79,7 +79,7 @@ identically whether the key is a local PEM file or lives in OpenBao Transit.`,
 			if err != nil {
 				return err
 			}
-			cfg, err := loadServerConfig(resolvedCfgFile)
+			cfg, err := loadOfflineConfig(resolvedCfgFile)
 			if err != nil {
 				return err
 			}
