@@ -21,9 +21,9 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -33,6 +33,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/voxpupuli/vx-cadno/internal/ca"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // The gate below matches identifiers by name, which a rename would silently
@@ -140,10 +141,11 @@ const mintingExemption = "../../cmd/vx-cadno"
 // source imports internal/ca, at any depth, relative to this directory.
 //
 // The whole module, not internal/ and cmd/: two earlier versions narrowed it and
-// the comment in the body says what that cost. Dot directories are skipped as a
-// class, which matters here because .claude holds this repository's sibling
-// worktrees and walking into those would sweep other branches' source as though
-// it were this one's.
+// the comment in the body says what that cost. What counts as the module is
+// testutil.GoSourceFiles' to say: files git ignores and other checkouts nested
+// in this one are left out, which matters here because .claude holds this
+// repository's sibling worktrees, and sweeping those would report other
+// branches' source as though it were this one's.
 //
 // Measured rather than listed, which is the whole point: an enumeration is what
 // misses a new importer, and a new importer of internal/ca is precisely the
@@ -153,26 +155,24 @@ func caImporters() []string {
 	return caImportersIn("../..") // the module root
 }
 
-// caImportersIn is caImporters against a caller-supplied root, so the skip
-// branches below can be driven against a tree built for the purpose.
+// caImportersIn is caImporters against a caller-supplied root, so that what it
+// skips can be driven against a tree built for the purpose.
 //
-// A seam rather than a fixture inside the real tree: the directories these
-// branches exist to skip are `.claude` (sibling worktrees), `testdata`,
-// `vendor` and `node_modules`, and planting a Go file that imports internal/ca
-// inside any of them to prove the skip works would mean committing a decoy that
-// every other tool in the repository also has to ignore.
+// A seam rather than a fixture inside the real tree: the directories it must
+// not enter are `.claude` (sibling worktrees), `testdata`, `vendor` and
+// `node_modules`, and planting a Go file that imports internal/ca inside any of
+// them to prove the skip works would mean committing a decoy that every other
+// tool in the repository also has to ignore.
 //
 // Worth stating why a test is needed at all, since a run in a worktree suggests
 // otherwise: `.claude/worktrees` is EMPTY in a worktree checkout and holds every
-// sibling branch's full source in the main checkout. So the dot-directory skip
-// changes nothing here and is load-bearing there, which is the worst shape for a
+// sibling branch's full source in the main checkout. So skipping it changes
+// nothing here and is load-bearing there, which is the worst shape for a
 // guard -- it would have gone on passing in the place it is usually run and
 // started reporting other branches' packages in the place it is not.
 func caImportersIn(root string) []string {
 	GinkgoHelper()
-	seen := map[string]bool{}
-	var found []string
-	// The module root, walked to any depth. Two earlier versions narrowed this
+	// The module root, to any depth. Two earlier versions narrowed this
 	// and both were tuned to the tree as it stood: the first stopped one
 	// directory below internal/ and cmd/, the second walked those two subtrees
 	// in full but no others. A package importing internal/ca from anywhere
@@ -180,64 +180,41 @@ func caImportersIn(root string) []string {
 	// swept by neither, so it needed no recorded decision and the gate stayed
 	// green while the surface grew. A sweep whose own reach is an enumeration
 	// fails exactly the way the list it audits would.
-	{
-		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if !d.IsDir() {
-				return nil
-			}
-			// Dot directories are skipped as a class rather than by name:
-			// .git, .github, and -- the one that matters here -- .claude,
-			// which holds this repository's sibling worktrees. Walking into
-			// those would sweep other branches' source as though it were this
-			// one's, and report importers that do not exist on this branch.
-			if name := d.Name(); name != "." && name != ".." && strings.HasPrefix(name, ".") {
-				return filepath.SkipDir
-			}
-			switch d.Name() {
-			case "testdata", "vendor", "node_modules":
-				return filepath.SkipDir
-			}
-			if importsCA(path) && !seen[path] {
-				seen[path] = true
-				found = append(found, path)
-			}
-			return nil
-		})
-		// A root that cannot be walked is a sweep that did not run, not a tree
-		// with no importers in it.
-		Expect(err).NotTo(HaveOccurred(), root)
+	files, err := testutil.GoSourceFiles(root)
+	// A root that cannot be walked is a sweep that did not run, not a tree
+	// with no importers in it.
+	Expect(err).NotTo(HaveOccurred(), root)
+
+	seen := map[string]bool{}
+	var found []string
+	for _, file := range files {
+		dir := filepath.Dir(file)
+		if !seen[dir] && importsCA(file) {
+			seen[dir] = true
+			found = append(found, dir)
+		}
 	}
 	return found
 }
 
-// importsCA reports whether any non-test file in dir imports internal/ca.
+// importsCA reports whether the Go file at path imports internal/ca.
 //
-// Every failure here is fatal rather than absorbed. A directory that cannot be
-// read, or a file that will not parse, would otherwise read as "does not import
-// internal/ca" -- which silently removes a package from the set this gate
-// requires a decision for, and is the one outcome a guard must never produce
-// quietly.
-func importsCA(dir string) bool {
+// It is given the files the sweep listed, rather than a directory to read for
+// itself, which would bring back the ones the listing left out.
+//
+// Every failure here is fatal rather than absorbed. A file that cannot be read,
+// or will not parse, would otherwise read as "does not import internal/ca" --
+// which silently removes a package from the set this gate requires a decision
+// for, and is the one outcome a guard must never produce quietly.
+func importsCA(path string) bool {
 	GinkgoHelper()
-	entries, err := os.ReadDir(dir)
-	Expect(err).NotTo(HaveOccurred(), dir)
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		path := filepath.Join(dir, name)
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+	file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+	Expect(err).NotTo(HaveOccurred(), path)
+	for _, imp := range file.Imports {
+		p, err := strconv.Unquote(imp.Path.Value)
 		Expect(err).NotTo(HaveOccurred(), path)
-		for _, imp := range file.Imports {
-			p, err := strconv.Unquote(imp.Path.Value)
-			Expect(err).NotTo(HaveOccurred(), path)
-			if p == caImportPath {
-				return true
-			}
+		if p == caImportPath {
+			return true
 		}
 	}
 	return false
@@ -726,12 +703,11 @@ func check(c *x509.Certificate) bool { return hasPpCliAuth(c) && ca.OIDPpCliAuth
 	// descended would report it -- which is exactly what the branches prevent
 	// and what nothing previously checked.
 	//
-	// `.hidden` stands for `.claude`: in the main checkout that directory holds
-	// every sibling worktree's full source, so without the dot-directory skip
-	// this gate would report other branches' packages as importers of this one
-	// and demand a recorded decision for each. In a worktree checkout it is
-	// empty, so the branch changes nothing there -- passing in the place the
-	// suite usually runs and failing in the place it does not.
+	// These trees are not git checkouts, so what they drive is the fallback for
+	// when git cannot answer, where every hidden directory is skipped. In a
+	// checkout a hidden directory is swept if git tracks what is in it, and
+	// `.claude` is skipped by name: testutil's own specs cover that, and the
+	// spec after this table covers a checkout here.
 	DescribeTable("does not sweep directories it skips as a class",
 		func(dir string) {
 			root := GinkgoT().TempDir()
@@ -747,35 +723,59 @@ func check(c *x509.Certificate) bool { return hasPpCliAuth(c) && ca.OIDPpCliAuth
 			Expect(found).To(ConsistOf(filepath.Join(root, "real")),
 				"the sweep must find the ordinary package and nothing inside %q", dir)
 		},
-		Entry("a dot directory, as .claude is", ".hidden"),
+		Entry("a hidden directory", ".hidden"),
 		Entry("testdata", "testdata"),
 		Entry("vendor", "vendor"),
 		Entry("node_modules", "node_modules"),
 	)
 
+	// The listing leaves out what git ignores, and the sweep has to judge the
+	// files listed: reading each directory again would bring back an ignored
+	// file that sits beside the project's own.
+	It("does not report a package for a file git ignores", func() {
+		// A user-level ignore file must not decide what the fixture ignores.
+		home := GinkgoT().TempDir()
+		GinkgoT().Setenv("HOME", home)
+		GinkgoT().Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+
+		root := GinkgoT().TempDir()
+		cmd := exec.Command("git", "init", "-q")
+		cmd.Dir = root
+		cmd.Env = testutil.EnvWithoutGit()
+		out, err := cmd.CombinedOutput()
+		Expect(err).NotTo(HaveOccurred(), string(out))
+		Expect(os.WriteFile(filepath.Join(root, ".gitignore"), []byte("mixed/p.go\n"), 0o600)).To(Succeed())
+
+		writeImporter(filepath.Join(root, "real"))
+		writeImporter(filepath.Join(root, "mixed"))
+		Expect(os.WriteFile(filepath.Join(root, "mixed", "own.go"), []byte("package p\n"), 0o600)).To(Succeed())
+
+		Expect(caImportersIn(root)).To(ConsistOf(filepath.Join(root, "real")))
+	})
+
 	// importsCA's documented contract is that every failure is fatal rather
-	// than absorbed, because a directory it cannot read or a file it cannot
-	// parse would otherwise read as "does not import internal/ca" -- silently
-	// removing a package from the set this gate requires a decision for. That
-	// is the one outcome the doc comment says a guard must never produce
-	// quietly, and nothing exercised it.
+	// than absorbed, because a file it cannot read or parse would otherwise
+	// read as "does not import internal/ca" -- silently removing a package from
+	// the set this gate requires a decision for. That is the one outcome the
+	// doc comment says a guard must never produce quietly, and nothing
+	// exercised it.
 	//
 	// InterceptGomegaFailures rather than a direct call: importsCA reports
 	// through Expect, so its failure would fail THIS spec. Intercepting turns
 	// "the helper fails loudly" into an assertable value.
 	Describe("importsCA's fail-loud contract", func() {
 		It("fails rather than reporting a file it cannot parse as a non-importer", func() {
-			dir := GinkgoT().TempDir()
+			broken := filepath.Join(GinkgoT().TempDir(), "broken.go")
 			// Broken INSIDE the import block, deliberately. importsCA parses
 			// with parser.ImportsOnly, which stops after the imports -- so a
 			// file with a valid package clause and rubbish after it parses
 			// cleanly, and a fixture relying on trailing garbage proves
 			// nothing. That was this spec's first fixture, and it failed here
 			// rather than passing vacuously.
-			Expect(os.WriteFile(filepath.Join(dir, "broken.go"),
+			Expect(os.WriteFile(broken,
 				[]byte("package p\n\nimport (\n\t\"unterminated\n"), 0o600)).To(Succeed())
 
-			failures := InterceptGomegaFailures(func() { importsCA(dir) })
+			failures := InterceptGomegaFailures(func() { importsCA(broken) })
 
 			Expect(failures).NotTo(BeEmpty(),
 				"an unparseable .go file must fail the sweep, not be read as "+
@@ -784,18 +784,17 @@ func check(c *x509.Certificate) bool { return hasPpCliAuth(c) && ca.OIDPpCliAuth
 				"the failure must name the file, or an operator cannot find it")
 		})
 
-		It("fails rather than reporting a directory it cannot read as a non-importer", func() {
-			absent := filepath.Join(GinkgoT().TempDir(), "does-not-exist")
+		It("fails rather than reporting a file it cannot read as a non-importer", func() {
+			absent := filepath.Join(GinkgoT().TempDir(), "does-not-exist.go")
 
-			failures := InterceptGomegaFailures(func() { importsCA(absent) })
+			// The singular form, which stops at the failure as a real run does:
+			// the parser returns no file at all here to carry on with.
+			failure := InterceptGomegaFailure(func() { importsCA(absent) })
 
-			Expect(failures).NotTo(BeEmpty(),
-				"an unreadable directory must fail the sweep rather than reading as empty")
-			Expect(strings.Join(failures, "\n")).To(ContainSubstring("does-not-exist"),
-				"the failure must name the directory, as the unparseable-file case "+
-					"names the file: importsCA annotates both with the path it was "+
-					"given, and dropping the annotation on this arm alone would "+
-					"otherwise go unnoticed")
+			Expect(failure).To(HaveOccurred(),
+				"an unreadable file must fail the sweep, not be read as a non-importer")
+			Expect(failure.Error()).To(ContainSubstring("does-not-exist"),
+				"the failure must name the file, or an operator cannot find it")
 		})
 
 		// The walk itself, one level up. caImportersIn has the same contract
