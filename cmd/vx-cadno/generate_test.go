@@ -1003,12 +1003,18 @@ var _ = Describe("reportBackendCapabilities", func() {
 
 		// The green light is qualified, and the qualification is the part that
 		// costs an operator something if it goes missing: writes coordinate,
-		// but the running server's serialIndex is built at Init, so it answers
-		// OCSP "unknown" for this serial until it restarts. A verifier set to
+		// but the running server answers OCSP "unknown" for this serial until
+		// its index sync next re-reads the inventory. A verifier set to
 		// hard-fail on unknown then rejects a correctly issued certificate,
-		// with nothing in this output pointing at the restart that fixes it.
-		Expect(out).To(ContainSubstring("OCSP 'unknown'"))
-		Expect(out).To(ContainSubstring("until it restarts"))
+		// with nothing else in this output saying that waiting fixes it.
+		Expect(out).To(ContainSubstring("OCSP answers 'unknown'"))
+		Expect(out).To(ContainSubstring("within ocsp_index_sync_interval_sec (5 minutes by default)"))
+		// The job that ends the wait runs on every backend that reaches this
+		// branch, so sending the operator to restart the server is an outage
+		// for nothing (#831).
+		Expect(out).NotTo(ContainSubstring("restart"))
+		// The message states the default as text, so hold it to the constant.
+		Expect(defaultOCSPIndexSyncInterval).To(Equal(5 * time.Minute))
 	})
 
 	It("reports an unreachable lock service as unknown, not as absent", func() {

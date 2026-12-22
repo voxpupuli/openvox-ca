@@ -853,8 +853,11 @@ then reaped is the same as having no key at all.
 
 One more asymmetry to expect: a running server that serves OCSP
 ([`enable_ocsp`](configuration.md#serving-ocsp)) answers `unknown` for a
-certificate minted this way until it restarts, because its serial index is built
-at startup. The CRL and the inventory are correct immediately.
+certificate minted this way until it next reloads its serial index, which it
+does within `ocsp_index_sync_interval_sec` (5 minutes by default). It needs no
+restart: see [OCSP status across
+replicas](configuration.md#ocsp-status-across-replicas). The CRL and the
+inventory are correct immediately.
 
 ##### Reading the version back off a floating tag
 
