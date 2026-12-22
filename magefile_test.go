@@ -5767,6 +5767,20 @@ var _ = Describe("the provisioning oneshot's unit", func() {
 		Expect(service).To(HaveKeyWithValue("ReadWritePaths", []string{"/etc/puppetlabs/puppet/ssl/ca"}))
 	})
 
+	// On a host OpenVox Server set up, ssl/ca is a symbolic link, and once a
+	// drop-in grants the parent -- as a file_export target at ssl/crl.pem
+	// needs (#825) -- ReadWritePaths= no longer reaches through it: the
+	// service starts and then cannot sign or revoke. The bind mount is what
+	// still does, so it has to name the same directory. The "-" keeps it from
+	// adding a failure of its own where the directory is absent;
+	// ReadWritePaths= still requires it in the unit as shipped.
+	It("keeps the service's CA directory writable through a symbolic link", func() {
+		service, err := unitDirectives(filepath.Join("packaging", "systemd", distUnitFile))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(service["ReadWritePaths"]).To(HaveLen(1))
+		Expect(service).To(HaveKeyWithValue("BindPaths", []string{"-" + service["ReadWritePaths"][0]}))
+	})
+
 	// Both units run as the account the postinstall creates. A unit naming an
 	// account nothing creates fails to start with a message about an unknown
 	// user, and neither the package build nor the install says anything.

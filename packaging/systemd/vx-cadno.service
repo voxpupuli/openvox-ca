@@ -163,6 +163,17 @@ Group=puppet
 # with OpenVox Server" in docs/storage-backends.md.
 ReadWritePaths=/etc/puppetlabs/puppet/ssl/ca
 
+# The same directory again, for a host where it is a symbolic link: `puppetserver
+# ca setup` keeps the CA in /etc/puppetlabs/puppetserver/ca and links this path
+# to it. ReadWritePaths= follows the link, but only until a drop-in grants the
+# parent too, as a file_export target at /etc/puppetlabs/puppet/ssl/crl.pem
+# needs. systemd then drops the entry above as redundant before it resolves the
+# link, and the real directory stays read-only: vx-cadno starts, and every
+# signing and revocation fails. A bind mount is not dropped (checked on systemd
+# 257), and grants nothing beyond the directory the link leads to. The "-" skips
+# it where the directory does not exist.
+BindPaths=-/etc/puppetlabs/puppet/ssl/ca
+
 # Hardening. vx-cadno signs with the CA private key, the key behind every
 # certificate in the estate, so it should reach as little of the system as
 # possible.
