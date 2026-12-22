@@ -415,8 +415,9 @@ type CA struct {
 	// every path that re-signs reaches, and which is what makes this cover all
 	// eight — plus, on the merge and the crl_chain.file paths, a CA bundle that
 	// cannot be read or a published chain that cannot be decoded, and on the
-	// revoke paths only, a bad serial or a failed inventory read while
-	// resolving the subject's serial. That last one is how a revocation which
+	// revoke paths only, a bad serial, an inventory entry Clean could not add or
+	// a failed inventory read while resolving the subject's serial. That last
+	// one is how a revocation which
 	// merely queued past LockTimeout lands here on the single-node backends,
 	// where the spent deadline is not spotted until the read; one refused at a
 	// lock acquisition fails earlier and is not counted — every backend's
@@ -463,10 +464,11 @@ type CA struct {
 
 	// cleanFailures counts the steps of a Clean that failed, one counter per
 	// step: the revocation, deleting the certificate and deleting the CSR.
-	// Clean carries on past each, so the subject reads as cleaned while
-	// something is left behind — an unrevoked credential, or a blob that keeps
-	// the subject from enrolling again. The revocation is counted here whatever
-	// stopped it, including the lock acquisition crlUpdateFailures leaves out.
+	// Each fails the Clean, leaving what a retry needs: the certificate when it
+	// was not revoked, or the blob that was not deleted, which keeps the subject
+	// from enrolling again. The revocation is counted here whatever
+	// stopped it, including what crlUpdateFailures leaves out: a stored file that
+	// is not a certificate, or one the CA certificate did not sign.
 	// Exposed as vx_cadno_clean_failures_total{step}.
 	cleanFailures struct{ revoke, deleteCert, deleteCSR atomic.Uint64 }
 
@@ -682,8 +684,8 @@ const (
 
 // CleanFailures returns how many times each step of a Clean has failed, keyed
 // by CleanStepRevoke, CleanStepDeleteCert and CleanStepDeleteCSR, every key
-// present. A failed step does not fail the Clean, so this is the only count of
-// a clean that left something behind; the metrics exporter surfaces it as
+// present. A failed step fails the Clean, which can then be repeated; the
+// metrics exporter surfaces the count as
 // vx_cadno_clean_failures_total.
 func (c *CA) CleanFailures() map[string]uint64 {
 	return map[string]uint64{

@@ -972,9 +972,8 @@ var _ = Describe("CA GenerateWithOptions replacement", func() {
 		// The fail-closed half of the replacement path, and the one the two
 		// neighbouring specs bracket without entering: one fails in the read
 		// phase and one in the issue phase, so nothing makes revokeSerialLocked
-		// itself fail. Clean logs and proceeds here, deliberately, because the
-		// certificate is going away either way -- on a replacement the same
-		// choice would leave the subject with two live certificates. Downgrade
+		// itself fail. Carrying on would leave the subject with two live
+		// certificates. Downgrade
 		// this return to a slog.Warn and only this spec notices.
 		failStore := storage.NewWithBackend(
 			&crlWriteFailBackend{

@@ -213,23 +213,9 @@ vx-cadno-ctl revoke --serial 472C95FAA0DAE424BD7E911E26066010 --force
 
 # Revoke + delete cert and CSR, which is what lets the node submit a new CSR:
 # while a subject holds either, PUT /certificate_request refuses it with a 400
-# (unless allow_duplicate_certs is set). The delete happens even if the revocation
-# fails, and clean still reports success, so watch
-# vx_cadno_clean_failures_total{step} (the shipped mixin's
-# VxCadnoCleanIncomplete), and read the server log's "Clean:" WARN lines for
-# the subject: a certificate that could not be revoked
-# stays a valid credential until it expires, and it is no longer in storage
-# to clean again. See docs/api.md for the state that causes it. To recover, fix
-# that state and revoke the certificate that was deleted but not revoked: the
-# inventory row outlives the delete, so `revoke --certname` still reaches it
-# while no replacement has been issued for that name, and `revoke --serial
-# <hex>` (above) is what is needed once one has. The WARN line names the serial
-# only when the revocation got as far as the CRL; otherwise take it from the
-# inventory (the 0x the filesystem inventory writes before it is accepted). See
-# docs/api.md for which is which. The deletes are best-effort too and still
-# report success: step="delete_cert" or step="delete_csr" means the subject
-# still holds it and still refuses the node's CSR, so run clean again once
-# storage is healthy.
+# (unless allow_duplicate_certs is set). Nothing is deleted unless the
+# certificate was revoked. If any step fails, the command fails with a 503; fix
+# the cause, which is in the vx-cadno log, and run it again to finish the job.
 vx-cadno-ctl clean --certname agent.example.com
 
 # Re-sign the CRL with a fresh validity window (preserves all revocations)

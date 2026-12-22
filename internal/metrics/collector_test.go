@@ -303,11 +303,10 @@ var _ = Describe("Collector", func() {
 		_, err = myCA.SaveRequest(ctx, "enrolled", csrPEM)
 		Expect(err).To(HaveOccurred())
 
-		// A clean whose revocation fails: the inventory and its MAC lost, the
-		// certificate kept, so the serial lookup finds nothing.
+		// A clean whose revocation fails: the inventory is lost, but not its
+		// MAC, so the serial lookup fails verification.
 		Expect(os.Remove(store.InventoryPath())).To(Succeed())
-		Expect(os.Remove(filepath.Join(filepath.Dir(store.InventoryPath()), ".inventory.hmac"))).To(Succeed())
-		Expect(myCA.Clean(ctx, "enrolled")).To(Succeed())
+		Expect(myCA.Clean(ctx, "enrolled")).NotTo(Succeed())
 
 		g = gather(metrics.NewCollector(myCA))
 		Expect(series(g, "vx_cadno_csr_duplicate_refusals_total", "state", "requested")).To(Equal(2.0))

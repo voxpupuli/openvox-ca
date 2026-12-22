@@ -120,7 +120,8 @@ func (c *CA) Revoke(ctx context.Context, subject string) error {
 		return c.withCRLLockCounted(ctx, func() error {
 			c.mu.Lock()
 			defer c.mu.Unlock()
-			return c.revokeLocked(ctx, subject, &unknownCause)
+			_, err := c.revokeLocked(ctx, subject, &unknownCause)
+			return err
 		})
 	})
 	logUnknownSubjectCause(subject, unknownCause)
@@ -140,11 +141,10 @@ func (c *CA) Revoke(ctx context.Context, subject string) error {
 //
 // Worded for what was observed rather than for what it usually implies. The
 // common case is a subject that was never issued, but Clean reaches this same
-// branch through revokeLocked with a certificate in storage (see the hasCert
-// arm in signing.go), and emits this text into an operator warning about
-// deleting that certificate. "No certificate has been issued" would be false
-// there. A blob backend can reach it without an issuance history too, when the
-// inventory has gone missing along with its integrity MAC: that is
+// branch through revokeLocked with a certificate in storage (see
+// revokeStoredLocked). "No certificate has been issued" would be false there.
+// A blob backend can reach it without an issuance history too, when the inventory
+// has gone missing along with its integrity MAC: that is
 // indistinguishable here from an absent entry in a readable inventory. (With
 // the MAC still present the missing blob fails verification instead and leaves
 // by a different, counted branch, so it is the pair going together that lands
@@ -174,14 +174,15 @@ func logUnknownSubjectCause(subject string, cause error) {
 		"subject", subject, "error", cause)
 }
 
-// revokeLocked performs the actual CRL read-modify-write. The cluster CRL
-// lock and c.mu must both be held by the caller.
+// revokeLocked revokes the newest certificate the inventory lists for subject
+// and returns its serial. The cluster CRL lock and c.mu must both be held by the
+// caller.
 //
 // unknownCause is an out-parameter, set only when the subject has no inventory
 // entry, and carries the storage error behind ErrSubjectUnknown so the caller
 // can log it once c.mu is released — see logUnknownSubjectCause. Both callers
 // pass a pointer; it is not optional.
-func (c *CA) revokeLocked(ctx context.Context, subject string, unknownCause *error) error {
+func (c *CA) revokeLocked(ctx context.Context, subject string, unknownCause *error) (string, error) {
 	slog.Debug("Revoking certificate", "subject", subject)
 
 	// Ahead of the subject's own serial, and best-effort. Any predecessor
@@ -207,10 +208,9 @@ func (c *CA) revokeLocked(ctx context.Context, subject string, unknownCause *err
 		// conditions ErrSubjectUnknown's godoc sets out; on a blob backend with
 		// the integrity MAC still present the read fails verification instead
 		// and is counted by the sentence above. It matters
-		// because Clean swallows this error and deletes anyway, so without the
-		// increment a clean silently became delete-without-revoke with one WARN
-		// line and a flat counter, leaving the alert the mixin ships unable to
-		// fire. Not-found is excluded deliberately: a typo'd certname would
+		// because it is a revocation somebody asked for that did not happen, and
+		// without the increment the alert the mixin ships could not fire for
+		// it. Not-found is excluded deliberately: a typo'd certname would
 		// otherwise page someone.
 		// Both the blob and the SQL inventory report a missing subject by
 		// wrapping fs.ErrNotExist, so one check covers every backend.
@@ -227,8 +227,8 @@ func (c *CA) revokeLocked(ctx context.Context, subject string, unknownCause *err
 		// nothing and says so rather than implying otherwise. The class is
 		// unconditional logging under the CA's cluster-wide locks, which also
 		// covers retireSupersededForSubjectLocked's four records,
-		// markCertRevokedIndex, crl.go's superseded-CRL warning and Clean's own
-		// three; filing it is a tracker decision and not this PR's to make. The
+		// markCertRevokedIndex and crl.go's superseded-CRL warning; filing it
+		// is a tracker decision and not this PR's to make. The
 		// twin should gain this treatment when that lands, rather than this arm
 		// losing it.
 		// What this frame knows, and no caller downstream can recover, is
@@ -247,8 +247,7 @@ func (c *CA) revokeLocked(ctx context.Context, subject string, unknownCause *err
 			// path. The security reason applies to the response, not to the
 			// log, so the cause is logged here instead of being lost -- before
 			// this sentinel existed it travelled inside the returned error and
-			// reached the WARN both callers already emit (the handler's "Revoke
-			// failed" and Clean's "deleting the certificate anyway"). This arm
+			// reached the WARN both callers' handlers already emit. This arm
 			// moves no counter and now answers 404, so without a default-level
 			// line a lost inventory would be invisible in production: every
 			// revoke would report the subject absent and nothing would say why.
@@ -273,22 +272,90 @@ func (c *CA) revokeLocked(ctx context.Context, subject string, unknownCause *err
 			// logUnknownSubjectCause for why that matters on this arm in
 			// particular.
 			*unknownCause = err
-			return fmt.Errorf("%w: %s", ErrSubjectUnknown, subject)
+			return "", fmt.Errorf("%w: %s", ErrSubjectUnknown, subject)
 		}
 		c.crlUpdateFailures.Add(1)
-		return fmt.Errorf("could not find certificate for subject %s: %w", subject, err)
+		return "", fmt.Errorf("could not find certificate for subject %s: %w", subject, err)
 	}
 
 	if err := c.revokeSerialLocked(ctx, serialStr); err != nil {
-		// Name the serial. Clean logs this error and deletes the certificate
-		// anyway, so this is often the last place the serial of a certificate
-		// that is still a valid credential is recorded — and it is what
-		// RevokeSerial needs to retire it once the cause is fixed.
-		return fmt.Errorf("revoking serial %s for subject %s: %w", serialStr, subject, err)
+		// Name the serial: it is what RevokeSerial needs to retire the
+		// certificate once the cause is fixed.
+		return "", fmt.Errorf("revoking serial %s for subject %s: %w", serialStr, subject, err)
 	}
 
 	slog.Debug("Certificate revoked", "subject", subject, "serial", serialStr)
-	return nil
+	return serialStr, nil
+}
+
+// revokeStoredLocked revokes the certificate Clean is about to delete, certPEM,
+// as well as the newest one the inventory lists for subject. A nil error means
+// that both are on the CRL, so the stored one can be deleted.
+//
+// The two are normally the same certificate. They differ when the inventory has
+// no entry for the stored one: it was lost, or vx-cadno stopped between storing
+// a certificate and recording it. Resolving the serial through the inventory
+// alone would then revoke an older certificate, or none.
+//
+// The missing entry is added before the revocation, because CleanupExpiredCerts
+// drops an expired serial from the CRL only if the inventory lists it.
+// recorded is that entry's serial, and empty when none was added.
+//
+// The subject lock, the cluster CRL lock and c.mu must all be held by the
+// caller. unknownCause is revokeLocked's; it is cleared when the revocation
+// went ahead after all.
+func (c *CA) revokeStoredLocked(ctx context.Context, subject string, certPEM []byte, unknownCause *error) (recorded string, err error) {
+	newest, err := c.revokeLocked(ctx, subject, unknownCause)
+	if err != nil && !errors.Is(err, ErrSubjectUnknown) {
+		return "", err
+	}
+	cert := parseCertPEM(certPEM)
+	if cert == nil {
+		if err != nil {
+			return "", fmt.Errorf("the stored certificate cannot be parsed, so its serial is not known: %w", err)
+		}
+		return "", nil // not a credential, and the one on record is revoked
+	}
+	stored := serialHexStr(cert.SerialNumber)
+	if err == nil && sameSerial(newest, cert.SerialNumber) {
+		return "", nil
+	}
+
+	// A serial means nothing on this CRL unless the CA certificate signed it:
+	// it could be another subject's. This is also how a replica still holding a
+	// replaced CA certificate sees a certificate issued since, so it is an
+	// error rather than a certificate that needs no revoking.
+	if err := cert.CheckSignatureFrom(c.CACert); err != nil {
+		return "", fmt.Errorf("serial %s was not signed by the CA certificate, so it cannot be revoked: %w", stored, err)
+	}
+	listed, err := c.Storage.SerialExists(ctx, stored)
+	if err != nil {
+		// Counted, as every inventory failure that stops a requested revocation
+		// is: see revokeSerialCheckedLocked.
+		c.crlUpdateFailures.Add(1)
+		return "", fmt.Errorf("looking up serial %s in the inventory: %w", stored, err)
+	}
+	if !listed {
+		proj := certProjectionFor(cert, c.StatusFingerprintAlgorithms)
+		entry := storage.FormatInventoryLine(stored, cert.NotBefore, cert.NotAfter, subject)
+		if err := c.Storage.AppendInventoryRecord(ctx, entry, &proj); err != nil {
+			c.crlUpdateFailures.Add(1)
+			return "", fmt.Errorf("adding serial %s to the inventory: %w", stored, err)
+		}
+		c.indexSerialLocked(stored, subject)
+		recorded = stored
+	}
+	*unknownCause = nil
+	if err := c.revokeSerialLocked(ctx, stored); err != nil {
+		return recorded, fmt.Errorf("revoking serial %s: %w", stored, err)
+	}
+	return recorded, nil
+}
+
+// sameSerial reports whether hex, as the inventory gives it, is serial.
+func sameSerial(hex string, serial *big.Int) bool {
+	n, ok := new(big.Int).SetString(hex, 16)
+	return ok && n.Cmp(serial) == 0
 }
 
 // ErrSerialUnknown is returned by RevokeSerial for a serial no inventory entry
@@ -342,11 +409,10 @@ var ErrSerialStateUnknown = errors.New("cannot determine whether the serial is t
 // to a different certificate.
 //
 // The CRL lock goes through withCRLLockCounted, like every other revocation an
-// operator asked for. The three sites in signing.go that take it directly say
-// "deliberately not withCRLLockCounted" and justify it on exactly that
-// distinction -- they are best-effort revocations inside an operation that has
-// already succeeded, so a contended lock there is not a revocation that did not
-// happen. This one is: it is the vx-cadno-ctl revoke --serial path, and the
+// operator asked for. supersedeReplacedAfter and ReconcileManaged's rollback take
+// it directly, because theirs are best-effort revocations inside an operation
+// that has its own outcome, and are counted as supersede failures instead. This
+// one is the whole operation: it is the vx-cadno-ctl revoke --serial path, and the
 // only way to retire a superseded certificate, which docs/api.md sends the
 // operator here to do. A lock it could not take must move crl_update_failures
 // rather than reaching a log line and nothing else.

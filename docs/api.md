@@ -35,7 +35,7 @@ failure.
 | --- | --- | --- |
 | `GET` | `/certificate_status/{subject}` | Get status: `signed`, `requested`, or `revoked`; `404 Not Found` when the subject has neither a certificate nor a request, and `503 Service Unavailable` when either [could not be read](#when-storage-fails) |
 | `PUT` | `/certificate_status/{subject}` | Change state (`signed` or `revoked`); supports `cert_ttl` (seconds). `revoked` returns `404 Not Found`, with a body naming the subject, when the inventory has no entry for it and no request is queued for it; `409 Conflict` when the subject has only an unsigned CSR, matching Puppet Server, which decides this on whether a request exists; `503 Service Unavailable` when it cannot read whether one is queued, since neither other answer would be measured; `409 Conflict` when the stored CRL was not signed by the CA certificate this process loaded — see the note below; and `503 Service Unavailable`, with the cause in the vx-cadno log, when the revocation failed for any other reason. `signed` returns `409 Conflict` when the queued CSR requests subject alternative names policy refuses ([`allow_subject_alt_names`](configuration.md#subject-alternative-names-requested-by-a-csr)) or extensions that disallow signing; both carry a body naming the cause. It also returns `409 Conflict` for a CSR queued under a subject ending in `.` or `-` before vx-cadno refused such names: the body begins `Subject hostname format is invalid`, as OpenVox Server's does, and says to clean the request, since nothing will make it signable. With no pending CSR, `signed` decides as OpenVox Server does, on whether the subject was ever issued: `409 Conflict` with the body `Cannot sign certificate for host <subject> without a certificate request` when it holds a certificate or an inventory entry (so a revoked or cleaned one too), `404 Not Found` when it has neither, and `503 Service Unavailable`, with the cause in the vx-cadno log, when storage could not say which. A queued CSR it will not sign for another reason, such as a key below policy, a CSR that cannot be parsed or an expired CA certificate, is `409 Conflict` with a body giving the reason; a signature that failed, on storage, on a lock or in the CA key's signer, is `503 Service Unavailable` |
-| `DELETE` | `/certificate_status/{subject}` | Revoke + delete cert and CSR (`puppet cert clean`). The delete happens even if the revocation fails, as does the deletion of any pending request — see the note below and [Authorization tiers](#authorization-tiers). `404 Not Found` when the subject has neither; `503 Service Unavailable`, with nothing revoked or deleted, when vx-cadno could not read whether it has |
+| `DELETE` | `/certificate_status/{subject}` | Revoke + delete cert and CSR (`puppet cert clean`). `404 Not Found` when the subject has neither. `503 Service Unavailable`, with the cause in the vx-cadno log, when any step failed: nothing is deleted unless the certificate was revoked, so repeat the request once the cause is fixed. See the note below and [Authorization tiers](#authorization-tiers) |
 | `PUT` | `/certificate_status_by_serial/{serial}` | Revoke one specific serial, rather than whatever is newest for a subject — see [Revocation by serial](#revocation-by-serial); admin-only |
 
 `PUT` body:
@@ -75,33 +75,16 @@ Nor is either status code a statement about [`vx_cadno_crl_update_failures_total
 > certificate. `PUT /certificate_revocation_list/ca` refuses the same state for
 > the same reason.
 >
-> **`clean` is not symmetric with `revoke` here.** Clean's job is to remove the
-> certificate, so a revocation that fails does not stop it: `DELETE
-> /certificate_status/{subject}` and `PUT /clean` return success, delete the
-> certificate, and leave it unrevoked and usable as a credential until it expires.
-> In the `409` state above that means the whole revoke family does *not* fail
-> closed — the `PUT` refuses, the `DELETE` succeeds. The revoke failure is logged
-> at `WARN` ("stays a valid credential until it expires") and counted in
-> `vx_cadno_crl_update_failures_total`. One failure is below
-> [`VxCadnoCRLUpdateFailing`](metrics.md#storage-retry-alerts)'s threshold,
-> but that replica's hourly CRL refresh is refused for the same reason and
-> counts too, so the alert fires within about an hour and a quarter (unless
-> `disable_crl_refresh` is set, when only further revocations count);
-> `VxCadnoCRLSyncFailing` fires on the same replica within minutes. Recovering means restarting
-> the stale replica and then revoking the certificate that was deleted but not
-> revoked — `clean` cannot be repeated, because the certificate is no longer in
-> storage. The inventory row outlives the delete, so
-> `PUT /certificate_status/{subject}` still resolves to that serial and is enough
-> on its own; [revocation by serial](#revocation-by-serial) is needed only once a
-> replacement has been issued for the same name, which makes the by-subject
-> lookup resolve to the replacement instead. That is common after a clean, since
-> the agent re-enrols.
->
-> In this state the `WARN` line names the serial. A revocation that failed
-> *before* the CRL was reached — a lock it could not take, or a subject the
-> inventory could not resolve — does not, and the serial has to come from the
-> inventory instead. On the filesystem backend the inventory writes it with a
-> `0x` prefix, which this API accepts as it is.
+> **`clean` answers `503` in that state, not `409`.** `DELETE
+> /certificate_status/{subject}` deletes nothing unless the certificate was
+> revoked, whatever stopped the revocation, so it can be repeated once the stale
+> replica has been restarted; `PUT /clean` lists the subject under
+> `clean-errors`. The code differs because `puppetserver ca clean` revokes with
+> the `PUT` first, reads any `409` as an unsigned request and goes on to the
+> `DELETE`. The hourly CRL refresh on that replica is refused for the same reason,
+> so [`VxCadnoCRLUpdateFailing`](metrics.md#storage-retry-alerts) fires within
+> about an hour and a quarter (unless `disable_crl_refresh` is set), and
+> `VxCadnoCRLSyncFailing` within minutes.
 
 `GET` response:
 
@@ -456,13 +439,11 @@ Response:
 ```
 
 Each subject goes through the same path as `DELETE
-/certificate_status/{subject}`, with the same best-effort revoke and deletes, so
-`clean-errors` does not capture any of them: a subject whose revocation or
-deletion failed is reported under `cleaned`. The CRL is the authority for what
-was actually revoked — see [Authorization tiers](#authorization-tiers).
-`clean-errors` lists the subjects vx-cadno did nothing for, because it could not
-read what they hold, could not take their lock, or the name is not a valid
-certname; `not-found` lists only those that hold nothing.
+/certificate_status/{subject}`. `cleaned` lists those that were revoked and
+deleted, `not-found` those that hold nothing, and `clean-errors` those with a
+step that failed or a name that is not a valid certname. As there, a certificate
+that could not be revoked has been kept, so clean the subjects in `clean-errors`
+again once the cause, which is in the vx-cadno log, is fixed.
 
 ## CRL
 
@@ -624,42 +605,24 @@ issuance is the only thing that does. With it off, the two differ as follows:
   returns.
 - `DELETE /certificate_status/{subject}` revokes, then deletes the certificate
   and any pending request, all against shared storage, so no step depends on a
-  replica's cache. All three are best-effort: each failure is logged and the
-  handler carries on, and the endpoint answers `204` regardless — so a `204`
-  records that the subject existed, not that it was revoked or removed. Since
-  admission reads the CRL rather than storage, the dangerous combination is a
-  delete whose revocation failed: the file is gone and the certificate still
-  works. Confirm the serial in `GET /certificate_revocation_list/ca`; one that is
-  missing there can still be retired. The inventory row outlives the delete, so
-  `PUT /certificate_status/{subject}` still resolves to it and is enough on its
-  own — unless a replacement has since been issued for the same subject, which
-  makes it resolve to the replacement instead and leaves
-  [revocation by serial](#revocation-by-serial) the only way back to the
-  original.
+  replica's cache. A `204` means that all of it was done. If the revocation
+  fails, nothing is deleted and the answer is `503`: the certificate still
+  works, and repeating the request does the whole job. If a delete fails, the
+  answer is `503` too; the certificate is already revoked, and repeating the
+  request removes what is left.
   [`vx_cadno_clean_failures_total{step}`](metrics.md#revocation-and-cleaning)
-  is the complete signal: it counts every failed step, as `revoke`,
-  `delete_cert` or `delete_csr`, and vx-cadno's `Clean: revoke failed`,
-  `Clean: delete cert failed` and `Clean: delete CSR failed` warnings name the
-  subject. `vx_cadno_crl_update_failures_total` covers most of the first — a CRL that
-  could not be read, signed or written all count, as does an inventory read that
-  *failed* while resolving the subject's serial — but not a revocation refused
-  because the CRL lock could not be taken at all, which never reaches the CRL
-  work and which `clean` leaves uncounted on every backend, since it takes that
-  lock directly rather than through the counted helper; not a re-sign that
-  failed on a faulty `crl_chain.file`, which deliberately moves
-  [`vx_cadno_crl_chain_refresh_failures_total`](metrics.md#upstream-crl-chain) instead so that
-  counter's runbook stays "check the file"; not a revocation that found no
-  inventory entry for the subject; and not a failed delete at all. The no-inventory-entry exclusion is the one `clean` swallows
-  rather than surfaces: it revokes only when a certificate is in storage, so
-  here it means the certificate is present and the inventory entry is gone, and
-  the call still answers `204`, counting `step="revoke"` with a
-  `Clean: revoke failed` warning — where
-  [`PUT /certificate_status`](#certificate-status) answers `404` for that same
-  state. `PUT /clean` shares this path. Neither of the other two states reaches
-  the revoke path at all, since `clean` revokes only under its `hasCert` arm: a
-  subject with no certificate and no pending request is a `404` that revokes and
-  deletes nothing, and one holding only a pending request is a `204` whose sole
-  reachable failure is `step="delete_csr"`.
+  counts each failed step, as `revoke`, `delete_cert` or `delete_csr`, and
+  vx-cadno's `Clean failed` warning names the subject and the cause (`Bulk clean
+  failed` for `PUT /clean`).
+
+  It revokes the certificate in storage, not only the newest one the inventory
+  lists for the subject. When the inventory has no entry for it, because the
+  inventory was lost or vx-cadno stopped between the two writes, vx-cadno adds
+  the entry and revokes the certificate by its own serial, where
+  [`PUT /certificate_status`](#certificate-status) answers `404`. It answers
+  `503` when it cannot: the stored file is not a readable certificate, or the CA
+  certificate did not sign it. If that lasts, and restarting vx-cadno does not
+  clear it, the file has to be removed from storage by hand.
 
 After a `DELETE` the next CSR is accepted: with autosign enabled it is signed at
 once and the agent is back with a fresh, unrevoked certificate; with autosign
