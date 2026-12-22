@@ -175,6 +175,10 @@ material into a new one and copy the rest across as it is:
 ```bash
 NEW_CADIR=/etc/vx-cadno/ssl
 
+# Already there if you installed a package. If it is missing, import creates it
+# for root alone, and the puppet user cannot reach the directory below it.
+install -d -m 0755 /etc/vx-cadno
+
 vx-cadno-ctl import \
   --cadir       "$NEW_CADIR" \
   --cert-bundle "$CA_CERT" \
