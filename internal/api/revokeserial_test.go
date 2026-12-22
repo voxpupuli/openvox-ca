@@ -251,7 +251,7 @@ var _ = Describe("PUT certificate_status_by_serial", func() {
 			"a CA-side message may name storage paths; it must stay in the log")
 		// The same body as the DELETE path's, naming the program whose log
 		// holds the cause.
-		Expect(rec.Body.String()).To(ContainSubstring("vx-cadno could not service this request; see the server log"))
+		Expect(rec.Body.String()).To(ContainSubstring("vx-cadno could not service this request; see the vx-cadno log"))
 	})
 
 	It("answers 404 for a serial this CA never issued", func() {

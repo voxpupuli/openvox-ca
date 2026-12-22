@@ -363,14 +363,14 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 >
 > Uncounted, and logged only: a revocation refused at the **subject** lock,
 > which `Revoke` takes outside the CRL lock and which therefore fails ahead of
-> any CRL work (this is the `409` a spent lock budget produces on PostgreSQL,
+> any CRL work (this is the `503` a spent lock budget produces on PostgreSQL,
 > MySQL, etcd and Redis; the single-node backends take the subject lock and fail
 > at the CRL lock beneath it, which *is* counted, by the rule above — *unless*
 > another process on the same host was holding it, the one case where they too
 > refuse at acquisition), a revocation whose subject or serial was simply **not
 > present** in the inventory — a read that *failed* is counted, per above (on
 > `PUT /certificate_status` those two are told apart by the status code: no
-> inventory entry answers `404`, a failed inventory read answers `409`. The
+> inventory entry answers `404`, a failed inventory read answers `503`. The
 > by-serial route also answers `404` for a serial no entry carries, but a
 > failed *inventory* read there is a `503`; an unreadable stored *certificate*
 > on that route is a `409` and is likewise uncounted — see its

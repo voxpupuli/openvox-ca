@@ -132,7 +132,7 @@ func (c *CA) Revoke(ctx context.Context, subject string) error {
 //
 // The by-subject counterpart to ErrSerialUnknown, and a sentinel for the same
 // reason: absence has to be distinguishable from failure at the API boundary,
-// which answers it 404 rather than 409. It cannot be left to the caller to
+// which answers it 404 rather than 503. It cannot be left to the caller to
 // recognise fs.ErrNotExist, because every Backend.Get wraps that when a key is
 // absent, so a missing CRL blob reaches the same caller carrying the same
 // error — and a CA that has lost its CRL must not report the subject as

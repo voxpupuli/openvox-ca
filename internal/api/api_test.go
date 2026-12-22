@@ -2218,7 +2218,7 @@ var _ = Describe("API Workflow", func() {
 					rr := putStatus(handler, "fault-node", "signed")
 					Expect(rr.Code).To(Equal(http.StatusServiceUnavailable))
 					Expect(rr.Body.String()).To(ContainSubstring(names), "the body names the read that failed")
-					Expect(rr.Body.String()).To(ContainSubstring("see the server log"))
+					Expect(rr.Body.String()).To(ContainSubstring("see the vx-cadno log"))
 					Expect(rr.Body.String()).NotTo(ContainSubstring("backend unavailable"),
 						"the cause belongs in the log, not the body")
 					// The body sends the operator to the log, so the log has to
@@ -2439,7 +2439,7 @@ var _ = Describe("API Workflow", func() {
 
 			// Both files: with the integrity MAC left behind the missing blob
 			// fails verification instead, which is a different, counted branch
-			// answering 409 -- and this spec would then pass without ever
+			// answering 503 -- and this spec would then fail without ever
 			// reaching the arm it exists to guard.
 			inv := myCA.Storage.InventoryPath()
 			Expect(os.Remove(inv)).To(Succeed())
@@ -2482,7 +2482,7 @@ var _ = Describe("API Workflow", func() {
 		// fs.ErrNotExist as an unknown subject does. Answering 404 here would
 		// tell an operator their node is unknown when its certificate is
 		// present and it is the CA that has lost its CRL.
-		It("should still return 409 when the subject exists but the CRL is unreadable", func() {
+		It("should return 503, not 404, when the subject exists but the CRL is missing", func() {
 			subject := "crl-gone-node"
 			csrPEM, err := testutil.GenerateCSR(subject)
 			Expect(err).NotTo(HaveOccurred())
@@ -2497,15 +2497,10 @@ var _ = Describe("API Workflow", func() {
 			req := httptest.NewRequest("PUT", "/certificate_status/"+subject, bytes.NewReader(body))
 			rr := httptest.NewRecorder()
 			mux.ServeHTTP(rr, req)
-			Expect(rr.Code).To(Equal(http.StatusConflict))
-			// Assert which 409 this is, not merely that it is one. Three arms
-			// of this handler can answer 409 and two of them carry a sentinel's
-			// message; only the generic fall-through writes a bare "conflict".
-			// Without this, misrouting a missing CRL through the
-			// ErrForeignStoredCRL arm -- a plausible mistake, since that arm
-			// also concerns a CRL this CA cannot use -- would leave the spec
-			// green while changing what an operator is told to do about it.
-			Expect(rr.Body.String()).To(ContainSubstring("conflict"))
+			Expect(rr.Code).To(Equal(http.StatusServiceUnavailable))
+			// And not misrouted through the ErrForeignStoredCRL arm, a plausible
+			// mistake since that arm also concerns a CRL this CA cannot use.
+			Expect(rr.Body.String()).To(ContainSubstring("could not service this request"))
 			Expect(rr.Body.String()).NotTo(ContainSubstring(ca.ErrForeignStoredCRL.Error()),
 				"a CRL that is absent is not a CRL signed by another CA; the remedies differ")
 			Expect(rr.Body.String()).NotTo(ContainSubstring(ca.ErrSubjectUnknown.Error()),

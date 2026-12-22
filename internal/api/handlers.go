@@ -404,8 +404,15 @@ func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
 				// OIDs (no filesystem paths), so it is safe to surface and is a
 				// useful operator signal.
 				http.Error(w, err.Error(), http.StatusConflict)
-			} else {
+			} else if signRefused(err) {
 				http.Error(w, "conflict", http.StatusConflict)
+			} else if errors.Is(err, ca.ErrNotInitialized) {
+				http.Error(w, "vx-cadno not ready", http.StatusServiceUnavailable)
+			} else {
+				// A fault rather than a decision: storage, a lock, or the CA
+				// key's signer. The message can name storage paths, so it stays
+				// in the log line above.
+				http.Error(w, unservicedBody, http.StatusServiceUnavailable)
 			}
 			return
 		}
@@ -430,7 +437,8 @@ func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
 			// Clean reaches the same sentinel with a certificate in storage,
 			// and so does a lost inventory, which api_test.go covers. Tested
 			// via the sentinel rather than fs.ErrNotExist, which every backend
-			// also returns for an absent blob — a missing CRL must stay 409.
+			// also returns for an absent blob — a missing CRL is a fault, and
+			// falls through to the 503 below.
 			if errors.Is(err, ca.ErrSubjectUnknown) {
 				// Upstream splits these two, and the split is keyed on whether
 				// a request exists rather than on anything about the
@@ -479,12 +487,19 @@ func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
 					slog.Warn("Revoke: could not determine whether a certificate request exists; "+
 						"answering 503 rather than guessing between 404 and 409",
 						"subject", subject, "error", csrErr)
-					http.Error(w, "could not read the certificate request for this subject; see the server log",
+					http.Error(w, "could not read the certificate request for this subject; see the vx-cadno log",
 						http.StatusServiceUnavailable)
 				}
 				return
 			}
-			http.Error(w, "conflict", http.StatusConflict)
+			// Everything left is a fault: an inventory read, a CRL read, sign
+			// or write, or a lock that could not be taken. 503 as on the
+			// by-serial route, and never 409. puppetserver-ca-cli reads every
+			// 409 here as "unsigned csr", so its revoke reports that and its
+			// clean goes on to delete a certificate that was never revoked;
+			// any code but 404 and 409 stops both (check_revocation, in its
+			// lib/puppetserver/ca/certificate_authority.rb).
+			http.Error(w, unservicedBody, http.StatusServiceUnavailable)
 			return
 		}
 		s.recordDestructive(clientOf(r), OperationRevoke, 1)
@@ -493,6 +508,20 @@ func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, "desired_state must be 'signed' or 'revoked'", http.StatusBadRequest)
 	}
+}
+
+// unservicedBody answers an operation vx-cadno could not carry out. The cause
+// can name storage paths, so it goes to the log and not here.
+const unservicedBody = "vx-cadno could not service this request; see the vx-cadno log"
+
+// signRefused reports whether err, from Sign, is a refusal the caller can act
+// on rather than a fault: the key is below policy, the stored CSR is unusable,
+// or the CA certificate has expired. Retrying changes none of them, so they
+// answer 409 where a fault answers 503.
+func signRefused(err error) bool {
+	return errors.Is(err, ca.ErrKeyPolicy) ||
+		errors.Is(err, ca.ErrCACertExpired) ||
+		csrValidationError(err)
 }
 
 // answerSignWithoutCSR answers a signing request whose CSR could not be read,
@@ -522,7 +551,7 @@ func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
 // for a read the CA could not complete, with the cause in the log rather than
 // the body because it can name storage paths.
 func (s *Server) answerSignWithoutCSR(w http.ResponseWriter, r *http.Request, subject string, signErr error) {
-	const unreadable = "could not read the certificate request for this subject; see the server log"
+	const unreadable = "could not read the certificate request for this subject; see the vx-cadno log"
 	if !errors.Is(signErr, fs.ErrNotExist) {
 		http.Error(w, unreadable, http.StatusServiceUnavailable)
 		return
@@ -532,7 +561,7 @@ func (s *Server) answerSignWithoutCSR(w http.ResponseWriter, r *http.Request, su
 		slog.Warn("Sign: could not determine whether the subject was ever issued; "+
 			"answering 503 rather than guessing between 404 and 409",
 			"subject", subject, "error", err)
-		http.Error(w, "could not read this subject's certificate or inventory entry; see the server log",
+		http.Error(w, "could not read this subject's certificate or inventory entry; see the vx-cadno log",
 			http.StatusServiceUnavailable)
 		return
 	}
@@ -667,16 +696,14 @@ func (s *Server) handlePutStatusBySerial(w http.ResponseWriter, r *http.Request)
 			// be taken. Its message may name storage paths, so it stays in the log
 			// above rather than the response.
 			//
-			// 503, not 409: a transient CA-side fault is not a conflict with the
-			// request, which is what separates this from the subject-keyed
-			// route's blanket 409 for the same class of failure. Two of this
+			// 503, not 409, as on the subject-keyed route: a transient CA-side
+			// fault is not a conflict with the request. Two of this
 			// route's three 409s — ErrSerialIsCurrent and ErrSerialStateUnknown
 			// — name force as the way forward; the foreign-CRL one does not. So
 			// answering a storage fault with 409 as well would leave force the
 			// likeliest thing an operator reaches for, disarming the
 			// live-certificate guard for a reason that was never that guard.
-			http.Error(w, "vx-cadno could not service this request; see the server log",
-				http.StatusServiceUnavailable)
+			http.Error(w, unservicedBody, http.StatusServiceUnavailable)
 		}
 		return
 	}
@@ -879,7 +906,7 @@ func (s *Server) handleReissueCRL(w http.ResponseWriter, r *http.Request) {
 		// failed, so 503, with the cause in the log because it can name
 		// storage paths.
 		slog.Warn("PUT certificate_revocation_list/ca: the CRL was re-signed but could not be read back", "error", err)
-		http.Error(w, "the CRL was re-signed but could not be read back; see the server log",
+		http.Error(w, "the CRL was re-signed but could not be read back; see the vx-cadno log",
 			http.StatusServiceUnavailable)
 		return
 	}
@@ -1047,8 +1074,7 @@ func (s *Server) handleDeleteRequest(w http.ResponseWriter, r *http.Request) {
 		// whose record cannot say who asked for it is a weaker record than the
 		// documentation claims.
 		slog.Error("DeleteRequest failed", "subject", subject, "client", clientOf(r), "error", err)
-		http.Error(w, "vx-cadno could not service this request; see the server log",
-			http.StatusServiceUnavailable)
+		http.Error(w, unservicedBody, http.StatusServiceUnavailable)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1511,7 +1537,10 @@ func (s *Server) handleDeleteStatus(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, ca.ErrNotFound) {
 			http.Error(w, "not found", http.StatusNotFound)
 		} else {
-			http.Error(w, "conflict", http.StatusConflict)
+			// Storage could not say what the subject holds, or the lock could
+			// not be taken. Nothing has been revoked or deleted, so a retry is
+			// safe, and 503 says so.
+			http.Error(w, unservicedBody, http.StatusServiceUnavailable)
 		}
 		return
 	}
@@ -1525,6 +1554,22 @@ func (s *Server) handleGetStatuses(w http.ResponseWriter, r *http.Request) {
 	slog.Debug("GET certificate_statuses", "client", clientOf(r))
 
 	stateFilter := r.URL.Query().Get("state") // "requested", "signed", "revoked", or ""
+
+	// Any read that fails, other than of an entry deleted since it was listed,
+	// fails the whole request. Leaving the subject out would show an operator
+	// missing certificates where storage is what is wrong, with nothing in the
+	// response to say the list is short.
+	// Reading every certificate can outlast the client, whose going is not a
+	// fault in storage, so that logs at Debug as answerUnreadable's does.
+	fail := func(msg string, err error, attrs ...any) {
+		level := slog.LevelError
+		if r.Context().Err() != nil {
+			level = slog.LevelDebug
+		}
+		slog.Log(r.Context(), level, msg, append(attrs, "error", err)...)
+		http.Error(w, "could not read every certificate and request; see the vx-cadno log",
+			http.StatusServiceUnavailable)
+	}
 
 	statuses := []CertStatusResponse{}
 	seen := make(map[string]bool)
@@ -1541,8 +1586,7 @@ func (s *Server) handleGetStatuses(w http.ResponseWriter, r *http.Request) {
 	// semantics to the same value the response would show.
 	records, indexed, err := s.CA.Storage.CertStatuses(r.Context(), "")
 	if err != nil {
-		slog.Error("certificate index statuses failed", "error", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		fail("certificate index statuses failed", err)
 		return
 	}
 	if indexed {
@@ -1571,10 +1615,14 @@ func (s *Server) handleGetStatuses(w http.ResponseWriter, r *http.Request) {
 				// configured fingerprint — fall back to the stored PEM for this
 				// one subject.
 				certPEM, err := s.CA.Storage.GetCert(r.Context(), rec.Subject)
-				if err != nil {
-					slog.Warn("statuses: reading stored certificate failed, omitting subject",
-						"subject", rec.Subject, "error", err)
+				if errors.Is(err, fs.ErrNotExist) {
+					slog.Warn("statuses: index record has no stored certificate, omitting subject",
+						"subject", rec.Subject)
 					continue
+				}
+				if err != nil {
+					fail("statuses: reading stored certificate failed", err, "subject", rec.Subject)
+					return
 				}
 				// Warned but still served, and the distinction matters. The index
 				// repair refuses this same pairing because it would *write* the
@@ -1619,8 +1667,7 @@ func (s *Server) handleGetStatuses(w http.ResponseWriter, r *http.Request) {
 		// "requested" for a host that already holds a certificate the CA serves.
 		certs, err := s.CA.Storage.ListCerts(r.Context())
 		if err != nil {
-			slog.Error("list certs failed", "error", err)
-			http.Error(w, "internal server error", http.StatusInternalServerError)
+			fail("list certs failed", err)
 			return
 		}
 		for _, subject := range certs {
@@ -1629,13 +1676,15 @@ func (s *Server) handleGetStatuses(w http.ResponseWriter, r *http.Request) {
 			}
 			seen[subject] = true
 			certPEM, err := s.CA.Storage.GetCert(r.Context(), subject)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue // cleaned since it was listed
+			}
 			if err != nil {
-				slog.Warn("statuses: reading stored certificate failed, omitting subject",
-					"subject", subject, "error", err)
-				continue
+				fail("statuses: reading stored certificate failed", err, "subject", subject)
+				return
 			}
 			state := storage.CertStateSigned
-			if s.CA.IsRevoked(r.Context(), subject) {
+			if s.CA.IsRevokedCert(subject, certPEM) {
 				state = storage.CertStateRevoked
 			}
 			// Detection only: the filter below may still drop the subject from
@@ -1651,20 +1700,21 @@ func (s *Server) handleGetStatuses(w http.ResponseWriter, r *http.Request) {
 	} else {
 		certs, err := s.CA.Storage.ListCerts(r.Context())
 		if err != nil {
-			slog.Error("list certs failed", "error", err)
-			http.Error(w, "internal server error", http.StatusInternalServerError)
+			fail("list certs failed", err)
 			return
 		}
 		for _, subject := range certs {
 			seen[subject] = true
 			certPEM, err := s.CA.Storage.GetCert(r.Context(), subject)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue // cleaned since it was listed
+			}
 			if err != nil {
-				slog.Warn("statuses: reading stored certificate failed, omitting subject",
-					"subject", subject, "error", err)
-				continue
+				fail("statuses: reading stored certificate failed", err, "subject", subject)
+				return
 			}
 			state := "signed"
-			if s.CA.IsRevoked(r.Context(), subject) {
+			if s.CA.IsRevokedCert(subject, certPEM) {
 				state = "revoked"
 			}
 			if stateFilter != "" && state != stateFilter {
@@ -1676,8 +1726,7 @@ func (s *Server) handleGetStatuses(w http.ResponseWriter, r *http.Request) {
 
 	csrs, err := s.CA.Storage.ListCSRs(r.Context())
 	if err != nil {
-		slog.Error("list CSRs failed", "error", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		fail("list CSRs failed", err)
 		return
 	}
 	for _, subject := range csrs {
@@ -1688,8 +1737,12 @@ func (s *Server) handleGetStatuses(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		csrPEM, err := s.CA.Storage.GetCSR(r.Context(), subject)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // signed, cleaned or rejected since it was listed
+		}
 		if err != nil {
-			continue
+			fail("statuses: reading pending CSR failed", err, "subject", subject)
+			return
 		}
 		statuses = append(statuses, certStatusFromCSR(subject, csrPEM, s.StatusFingerprintAlgorithms))
 	}
@@ -2117,7 +2170,7 @@ func (s *Server) handlePostSignAll(w http.ResponseWriter, r *http.Request) {
 	pending, err := s.CA.Storage.ListCSRs(r.Context())
 	if err != nil {
 		slog.Error("list pending CSRs failed", "error", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		http.Error(w, unservicedBody, http.StatusServiceUnavailable)
 		return
 	}
 

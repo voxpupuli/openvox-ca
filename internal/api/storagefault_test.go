@@ -20,8 +20,14 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -87,6 +93,29 @@ func (b *storageFaultBackend) List(ctx context.Context, prefix string) ([]string
 		return nil, err
 	}
 	return b.Backend.List(ctx, prefix)
+}
+
+// indexedFaultBackend is storageFaultBackend over a backend with a certificate
+// index, whose capabilities embedding the interface alone would hide.
+type indexedFaultBackend struct {
+	*storage.SQLBackend
+	faults   *storageFaultBackend
+	statuses error
+}
+
+func (b *indexedFaultBackend) Get(ctx context.Context, key string) ([]byte, error) {
+	return b.faults.Get(ctx, key)
+}
+
+func (b *indexedFaultBackend) List(ctx context.Context, prefix string) ([]string, error) {
+	return b.faults.List(ctx, prefix)
+}
+
+func (b *indexedFaultBackend) Statuses(ctx context.Context, state string) ([]storage.CertRecord, error) {
+	if b.statuses != nil {
+		return nil, b.statuses
+	}
+	return b.SQLBackend.Statuses(ctx, state)
 }
 
 // A storage failure must never read as "there is no such certificate" (#830):
@@ -275,6 +304,246 @@ var _ = Describe("API answers when storage fails", func() {
 			backend.get[storage.CertKey(held)] = errStorageDown
 			getHeld()
 			Expect(logged("level=WARN", "GET certificate: ")).To(Equal(1))
+		})
+	})
+
+	Describe("clean", func() {
+		DescribeTable("answers 503 and touches nothing when it cannot tell what the subject holds",
+			func(key func(string) string) {
+				backend.exists[key(held)] = errStorageDown
+				expectUnserviced(do("DELETE", "/certificate_status/"+held, nil))
+
+				rr := do("PUT", "/clean", []byte(`{"certnames":["`+held+`","`+ghost+`"]}`))
+				Expect(rr.Code).To(Equal(http.StatusOK))
+				var result ca.CleanResult
+				Expect(json.Unmarshal(rr.Body.Bytes(), &result)).To(Succeed())
+				Expect(result.CleanErrors).To(ConsistOf(held), "a lookup that failed is not a subject that is not there")
+				Expect(result.NotFound).To(ConsistOf(ghost), "and one that is not there still is")
+				Expect(result.Cleaned).To(BeEmpty())
+
+				delete(backend.exists, key(held))
+				Expect(state(held)).To(Equal("signed"), "neither revoked nor deleted")
+				Expect(do("DELETE", "/certificate_status/"+held, nil).Code).To(Equal(http.StatusNoContent),
+					"so the retry does the work")
+			},
+			Entry("because of its certificate", storage.CertKey),
+			Entry("because of its request", storage.CSRKey),
+		)
+
+		It("answers 404 for a subject that holds nothing", func() {
+			rr := do("DELETE", "/certificate_status/"+ghost, nil)
+			Expect(rr.Code).To(Equal(http.StatusNotFound))
+			Expect(rr.Body.String()).To(Equal("not found\n"))
+		})
+	})
+
+	Describe("revoke", func() {
+		// puppetserver-ca-cli reads every 409 here as "unsigned csr", and its
+		// clean then goes on to delete the certificate.
+		DescribeTable("answers 503, not 409, for a revocation that failed",
+			func(faults func() map[string]error, key string) {
+				faults()[key] = errStorageDown
+				expectUnserviced(putStatus(held, "revoked"))
+				delete(faults(), key)
+				Expect(state(held)).To(Equal("signed"))
+				Expect(putStatus(held, "revoked").Code).To(Equal(http.StatusNoContent), "so the retry does the work")
+			},
+			Entry("reading the inventory", func() map[string]error { return backend.get }, storage.KeyInventory),
+			Entry("reading the CRL", func() map[string]error { return backend.get }, storage.KeyCRL),
+			Entry("writing the CRL", func() map[string]error { return backend.put }, storage.KeyCRL),
+		)
+	})
+
+	Describe("sign", func() {
+		It("answers 503 when the certificate cannot be stored", func() {
+			backend.put[storage.CertKey(pending)] = errStorageDown
+			expectUnserviced(putStatus(pending, "signed"))
+			delete(backend.put, storage.CertKey(pending))
+			Expect(putStatus(pending, "signed").Code).To(Equal(http.StatusNoContent), "so the retry does the work")
+		})
+
+		It("answers 503 when vx-cadno is not initialised", func() {
+			idle := ca.New(myCA.Storage, ca.AutosignConfig{Mode: "off"}, "puppet.test")
+			handler = api.New(idle).Routes()
+			rr := putStatus(pending, "signed")
+			Expect(rr.Code).To(Equal(http.StatusServiceUnavailable))
+			Expect(rr.Body.String()).To(Equal("vx-cadno not ready\n"))
+		})
+
+		DescribeTable("still answers 409 for a refusal that a retry will not change",
+			func(arrange func()) {
+				arrange()
+				rr := putStatus(pending, "signed")
+				Expect(rr.Code).To(Equal(http.StatusConflict))
+				Expect(rr.Body.String()).To(Equal("conflict\n"))
+			},
+			Entry("the stored CSR cannot be decoded", func() {
+				Expect(myCA.Storage.SaveCSR(ctx, pending, []byte("not a CSR"))).To(Succeed())
+			}),
+			Entry("the key is below policy", func() {
+				key, err := rsa.GenerateKey(rand.Reader, 1024)
+				Expect(err).NotTo(HaveOccurred())
+				der, err := x509.CreateCertificateRequest(rand.Reader,
+					&x509.CertificateRequest{Subject: pkix.Name{CommonName: pending}}, key)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(myCA.Storage.SaveCSR(ctx, pending,
+					pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der}))).To(Succeed())
+			}),
+			Entry("the CA certificate has expired", func() {
+				expired := myCA.CACert.NotAfter.Add(time.Hour)
+				myCA.IssueClock = func() time.Time { return expired }
+			}),
+		)
+
+		It("lists a request it could not look up under signing-errors, not no-csr", func() {
+			backend.exists[storage.CSRKey(pending)] = errStorageDown
+			rr := do("POST", "/sign", []byte(`{"certnames":["`+pending+`","`+ghost+`"]}`))
+			Expect(rr.Code).To(Equal(http.StatusOK))
+			var result ca.SignResult
+			Expect(json.Unmarshal(rr.Body.Bytes(), &result)).To(Succeed())
+			Expect(result.SigningErrors).To(ConsistOf(pending))
+			Expect(result.NoCSR).To(ConsistOf(ghost))
+			Expect(logged("level=WARN", "subject="+pending, errStorageDown.Error())).To(Equal(1))
+		})
+
+		It("lists a name nothing can be stored under as no-csr, with no warning", func() {
+			// A mistyped name is not a storage failure.
+			rr := do("POST", "/sign", []byte(`{"certnames":["a/b","../c",""]}`))
+			Expect(rr.Code).To(Equal(http.StatusOK))
+			var result ca.SignResult
+			Expect(json.Unmarshal(rr.Body.Bytes(), &result)).To(Succeed())
+			Expect(result.NoCSR).To(ConsistOf("a/b", "../c", ""))
+			Expect(result.SigningErrors).To(BeEmpty())
+			Expect(logged("level=WARN")).To(BeZero())
+		})
+
+		It("answers 503 when it cannot list the requests to sign", func() {
+			backend.list["csr/"] = errStorageDown
+			expectUnserviced(do("POST", "/sign/all", nil))
+		})
+	})
+
+	Describe("the list of statuses", func() {
+		// states maps each listed subject to the state it is listed in.
+		states := func() map[string]string {
+			GinkgoHelper()
+			rr := do("GET", "/certificate_statuses/all", nil)
+			Expect(rr.Code).To(Equal(http.StatusOK))
+			var statuses []api.CertStatusResponse
+			Expect(json.Unmarshal(rr.Body.Bytes(), &statuses)).To(Succeed())
+			out := map[string]string{}
+			for _, s := range statuses {
+				Expect(out).NotTo(HaveKey(s.Name), "listed twice")
+				out[s.Name] = s.State
+			}
+			return out
+		}
+		both := map[string]string{held: "signed", pending: "requested"}
+		// The faults every backend shares, over whichever one the spec started.
+		neverShort := func(faults func() map[string]error, key string) {
+			GinkgoHelper()
+			Expect(states()).To(Equal(both), "unfaulted, the list is whole")
+			faults()[key] = errStorageDown
+			expectUnserviced(do("GET", "/certificate_statuses/all", nil))
+			Expect(logged("level=ERROR", errStorageDown.Error())).To(Equal(1))
+		}
+		reads := func() map[string]error { return backend.get }
+		lists := func() map[string]error { return backend.list }
+		sharedFaults := []TableEntry{
+			Entry("reading a certificate", reads, storage.CertKey(held)),
+			Entry("reading a request", reads, storage.CSRKey(pending)),
+			Entry("listing the certificates", lists, "cert/"),
+			Entry("listing the requests", lists, "csr/"),
+		}
+		// Storage fails after one more read of the certificate, so a second one
+		// to look up the revocation would fail and be read as "not revoked".
+		listsRevoked := func() {
+			GinkgoHelper()
+			backend.getOnce[storage.CertKey(held)] = 1
+			backend.get[storage.CertKey(held)] = errStorageDown
+			Expect(states()).To(HaveKeyWithValue(held, "revoked"))
+		}
+
+		DescribeTable("is refused rather than served short when a read fails", neverShort, sharedFaults)
+
+		It("leaves out an entry deleted since it was listed", func() {
+			backend.get[storage.CertKey(held)] = fs.ErrNotExist
+			Expect(states()).To(Equal(map[string]string{pending: "requested"}))
+			delete(backend.get, storage.CertKey(held))
+			backend.get[storage.CSRKey(pending)] = fs.ErrNotExist
+			Expect(states()).To(Equal(map[string]string{held: "signed"}))
+		})
+
+		It("reports a revoked certificate as revoked from the read that served it", func() {
+			Expect(putStatus(held, "revoked").Code).To(Equal(http.StatusNoContent))
+			listsRevoked()
+		})
+
+		It("does not log a client that has gone away as a storage failure", func() {
+			gone, cancel := context.WithCancel(ctx)
+			cancel()
+			rr := httptest.NewRecorder()
+			handler.ServeHTTP(rr, httptest.NewRequest("GET", "/certificate_statuses/all", nil).WithContext(gone))
+			Expect(rr.Code).To(Equal(http.StatusServiceUnavailable))
+			Expect(logged("level=ERROR")).To(BeZero())
+			Expect(logged("level=DEBUG", "list certs failed", context.Canceled.Error())).To(Equal(1))
+		})
+
+		Context("served from the certificate index", func() {
+			var indexed *indexedFaultBackend
+
+			BeforeEach(func() {
+				dir := GinkgoT().TempDir()
+				db, err := storage.NewSQLBackend(storage.SQLConfig{
+					Dialect: storage.SQLitePure, DSN: "file:" + filepath.Join(dir, "ca.db")})
+				Expect(err).NotTo(HaveOccurred())
+				DeferCleanup(func() { _ = db.Close() })
+				backend = newStorageFaultBackend(db)
+				indexed = &indexedFaultBackend{SQLBackend: db, faults: backend}
+				start(indexed, dir)
+				// A digest the index rows lack sends every record to its stored
+				// certificate, the one read the index does not save.
+				server.StatusFingerprintAlgorithms = []ca.FingerprintAlgorithm{ca.FingerprintSHA512}
+			})
+
+			DescribeTable("is refused rather than served short when a read fails", neverShort, sharedFaults)
+
+			It("is refused when the index cannot be read", func() {
+				indexed.statuses = errStorageDown
+				expectUnserviced(do("GET", "/certificate_statuses/all", nil))
+			})
+
+			It("leaves out a record whose certificate has gone", func() {
+				backend.get[storage.CertKey(held)] = fs.ErrNotExist
+				Expect(states()).To(Equal(map[string]string{pending: "requested"}))
+			})
+
+			Context("for a certificate that has no index row", func() {
+				// The state a crash between storing a certificate and recording
+				// it leaves. A loop of its own reads these.
+				dropRows := func() {
+					GinkgoHelper()
+					_, err := myCA.Storage.PruneInventory(ctx, func(storage.InventoryEntry) bool { return false })
+					Expect(err).NotTo(HaveOccurred())
+				}
+
+				It("is refused rather than served short when reading it fails", func() {
+					dropRows()
+					neverShort(reads, storage.CertKey(held))
+				})
+
+				It("leaves it out when it has gone since it was listed", func() {
+					dropRows()
+					backend.get[storage.CertKey(held)] = fs.ErrNotExist
+					Expect(states()).To(Equal(map[string]string{pending: "requested"}))
+				})
+
+				It("reports it as revoked from the read that served it", func() {
+					Expect(putStatus(held, "revoked").Code).To(Equal(http.StatusNoContent))
+					dropRows()
+					listsRevoked()
+				})
+			})
 		})
 	})
 })
