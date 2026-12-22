@@ -28,6 +28,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -167,6 +168,20 @@ func (b *FilesystemBackend) pathFor(key string) (string, error) {
 	return "", fmt.Errorf("unknown key %q", key)
 }
 
+// absentIfNameTooLong turns the failure to look up a file whose name is longer
+// than the filesystem allows into fs.ErrNotExist, which is what the Backend
+// contract owes for a key that is not stored: no such file can exist. The other
+// backends answer a certname of any length that way, and anyone may ask
+// GET /certificate/{subject} for one, so reporting it as a fault would let any
+// caller make healthy storage look broken. For lookups only: a Put of such a
+// name really has failed.
+func absentIfNameTooLong(op, key string, err error) error {
+	if errors.Is(err, syscall.ENAMETOOLONG) {
+		return &fs.PathError{Op: op, Path: key, Err: fs.ErrNotExist}
+	}
+	return err
+}
+
 // The filesystem backend's syscalls cannot be interrupted mid-flight, so
 // ctx is honoured only at the start of each operation. ctxErr returns the
 // caller's cancellation error if ctx is already done; otherwise nil.
@@ -219,7 +234,7 @@ func (b *FilesystemBackend) Get(ctx context.Context, key string) ([]byte, error)
 			return nil, lerr
 		}
 	}
-	return data, err
+	return data, absentIfNameTooLong("get", key, err)
 }
 
 func (b *FilesystemBackend) Put(ctx context.Context, key string, data []byte, kind BlobKind) error {
@@ -254,7 +269,7 @@ func (b *FilesystemBackend) Delete(ctx context.Context, key string) error {
 			return err
 		}
 	}
-	return os.Remove(p)
+	return absentIfNameTooLong("delete", key, os.Remove(p))
 }
 
 // refuseBrokenCAKeyLink returns ErrCAKeyLinkBroken when the CA key file at p
@@ -283,6 +298,7 @@ func (b *FilesystemBackend) Exists(ctx context.Context, key string) (bool, error
 	if err == nil {
 		return true, nil
 	}
+	err = absentIfNameTooLong("stat", key, err)
 	if errors.Is(err, fs.ErrNotExist) {
 		if key == KeyCAKey {
 			// Stat follows a link; a CA key link that leads nowhere is not

@@ -20,6 +20,8 @@ package storage
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -47,6 +49,12 @@ func subjectBlobLifecycle(b Backend) {
 	}
 
 	expectHeld(false, false, "before anything is stored")
+	expectSubjectMiss(svc, subject)
+
+	// A certname longer than a file name may be is a miss like any other. The
+	// API answers 404 for a miss and 503 for a fault, and this one is reachable
+	// by anyone: GET /certificate/{subject} needs no client certificate.
+	expectSubjectMiss(svc, strings.Repeat("a", 300))
 
 	Expect(svc.SaveCSR(ctx, subject, []byte("csr-1"))).To(Succeed())
 	expectHeld(true, false, "with a pending CSR")
@@ -65,6 +73,34 @@ func subjectBlobLifecycle(b Backend) {
 	expectHeld(false, true, "after the CSR is deleted")
 	Expect(svc.DeleteCert(ctx, subject)).To(Succeed())
 	expectHeld(false, false, "after both are deleted")
+	expectSubjectMiss(svc, subject)
+}
+
+// expectSubjectMiss asserts that every read and delete of a subject holding
+// nothing wraps fs.ErrNotExist, and that neither existence check fails. The API
+// tells "not found" from "could not read storage" by that error alone, and an
+// agent polls GET /certificate/{subject} until its certificate is signed: a
+// backend that reported the miss any other way would turn each poll's 404,
+// which the agent waits on, into a 503.
+func expectSubjectMiss(svc *StorageService, subject string) {
+	GinkgoHelper()
+	ctx := context.Background()
+
+	_, err := svc.GetCert(ctx, subject)
+	Expect(err).To(MatchError(fs.ErrNotExist), "GetCert")
+	_, err = svc.GetCSR(ctx, subject)
+	Expect(err).To(MatchError(fs.ErrNotExist), "GetCSR")
+	Expect(svc.DeleteCert(ctx, subject)).To(MatchError(fs.ErrNotExist), "DeleteCert")
+	Expect(svc.DeleteCSR(ctx, subject)).To(MatchError(fs.ErrNotExist), "DeleteCSR")
+	_, err = svc.LatestSerialForSubject(ctx, subject)
+	Expect(err).To(MatchError(fs.ErrNotExist), "LatestSerialForSubject")
+
+	held, err := svc.CertExists(ctx, subject)
+	Expect(err).NotTo(HaveOccurred(), "CertExists")
+	Expect(held).To(BeFalse(), "CertExists")
+	held, err = svc.CSRExists(ctx, subject)
+	Expect(err).NotTo(HaveOccurred(), "CSRExists")
+	Expect(held).To(BeFalse(), "CSRExists")
 }
 
 // existsFailBackend fails every Exists call, standing in for a backend that is
