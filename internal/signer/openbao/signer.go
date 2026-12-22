@@ -321,11 +321,11 @@ func latestKeyVersion(data map[string]interface{}) (map[string]interface{}, erro
 }
 
 // KeyProvider implements ca.KeyProvider (internal/ca/keyprovider.go) backed by
-// an OpenBao Transit key. Load reads an existing key (the recommended,
-// documented path: an operator creates or imports it directly in OpenBao out
-// of band); Generate creates a new Transit key on demand, mirroring today's
-// local-key bootstrap behaviour, for the case where an operator would rather
-// let vx-cadno provision it on first boot.
+// an OpenBao Transit key. Load reads an existing key, including one an operator
+// created in advance for an external root to certify, or imported along with its
+// CA certificate. Generate creates a new Transit key on demand, mirroring the
+// local-key bootstrap: it serves the first start of a deployment that signs its
+// own CA certificate, and "vx-cadno csr --create-key".
 type KeyProvider struct {
 	tm    *TokenManager
 	mount string

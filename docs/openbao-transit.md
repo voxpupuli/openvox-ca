@@ -33,14 +33,29 @@ verified. Compatibility bug reports (and fixes) for Vault are welcome.
 
 ## Provisioning the Transit key
 
-**Recommended:** create (or import) the Transit key directly in OpenBao, out
-of band, before pointing `vx-cadno` at it, and scope a dedicated policy to
-just that key rather than granting broader Transit access.
+Who creates the key depends on who signs the CA certificate. `vx-cadno` refuses
+to start when the Transit key exists but its storage holds no CA certificate: it
+cannot tell a new key from one whose certificate has been lost. It therefore
+cannot sign its own CA certificate with a key you created in advance.
 
-### Create the key
+| CA certificate | What to do |
+| --- | --- |
+| Self-signed by vx-cadno, the default | Do not create the key. Create the policy and the role below, then [let vx-cadno create the key](#let-vx-cadno-create-the-key) and narrow the policy afterwards |
+| Signed by an external root | [Create the key](#create-the-key) in advance, then follow [running under an external root CA](#running-under-an-external-root-ca) before the first start |
+| An existing one, moving into OpenBao with its key | Import the key as described below, and keep the CA certificate in vx-cadno's storage |
+
+Whichever applies, scope a dedicated policy to just that key rather than
+granting broader Transit access, and enable the Transit engine first:
 
 ```bash
 bao secrets enable transit   # if not already enabled
+```
+
+### Create the key
+
+Skip this section if vx-cadno is to sign its own new CA certificate.
+
+```bash
 bao write -f transit/keys/vx-cadno \
   type=rsa-4096 \
   exportable=false \
@@ -66,7 +81,10 @@ documentation — that's an OpenBao-side operation, not a vx-cadno one.
 > requirement here, not an optional extra. If you would rather retain an independent
 > recovery copy of the CA key, generate it outside OpenBao and bring it in via
 > BYOK/import (above) instead of letting OpenBao generate it — accepting that
-> the key then existed outside OpenBao at import time.
+> the key then existed outside OpenBao at import time. An imported key also needs
+> a CA certificate made for it, put into vx-cadno's storage before the first
+> start with [`import-ca-cert`](#3-install-the-chain): without one, vx-cadno
+> refuses to start, as it does for any key created in advance.
 
 ### Create a policy scoped to that key
 
@@ -85,9 +103,9 @@ EOF
 This is the minimum `vx-cadno` needs at steady state: sign with the key,
 and read its public component. It works alongside OpenBao's built-in `default`
 policy, which lets the token renew and revoke itself; see
-[token lifecycle](#token-lifecycle). It deliberately excludes `create`, so this
-policy alone cannot be used to provision the key — see "Convenience" below
-if you want that instead.
+[token lifecycle](#token-lifecycle). It deliberately leaves out creating the
+key, which [the first start of a self-signed
+deployment](#let-vx-cadno-create-the-key) needs in addition.
 
 ### Bind the policy to a Kubernetes role
 
@@ -143,14 +161,18 @@ secret_id rotation practice; there's no single default that's right for
 every environment, so they're left unset (unlimited) above rather than
 copied blindly.
 
-Then configure vx-cadno with `openbao.key_name: vx-cadno` (and the
-matching `ca_key_algo`/`ca_key_size` if you want `vx-cadno-ctl setup`'s
-offline bootstrap to describe the same algorithm — the key's actual type is
-whatever you created in OpenBao). This keeps the running server's OpenBao
-policy scoped to `sign` and `read` on that one key — it never needs
-`create`/`import` rights.
+### Point vx-cadno at the key
 
-The key you create must be RSA or ECDSA: `rsa-2048`, `rsa-3072`, `rsa-4096`,
+Configure vx-cadno with `openbao.key_name: vx-cadno`. `ca_key_algo` and
+`ca_key_size` apply only to a key that vx-cadno creates: a key you created keeps
+the type you gave it. At steady state the OpenBao policy stays scoped to signing
+with and reading that one key.
+
+`vx-cadno-ctl setup` has no part in this. It creates a CA certificate and a key
+file in a local directory, and reads neither the server's configuration nor the
+key provider, so it can neither create a Transit key nor use one.
+
+A key you create must be RSA or ECDSA: `rsa-2048`, `rsa-3072`, `rsa-4096`,
 `ecdsa-p256`, `ecdsa-p384` or `ecdsa-p521`. Transit hands out an `ed25519`
 key's public half as bare base64 rather than PEM, so vx-cadno refuses such a
 key as soon as it reads it, with `transit key "<name>": public_key is not valid
@@ -158,12 +180,49 @@ PEM`. It could not use one anyway: an Ed25519 key signs with no hash, and
 vx-cadno only ever asks for SHA-256, SHA-384 or SHA-512; see
 [CA key security](ca-key-security.md#process-isolation).
 
-**Convenience:** if the named key does not exist yet, `vx-cadno` creates
-it itself on first boot (mirroring today's local-key bootstrap behaviour),
-using `ca_key_algo`/`ca_key_size` to pick the Transit key type. This requires
-the server's OpenBao policy to also grant key creation — a stronger
-permission than steady-state signing ever needs again afterwards, so the
-manual route above is preferred for production.
+### Let vx-cadno create the key
+
+For a self-signed CA certificate, allow vx-cadno to create its key on the first
+start, and take the permission away afterwards. OpenBao treats creating a
+Transit key as an `update`; a policy that grants `create` instead is refused
+with `permission denied`:
+
+```bash
+bao policy write vx-cadno - <<'EOF'
+path "transit/sign/vx-cadno" {
+  capabilities = ["update"]
+}
+
+path "transit/keys/vx-cadno" {
+  capabilities = ["read", "update"]
+}
+EOF
+```
+
+Start vx-cadno. It finds neither a key nor a CA certificate, so it creates the
+key, of the type `ca_key_algo` and `ca_key_size` name (RSA 4096 by default),
+and signs its own CA certificate with it. The key is neither exportable nor open
+to plaintext backup, which are OpenBao's defaults, so the disaster-recovery note
+above applies to it.
+
+Once the log says `CA certificate and key bootstrapped`, write [the policy
+scoped to that key](#create-a-policy-scoped-to-that-key) again, exactly as shown
+there. That leaves signing and reading. It takes effect on the token vx-cadno
+already holds, so nothing needs restarting.
+
+If the first start creates the key and then fails before it stores the CA
+certificate, every later start is refused, as it is if you had created the key
+in advance. Provided that no certificate has ever been issued under the key,
+delete it and start vx-cadno again:
+
+```bash
+bao write transit/keys/vx-cadno/config deletion_allowed=true
+bao delete transit/keys/vx-cadno
+```
+
+Deleting it cannot be undone. [With the CA key at a
+provider](storage-backends.md#with-the-ca-key-at-a-provider) has the
+alternatives.
 
 ## Configuration
 
@@ -464,9 +523,10 @@ spec:
           # relying on a quiet stream.
           # No --create-key: this assumes the Transit key was provisioned out
           # of band, the recommended path, and the Job runs under the
-          # Deployment's own ServiceAccount, whose policy deliberately excludes
-          # create on transit/keys. Add the flag only if you must create the
-          # key here, and grant create for the duration of the Job alone --
+          # Deployment's own ServiceAccount, whose policy deliberately leaves
+          # out update on transit/keys, which is what creating a key needs. Add
+          # the flag only if you must create the key here, and grant update for
+          # the duration of the Job alone --
           # leaving it on the steady-state policy widens the credential the
           # running vx-cadno holds to key creation for good.
           args: ["csr"]
