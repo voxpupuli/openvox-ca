@@ -1,0 +1,44 @@
+#!/bin/sh
+#
+# rpm-only posttrans: run ssl-dirs again, now that rpm has erased the package
+# this one replaced or upgraded.
+#
+# rpm erases the old package after the new one's %post, and openvox-ca
+# v1.0.0-beta1 lists /etc/puppetlabs/puppet/ssl and ssl/ca as its own
+# directories. This package lists neither (vx-cadno#823), so that erase
+# removes them: each one that is a symlink, and each that is an empty
+# directory. The preinstall kept a copy of the symlinks, and ssl-dirs puts
+# them back. This is the only scriptlet of this package's that runs late
+# enough to do it.
+#
+# The postinstall may have started vx-cadno in openvox-ca's place by now. One
+# whose CA directory is behind a symlink carries on: the unit's write access
+# was to the directory, which has not changed, and only a request that needs
+# it between the erase and this script fails. One with an empty directory --
+# a host on another storage backend -- does not. systemd granted it the
+# directory rpm has just deleted, and the new one at the same path is
+# read-only to it until it restarts (measured on systemd 252 and 257), so
+# that one is restarted. try-restart, so one that is stopped stays so.
+#
+# It never fails: rpm only warns about a failed %posttrans, and ssl-dirs has
+# said what went wrong by then.
+
+set -u
+
+CA="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}/ca"
+
+erased=no
+if [ ! -e "$CA" ] && [ ! -L "$CA" ]; then
+	erased=yes
+fi
+
+"${VX_CADNO_LIBEXECDIR:-/usr/libexec/vx-cadno}/ssl-dirs" rpm-erased || :
+
+if [ "$erased" = yes ] && [ -d "$CA" ] && [ ! -L "$CA" ] &&
+	[ -d "${VX_CADNO_SYSTEMD_RUNTIME:-/run/systemd/system}" ]; then
+	systemctl try-restart vx-cadno.service >/dev/null 2>&1 ||
+		echo "vx-cadno: WARNING: could not restart vx-cadno.service, which cannot write to $CA until" \
+			"it is restarted; run 'systemctl restart vx-cadno'." >&2
+fi
+
+exit 0

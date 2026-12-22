@@ -36,7 +36,8 @@ $ sudo systemctl disable --now vx-cadno
 A `policy-rc.d` that refuses starts is not enough on its own: the unit is still
 enabled, so it starts at the next reboot or upgrade. Then, at step 7, start it
 with `sudo systemctl enable --now vx-cadno`, after `sudo systemctl unmask
-vx-cadno` if you masked it. The EL package never starts on install.
+vx-cadno` if you masked it. The EL package never starts on install, and prints
+the same message when it finds an existing CA.
 
 ## Quick overview
 
@@ -138,6 +139,14 @@ directory instead (step 5) does not change that, because both still run as
 ```bash
 NEW_CADIR="$PUPPET_SSL/ca"   # or /etc/puppetlabs/puppetserver/ca
 ```
+
+With OpenVox Server the first is a symlink to the second. The
+packages' `config.yaml` names the first, so a packaged vx-cadno takes the CA over
+through the symlink with nothing to change. Leave the symlink in place. Without
+it, the packages' provisioning refuses to create a CA beside OpenVox Server's,
+but vx-cadno itself has no such check: on a tarball install, or with
+`vx-cadno-first-boot.service` disabled, it creates a new CA certificate and key
+if it finds an empty directory there.
 
 There is nothing to import or rebuild. vx-cadno finds the CA key at
 `ca_key.pem`, where OpenVox Server keeps it, and reads `inventory.txt` as

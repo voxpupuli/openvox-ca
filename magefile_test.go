@@ -2720,11 +2720,14 @@ deb:
   scripts:
     templates: packaging/debian/templates
     config: packaging/scripts/debian-config
+rpm:
+  scripts:
+    posttrans: packaging/scripts/posttrans
 `)
 	all := []string{
 		"packaging/scripts/first-boot", "packaging/scripts/preinstall",
 		"packaging/scripts/postinstall", "packaging/scripts/preremove",
-		"packaging/scripts/debian-config",
+		"packaging/scripts/debian-config", "packaging/scripts/posttrans",
 	}
 
 	It("accepts a job that lints exactly what the packages ship", func() {
@@ -2752,6 +2755,8 @@ deb:
 		// deb:, not under overrides, so a guard reading only those two blocks
 		// would pass the debconf config script unlinted.
 		Entry("the deb's debconf config script", "packaging/scripts/debian-config"),
+		// And the rpm's %posttrans under rpm:, for the same reason.
+		Entry("the rpm's posttrans", "packaging/scripts/posttrans"),
 	)
 
 	It("rejects a job entry the packages no longer ship, naming it", func() {
@@ -4234,29 +4239,17 @@ var _ = Describe("buildVariantPackages", func() {
 			Expect(contents).To(HaveKey("/usr/share/doc/vx-cadno/docs/systemd.md"))
 		})
 
-		// The modes, not just the paths. 0771 lets an agent's group traverse
-		// the ssl root without listing it; 0770 keeps the CA directory to its
-		// owner and group. Asserting existence alone is the same weakness that
-		// let a regular file stand in for the certs/ca.pem symlink -- the
-		// check passes for a directory with any permissions at all.
-		DescribeTable("creates the ssl tree the units bind-mount, with the modes that matter",
-			func(path string, mode int64) {
-				Expect(modes).To(HaveKey(path))
-				Expect(modes[path]).To(Equal(mode), "mode of %s", path)
-			},
-			Entry("the ssl root", "/etc/puppetlabs/puppet/ssl", int64(0o771)),
-			Entry("the CA directory", "/etc/puppetlabs/puppet/ssl/ca", int64(0o770)),
-		)
-
-		// Both root in the deb's archive. The rpm declares the CA directory
-		// puppet-owned because rpm re-applies the owner on upgrade; dpkg does
-		// not, so the postinstall's one chown is enough here, and the deb does
-		// not depend on how dpkg would resolve an owner name at unpack.
-		It("ships both ssl directories root-owned, for the postinstall to hand over", func() {
+		// dpkg deletes a symlink standing where a package's file list has a
+		// directory, once nothing of that package's is left beneath it, and
+		// OpenVox Server makes ssl/ca a symlink (vx-cadno#823). It treats the
+		// parents of a listed path the same way, so nothing at all under
+		// /etc/puppetlabs may be here. ssl-dirs makes what the units need.
+		It("ships nothing under /etc/puppetlabs", func() {
 			owners, err := debOwners(filepath.Join(distDir, "vx-cadno_9.9.9-1_amd64.deb"))
 			Expect(err).NotTo(HaveOccurred())
-			for _, path := range []string{"/etc/puppetlabs/puppet/ssl", "/etc/puppetlabs/puppet/ssl/ca"} {
-				Expect(owners).To(HaveKeyWithValue(path, "root:root"), "owner of %s", path)
+			Expect(owners).To(HaveKey("/usr/libexec/vx-cadno/ssl-dirs"), "the listing is not the payload's")
+			for path := range owners {
+				Expect(path).NotTo(HavePrefix("/etc/puppetlabs"))
 			}
 		})
 
@@ -4375,6 +4368,7 @@ var _ = Describe("buildVariantPackages", func() {
 				Expect(control[member]).To(Equal(string(want)),
 					"%s is not the script at %s", member, src)
 			},
+			Entry("preinst", "preinst", "packaging/scripts/preinstall"),
 			Entry("postinst", "postinst", "packaging/scripts/postinstall"),
 			Entry("prerm", "prerm", "packaging/scripts/preremove"),
 			Entry("postrm", "postrm", "packaging/scripts/postremove"),
@@ -4384,17 +4378,6 @@ var _ = Describe("buildVariantPackages", func() {
 			Entry("config", "config", "packaging/scripts/debian-config"),
 			Entry("templates", "templates", "packaging/debian/templates"),
 		)
-
-		// The rpm's preinstall exists for an rpm behaviour dpkg does not
-		// share: dpkg leaves an existing directory's owner alone on upgrade
-		// (measured on Debian stable), so the deb has no window in which the
-		// running CA loses its cadir. Shipping the script here too would run
-		// account creation before unpack for no benefit, so it is asserted
-		// absent -- nfpm merges `overrides.rpm.scripts` per field, and a
-		// misplaced key would put it in both.
-		It("carries no preinst, which only the rpm needs", func() {
-			Expect(control).NotTo(HaveKey("preinst"))
-		})
 
 		// `hostname` above all. first-boot resolves this host's certificate
 		// name through `hostname -f` and `hostname -s`, and /usr/bin/hostname
@@ -5236,6 +5219,8 @@ func rpmScriptlets(path string) (map[string]string, error) {
 		"postin": rpmutils.POSTIN,
 		"preun":  rpmutils.PREUN,
 		"postun": rpmutils.POSTUN,
+		// RPMTAG_POSTTRANS, which rpmutils has no name for.
+		"posttrans": 1152,
 	} {
 		// A missing tag is not an error here: reporting it as an absent key
 		// is what lets a spec say which scriptlet is missing.
@@ -5416,20 +5401,17 @@ var _ = Describe("the rpm's payload", func() {
 		Expect(files).To(HaveKey("/usr/share/doc/vx-cadno/docs/systemd.md"))
 	})
 
-	// The modes, not just the paths -- the deb asserts these and the rpm
-	// asserted only HaveKey, despite rpmFile already carrying the mode. 0771
-	// lets an agent's group traverse the ssl root without listing it; 0770
-	// keeps the CA directory to its owner and group. Existence alone is the
-	// same weakness that let a regular file stand in for the certs/ca.pem
-	// symlink.
-	DescribeTable("ships the ssl directories at the modes the layout needs",
-		func(path string, mode int) {
-			Expect(files).To(HaveKey(path))
-			Expect(files[path].mode).To(Equal(mode), "mode of %s", path)
-		},
-		Entry("the ssl root", "/etc/puppetlabs/puppet/ssl", 0o771),
-		Entry("the CA directory", "/etc/puppetlabs/puppet/ssl/ca", 0o770),
-	)
+	// rpm deletes a symlink standing where a package lists a directory, and on
+	// every install and upgrade applies the listed owner and mode to whatever
+	// the symlink points at. OpenVox Server makes ssl/ca a symlink to its own
+	// CA directory, so listing it did both to OpenVox Server (vx-cadno#823,
+	// #837). ssl-dirs makes what the units need.
+	It("ships nothing under /etc/puppetlabs", func() {
+		Expect(files).To(HaveKey("/usr/libexec/vx-cadno/ssl-dirs"), "the listing is not the payload's")
+		for path := range files {
+			Expect(path).NotTo(HavePrefix("/etc/puppetlabs"))
+		}
+	})
 
 	// The rpm half of what "the deb's control archive" asserts. Scriptlets are
 	// header tags rather than payload entries, so an rpm can carry every file
@@ -5466,32 +5448,9 @@ var _ = Describe("the rpm's payload", func() {
 			Entry("%post", "postin", "packaging/scripts/postinstall"),
 			Entry("%preun", "preun", "packaging/scripts/preremove"),
 			Entry("%postun", "postun", "packaging/scripts/postremove"),
+			Entry("%posttrans", "posttrans", "packaging/scripts/posttrans"),
 		)
 	})
-
-	// The CA directory is declared puppet-owned in the rpm, and nothing else
-	// under the ssl tree is.
-	//
-	// rpm re-applies a packaged directory's owner on every upgrade. Packaged
-	// root-owned, the cadir was root:root from each upgrade's unpack until
-	// %post chowned it back, while the running CA -- deliberately not stopped
-	// by an upgrade -- runs as `puppet` and could not write to it. That was
-	// measured on Rocky 9 with throwaway packages: an upgrade's unpack alone
-	// (--noscripts) left a root-declared directory root:root and a
-	// puppet-declared one puppet:puppet.
-	//
-	// The ssl root stays root: declaring it puppet-owned would hand `puppet`
-	// an agent's trust anchor at unpack, unconditionally, which is exactly
-	// what the postinstall now declines to do.
-	DescribeTable("declares the owner rpm will re-apply on every upgrade",
-		func(path, owner string) {
-			Expect(files).To(HaveKey(path))
-			Expect(files[path].owner).To(Equal(owner), "owner of %s", path)
-			Expect(files[path].group).To(Equal(owner), "group of %s", path)
-		},
-		Entry("the CA directory, which the running service writes", "/etc/puppetlabs/puppet/ssl/ca", "puppet"),
-		Entry("the ssl root, which may hold an agent's trust anchor", "/etc/puppetlabs/puppet/ssl", "root"),
-	)
 })
 
 // firstBootDefs returns the provisioning script's definitions -- everything
@@ -5575,6 +5534,10 @@ func firstBootHostPins() []string {
 		// `systemd-run`) would otherwise have every spec drop a marker into
 		// a real directory. A spec about the marker sets it in extraEnv.
 		"RUNTIME_DIRECTORY=",
+
+		// Redirected, for the reason the two above are: OpenVox Server's CA
+		// directory, whose contents decide whether provisioning refuses.
+		"VX_CADNO_SERVER_CADIR=" + filepath.Join(pin, "puppetserver-ca"),
 
 		// Redirected: where the script looks for puppetserver.service. A host
 		// that runs OpenVox Server would otherwise have every spec warn about
@@ -5789,6 +5752,15 @@ var _ = Describe("the provisioning oneshot's unit", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(service["ReadWritePaths"]).To(HaveLen(1))
 		Expect(service).To(HaveKeyWithValue("BindPaths", []string{"-" + service["ReadWritePaths"][0]}))
+	})
+
+	// OpenVox Server makes ssl/ca a symlink to its own CA directory, which is
+	// outside the ssl tree, and taking that CA over writes there. systemd drops
+	// a ReadWritePaths= that lies inside another before it resolves symlinks,
+	// so only a bind mount of the path reaches the target. The "-" is what
+	// lets the unit start once a re-mint has deleted the directory.
+	It("can write to the CA directory when ssl/ca is a symlink", func() {
+		Expect(directives).To(HaveKeyWithValue("BindPaths", []string{"-/etc/puppetlabs/puppet/ssl/ca"}))
 	})
 
 	// Both units run as the account the postinstall creates. A unit naming an
@@ -8016,7 +7988,12 @@ esac
 func debHostPins() []string {
 	GinkgoHelper()
 	pin := GinkgoT().TempDir()
+	// The checkout's scripts, not an installed package's: the postinstall runs
+	// ssl-dirs from here.
+	scripts, err := filepath.Abs("packaging/scripts")
+	Expect(err).NotTo(HaveOccurred())
 	return []string{
+		"VX_CADNO_LIBEXECDIR=" + scripts,
 		"VX_CADNO_CONFMODULE=" + filepath.Join(pin, "no-confmodule"),
 		"VX_CADNO_DEFAULT_FILE=" + filepath.Join(pin, "default-vx-cadno"),
 		"VX_CADNO_DROPIN_ROOT=" + filepath.Join(pin, "etc-systemd"),
@@ -8034,6 +8011,7 @@ func debHostPins() []string {
 		"VX_CADNO_OLD_SYSCONFIG_FILE=" + filepath.Join(pin, "sysconfig-openvox-ca"),
 		"VX_CADNO_OLD_DEFAULT_FILE=" + filepath.Join(pin, "default-openvox-ca"),
 		"VX_CADNO_OLD_STATEDIR=" + filepath.Join(pin, "state-openvox-ca"),
+		"VX_CADNO_OLD_BINARY=" + filepath.Join(pin, "openvox-ca"),
 	}
 }
 
@@ -8042,14 +8020,15 @@ var _ = Describe("debHostPins", func() {
 	// finding (openvox-ca#558): a seam added to a deb script and not pinned
 	// here reads the developer's or CI's real path, and a spec then passes or
 	// fails by host. So the list is checked against the scripts, not trusted.
-	It("pins every path seam the deb's maintainer scripts read", func() {
+	It("pins every path seam the maintainer scripts read", func() {
 		pinned := map[string]bool{}
 		for _, kv := range debHostPins() {
 			pinned[strings.SplitN(kv, "=", 2)[0]] = true
 		}
 		seam := regexp.MustCompile(`\$\{(VX_CADNO_[A-Z_]+):-/`)
 		var found int
-		for _, script := range []string{"postinstall", "postremove", "preremove", "debian-config"} {
+		for _, script := range []string{"preinstall", "postinstall", "posttrans", "postremove", "preremove",
+			"debian-config", "ssl-dirs"} {
 			body, err := os.ReadFile(filepath.Join("packaging/scripts", script))
 			Expect(err).NotTo(HaveOccurred())
 			for _, m := range seam.FindAllStringSubmatch(string(body), -1) {
@@ -8725,7 +8704,7 @@ var _ = Describe("the deb's postinstall", func() {
 				Expect(os.WriteFile(filepath.Join(other, "ca_crt.pem"), []byte("CA\n"), 0o644)).To(Succeed())
 				Expect(os.WriteFile(config, []byte("cadir: \""+other+"\"  # moved\n"), 0o640)).To(Succeed())
 			}),
-			Entry("a CA in OpenVox Server 6+'s own directory", func() {
+			Entry("a CA in OpenVox Server's own directory", func() {
 				Expect(os.MkdirAll(serverCADir, 0o755)).To(Succeed())
 				Expect(os.WriteFile(filepath.Join(serverCADir, "ca_crt.pem"), []byte("CA\n"), 0o644)).To(Succeed())
 			}),
@@ -8847,6 +8826,11 @@ var _ = Describe("the deb's postinstall", func() {
 			}
 			stubCommand("deb-systemd-helper", `[ "$2" = was-enabled ] && [ "$3" = openvox-ca.service ] && exit `+old+`
 exit 0`)
+			// What provisioning made in the ssl root keeps dpkg from removing
+			// it. With no ssl root the postinstall cannot rule out that it was
+			// a symlink, and does not start the service: magefile_ssldirs_test.go
+			// has that case.
+			Expect(os.MkdirAll(filepath.Join(sslDir, "ca"), 0o755)).To(Succeed())
 		}
 		// A CA from before this install, which on any other first install
 		// is a takeover: it is the one openvox-ca was serving.
@@ -9599,19 +9583,24 @@ var _ = Describe("the deb's purge", func() {
 			Expect(errors.Is(err, os.ErrNotExist)).To(BeTrue())
 		})
 
-		// Root, deleting, in a tree `puppet` can write: a `ca` that has been
-		// replaced by a symlink is removed as a link, and what it pointed at
-		// is not touched.
-		It("removes a ca that is a symlink as a link, and leaves its target", func() {
+		// A `ca` that is a symlink is OpenVox Server's, or the operator's: it is
+		// not deleted, nor what it points at, nor the two aliases through it,
+		// and the operator is told. The serving aliases are vx-cadno's own and
+		// go whatever `ca` is.
+		It("leaves a ca that is a symlink, its target and the links through it", func() {
 			elsewhere := GinkgoT().TempDir()
 			Expect(os.WriteFile(filepath.Join(elsewhere, "precious"), []byte("KEEP\n"), 0o600)).To(Succeed())
 			Expect(os.RemoveAll(filepath.Join(sslDir, "ca"))).To(Succeed())
 			Expect(os.Symlink(elsewhere, filepath.Join(sslDir, "ca"))).To(Succeed())
 			r, _ := run("true", "purge")
 			Expect(r.ok).To(BeTrue(), r.output)
-			_, err := os.Lstat(filepath.Join(sslDir, "ca"))
-			Expect(errors.Is(err, os.ErrNotExist)).To(BeTrue())
+			Expect(os.Readlink(filepath.Join(sslDir, "ca"))).To(Equal(elsewhere))
 			Expect(os.ReadFile(filepath.Join(elsewhere, "precious"))).To(Equal([]byte("KEEP\n")))
+			Expect(os.Readlink(filepath.Join(sslDir, "certs", "ca.pem"))).To(Equal("../ca/ca_crt.pem"))
+			Expect(os.Readlink(filepath.Join(sslDir, "crl.pem"))).To(Equal("ca/ca_crl.pem"))
+			Expect(r.output).To(ContainSubstring(filepath.Join(sslDir, "ca") + " is a symlink to " + elsewhere))
+			_, err := os.Lstat(filepath.Join(sslDir, "certs", "vx-cadno-server.pem"))
+			Expect(errors.Is(err, os.ErrNotExist)).To(BeTrue())
 		})
 
 		// The same for certs/: find opens it once and does not follow it if
@@ -9934,7 +9923,7 @@ var _ = Describe("first-boot's provisioning steps", func() {
 	BeforeEach(func() {
 		sslDir = GinkgoT().TempDir()
 		binDir = GinkgoT().TempDir()
-		// The package ships these two; the script refuses without them.
+		// The postinstall makes these two; the script refuses without them.
 		Expect(os.MkdirAll(filepath.Join(sslDir, "ca"), 0o755)).To(Succeed())
 		stubCA(binDir)
 	})
@@ -11212,11 +11201,11 @@ var _ = Describe("first-boot's provisioning steps", func() {
 			Entry("the operator CLI is not executable", "vx-cadno-ctl", false),
 		)
 
-		// The packages ship this directory precisely so systemd can bind-mount
+		// The packages make this directory precisely so systemd can bind-mount
 		// it; ReadWritePaths= fails the unit outright when its path is absent.
 		// If it is missing anyway, say which invariant broke rather than
 		// failing later in an unrelated mkdir.
-		It("refuses when the ssl tree the package ships is not there", func() {
+		It("refuses when the ssl tree the package makes is not there", func() {
 			missing := filepath.Join(GinkgoT().TempDir(), "no-ssl-dir")
 
 			r := runFirstBootScript(missing, binDir, "ca.example.com")
@@ -11473,11 +11462,11 @@ var _ = Describe("postinstall's ownership and permission hardening", func() {
 	// commented-out useradd.
 	//
 	// Two scripts create it by useradd now: the postinstall's fallback, and
-	// the rpm's preinstall, which runs before the sysusers file is on disk.
+	// the preinstall on the rpm, which runs before the sysusers file is on disk.
 	// Both are held to the declaration, so neither can drift from it alone.
 	runPreinstall := func(args ...string) (firstBootResult, string) {
 		cmd := exec.Command("/bin/sh", append([]string{"packaging/scripts/preinstall"}, args...)...)
-		cmd.Env = append(os.Environ(), "PATH="+stubBin)
+		cmd.Env = append(append(os.Environ(), debHostPins()...), "PATH="+stubBin+":/usr/bin:/bin")
 		out, err := cmd.CombinedOutput()
 		res := firstBootResult{ok: err == nil, output: string(out)}
 		if err != nil {
@@ -11641,7 +11630,7 @@ var _ = Describe("postinstall's ownership and permission hardening", func() {
 
 	It("hands the ssl tree to puppet without following symlinks", func() {
 		_, calls := run("configure")
-		// The two the package itself ships, and nothing else: this fixture
+		// The two the package itself needs, and nothing else: this fixture
 		// creates no certs/, private_keys/ or public_keys/, and the script
 		// must not create them either.
 		Expect(chownedPaths(calls)).To(ConsistOf(sslDir, filepath.Join(sslDir, "ca")))
@@ -11681,10 +11670,7 @@ var _ = Describe("postinstall's ownership and permission hardening", func() {
 
 	// The other half of the same test, and the case that keeps this CA's own
 	// host working. Everything first-boot creates belongs to `puppet`, so on
-	// a host where it has already run the root is still taken -- which is
-	// what puts it back after an rpm upgrade re-applies the packaged
-	// root:root. Without this a CA would stop provisioning after its first
-	// rpm upgrade and the next reboot.
+	// a host where it has already run the root is still taken.
 	It("takes the ssl root when everything in it is already puppet's", func() {
 		for _, d := range []string{"certs", "private_keys"} {
 			Expect(os.MkdirAll(filepath.Join(sslDir, d), 0o755)).To(Succeed())
@@ -13507,7 +13493,7 @@ var _ = Describe("the project's old name", func() {
 		"README.md": 5, "charts/vx-cadno/README.md": 7, "docs/configuration.md": 4,
 		"docs/container-images.md": 5, "docs/development/publishing-images.md": 1,
 		"docs/development/testing.md": 4, "docs/helm-chart.md": 11, "docs/kubernetes-export.md": 1,
-		"docs/migrating-from-puppet-server.md": 3, "docs/operator-cli.md": 5, "docs/systemd.md": 8,
+		"docs/migrating-from-puppet-server.md": 3, "docs/operator-cli.md": 5, "docs/systemd.md": 9,
 	}
 
 	It("is named in the documentation only where beta1 is meant", func() {
