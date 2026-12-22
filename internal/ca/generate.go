@@ -24,6 +24,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"regexp"
 	"time"
@@ -254,10 +255,15 @@ func (c *CA) GenerateWithOptions(ctx context.Context, subject string, opts Gener
 			// case for both /generate and a first offline mint is a name that
 			// has no certificate yet.
 			//
-			// This trusts HasCert the same way evictRevokedLocked does a few
-			// lines later, and is exactly as strong as the subject lock, which
-			// on filesystem and SQLite is process-local.
-			if !c.Storage.HasCert(ctx, subject) {
+			// This is exactly as strong as the subject lock, which on
+			// filesystem and SQLite is process-local. A lookup that fails is
+			// an error and not an absence: reading it as one would skip the
+			// CRL re-read and the revoke below.
+			held, err := c.Storage.CertExists(ctx, subject)
+			if err != nil {
+				return "", false, fmt.Errorf("checking for an existing certificate for %s: %w", subject, err)
+			}
+			if !held {
 				return "", false, nil
 			}
 
@@ -274,12 +280,10 @@ func (c *CA) GenerateWithOptions(ctx context.Context, subject string, opts Gener
 				return "", false, nil
 			}
 
-			// Read the certificate rather than re-asking HasCert, which returns
-			// a bare bool and cannot report a backend failure. Answering "false"
-			// to a transient read error would silently skip the revoke and issue
-			// a second live certificate for the subject -- the one outcome
-			// --force must never produce. A genuine absence is impossible here
-			// (HasCert said otherwise above), so any error is real.
+			// Any error here is real: CertExists has just said the certificate
+			// is there. Reading one as absence would silently skip the revoke
+			// and issue a second live certificate for the subject -- the one
+			// outcome --force must never produce.
 			s, err := c.storedCertSerialLocked(ctx, subject)
 			if err != nil {
 				return "", false, err
@@ -397,13 +401,12 @@ func (c *CA) GenerateWithOptions(ctx context.Context, subject string, opts Gener
 		// signable, yielding a second certificate for a name that already has
 		// one. The old implementation destroyed it as a side effect of
 		// overwriting the CSR slot with its own; do it deliberately instead.
-		if c.Storage.HasCSR(ctx, subject) {
-			if err := c.Storage.DeleteCSR(ctx, subject); err != nil {
-				slog.Warn("Could not remove pending CSR superseded by generation",
-					"subject", subject, "error", err)
-			} else {
-				slog.Debug("Removed pending CSR superseded by generation", "subject", subject)
-			}
+		switch err := c.Storage.DeleteCSR(ctx, subject); {
+		case err == nil:
+			slog.Debug("Removed pending CSR superseded by generation", "subject", subject)
+		case !errors.Is(err, fs.ErrNotExist):
+			slog.Warn("Could not remove pending CSR superseded by generation",
+				"subject", subject, "error", err)
 		}
 
 		slog.Debug("Certificate generated", "subject", subject, "algo", string(leafCfg.Algo))
