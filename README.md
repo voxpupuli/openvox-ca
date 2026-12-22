@@ -383,20 +383,12 @@ saying so at every start.
 
 ### HTTPS with mTLS
 
-```bash
-./bin/vx-cadno \
-  --cadir "$PWD/tmp/ca-demo" \
-  --tls-cert "$PWD/tmp/ca-demo/signed/puppet.example.com.pem" \
-  --tls-key  "$PWD/tmp/ca-demo/private/puppet.example.com_key.pem" \
-  --puppet-server puppet.example.com
-```
-
-`--tls-cert` needs a serving certificate signed by the CA certificate and issued
+Serving HTTPS needs a serving certificate signed by the CA certificate and issued
 to this host. The CA certificate, `ca_crt.pem`, is not one — its `keyUsage` is
 `certSign, cRLSign` and it carries no `subjectAltName`, so a server presenting
 it completes the handshake and is then rejected by every agent, and vx-cadno
-says so at startup. Issue one by starting vx-cadno on loopback with TLS off
-and asking it for a certificate:
+says so at startup. Issue one first, by starting vx-cadno on loopback with TLS
+off and asking it for a certificate:
 
 ```bash
 # Stop anything already listening on 8140 first, or this one cannot bind.
@@ -441,10 +433,19 @@ HTTP even if a `tls_cert` is configured elsewhere, such as in
 writes the key to anyway, so no second copy of it is left lying around; omit it
 and one lands in the current directory. The certificate is printed on stdout,
 and with the default filesystem backend vx-cadno also writes both halves under
-`cadir`, at the two paths `--tls-cert`/`--tls-key` point at above, so once the
-temporary server is stopped you can start again with the TLS flags. [Serving
-certificate](docs/configuration.md#serving-certificate) has the full procedure,
-including the other storage backends and running it under systemd.
+`cadir`. Once the temporary server is stopped, start vx-cadno again with
+`--tls-cert` and `--tls-key` pointing at those two files:
+
+```bash
+./bin/vx-cadno \
+  --cadir "$PWD/tmp/ca-demo" \
+  --tls-cert "$PWD/tmp/ca-demo/signed/puppet.example.com.pem" \
+  --tls-key  "$PWD/tmp/ca-demo/private/puppet.example.com_key.pem" \
+  --puppet-server puppet.example.com
+```
+
+[Serving certificate](docs/configuration.md#serving-certificate) has the full
+procedure, including the other storage backends and running it under systemd.
 
 When TLS is configured — `--tls-cert` and `--tls-key`, their environment
 equivalents, or `serving_cert` — the server:
@@ -483,7 +484,10 @@ name, quoted, beside its state: `"agent.example.com"  requested` before the
 
 Against the HTTPS server, `vx-cadno-ctl` has to verify the server against the
 CA certificate and present an admin certificate. The serving certificate issued
-above is one, because that server names it in `--puppet-server`:
+above is one, because that server names it in `--puppet-server`. The name in the
+URL has to be one the serving certificate carries, so `puppet.example.com` must
+resolve to this machine: on a test machine, add the line
+`127.0.0.1 puppet.example.com` to `/etc/hosts`. Then, from another terminal:
 
 ```bash
 ./bin/vx-cadno-ctl list \
