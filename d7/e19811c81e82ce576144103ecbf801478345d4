@@ -1,13 +1,105 @@
 .github/workflows/ci.yml
   s_8b6571fad0c0e7::t_408670aa552bf5 532
+  s_8b6571fad0c0e7::t_27a3838a39ef77 532
 test/Dockerfile.run
   s_8b6571fad0c0e7::t_0154db7d38544c 63-65
+  s_8b6571fad0c0e7::t_27a3838a39ef77 63-65
 test/compose-backends-redis.yml
   s_8b6571fad0c0e7::t_bfe7d7f4a21bbf 23
+  s_8b6571fad0c0e7::t_27a3838a39ef77 23
 test/compose-puppet.yml
   s_8b6571fad0c0e7::t_3d20af337e1f5b 7
+  s_8b6571fad0c0e7::t_27a3838a39ef77 7
 test/fixture-commands.sh
   s_8b6571fad0c0e7::t_20a9e5bc3afd2d 41-44
+  s_8b6571fad0c0e7::t_27a3838a39ef77 41-44
+docs/systemd.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 102,104,211,330,358,490,508
+  s_8b6571fad0c0e7::t_7076d22074592b 40,141,558
+docs/development/inventory-store/integrity.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 218
+  s_8b6571fad0c0e7::t_755cc643b75c3f 219,396
+docs/migrating-from-puppet-server/differences.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 130-131,337
+docs/ca-key-security.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 308
+  s_8b6571fad0c0e7::t_7076d22074592b 418-419,452-454
+docs/configuration.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 640-641,697-698,776,1064,1154
+  s_8b6571fad0c0e7::t_df4f77e7c5ce54 1763,1857
+  s_8b6571fad0c0e7::t_7076d22074592b 567-569
+docs/development/releasing/rehearsal.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 123,254
+docs/migrating-from-puppet-server.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 572
+  s_8b6571fad0c0e7::t_7076d22074592b 172-174,412-413,443-444
+docs/helm-chart/storage-and-replicas.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 73
+docs/kubernetes-export.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 133,140
+docs/development/locking/tiers.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 116
+  s_8b6571fad0c0e7::t_7076d22074592b 218-219
+docs/development/releasing.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 437
+  s_8b6571fad0c0e7::t_7076d22074592b 218
+docs/development/locking/tests.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 57,258
+README.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 71
+  s_8b6571fad0c0e7::t_d682b5ac3370db 72-74
+  s_8b6571fad0c0e7::t_7076d22074592b 29-30,66,108-109,172
+docs/helm-chart.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 292,402,567
+  s_8b6571fad0c0e7::t_7076d22074592b 569-570
+docs/upgrading.md
+  s_8b6571fad0c0e7::t_d682b5ac3370db 273-274
+  s_8b6571fad0c0e7::t_7076d22074592b 36-37,112-113
+mixin/README.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 66
+docs/api.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 53,57,67,315,398,745,760,764
+docs/operator-cli.md
+  s_8b6571fad0c0e7::t_d682b5ac3370db 615-616,1078
+  s_8b6571fad0c0e7::t_799ee56e9841b0 478,737,1107
+  s_8b6571fad0c0e7::t_7076d22074592b 683
+docs/helm-chart/certificates.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 185
+docs/storage-backends.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 334,491
+docs/helm-chart/trust.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 250
+  s_8b6571fad0c0e7::t_7076d22074592b 58-62,407-408
+docs/helm-chart/networking.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 56,251
+docs/development/locking/known-gaps.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 273
+docs/metrics.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 207-208,391,454,518,612
+  s_8b6571fad0c0e7::t_7076d22074592b 450
+docs/migrating-from-puppet-server/refreshing-crls.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 5,60
+docs/openbao-transit/operations.md
+  s_8b6571fad0c0e7::t_799ee56e9841b0 245
+docs/storage-backends/sql.md
+  s_8b6571fad0c0e7::t_9319fd040ddfaa 457
+  s_8b6571fad0c0e7::t_7076d22074592b 109-110,222-223
+docs/file-export.md
+  s_8b6571fad0c0e7::t_7076d22074592b 28-29
+docs/openbao-transit.md
+  s_8b6571fad0c0e7::t_7076d22074592b 236-237
+docs/installing.md
+  s_8b6571fad0c0e7::t_7076d22074592b 39-40,120-122
+docs/getting-started.md
+  s_8b6571fad0c0e7::t_7076d22074592b 96-98,176
+CONTRIBUTING.md
+  s_8b6571fad0c0e7::t_7076d22074592b 145-147
+docs/container-images.md
+  s_8b6571fad0c0e7::t_7076d22074592b 195-199
+docs/openbao-transit/external-root.md
+  s_8b6571fad0c0e7::t_7076d22074592b 132-134
+docs/storage-backends/server-side-keys.md
+  s_8b6571fad0c0e7::t_7076d22074592b 26-28,100-101
 ---
 {
   "schema_version": "authorship/3.0.0",
