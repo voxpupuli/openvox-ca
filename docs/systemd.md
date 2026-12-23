@@ -38,6 +38,8 @@ The unit as rendered for a tarball expects the binary at `/usr/local/bin/vx-cadn
 
 **Set `cadir` to `/etc/puppetlabs/puppet/ssl/ca`**, which is the one writable path the unit grants (`ReadWritePaths=`), or vx-cadno will not be able to write: `ProtectSystem=strict` makes the rest of the filesystem read-only, and on the filesystem backend vx-cadno has to write a signed certificate, a serial and a CRL. It is also the Clojure CA's own layout, so a CA directory migrated from OpenVox/Puppet Server is already there. To use a different directory, make it writable too — see [using a different CA directory](#using-a-different-ca-directory). If OpenVox Server's CA may take that directory back, vx-cadno must run as OpenVox Server's user, which the shipped unit already does (`User=puppet`); see [sharing the cadir with OpenVox Server](storage-backends.md#sharing-the-cadir-with-openvox-server).
 
+The unit also names that directory in `BindPaths=-`, so that vx-cadno can write to it where `ssl/ca` is a link, as `puppetserver ca setup` makes it, even with a drop-in that grants the directory above. If the directory is missing, or the link is broken, vx-cadno exits with an error naming the path; systemd does not stop the unit at `226/NAMESPACE`, as it does when a missing directory is named in `ReadWritePaths=` alone.
+
 ### Using a different CA directory
 
 `cadir` and the writable paths the units grant must always cover the same place. Grant a new one with a **drop-in**, not by editing a unit file:
