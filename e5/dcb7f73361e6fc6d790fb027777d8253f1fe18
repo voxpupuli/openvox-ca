@@ -1,0 +1,20 @@
+docs/development/storage-internals.md
+  s_8b6571fad0c0e7::t_09952d5ae4a3c2 7,18,21-22,26,28-30,99-100,110-113,117,194-196,200-205,231-235,255-256,286,313-314,328-362,375-378,418-419,430-438,458-461,467-485,511-518
+  s_8b6571fad0c0e7::t_5e14db63c94820 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e5dcb7f73361e6fc6d790fb027777d8253f1fe18",
+  "prompts": {},
+  "sessions": {
+    "s_8b6571fad0c0e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36cf1ecd-b284-4740-b6ee-347224d7e912",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
