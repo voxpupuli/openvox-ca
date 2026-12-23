@@ -1,0 +1,133 @@
+AGENTS.md
+  s_8b6571fad0c0e7::t_5b68b33c494ce1 295,528
+CONTRIBUTING.md
+  s_8b6571fad0c0e7::t_4af2844ea050d9 85-117,191
+README.md
+  s_8b6571fad0c0e7::t_f89a65b48d011b 10,29-30,42,55-110,172,178-179,205,217-218
+charts/vx-cadno/README.md
+  s_8b6571fad0c0e7::t_27366ffcf6ca91 95,105,117,132,136,139,146,203,212
+charts/vx-cadno/templates/_helpers.tpl
+  s_8b6571fad0c0e7::t_3dc6a429ba0dd8 1084,1140,1377
+cmd/vx-cadno/envbinding_test.go
+  s_8b6571fad0c0e7::t_b831814d2063ff 235-236,238-242,251
+docs/api.md
+  s_8b6571fad0c0e7::t_f2db064bfbc5bf 532,745,779
+docs/ca-key-security.md
+  s_8b6571fad0c0e7::t_9bb4ddf4066c36 64,90-92,113,237-242,256-257,269,410,418-419,452-454,521-522,612
+docs/configuration.md
+  s_8b6571fad0c0e7::t_b43616ae7f872e 52,71,390,982,1135,1460,1603,1883,1890,2083-2084,2395-2396,2711-2712,2880-2881,3045,3474-3475,3479,3560,3719
+docs/container-images.md
+  s_8b6571fad0c0e7::t_fd92aea1e46d58 17,22,103,127,278-279,283-284,288-289,333
+docs/development/README.md
+  s_8b6571fad0c0e7::t_9250dc8a6819cf 17,19-25,27-30
+docs/development/inventory-store.md
+  s_8b6571fad0c0e7::t_d95cb729d5dcf2 59-61,176,239,323-324,328-329,338-339,341-342,359-360
+docs/development/locking.md
+  s_8b6571fad0c0e7::t_2925496c6c7001 17-18,91,108,148-150,210-212,241-243,247,258-259,293,305-306,355-356,404,418-419,471,475-476,480-481
+docs/development/publishing-images.md
+  s_8b6571fad0c0e7::t_db3fe786f5dff7 100
+docs/development/releasing.md
+  s_8b6571fad0c0e7::t_270efe9bd89b32 6,23-24,100-101,106-109,121,135-136,339,436,543-544,555-558,564
+docs/development/storage-internals.md
+  s_8b6571fad0c0e7::t_1700862d9cfa1b 100,108,123-127,131-132,169-170,199,213,223-224,327-330,362,391
+docs/development/testing.md
+  s_8b6571fad0c0e7::t_655b4b8f25e3d2 110,253-254,258-260,264-265,279
+docs/helm-chart.md
+  s_8b6571fad0c0e7::t_8326926db0347a 136-137,186,218,286-287,304,349,351-352,391,407,418,422-423,429-430,434-435,439-440,489-490,494-495,499-500,504-505,509-510,514-515,526,572,630,639,644
+docs/kubernetes-export.md
+  s_8b6571fad0c0e7::t_912f56af498b68 61,179-180,229,290-293,320
+docs/metrics.md
+  s_8b6571fad0c0e7::t_a514c6ed2935b1 103-107,299,346,728,789-792,892-894,978-980
+docs/migrating-from-puppet-server.md
+  s_8b6571fad0c0e7::t_a5a4db99c2e1fa 11,102,261,384,544-545,549-550,554-555,559-560,564-565,605,622
+docs/openbao-transit.md
+  s_8b6571fad0c0e7::t_2063fae8a705fd 44,86,106,236-237,308,346,398-399,403-404,408-409,413-414,418-419
+docs/operator-cli.md
+  s_8b6571fad0c0e7::t_d818470978254d 5,439,659,678,750,805,837,1349
+docs/storage-backends.md
+  s_8b6571fad0c0e7::t_fe1da3969ca2f6 35,40,84,164,245-246,305,332,450,456-457,461-462,466-467,471-472,476-477,500
+docs/systemd.md
+  s_8b6571fad0c0e7::t_e27313f888bf7d 14,18,90,137,141,286,318,324,440,548,564
+docs/upgrading.md
+  s_8b6571fad0c0e7::t_7e160dcf665f44 13,93,100-101,112-113,122-123,127-128,132-133,319-336
+internal/ca/crlyield_internal_test.go
+  s_8b6571fad0c0e7::t_b3906fbf3b8fe9 1416-1417
+magefile.go
+  s_8b6571fad0c0e7::t_cb14496a1c6342 728-729,731,736,741,762,764,773,794,821,837,842,8189,10720
+magefile_test.go
+  s_8b6571fad0c0e7::t_1a967054a50b3f 13167,13234,13327,13330,13333,13335,13337-13338,13350,13352,13358,13381-13386,13405,13458,13460,13511,13513,13515
+mixin/README.md
+  s_8b6571fad0c0e7::t_a37aff2954ee25 249,268
+docs/container-images/runtime.md
+  s_8b6571fad0c0e7::t_ba1c66c55e33c8 1-76
+docs/development/design-notes.md
+  s_8b6571fad0c0e7::t_fd9f8dc9162200 1-318
+docs/development/inventory-store/integrity.md
+  s_8b6571fad0c0e7::t_df53ae0ed7078a 1-438
+docs/development/inventory-store/key-value-stores.md
+  s_8b6571fad0c0e7::t_0ddcf5967081dd 1-154
+docs/development/locking/known-gaps.md
+  s_8b6571fad0c0e7::t_6732f5f1894f96 1-482
+docs/development/locking/tests.md
+  s_8b6571fad0c0e7::t_47c9cd27430f4f 1-272
+docs/development/locking/tiers.md
+  s_8b6571fad0c0e7::t_db10d5e60305ca 1-514
+docs/development/releasing/rehearsal.md
+  s_8b6571fad0c0e7::t_1e30b5e158fd30 1-297
+docs/development/releasing/versioning.md
+  s_8b6571fad0c0e7::t_c8250c187c8b93 1-158
+docs/development/testing/container-guards.md
+  s_8b6571fad0c0e7::t_e08e5aa427de9d 1-328
+docs/getting-started.md
+  s_8b6571fad0c0e7::t_a0ebd96d50ee54 1-176
+docs/helm-chart/certificates.md
+  s_8b6571fad0c0e7::t_f456c3a703bc52 1-262
+docs/helm-chart/networking.md
+  s_8b6571fad0c0e7::t_3f0036f5eda2be 1-259
+docs/helm-chart/storage-and-replicas.md
+  s_8b6571fad0c0e7::t_fc90c79f558ff0 1-213
+docs/helm-chart/trust.md
+  s_8b6571fad0c0e7::t_094144b411049b 1-510
+docs/installing.md
+  s_8b6571fad0c0e7::t_53a1a326574315 1-276
+docs/migrating-from-puppet-server/differences.md
+  s_8b6571fad0c0e7::t_734464003ab513 1-379
+docs/migrating-from-puppet-server/refreshing-crls.md
+  s_8b6571fad0c0e7::t_3441566fcf66cf 1-203
+docs/openbao-transit/external-root.md
+  s_8b6571fad0c0e7::t_af5d8c22678f83 1-249
+docs/openbao-transit/operations.md
+  s_8b6571fad0c0e7::t_9874e110d5b6df 1-248
+docs/storage-backends/ca-files.md
+  s_8b6571fad0c0e7::t_20512637f8ce7b 1-145
+docs/storage-backends/etcd.md
+  s_8b6571fad0c0e7::t_39ca94af920df8 1-103
+docs/storage-backends/migrating.md
+  s_8b6571fad0c0e7::t_00a3c2ef9dcd6e 1-128
+docs/storage-backends/redis.md
+  s_8b6571fad0c0e7::t_33e4c31b86ae8d 1-159
+docs/storage-backends/server-side-keys.md
+  s_8b6571fad0c0e7::t_0e83d5ef581d7f 1-106
+docs/storage-backends/sql.md
+  s_8b6571fad0c0e7::t_7e1a0282dcf81c 1-458
+docs/upgrading/kubernetes.md
+  s_8b6571fad0c0e7::t_6c50b5a920302b 1-188
+docs/upgrading/packages.md
+  s_8b6571fad0c0e7::t_981879d1c2441d 1-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9021fe533f5abbcd41455cd821dd4e4a716612f4",
+  "prompts": {},
+  "sessions": {
+    "s_8b6571fad0c0e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36cf1ecd-b284-4740-b6ee-347224d7e912",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
