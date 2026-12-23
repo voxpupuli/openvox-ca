@@ -19,12 +19,13 @@ package main
 
 import (
 	"bytes"
-	"os"
 	"os/exec"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // vx-cadno-ctl reads the server's configuration through internal/config, and
@@ -63,11 +64,7 @@ func clientGoDeps(dir string) (deps, clientGo []string) {
 	// Built by stripping GIT_* rather than appending, per AGENTS.md: this
 	// can run under a git hook, whose exported GIT_DIR would outrank the
 	// working directory for anything go chose to ask git.
-	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "GIT_") {
-			cmd.Env = append(cmd.Env, kv)
-		}
-	}
+	cmd.Env = testutil.EnvWithoutGit()
 	// stderr is captured on its own so a failure says why: left in the
 	// ExitError, Gomega prints it as a byte slice of numbers.
 	var stderr bytes.Buffer
