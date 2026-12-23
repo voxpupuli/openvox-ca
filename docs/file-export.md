@@ -19,11 +19,67 @@ target is configured.
 
 ## When you need it
 
-With the **filesystem** backend you usually do not. The CA directory holds a
-CRL that is current by construction, and the packages link the
-Puppet-compatible paths (`/etc/puppetlabs/puppet/ssl/certs/ca.pem` and
-`/etc/puppetlabs/puppet/ssl/crl.pem`) into it, exactly as OpenVox Server
-arranges them.
+**Where OpenVox Server runs on the same host as vx-cadno, export the CRL**,
+whatever the backend. If that host also runs an agent, OpenVox Server gets the
+CRL without an export, but a revocation can take about a day to reach it, and
+the export makes that a minute. If the host runs no agent, OpenVox Server does
+not see a revocation without the export. [Step 8 of the migration
+guide](migrating-from-puppet-server.md#step-8-keep-openvox-servers-crl-current)
+has the configuration, the systemd drop-in and a check that it works.
+
+### How OpenVox Server gets its CRL
+
+OpenVox Server checks the agents that connect to it against a file on its own
+host, `/etc/puppetlabs/puppet/ssl/crl.pem` (Puppet's `hostcrl` setting), and not
+against the CRL in the CA directory. An agent on that host uses the same file,
+for its own connections. OpenVox Server picks up a change to the file without a
+restart, but not a change behind a symbolic link. Three things can write it:
+
+- **OpenVox Server's built-in CA** copied the CRL there each time it changed, on
+  its own host only. It no longer does once you turn that CA off to use
+  vx-cadno.
+- **An agent on that host** fetches the CRL from vx-cadno, if its `ca_server`
+  names vx-cadno. It does so on its first run after the file is older than
+  `crl_refresh_interval`, which is one day by default. Set to `0`, it does so on
+  every run.
+- **A file export** writes it within a minute of a change, on vx-cadno's own host
+  only.
+
+What that means for a certificate you revoke depends on the host OpenVox Server
+runs on:
+
+| OpenVox Server runs on | With an agent on that host | Without one |
+| --- | --- | --- |
+| The same host as vx-cadno | Refused within about a day. An export makes it a minute; `crl_refresh_interval = 0` makes it the next agent run | Not refused, unless you export the CRL |
+| Another host, such as a compiler | Refused within about a day, or after the next agent run with `crl_refresh_interval = 0`. An export cannot reach it | Not refused. Run an agent there, or fetch the CRL to that path yourself over the [HTTP API](api.md) |
+
+The second row is not new with vx-cadno: the built-in CA never updated another
+host either.
+
+The packages' own links do not change this. On the **filesystem** backend the
+packages link `/etc/puppetlabs/puppet/ssl/crl.pem` and
+`/etc/puppetlabs/puppet/ssl/certs/ca.pem` into the CA directory, where nothing is
+there already:
+
+- An agent on the host keeps the same two files. On its first run after the CA
+  certificate is a day old it replaces the links with copies, and refreshes those
+  once a day by default (`crl_refresh_interval` and `ca_refresh_interval`).
+- Without an agent the links stay, and lead to the current CRL, but OpenVox
+  Server reads it again only when it restarts (checked with OpenVox Server
+  9.3.0).
+
+On a host that has OpenVox Server installed, the packages' provisioning warns at
+each boot until a target names `crl.pem`.
+
+A host with an agent and no OpenVox Server needs no export: the agent uses the
+files only for its own connections, as it does on any other host.
+
+`certs/ca.pem` matters less. It changes only when the CA certificate itself is
+replaced, and the agent on that host then picks the new one up within a day.
+Export it as well if no agent runs there.
+
+An export and an agent can share a path. Both write what vx-cadno serves, so
+neither undoes the other's work.
 
 With **PostgreSQL, MySQL, etcd or Redis** there is no such directory. Without
 this feature, the only way to get a current CA certificate and CRL onto disk is
@@ -106,9 +162,8 @@ compares the selected material with the file:
   `0644` reflects that, and the export never writes key material.
 - **A symbolic link** is replaced by a regular file, and a warning names where
   it pointed. Nothing is ever written *through* a link, dangling or not: the
-  rename replaces the link itself. This is the expected case when you move off
-  the filesystem backend and point the export at a path the packages had linked
-  into the old CA directory.
+  rename replaces the link itself. This is the expected case when you point the
+  export at a path the packages had linked into the CA directory.
 - **Anything else** at the path (a directory, a FIFO, a device) is refused and
   left in place. A FIFO is never read, since reading one would block the
   export, and the comparison judges the file it actually opened, so a FIFO or
@@ -160,9 +215,12 @@ ReadOnlyPaths=-/etc/puppetlabs/puppet/ssl/private_keys
 ```
 
 That covers all three targets in the example above: `/etc/puppetlabs/puppet/ssl`
-holds `crl.pem` and, below it, `certs/ca.pem`. The writable path has to be the
-**directory**, not the file: each write creates a temporary file beside the
-target and renames it into place. Without the drop-in every sync fails with a
+holds `crl.pem` and, below it, `certs/ca.pem`. If you export only `crl.pem`, add
+`-/etc/puppetlabs/puppet/ssl/certs` to the `ReadOnlyPaths=` line, so that the CA
+certificate this host's agent trusts stays read-only to vx-cadno.
+
+The writable path has to be the **directory**, not the file: each write creates
+a temporary file beside the target and renames it into place. Without the drop-in every sync fails with a
 read-only filesystem error, and the alert below fires.
 
 Keep the `-` in front of each path. It tells systemd to skip a path that does
@@ -186,10 +244,11 @@ so granting `/etc/puppetlabs/puppet/ssl` alone would leave only file
 permissions between vx-cadno's user and everything else in it, the host's own
 agent key included. The `ReadOnlyPaths=` line puts `private_keys/` back under
 the read-only mount: systemd applies the deeper path, whichever order the two
-lines are in (checked on systemd 257). Leave that line out if a
+lines are in (checked on systemd 257). If a
 [`serving_cert`](configuration.md#vx-cadnos-own-serving-certificate) or managed
-certificate `files` store writes its key under `private_keys/`, or that store
-cannot be written. Where your consumer allows it, a directory that holds
+certificate `files` store writes under `private_keys/` or `certs/`, leave that
+directory out of the line, or the store cannot be written. For `serving_cert`,
+vx-cadno then refuses to start. Where your consumer allows it, a directory that holds
 nothing else is simpler still.
 
 ### Under Kubernetes
