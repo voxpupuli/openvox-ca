@@ -1,0 +1,35 @@
+docs/configuration.md
+  s_8b6571fad0c0e7::t_f123b14aff74fc 3092
+  s_8b6571fad0c0e7::t_1a50080016f5c5 1742-1777,3060-3091,3093-3104
+docs/ca-key-security.md
+  s_8b6571fad0c0e7::t_f123b14aff74fc 48-49
+  s_8b6571fad0c0e7::t_0f4fcae2c519e0 50-52
+  s_8b6571fad0c0e7::t_01b525a5d48d9e 31-47,53-74
+docs/openbao-transit.md
+  s_8b6571fad0c0e7::t_f123b14aff74fc 632-634
+  s_8b6571fad0c0e7::t_1f0ef6e4c5ae80 605-631,635-638
+docs/development/releasing.md
+  s_8b6571fad0c0e7::t_7759ffff4ac782 294-334
+docs/helm-chart.md
+  s_8b6571fad0c0e7::t_504137dca7f105 1273-1307
+docs/migrating-from-puppet-server.md
+  s_8b6571fad0c0e7::t_18e98ccec274ef 494-527
+docs/operator-cli.md
+  s_8b6571fad0c0e7::t_8ecda2659d90f7 1224-1266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "109b0b9e087c3291fc1433d1201a49439dc0ff44",
+  "prompts": {},
+  "sessions": {
+    "s_8b6571fad0c0e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36cf1ecd-b284-4740-b6ee-347224d7e912",
+        "model": "unknown"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
