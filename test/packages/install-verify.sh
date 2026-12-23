@@ -526,9 +526,10 @@ still_linked() {
          sha256sum -c --quiet /root/ca.sha256"
 }
 
-# linked_scenario takes one host from an install beside OpenVox Server through
-# every package operation, on either format. Each step that failed did so
-# silently, with the package manager reporting success.
+# linked_scenario LIST takes one host from an install beside OpenVox Server
+# through every package operation, on either format. LIST is the command that
+# lists the installed package's files. Each step that failed did so silently,
+# with the package manager reporting success.
 linked_scenario() {
     start linked ca.example.test
     if [[ $FORMAT == deb ]]; then
@@ -545,7 +546,13 @@ linked_scenario() {
     check "and neither enables nor starts it" \
         'test "$(systemctl is-enabled vx-cadno.service)" != enabled && ! systemctl is-active --quiet vx-cadno.service'
     still_linked "after an install"
-    check "the package lists nothing under /etc/puppetlabs" "$1"
+    # The helper is there to show that the listing worked: one that failed, or
+    # was empty, has nothing under /etc/puppetlabs either.
+    check "the package lists nothing under /etc/puppetlabs" \
+        "files=\$($1) || { echo \"could not list the package: \$files\"; exit 1; }
+         printf '%s\n' \"\$files\" | grep -qx /usr/libexec/vx-cadno/ssl-dirs ||
+             { echo 'the listing lacks /usr/libexec/vx-cadno/ssl-dirs'; exit 1; }
+         ! printf '%s\n' \"\$files\" | grep /etc/puppetlabs"
 
     install_upgrade
     judge "upgrading it succeeds"
@@ -865,7 +872,7 @@ deb_scenarios() {
          test ! -L $SSL/certs/vx-cadno-server.pem"
     serves ca.example.test
 
-    linked_scenario '! dpkg -L vx-cadno | grep /etc/puppetlabs'
+    linked_scenario 'dpkg -L vx-cadno'
     check "purge_ca_data is preseeded true" 'echo "vx-cadno vx-cadno/purge_ca_data boolean true" | debconf-set-selections'
     purge_pkg
     judge "apt purge with purge_ca_data preseeded true succeeds"
@@ -1108,7 +1115,7 @@ rpm_scenarios() {
         'test -e /var/lib/vx-cadno/environment-recorded && test ! -e /var/lib/openvox-ca'
     environment ca.example.test /etc/sysconfig/vx-cadno
 
-    linked_scenario '! rpm -ql vx-cadno | grep /etc/puppetlabs'
+    linked_scenario 'rpm -ql vx-cadno'
     replace_linked_scenario replace-linked 'dnf install -y /pkgs/first.rpm'
     linked_root_scenario linked-root 'dnf install -y /pkgs/first.rpm'
 }
