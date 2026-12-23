@@ -1,0 +1,19 @@
+docs/development/publishing-images.md
+  s_8b6571fad0c0e7::t_14274c84b3b867 6-7,36,60-62,100-103,108-112,132,142-146,163-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4834b126690148070b22671c01abf45e964b245c",
+  "prompts": {},
+  "sessions": {
+    "s_8b6571fad0c0e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36cf1ecd-b284-4740-b6ee-347224d7e912",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
