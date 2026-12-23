@@ -1,0 +1,46 @@
+docs/systemd.md
+  s_8b6571fad0c0e7::t_7c066e8de157ca 58,137,176,284,366-384
+  s_8b6571fad0c0e7::t_34cb835c8066d3 385
+docs/migrating-from-puppet-server.md
+  s_8b6571fad0c0e7::t_7c066e8de157ca 19,26-29
+docs/api.md
+  s_8b6571fad0c0e7::t_7c066e8de157ca 57
+docs/configuration.md
+  s_8b6571fad0c0e7::t_7c066e8de157ca 13-32,473-487,529-534,724,1265-1271,1276,1855-1857,3164-3165
+  s_8b6571fad0c0e7::t_6d4c62ff2789c5 470-472
+docs/ca-key-security.md
+  s_8b6571fad0c0e7::t_7c066e8de157ca 63,306
+docs/installing.md
+  s_8b6571fad0c0e7::t_340d992efa8a3b 5-9,13-70,73-75,78,81,84-101,103-110,140-141,145,147-152,154-160,162-163,173-186
+  s_8b6571fad0c0e7::t_bbe9a23b1af94f 187
+docs/getting-started.md
+  s_8b6571fad0c0e7::t_340d992efa8a3b 41-42,45-46,49-56,68-70,138-182
+docs/migrating-from-puppet-server/refreshing-crls.md
+  s_8b6571fad0c0e7::t_7c066e8de157ca 5-7,13,61
+README.md
+  s_8b6571fad0c0e7::t_2497c669dd7e47 24-38,56-58,60,63-65,68,71-72,75,79-82,85,88,91-92,97-100,104-108,110-116,118-122,129
+  s_8b6571fad0c0e7::t_3c7875b4643a0b 96,102,109,117
+  s_8b6571fad0c0e7::t_657e88d328e037 101,103
+docs/operator-cli.md
+  s_8b6571fad0c0e7::t_7c066e8de157ca 41,625
+docs/migrating-from-puppet-server/differences.md
+  s_8b6571fad0c0e7::t_6d4c62ff2789c5 116,119-120
+docs/helm-chart.md
+  s_8b6571fad0c0e7::t_7c066e8de157ca 19,22,25-39,43,45,54,61-62,133-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ee9f770ecabf4e76f7f5818f43b129a15262183f",
+  "prompts": {},
+  "sessions": {
+    "s_8b6571fad0c0e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36cf1ecd-b284-4740-b6ee-347224d7e912",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
