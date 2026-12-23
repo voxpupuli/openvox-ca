@@ -155,9 +155,10 @@ type Server struct {
 	// CSRRateLimit refuses, so that the caller can count them. When nil, a
 	// refusal is only logged.
 	OnCSRRateLimited func()
-	// OnDestructiveOperation, when set, is called after each successful
-	// revoke or clean with the operation (one of DestructiveOperations) and
-	// how many subjects it took out of service. The server points it at
+	// OnDestructiveOperation, when set, is called after each revoke or clean
+	// that took a subject out of service, with the operation (one of
+	// DestructiveOperations) and how many subjects. That includes a clean that
+	// revoked the certificate and could not delete it. The server points it at
 	// vx_cadno_destructive_operations_total.
 	OnDestructiveOperation func(operation string, subjects int)
 
@@ -1540,13 +1541,19 @@ func (s *Server) handleDeleteStatus(w http.ResponseWriter, r *http.Request) {
 	slog.Debug("DELETE certificate_status", "subject", subject, "client", clientOf(r))
 
 	if err := s.CA.Clean(r.Context(), subject); err != nil {
-		slog.Warn("Clean failed", "subject", subject, "error", err)
+		slog.Warn("Clean failed", "subject", subject, "client", clientOf(r), "error", err)
+		if errors.Is(err, ca.ErrRevokedNotDeleted) {
+			s.recordDestructive(clientOf(r), OperationClean, 1)
+		}
 		if errors.Is(err, ca.ErrNotFound) {
 			http.Error(w, "not found", http.StatusNotFound)
 		} else {
-			// Storage could not say what the subject holds, or the lock could
-			// not be taken. Nothing has been revoked or deleted, so a retry is
-			// safe, and 503 says so.
+			// A lookup, a lock, the revocation or a delete failed. Nothing is
+			// deleted unless the certificate was revoked, so a retry finds
+			// whatever is left, and 503 invites one. That covers a stored CRL
+			// the CA certificate did not sign, which PUT answers 409: the
+			// puppetserver ca CLI goes on to this request after a 409, and has
+			// to be stopped here.
 			http.Error(w, unservicedBody, http.StatusServiceUnavailable)
 		}
 		return
@@ -2213,7 +2220,7 @@ func (s *Server) handlePutClean(w http.ResponseWriter, r *http.Request) {
 	slog.Debug("Cleaning certificates", "count", len(body.Certnames),
 		"subjects", sanitiseAllForLog(body.Certnames), "client", client)
 	result := s.CA.CleanMultiple(r.Context(), body.Certnames)
-	s.recordDestructive(client, OperationBulkClean, len(result.Cleaned))
+	s.recordDestructive(client, OperationBulkClean, len(result.Cleaned)+result.RevokedNotDeleted)
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(result); err != nil {
 		slog.Warn("encode response failed", "error", err)

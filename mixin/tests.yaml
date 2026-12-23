@@ -298,11 +298,11 @@ tests:
               summary: "Many certificates are being revoked or cleaned."
               description: "vx-cadno (vx-cadno) revoked or cleaned 26 subjects in the last 5m (vx_cadno_destructive_operations_total). That is a compromised administrator credential or an operational mistake. The \"High rate of destructive operations detected\" warnings in the vx-cadno log name the client; see docs/ca-key-security.md."
 
-  # One failed step is enough, since the clean itself reported success. The
+  # One failed step is enough, since nothing says the caller tried again. The
   # step is kept, because the remedy depends on it, and a step that has not
   # failed does not fire. The window holds the alert for an hour.
   - interval: 1m
-    name: a clean that left something behind fires on one failure
+    name: a clean that failed fires on one failure
     input_series:
       - series: 'vx_cadno_clean_failures_total{job="vx-cadno",instance="ca-1:9140",step="revoke"}'
         values: "0x10 1+0x120"
@@ -321,8 +321,8 @@ tests:
               instance: ca-1:9140
               step: revoke
             exp_annotations:
-              summary: "A clean left something behind."
-              description: "vx-cadno on ca-1:9140 reported a clean as successful while its revoke step failed (vx_cadno_clean_failures_total). After a failed revoke the deleted certificate stays a valid credential until it expires: revoke it by serial. After a failed delete the subject cannot enrol again: clean it once more. The \"Clean:\" warnings in the vx-cadno log name the subject; see docs/api.md."
+              summary: "A clean failed and may need repeating."
+              description: "vx-cadno on ca-1:9140 failed a clean at its revoke step (vx_cadno_clean_failures_total). After a failed revoke the certificate has been kept and is still a valid credential. After a failed delete it is revoked, but the subject cannot enrol again. Fix the cause and clean the subject once more. The \"Clean failed\" and \"Bulk clean failed\" warnings in the vx-cadno log name the subject and the cause; see docs/api.md."
       # Still up just inside the hour cleanFailureWindow holds it for.
       - eval_time: 69m
         alertname: VxCadnoCleanIncomplete
@@ -333,8 +333,8 @@ tests:
               instance: ca-1:9140
               step: revoke
             exp_annotations:
-              summary: "A clean left something behind."
-              description: "vx-cadno on ca-1:9140 reported a clean as successful while its revoke step failed (vx_cadno_clean_failures_total). After a failed revoke the deleted certificate stays a valid credential until it expires: revoke it by serial. After a failed delete the subject cannot enrol again: clean it once more. The \"Clean:\" warnings in the vx-cadno log name the subject; see docs/api.md."
+              summary: "A clean failed and may need repeating."
+              description: "vx-cadno on ca-1:9140 failed a clean at its revoke step (vx_cadno_clean_failures_total). After a failed revoke the certificate has been kept and is still a valid credential. After a failed delete it is revoked, but the subject cannot enrol again. Fix the cause and clean the subject once more. The \"Clean failed\" and \"Bulk clean failed\" warnings in the vx-cadno log name the subject and the cause; see docs/api.md."
       - eval_time: 75m
         alertname: VxCadnoCleanIncomplete
         exp_alerts: []
@@ -1739,7 +1739,7 @@ tests:
               instance: ca-1:9140
             exp_annotations:
               summary: "vx-cadno is failing to update its CRL."
-              description: "vx-cadno on ca-1:9140 could not amend its CRL 2 or more times in 3h (vx_cadno_crl_update_failures_total); a single failure during a backend restart does not fire this. Revocations may not have taken effect and superseded certificates may still be valid. Check the vx-cadno logs to tell the causes apart: \"Renew:\"/\"AutoRenew:\"/\"ReconcileManaged: failed to retire replaced certificate\"/\"Clean:\" warnings are a real failure to maintain the CRL, and on filesystem or SQLite a \"Revoke failed\" warning on a request that took over a minute is instead a revocation that merely queued too long for its subject lock. The superseded-certificate sweep re-signs once per step of up to 100 due entries rather than once per entry, and stops at the first step it cannot write, so a failing sweep moves this counter once however many certificates were due: read a rising value as a count of failed CRL amendments, not of certificates left unrevoked, and use vx_cadno_supersede_pending for those. A log line containing \"behind a priority caller\" from the CRL refresh, the crl_chain.file refresh, the crl_chain.urls merge or the expired-certificate cleanup is a background job that stood aside for foreground CRL work for its whole 15s budget, and is not a storage fault unless that foreground work is itself failing (look for \"Revoke failed\" warnings at the same time). With several replicas sweeping a large backlog at once, a step can also run out of its wait behind other replicas' steps; that warning names the lock it was acquiring rather than a priority caller, and is contention, not a fault, while other replicas log cleanup or sweep progress. With crl_chain.urls or crl_chain.file set, \"Could not merge fetched upstream CRLs into the published chain\" or \"Could not refresh the upstream CRL chain\" is that job's pass failing, once per crl_chain.refresh_interval_sec. Then check CRL storage."
+              description: "vx-cadno on ca-1:9140 could not amend its CRL 2 or more times in 3h (vx_cadno_crl_update_failures_total); a single failure during a backend restart does not fire this. Revocations may not have taken effect and superseded certificates may still be valid. Check the vx-cadno logs to tell the causes apart: \"Renew:\"/\"AutoRenew:\"/\"ReconcileManaged: failed to retire replaced certificate\" warnings are a real failure to maintain the CRL, a \"Clean failed\" or \"Bulk clean failed\" warning saying that the certificate has been kept is a revocation that did not happen, and on filesystem or SQLite a \"Revoke failed\" warning on a request that took over a minute is instead a revocation that merely queued too long for its subject lock. The superseded-certificate sweep re-signs once per step of up to 100 due entries rather than once per entry, and stops at the first step it cannot write, so a failing sweep moves this counter once however many certificates were due: read a rising value as a count of failed CRL amendments, not of certificates left unrevoked, and use vx_cadno_supersede_pending for those. A log line containing \"behind a priority caller\" from the CRL refresh, the crl_chain.file refresh, the crl_chain.urls merge or the expired-certificate cleanup is a background job that stood aside for foreground CRL work for its whole 15s budget, and is not a storage fault unless that foreground work is itself failing (look for \"Revoke failed\" warnings at the same time). With several replicas sweeping a large backlog at once, a step can also run out of its wait behind other replicas' steps; that warning names the lock it was acquiring rather than a priority caller, and is contention, not a fault, while other replicas log cleanup or sweep progress. With crl_chain.urls or crl_chain.file set, \"Could not merge fetched upstream CRLs into the published chain\" or \"Could not refresh the upstream CRL chain\" is that job's pass failing, once per crl_chain.refresh_interval_sec. Then check CRL storage."
       - eval_time: 135m
         alertname: VxCadnoCRLUpdateFailing
         exp_alerts: *crlUpdateFiring

@@ -1187,19 +1187,26 @@ func (c *CA) reissueLeafLocked(ctx context.Context, subject string, original *x5
 	return certPEM, nil
 }
 
+// ErrNotFound is returned by Clean when storage answered that the subject has
+// neither a certificate nor a pending CSR. A lookup that failed is returned as
+// its own error: reporting it as ErrNotFound would tell the operator there was
+// nothing to clean while the certificate was still there and still valid.
+var ErrNotFound = fmt.Errorf("certificate or CSR not found")
+
+// ErrRevokedNotDeleted is wrapped by the error Clean returns when it revoked the
+// certificate and a delete then failed. The clean has to be repeated, but the
+// certificate is already out of service, which a caller accounting for
+// destructive operations must not miss.
+var ErrRevokedNotDeleted = errors.New("the certificate was revoked, but not everything was deleted")
+
 // Clean revokes (if signed) and removes both the certificate and any pending CSR
 // for subject. It is the "puppet cert clean" equivalent: the subject must have at
 // least a cert or CSR in storage, otherwise ErrNotFound is returned.
 //
-// ErrNotFound means storage answered that there is neither. A lookup that
-// failed is returned as its own error, before anything is revoked or deleted:
-// reporting it as ErrNotFound would tell the operator there was nothing to
-// clean while the certificate was still there and still valid.
-//
-// Errors from individual operations (revoke, delete) are best-effort, logged
-// and counted (CleanFailures), but do not prevent the others from running.
-var ErrNotFound = fmt.Errorf("certificate or CSR not found")
-
+// Any other error means the clean is not complete and can be repeated. Nothing
+// is deleted unless the certificate was revoked, and a delete that failed leaves
+// what it was deleting, so a retry finds whatever is left and finishes the job.
+// Each failed step is counted (CleanFailures).
 func (c *CA) Clean(ctx context.Context, subject string) error {
 	if err := ValidateSubject(subject); err != nil {
 		return err
@@ -1210,7 +1217,7 @@ func (c *CA) Clean(ctx context.Context, subject string) error {
 
 	// Hold the per-subject lock for the entire check+revoke+delete sequence to
 	// prevent TOCTOU races with concurrent Sign() or SaveRequest() calls. Without
-	// the lock, a Sign() completing between CertExists() and DeleteCert() would leave
+	// the lock, a Sign() completing between GetCert() and DeleteCert() would leave
 	// an unrevoked certificate in storage after Clean() returns.
 	//
 	// Lock ordering: subject-lock (distributed) → CRL-lock (distributed) → c.mu.
@@ -1219,11 +1226,15 @@ func (c *CA) Clean(ctx context.Context, subject string) error {
 	// unknownCause is declared out here rather than beside the revoke below, so
 	// its diagnostic is emitted after every lock is released — including the
 	// subject lock this whole closure holds. See logUnknownSubjectCause.
+	// recorded, the serial of an inventory entry this clean had to add, is
+	// logged there for the same reason.
 	var unknownCause error
+	var recorded string
 	lockErr := c.Storage.WithLock(ctx, subjectLockName(subject), func() error {
-		hasCert, err := c.Storage.CertExists(ctx, subject)
-		if err != nil {
-			return fmt.Errorf("checking for a certificate for %s: %w", subject, err)
+		certPEM, err := c.Storage.GetCert(ctx, subject)
+		hasCert := err == nil
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("reading the certificate for %s: %w", subject, err)
 		}
 		hasCSR, err := c.Storage.CSRExists(ctx, subject)
 		if err != nil {
@@ -1235,63 +1246,54 @@ func (c *CA) Clean(ctx context.Context, subject string) error {
 		}
 
 		if hasCert {
-			// Revoke first so the CRL is updated before the file is removed.
-			// Acquire the CRL lock directly here (inside the subject lock) and
-			// call revokeLocked to avoid double-locking via the public Revoke().
-			// Deliberately not withCRLLockCounted. Most failures inside this
-			// closure are already counted -- revokeLocked and signCRLLocked both
-			// do it -- so what
-			// wrapping would add is the arm where the lock could not be taken at
-			// all, and a contended lock during a best-effort revoke is not a
-			// revocation that did not happen. Note revokeLocked has its own
-			// uncounted arm besides, and hasCert above is what makes it
-			// interesting: the certificate is in storage, so reaching
-			// revokeLocked's fs.ErrNotExist means the *inventory* has no entry
-			// for it. That divergence comes back as ErrSubjectUnknown and is
-			// left uncounted rather than treated as a failed revocation — not
-			// as "never issued", which hasCert has just disproved, and which is
-			// why that sentinel is worded for the inventory rather than for an
-			// issuance history. docs/metrics.md names this path as uncounted on
-			// the lock arm. All of that is about vx_cadno_crl_update_failures_total;
-			// every failure of this step, both of those arms included, counts in
-			// vx_cadno_clean_failures_total{step="revoke"}, which asks only
-			// whether the clean left an unrevoked certificate behind.
-			if err := c.Storage.WithLock(ctx, lockNameCRL, func() error {
+			// Revoke first, and delete nothing unless that worked: once the
+			// certificate is gone a retry finds nothing to clean, while the
+			// certificate stays a valid credential until it expires (#843).
+			//
+			// Take the CRL lock here, inside the subject lock, rather than
+			// through the public Revoke(), which would take the subject lock
+			// again.
+			if err := c.withCRLLockCounted(ctx, func() error {
 				c.mu.Lock()
 				defer c.mu.Unlock()
-				return c.revokeLocked(ctx, subject, &unknownCause)
+				var err error
+				recorded, err = c.revokeStoredLocked(ctx, subject, certPEM, &unknownCause)
+				return err
 			}); err != nil {
 				c.cleanFailures.revoke.Add(1)
-				// Deliberately not fatal: clean's job is to remove the
-				// certificate. But say what that leaves behind — the
-				// certificate is gone from storage while still unrevoked, so
-				// it remains a valid credential until it expires. A foreign
-				// stored CRL now reaches here (readStoredCRL refuses to
-				// re-sign a list this CA did not issue), which is a newly
-				// reachable way into this state and is fixed by restarting
-				// the replica that holds the stale CA certificate.
-				slog.Warn("Clean: revoke failed, deleting the certificate anyway; it stays a valid "+
-					"credential until it expires", "subject", subject, "error", err)
+				return fmt.Errorf("revoking the certificate for %s, which has been kept: %w", subject, err)
 			}
-			if err := c.Storage.DeleteCert(ctx, subject); err != nil {
+		}
+
+		// Both deletes are tried, and either failing fails the clean. Whatever
+		// is left is still there for a retry to find.
+		var certErr, csrErr error
+		if hasCert {
+			if err := c.Storage.DeleteCert(ctx, subject); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				c.cleanFailures.deleteCert.Add(1)
-				slog.Warn("Clean: delete cert failed", "subject", subject, "error", err)
+				certErr = fmt.Errorf("deleting the revoked certificate for %s: %w", subject, err)
 			}
 		}
-
 		if hasCSR {
-			if err := c.Storage.DeleteCSR(ctx, subject); err != nil {
+			if err := c.Storage.DeleteCSR(ctx, subject); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				c.cleanFailures.deleteCSR.Add(1)
-				slog.Warn("Clean: delete CSR failed", "subject", subject, "error", err)
+				csrErr = fmt.Errorf("deleting the pending CSR for %s: %w", subject, err)
 			}
 		}
-
-		return nil
+		err = errors.Join(certErr, csrErr)
+		if err != nil && hasCert {
+			return fmt.Errorf("%w: %w", ErrRevokedNotDeleted, err)
+		}
+		return err
 	})
 	// Outside the subject lock, which is the point: see logUnknownSubjectCause.
 	// Emitted whichever way the lock returned, since a clean that reached this
 	// arm and then failed for another reason still has a cause worth recording.
 	logUnknownSubjectCause(subject, unknownCause)
+	if recorded != "" {
+		slog.Warn("Clean: the stored certificate had no inventory entry; added one so that it could be revoked",
+			"subject", subject, "serial", recorded)
+	}
 
 	if lockErr != nil {
 		return lockErr
@@ -1357,6 +1359,10 @@ type CleanResult struct {
 	Cleaned     []string `json:"cleaned"`
 	NotFound    []string `json:"not-found"`
 	CleanErrors []string `json:"clean-errors"`
+
+	// RevokedNotDeleted counts the CleanErrors whose certificate was revoked all
+	// the same (ErrRevokedNotDeleted). It is not part of the response body.
+	RevokedNotDeleted int `json:"-"`
 }
 
 // CleanMultiple revokes and removes the cert and CSR for each subject.
@@ -1374,6 +1380,9 @@ func (c *CA) CleanMultiple(ctx context.Context, subjects []string) CleanResult {
 			} else {
 				slog.Warn("Bulk clean failed", "subject", subject, "error", err)
 				result.CleanErrors = append(result.CleanErrors, subject)
+				if errors.Is(err, ErrRevokedNotDeleted) {
+					result.RevokedNotDeleted++
+				}
 			}
 		} else {
 			result.Cleaned = append(result.Cleaned, subject)
@@ -1807,7 +1816,7 @@ func (c *CA) Renew(ctx context.Context, subject string, csrPEM []byte, presented
 		// this path the delay leaves the *replaced key* usable for the window
 		// too, since a CSR-based renewal re-keys.
 		//
-		// Best-effort either way, like Clean's revoke-then-delete: a failure
+		// Best-effort either way, unlike Clean's revoke: a failure
 		// here shouldn't undo the renewal the caller is waiting on.
 		// Lock ordering: subject-lock (held) -> CRL-lock -> c.mu, matching Clean.
 		if err := c.supersedeReplaced(ctx, subject, oldSerial); err != nil {

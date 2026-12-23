@@ -230,18 +230,17 @@ var _ = Describe("API Workflow", func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		It("gives revoke the same actionable 409 as reissue-crl, and shows what clean does instead", func() {
+		It("gives revoke the same actionable 409 as reissue-crl, and stops a clean too", func() {
 			// The revoke branch changes only the response body — the status is
 			// 409 either way — so a status-code assertion cannot see a revert,
 			// and revoke is the boundary an operator reaches far more often
 			// than reissue-crl. In this state the CA cannot record revocations
 			// at all.
 			//
-			// Clean is different, and this spec exists partly to record why: it
-			// deliberately swallows the revoke failure and proceeds with the
-			// delete, so it answers 204 rather than 409. That means the
-			// certificate is removed while still unrevoked. A branch keying on
-			// the sentinel in handleDeleteStatus would be dead code.
+			// Clean answers 503 and deletes nothing. Not 409: `puppetserver ca
+			// clean` sends the revocation first, reads its 409 as "unsigned
+			// csr" and goes on to this DELETE, which must not remove a
+			// certificate that nothing has revoked (#843).
 			ctx := context.Background()
 
 			// Sign a certificate so revoke/clean get past their lookups.
@@ -269,8 +268,11 @@ var _ = Describe("API Workflow", func() {
 			req = httptest.NewRequest("DELETE", "/certificate_status/"+subject, nil)
 			rr = httptest.NewRecorder()
 			mux.ServeHTTP(rr, req)
-			Expect(rr.Code).To(Equal(http.StatusNoContent),
-				"clean proceeds with the delete despite the failed revoke")
+			Expect(rr.Code).To(Equal(http.StatusServiceUnavailable))
+
+			rr = httptest.NewRecorder()
+			mux.ServeHTTP(rr, httptest.NewRequest("GET", "/certificate/"+subject, nil))
+			Expect(rr.Code).To(Equal(http.StatusOK), "the certificate has been kept")
 		})
 
 		It("should handle the full certificate lifecycle", func() {

@@ -437,6 +437,16 @@ monitor of yours branches on these status codes, note that each is now
   listed (was `500`). `GET /certificate_statuses` also answers `503` where it
   used to leave out a subject it could not read.
 
+`DELETE /certificate_status/{subject}` also answers `503` when the revocation or
+a delete fails, and deletes nothing unless the certificate was revoked. It used
+to carry on and answer `204`, leaving a certificate that was gone from storage
+and still valid. Cleaning the subject again finishes the job. `PUT /clean` lists
+such a subject under `clean-errors` rather than `cleaned`
+([#843](https://github.com/voxpupuli/vx-cadno/issues/843)). The warnings
+`Clean: revoke failed`, `Clean: delete cert failed` and
+`Clean: delete CSR failed` are gone: look for `Clean failed`, or
+`Bulk clean failed` for `PUT /clean`, with the cause in the `error` attribute.
+
 `PUT /clean` lists a subject it could not look up under `clean-errors` rather
 than `not-found`, and `POST /sign` lists one under `signing-errors` rather than
 `no-csr`. `POST /generate/{subject}` and `PUT /certificate/{subject}` answer

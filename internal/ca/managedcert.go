@@ -1322,7 +1322,7 @@ func (c *CA) issueManagedUnderSubjectLock(ctx context.Context, m ManagedCert, re
 			revokeCtx, cancelRevoke := context.WithTimeout(
 				context.WithoutCancel(ctx), LockTimeout/2)
 			defer cancelRevoke()
-			// Deliberately not withCRLLockCounted, matching Clean: the CRL
+			// Deliberately not withCRLLockCounted: the CRL
 			// counter takes the failures inside this closure, through
 			// revokeSerialLocked and signCRLLocked, and docs/metrics.md names
 			// this path as uncounted there on the lock arm. The whole of it is

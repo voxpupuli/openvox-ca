@@ -18,11 +18,15 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/pem"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -37,11 +41,12 @@ import (
 // the mixin's VxCadnoDestructiveOperationsHigh alert read in place of the
 // "High rate of destructive operations detected" warning, so every route that
 // takes a credential out of service has to report to it, once per subject,
-// and only when it succeeded.
+// and only when it did.
 var _ = Describe("OnDestructiveOperation", func() {
 	var (
 		ctx      = context.Background()
 		myCA     *ca.CA
+		backend  *storageFaultBackend
 		store    *storage.StorageService
 		mux      http.Handler
 		reported map[string]int
@@ -49,7 +54,8 @@ var _ = Describe("OnDestructiveOperation", func() {
 
 	BeforeEach(func() {
 		dir := GinkgoT().TempDir()
-		store = storage.New(dir)
+		backend = newStorageFaultBackend(storage.NewFilesystemBackend(dir))
+		store = storage.NewWithBackend(backend, filepath.Join(dir, "private"))
 		myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		Expect(store.EnsureDirs(ctx)).To(Succeed())
 		Expect(store.SaveCAKey(ctx, cachedKeyPEM)).To(Succeed())
@@ -87,7 +93,8 @@ var _ = Describe("OnDestructiveOperation", func() {
 	serve := func(method, path, body string) int {
 		GinkgoHelper()
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(method, path, strings.NewReader(body)))
+		mux.ServeHTTP(rec, withClientCert(httptest.NewRequest(method, path, strings.NewReader(body)),
+			&x509.Certificate{Subject: pkix.Name{CommonName: "admin.test"}}))
 		return rec.Code
 	}
 
@@ -125,6 +132,43 @@ var _ = Describe("OnDestructiveOperation", func() {
 		Expect(serve("PUT", "/puppet-ca/v1/clean",
 			`{"certnames":["node1.test","node2.test","absent.test"]}`)).To(Equal(http.StatusOK))
 		Expect(reported).To(Equal(map[string]int{"bulk-clean": 2}))
+	})
+
+	It("counts a clean that revoked the certificate and could not delete it", func() {
+		// Out of service all the same, so a fault that stops only the deletes
+		// must not hide a run of them.
+		issue("node1.test")
+		issue("node2.test")
+		backend.del[storage.CertKey("node1.test")] = errStorageDown
+		backend.del[storage.CertKey("node2.test")] = errStorageDown
+		var logs bytes.Buffer
+		orig := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		DeferCleanup(func() { slog.SetDefault(orig) })
+
+		Expect(serve("DELETE", "/puppet-ca/v1/certificate_status/node1.test", "")).
+			To(Equal(http.StatusServiceUnavailable))
+		Expect(serve("PUT", "/puppet-ca/v1/clean", `{"certnames":["node2.test"]}`)).
+			To(Equal(http.StatusOK))
+		Expect(reported).To(Equal(map[string]int{"clean": 1, "bulk-clean": 1}))
+		Expect(logs.String()).To(ContainSubstring(
+			`msg="Clean failed" subject=node1.test client.cn=admin.test`), "who took it out of service")
+	})
+
+	It("counts nothing for a clean that took nothing out of service", func() {
+		issue("node1.test")
+		csrPEM, err := testutil.GenerateCSR("pending.test")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(store.SaveCSR(ctx, "pending.test", csrPEM)).To(Succeed())
+		backend.put[storage.KeyCRL] = errStorageDown
+		backend.del[storage.CSRKey("pending.test")] = errStorageDown
+		for _, subject := range []string{"node1.test", "pending.test"} {
+			Expect(serve("DELETE", "/puppet-ca/v1/certificate_status/"+subject, "")).
+				To(Equal(http.StatusServiceUnavailable))
+			Expect(serve("PUT", "/puppet-ca/v1/clean", `{"certnames":["`+subject+`"]}`)).
+				To(Equal(http.StatusOK))
+		}
+		Expect(reported).To(BeEmpty())
 	})
 
 	It("counts nothing for a request that removed nothing", func() {

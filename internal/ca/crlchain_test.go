@@ -440,13 +440,10 @@ var _ = Describe("CRL chain read failures", func() {
 			"a re-sign that did not happen is a CRL-update failure, counted once")
 	})
 
-	It("still deletes a certificate when the CRL cannot be amended, and says what that leaves", func() {
-		// Clean's job is to remove the certificate, so a revoke failure does not
-		// stop it -- but the outcome is a certificate that is gone from storage
-		// and still a valid credential until it expires. A foreign stored CRL
-		// reaches this state, and reaches it *because* this branch lets a CA
-		// start with one rather than refusing: the write path then fails closed
-		// on the first Clean.
+	It("keeps a certificate that Clean cannot revoke because the stored CRL is foreign", func() {
+		// A CA may start with a CRL its certificate did not sign, and the write
+		// path then refuses to amend it. Deleting the certificate anyway would
+		// leave it a valid credential that a retry could no longer find.
 		ctx := context.Background()
 		store := storage.New(GinkgoT().TempDir())
 
@@ -461,122 +458,21 @@ var _ = Describe("CRL chain read failures", func() {
 		doomed, err := x509.ParseCertificate(blk.Bytes)
 		Expect(err).NotTo(HaveOccurred())
 		doomedSerial := strings.ToUpper(doomed.SerialNumber.Text(16))
+		ours := mustGetCRL(ctx, store)
 
 		_, upsCRL := upstreamCA("Upstream Root CA")
 		Expect(store.UpdateCRL(ctx, upsCRL)).To(Succeed())
 		before := mustGetCRL(ctx, store)
 
-		var buf bytes.Buffer
-		orig := slog.Default()
-		slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
-		defer slog.SetDefault(orig)
-
-		Expect(myCA.Clean(ctx, "doomed.example.com")).To(Succeed(),
-			"a CRL that cannot be amended must not leave the certificate in place too")
-
-		_, err = store.GetCert(ctx, "doomed.example.com")
-		Expect(err).To(HaveOccurred(), "the certificate must be gone from storage")
-
-		// Unrevoked, and specifically so: the stored CRL is untouched, which is
-		// what makes the deleted certificate still valid.
+		err = myCA.Clean(ctx, "doomed.example.com")
+		Expect(err).To(MatchError(ca.ErrForeignStoredCRL))
+		Expect(err).To(MatchError(ContainSubstring(doomedSerial)), "the log line names the serial")
+		Expect(store.GetCert(ctx, "doomed.example.com")).To(Equal(gen.CertificatePEM))
 		Expect(mustGetCRL(ctx, store)).To(Equal(before))
-		Expect(buf.String()).To(ContainSubstring("stays a valid credential until it expires"))
 
-		// The serial has to be in that line. It is the only place it is still
-		// recorded once the certificate is gone from storage, and docs/api.md
-		// sends the operator here to find it so they can retire the certificate
-		// with `revoke --serial`. Without this, dropping revokeLocked's wrap
-		// leaves the warning naming a subject and no serial, and nothing fails.
-		Expect(buf.String()).To(ContainSubstring(doomedSerial),
-			"the WARN line must name the serial; it is what the recovery command needs")
-	})
-
-	It("still deletes a certificate when the inventory has lost its entry, and does not call it never-issued", func() {
-		// The other caller of revokeLocked's no-inventory-entry branch, and the
-		// scenario ErrSubjectUnknown's godoc invokes to justify its wording:
-		// Clean reaches that branch only inside its hasCert arm, so the
-		// certificate IS in storage and only the inventory entry is gone. The
-		// sentinel therefore must not say the subject was never issued -- the
-		// warning below is printed about deleting that very certificate.
-		//
-		// It also pins the cause reaching WARN. This arm moves no counter and
-		// answers 404 at the API, so if the underlying storage error were
-		// demoted below the default verbosity a lost inventory would be
-		// invisible: every revoke would report the subject absent, and nothing
-		// would say why.
-		ctx := context.Background()
-		store := storage.New(GinkgoT().TempDir())
-
-		myCA := ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
-		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
-		myCA.LeafKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
-		Expect(myCA.Init(ctx)).To(Succeed())
-		_, err := myCA.Generate(ctx, "orphaned.example.com", nil)
-		Expect(err).NotTo(HaveOccurred())
-
-		// Lose the inventory, keeping the certificate. Clean's hasCert check
-		// then passes while the serial lookup beneath it finds nothing.
-		//
-		// The stored MAC has to go with it, and that is not incidental: with
-		// the MAC left behind, the missing blob fails integrity verification
-		// instead and returns ErrInventoryTampered, which is a different branch
-		// -- counted, and a 409 at the API. Removing only the inventory would
-		// leave this spec exercising that branch while appearing to cover this
-		// one. Both absent is the state a partial restore of the store
-		// produces, and it is the one that reaches fs.ErrNotExist here.
-		Expect(os.Remove(store.InventoryPath())).To(Succeed())
-		Expect(os.Remove(filepath.Join(filepath.Dir(store.InventoryPath()), ".inventory.hmac"))).To(Succeed())
-
-		var buf bytes.Buffer
-		orig := slog.Default()
-		slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo})))
-		defer slog.SetDefault(orig)
-
-		Expect(myCA.Clean(ctx, "orphaned.example.com")).To(Succeed(),
-			"a revocation that cannot find its serial must not leave the certificate in place")
-
-		_, err = store.GetCert(ctx, "orphaned.example.com")
-		Expect(err).To(HaveOccurred(), "the certificate must be gone from storage")
-
-		// Isolate the record before asserting on it. Clean's own warning embeds
-		// the returned error, so a buffer-wide check for the message text --
-		// or for the absence of "has been issued" -- passes whether or not the
-		// line under test was emitted at all. Only the storage path
-		// distinguishes the two records, so scope to the one that should carry
-		// it and the assertions test what their messages claim.
-		var line string
-		for _, l := range strings.Split(buf.String(), "\n") {
-			if strings.Contains(l, "No inventory entry for subject") {
-				line = l
-				break
-			}
-		}
-		Expect(line).NotTo(BeEmpty(),
-			"revokeLocked must log the cause at or above the shipped default verbosity")
-
-		Expect(line).To(ContainSubstring(store.InventoryPath()),
-			"the cause is the only thing separating a lost inventory from a typo'd certname")
-		// As in the CA-layer twin: the capture filter catches a demotion, this
-		// catches a promotion, and docs/api.md names the level to operators.
-		Expect(line).To(ContainSubstring("level=INFO"),
-			"the level is part of what the documented diagnostic promises")
-
-		// Clean's own warning must stay truthful too -- it is the one an
-		// operator actually reads about a certificate that was deleted while
-		// still valid, and it renders the sentinel verbatim.
-		Expect(buf.String()).To(ContainSubstring("stays a valid credential until it expires"))
-		Expect(buf.String()).NotTo(ContainSubstring("has been issued"))
-
-		// The counter this arm is documented to leave flat. Clean swallows the
-		// revoke failure, so nothing else here would notice the not-found arm
-		// starting to count -- and docs/api.md publishes that it does not.
-		Expect(myCA.CRLUpdateFailures()).To(BeNumerically("==", 0),
-			"a revocation that found no inventory entry is not a CRL-update failure")
-		// It is a clean that left a valid credential behind, though, and the
-		// clean counter is documented as the complete signal for that: this is
-		// one of the two revoke arms the CRL counter leaves out.
-		Expect(myCA.CleanFailures()).To(HaveKeyWithValue(ca.CleanStepRevoke, uint64(1)),
-			"vx_cadno_clean_failures_total{step=\"revoke\"} must count a revocation the CRL counter does not")
+		Expect(store.UpdateCRL(ctx, ours)).To(Succeed())
+		Expect(myCA.Clean(ctx, "doomed.example.com")).To(Succeed(), "and a retry finishes the job")
+		Expect(myCA.IsRevokedSerial(ctx, doomed.SerialNumber)).To(BeTrue())
 	})
 
 	It("reads the stored blob once per re-sign, not once per purpose", func() {
@@ -667,12 +563,9 @@ var _ = Describe("CRL chain read failures", func() {
 		Expect(myCA.CRLUpdateFailures()).To(Equal(before+5), "RevokeSerial")
 	})
 
-	// The documented exemption, pinned so it stays a decision rather than drift.
-	// Clean's revoke is best-effort inside an operation that has already
-	// succeeded, so a lock it could not take is logged and not counted -- unlike
-	// the five writers above. Wrapping it in withCRLLockCounted would move this
-	// assertion, which is what makes the exemption visible rather than implied.
-	It("does not count a lock Clean could not take for its best-effort revoke", func() {
+	// A clean that cannot revoke fails, so its lock arm counts like the five
+	// writers above.
+	It("counts a lock Clean could not take", func() {
 		ctx := context.Background()
 		dir := GinkgoT().TempDir()
 		base := storage.NewFilesystemBackend(dir)
@@ -681,9 +574,8 @@ var _ = Describe("CRL chain read failures", func() {
 		myCA := ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
 		Expect(myCA.Init(ctx)).To(Succeed())
-		res, err := myCA.Generate(ctx, "doomed.test", nil)
+		_, err := myCA.Generate(ctx, "doomed.test", nil)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(res).NotTo(BeNil())
 
 		// Refuse only the CRL lock: Clean takes the subject lock first, and
 		// refusing that would fail before the arm under test.
@@ -691,21 +583,19 @@ var _ = Describe("CRL chain read failures", func() {
 		myCA.Storage = storage.NewWithBackend(refusing, filepath.Join(dir, "private"))
 
 		before := myCA.CRLUpdateFailures()
-		Expect(myCA.Clean(ctx, "doomed.test")).To(Succeed(),
-			"Clean swallows the revoke failure, as docs/api.md publishes")
+		Expect(myCA.Clean(ctx, "doomed.test")).NotTo(Succeed())
 		Expect(refusing.refused).To(BeNumerically(">", 0),
 			"the fixture must actually have refused the CRL lock; if lockNameCRL is "+
-				"renamed it grants everything and the assertion below means nothing")
-		Expect(myCA.CRLUpdateFailures()).To(Equal(before),
-			"a best-effort revoke that could not take the lock is logged, not counted")
+				"renamed it grants everything and the assertions below mean nothing")
+		Expect(store.HasCert(ctx, "doomed.test")).To(BeTrue())
+		Expect(myCA.CRLUpdateFailures()).To(Equal(before + 1))
+		Expect(myCA.CleanFailures()).To(HaveKeyWithValue(ca.CleanStepRevoke, uint64(1)))
 	})
 
 	It("counts a lock Renew could not take for its best-effort revoke as a supersede failure, not a CRL one", func() {
-		// The comment at Renew's lock site says its exemption is the same as
-		// Clean's, and only Clean's was pinned. The two are separate call sites
-		// with separate arms, so wrapping this one in withCRLLockCounted would
-		// have left every spec green while making a contended lock during a
-		// renewal read as a revocation that did not happen.
+		// The renewal itself succeeded, so wrapping this in withCRLLockCounted
+		// would make a contended lock read as a revocation somebody asked for
+		// and did not get.
 		ctx := context.Background()
 		dir := GinkgoT().TempDir()
 		base := storage.NewFilesystemBackend(dir)
@@ -740,11 +630,8 @@ var _ = Describe("CRL chain read failures", func() {
 	})
 
 	It("counts a lock AutoRenew could not take for its best-effort revoke as a supersede failure, not a CRL one", func() {
-		// The third of the three sites whose comments all say "deliberately not
-		// withCRLLockCounted" and justify it identically. Clean and Renew were
-		// pinned; this one was not, so the enumeration the other two establish
-		// stopped one short -- and this is the site that runs unattended, on
-		// every agent's own renewal timer, rather than on an operator's command.
+		// As for Renew, but this is the path that runs unattended, on every
+		// agent's own renewal timer, rather than on an operator's command.
 		ctx := context.Background()
 		dir := GinkgoT().TempDir()
 		base := storage.NewFilesystemBackend(dir)

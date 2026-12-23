@@ -278,11 +278,11 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 > only the one that noticed. The merge also counts a CA bundle it could not read
 > and a published chain it could not decode, since either stops the CRL being
 > amended and neither is a fetched URL's fault. On the revoke paths alone it
-> also counts a malformed serial, or an inventory read that failed while
-> resolving the subject's serial — which on the filesystem backend includes an
-> **integrity MAC that no longer verifies**, since both revoke paths verify
-> there, so a tamper signal can surface here too, under a CRL name (see the
-> [inventory integrity threat
+> also counts a malformed serial, an inventory entry a clean could not add, or an
+> inventory read that failed while resolving the subject's serial — which on the
+> filesystem backend includes an **integrity MAC that no longer
+> verifies**, since both revoke paths verify there, so a tamper signal can
+> surface here too, under a CRL name (see the [inventory integrity threat
 > model](development/inventory-store.md#inventory-integrity-threat-model-and-rationale)).
 > Alert on `vx_cadno_inventory_verify_failures_total{reason="tampered"}`
 > ([inventory verification](#inventory-verification)) for that, not on this.
@@ -302,7 +302,7 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 > of it, and `VxCadnoSupersedeFailing` fires on one. To find the
 > certificate, grep for `Renew:` /
 > `AutoRenew:` / `RenewStored:` / `ReconcileManaged: failed to retire replaced
-> certificate` alongside the `Clean:` warnings. All four *renewal* warnings name
+> certificate`. All four warnings name
 > the serial,
 > and the certificate they left valid is one revoking by subject cannot reach:
 > the replacement is what makes it a renewal, so `revoke --certname` would
@@ -313,16 +313,15 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 > grants a window, which is the default, a predecessor is on the pending list
 > and revoking the subject does retire it. Retire an unrecorded one with
 > `vx-cadno-ctl revoke --serial <hex>`; see [revocation by
-> serial](api.md#revocation-by-serial). The `Clean:` warnings are qualified
-> differently: they name the serial only once the revocation reached the CRL,
-> and the certificate they leave behind is still reachable by subject until a
-> replacement is issued.
+> serial](api.md#revocation-by-serial). A clean that could not revoke logs
+> `Clean failed` instead and keeps the certificate, so cleaning the subject again
+> retires it.
 >
 > It also counts a write path that could not take the CRL lock at all, on the
 > six writers that go through `withCRLLockCounted` or its background twin
-> `withCRLLockYielding` — revoke by subject, revoke by serial and reissue
-> through the first, refresh, cleanup and the `crl_chain.urls` merge through the
-> second. The closure never runs in that case, so nothing beneath it could count
+> `withCRLLockYielding` — revoke by subject (which is what a clean does), revoke
+> by serial and reissue through the first, refresh, cleanup and the
+> `crl_chain.urls` merge through the second. The closure never runs in that case, so nothing beneath it could count
 > anything. Refresh, cleanup and the merge are background jobs: they stand aside
 > while any foreground CRL work is waiting for the lock (a revocation, a clean
 > or a reissue) and give up after 15 seconds rather than 60. So a run of
@@ -336,7 +335,7 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 > counts a lock it could not take on this same counter itself rather than
 > through the helper (a failure there is not the file's
 > fault, so it does not touch `vx_cadno_crl_chain_refresh_failures_total`). The
-> revoke step inside `Clean` and `GenerateWithOptions`, the retire step inside
+> revoke step inside `GenerateWithOptions`, the retire step inside
 > `Renew`, `AutoRenew`, `RenewStored` and `ReconcileManaged` — whether it
 > revokes inline or defers to the superseded sweep — the sweep itself
 > (`ReconcileSuperseded`),
@@ -344,15 +343,12 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 > failed after signing, and `ImportCA`, are not counted on that arm at all.
 > Of those, the retire step, the sweep and `ReconcileManaged`'s revoke of a
 > certificate it could not store are counted on
-> [`vx_cadno_supersede_failures_total`](#delayed-supersession) instead, and the
-> revoke step inside `Clean` on
-> [`vx_cadno_clean_failures_total`](#revocation-and-cleaning).
+> [`vx_cadno_supersede_failures_total`](#delayed-supersession) instead.
 >
 > The line between the two is whether the revocation is one an operator asked
-> for. A contended lock during `Clean`'s best-effort revoke is not a revocation
-> that did not happen — the operation the caller asked for succeeded — whereas
-> `vx-cadno-ctl revoke --serial` failing on the lock is exactly that, and it is
-> the only way to retire a superseded certificate. The enumeration above is
+> for. A renewal that cannot take the lock to retire its predecessor has still
+> done what the caller asked, whereas `vx-cadno-ctl revoke --serial` or a clean
+> failing on the lock has not. The enumeration above is
 > every writer, with nothing falling into an unnamed remainder.
 >
 > Two of those writers are managed certificates', and they move only on a
@@ -614,7 +610,7 @@ mismatch, and `Inventory verification failed` for a failed read.
 
 | Metric | Description |
 | --- | --- |
-| `vx_cadno_destructive_operations_total{operation}` | Counter of subjects revoked or cleaned through the API, on success only, by `operation`: `revoke` (by subject or by serial), `clean`, or `bulk-clean` (`PUT /clean`), which counts each subject it removed rather than the request. All three series are always present. Resets to `0` on process restart. |
+| `vx_cadno_destructive_operations_total{operation}` | Counter of subjects revoked or cleaned through the API, by `operation`: `revoke` (by subject or by serial), `clean`, or `bulk-clean` (`PUT /clean`), which counts each subject rather than the request. An operation that failed is not counted, except a clean that revoked the certificate and then could not delete everything; the repeat that finishes it counts again. All three series are always present. Resets to `0` on process restart. |
 | `vx_cadno_clean_failures_total{step}` | Counter of failed steps of a clean, single or bulk, by `step`: `revoke`, `delete_cert` or `delete_csr`. All three series are always present. Resets to `0` on process restart. |
 
 A burst of destructive operations is a compromised administrator credential or
@@ -628,16 +624,18 @@ operations in a minute on one replica, with `client.cn`, `client.domain` and
 label per client would be unbounded. See
 [monitoring destructive operations](ca-key-security.md#monitoring-destructive-operations).
 
-A clean carries on past a failed step and still answers `204` (`200` for a bulk
-clean), so `vx_cadno_clean_failures_total` is the only signal that one left
-something behind. After a failed `revoke` the deleted certificate stays a valid
-credential until it expires; revoke it [by serial](api.md#revocation-by-serial).
-This step counts every failure, including the two arms
-`vx_cadno_crl_update_failures_total` leaves out: a CRL lock that could not be
-taken, and an inventory with no entry for the certificate. After a failed
-`delete_cert` or `delete_csr` the subject cannot enrol again until it is
-cleaned once more. `VxCadnoCleanIncomplete` warns on a single failure. The
-`Clean:` warnings in the vx-cadno log name the subject.
+A failed step fails the clean, which answers `503` (a bulk clean lists the
+subject under `clean-errors`), and cleaning the subject again finishes the job.
+Watch the counter all the same, because the caller may be a script that does not
+retry. After a failed `revoke` nothing has been deleted and the certificate is
+still a valid credential. This step counts every failure, including those that
+`vx_cadno_crl_update_failures_total` leaves out because they came before any CRL
+work, such as a stored file that is not a certificate, or one the CA certificate
+did not sign. A clean that could not look the subject up, or take its lock, never
+started and counts nowhere. After a failed `delete_cert` or `delete_csr` the
+certificate is revoked, but the subject cannot enrol again.
+`VxCadnoCleanIncomplete` warns on a single failure. The `Clean failed` and `Bulk
+clean failed` warnings in the vx-cadno log name the subject and the cause.
 
 ### Delayed supersession
 
@@ -1065,7 +1063,7 @@ CRL signed by the CA certificate is stored. See
 See the [`mixin/`](https://github.com/voxpupuli/vx-cadno/tree/main/mixin) directory for the Jsonnet monitoring mixin and
 instructions for rendering or importing it. It alerts on exporter availability,
 subjects revoked or cleaned in bulk (`vx_cadno_destructive_operations_total`),
-a clean that left something behind (`vx_cadno_clean_failures_total`), an
+a clean that failed (`vx_cadno_clean_failures_total`), an
 OpenBao signer that cannot log in (`vx_cadno_openbao_authenticated`), a
 signer that has stopped answering (its `go_*` series gone while its process is
 present),
@@ -1152,16 +1150,14 @@ nothing to serve until then: a restart there can count several.
 
 One failure vx-cadno does not retry falls below the CRL-update threshold: a
 best-effort revocation, which vx-cadno logs and abandons rather than returning
-an error. Each has a counter of its own that alerts at the first failure. The
-revocation in a clean is counted in
-[`vx_cadno_clean_failures_total{step="revoke"}`](#revocation-and-cleaning),
-which `VxCadnoCleanIncomplete` warns on. The immediate revocation of a
-certificate that a renewal replaced (where `superseded_cert_revoke_after_sec` is
-`0`) or that a managed certificate's reissue replaced (where its effective
-`revoke_after` is `0`) is counted in
+an error. It has a counter of its own that alerts at the first failure. The
+immediate revocation of a certificate that a renewal replaced (where
+`superseded_cert_revoke_after_sec` is `0`) or that a managed certificate's
+reissue replaced (where its effective `revoke_after` is `0`) is counted in
 [`vx_cadno_supersede_failures_total`](#delayed-supersession), which
-`VxCadnoSupersedeFailing` warns on; see the note under [CRL](#crl) for the
-lines that name the serial. So is the revocation of a certificate a managed
-reissue signed and then could not store. With an overlap window the revocation
-is on the pending list instead, and the same alert covers it. A revocation an
-operator asked for is not abandoned: it fails with an error to the caller.
+`VxCadnoSupersedeFailing` warns on; see the note under [CRL](#crl) for the lines
+that name the serial. So is the revocation of a certificate a managed reissue
+signed and then could not store. With an overlap window the revocation is on the
+pending list instead, and the same alert covers it. A revocation an operator
+asked for, a clean's included, is not abandoned: it fails with an error to the
+caller.

@@ -49,20 +49,20 @@ import (
 // and not the response.
 var errStorageDown = errors.New("open /var/lib/vx-cadno/store: input/output error")
 
-// storageFaultBackend fails chosen reads, writes and existence checks with
+// storageFaultBackend fails chosen reads, writes, deletes and existence checks with
 // something other than fs.ErrNotExist: a backend that cannot answer, as opposed
 // to one answering that there is nothing there. A spec fills the maps once the
 // CA has loaded what it needs.
 type storageFaultBackend struct {
 	storage.Backend
-	get, put, exists, list map[string]error
+	get, put, exists, list, del map[string]error
 	// getOnce lets this many reads of a key succeed before get applies to it.
 	getOnce map[string]int
 }
 
 func newStorageFaultBackend(b storage.Backend) *storageFaultBackend {
 	return &storageFaultBackend{Backend: b, get: map[string]error{}, put: map[string]error{},
-		exists: map[string]error{}, list: map[string]error{}, getOnce: map[string]int{}}
+		exists: map[string]error{}, list: map[string]error{}, del: map[string]error{}, getOnce: map[string]int{}}
 }
 
 func (b *storageFaultBackend) Get(ctx context.Context, key string) ([]byte, error) {
@@ -79,6 +79,13 @@ func (b *storageFaultBackend) Put(ctx context.Context, key string, data []byte, 
 		return err
 	}
 	return b.Backend.Put(ctx, key, data, kind)
+}
+
+func (b *storageFaultBackend) Delete(ctx context.Context, key string) error {
+	if err := b.del[key]; err != nil {
+		return err
+	}
+	return b.Backend.Delete(ctx, key)
 }
 
 func (b *storageFaultBackend) Exists(ctx context.Context, key string) (bool, error) {
@@ -308,26 +315,30 @@ var _ = Describe("API answers when storage fails", func() {
 	})
 
 	Describe("clean", func() {
-		DescribeTable("answers 503 and touches nothing when it cannot tell what the subject holds",
-			func(key func(string) string) {
-				backend.exists[key(held)] = errStorageDown
+		DescribeTable("answers 503 and touches nothing when it cannot clean the subject",
+			func(faults func() map[string]error, key string) {
+				faults()[key] = errStorageDown
 				expectUnserviced(do("DELETE", "/certificate_status/"+held, nil))
 
 				rr := do("PUT", "/clean", []byte(`{"certnames":["`+held+`","`+ghost+`"]}`))
 				Expect(rr.Code).To(Equal(http.StatusOK))
 				var result ca.CleanResult
 				Expect(json.Unmarshal(rr.Body.Bytes(), &result)).To(Succeed())
-				Expect(result.CleanErrors).To(ConsistOf(held), "a lookup that failed is not a subject that is not there")
+				Expect(result.CleanErrors).To(ConsistOf(held), "a clean that failed is not a subject that is not there")
 				Expect(result.NotFound).To(ConsistOf(ghost), "and one that is not there still is")
 				Expect(result.Cleaned).To(BeEmpty())
 
-				delete(backend.exists, key(held))
+				delete(faults(), key)
 				Expect(state(held)).To(Equal("signed"), "neither revoked nor deleted")
 				Expect(do("DELETE", "/certificate_status/"+held, nil).Code).To(Equal(http.StatusNoContent),
 					"so the retry does the work")
 			},
-			Entry("because of its certificate", storage.CertKey),
-			Entry("because of its request", storage.CSRKey),
+			Entry("because of its certificate", func() map[string]error { return backend.get }, storage.CertKey(held)),
+			Entry("because of its request", func() map[string]error { return backend.exists }, storage.CSRKey(held)),
+			// Nor when it can, but cannot revoke (#843).
+			Entry("because the CRL cannot be read", func() map[string]error { return backend.get }, storage.KeyCRL),
+			Entry("because the CRL cannot be written", func() map[string]error { return backend.put }, storage.KeyCRL),
+			Entry("because the inventory cannot be read", func() map[string]error { return backend.get }, storage.KeyInventory),
 		)
 
 		It("answers 404 for a subject that holds nothing", func() {
@@ -539,6 +550,16 @@ var _ = Describe("API answers when storage fails", func() {
 					dropRows()
 					backend.get[storage.CertKey(held)] = fs.ErrNotExist
 					Expect(states()).To(Equal(map[string]string{pending: "requested"}))
+				})
+
+				It("is revoked by its own serial when cleaned", func() {
+					dropRows()
+					Expect(do("DELETE", "/certificate_status/"+held, nil).Code).To(Equal(http.StatusNoContent))
+					Expect(states()).To(Equal(map[string]string{pending: "requested"}))
+					rows, err := myCA.Storage.InventoryEntries(ctx)
+					Expect(err).NotTo(HaveOccurred())
+					Expect(rows).To(HaveLen(1), "the entry it was missing")
+					Expect(myCA.CleanFailures()).To(HaveKeyWithValue(ca.CleanStepRevoke, uint64(0)))
 				})
 
 				It("reports it as revoked from the read that served it", func() {

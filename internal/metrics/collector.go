@@ -199,8 +199,8 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 				"missed the CRL lands here: one refused at a cross-node lock acquisition, or at a "+
 				"same-host one on filesystem and SQLite, fails ahead of any CRL work and is not "+
 				"counted here, so this is a lower bound (where vx-cadno swallows such a failure, the "+
-				"renewal and reissue retire steps count it on vx_cadno_supersede_failures_total and "+
-				"a clean's revoke step on vx_cadno_clean_failures_total), while on filesystem and "+
+				"renewal and reissue retire steps count it on vx_cadno_supersede_failures_total), "+
+				"while on filesystem and "+
 				"SQLite a revocation that queued past lockTimeout behind another goroutine in this "+
 				"process fails at that inventory read and is counted. A rising value means the CRL "+
 				"is not being maintained; for revocations it means a superseded certificate may "+
@@ -231,12 +231,11 @@ func NewCollector(c *ca.CA, opts ...Option) *Collector {
 		cleanFailures: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "clean", "failures_total"),
 			"Total failed steps of a clean, by step: revoke (the certificate could not be put on "+
-				"the CRL, for any reason, before it was deleted), delete_cert and delete_csr. A "+
-				"clean carries on past each failure and still reports success, so this is the "+
-				"signal that one left something behind: on revoke, a certificate gone from "+
-				"storage that remains a valid credential until it expires; on a delete, a blob "+
-				"that keeps the subject from enrolling again until it is cleaned once more. "+
-				"Covers single and bulk cleans alike.",
+				"the CRL, for any reason, so nothing was deleted), delete_cert and delete_csr. A "+
+				"failed step fails the clean, which can be repeated. Until it is, a certificate "+
+				"that was not revoked remains a valid credential, and one that was not deleted, "+
+				"or a request, keeps the subject from enrolling again. Covers single and bulk "+
+				"cleans alike.",
 			[]string{"step"}, nil),
 		duplicateRefusals: prometheus.NewDesc(
 			prometheus.BuildFQName(namespace, "csr", "duplicate_refusals_total"),

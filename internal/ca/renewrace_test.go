@@ -395,8 +395,8 @@ var _ = Describe("A revocation racing a renewal", func() {
 
 			// The crlFree check above is one-sided: it proves the operation was
 			// not *holding* the CRL lock, which is equally true of one that
-			// never takes it. All three swallow a failed revoke step and still
-			// return nil, so without this the entry would go on passing if that
+			// never takes it. The two renewals swallow a failed revoke step and
+			// return nil, so without this their entries would go on passing if that
 			// step were dropped — and locking.md advertises this table as the
 			// automation of the ordering invariant. Assert the CRL-locked work
 			// actually ran: each of the three retires ownCrt's serial, Clean as

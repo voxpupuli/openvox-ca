@@ -307,10 +307,9 @@ func (c *CA) GenerateWithOptions(ctx context.Context, subject string, opts Gener
 				defer c.mu.Unlock()
 				return c.revokeSerialLocked(ctx, serial)
 			}); err != nil {
-				// Fail closed. Clean logs and continues here because it is
-				// removing the certificate either way; a replacement path that
-				// did the same would leave two live certificates for one
-				// subject, which is what the subject lock exists to prevent.
+				// Fail closed, as Clean does. Carrying on would leave two live
+				// certificates for one subject, which is what the subject lock
+				// exists to prevent.
 				return fmt.Errorf("could not revoke the existing certificate for %s, "+
 					"so no replacement was issued: %w", subject, err)
 			}

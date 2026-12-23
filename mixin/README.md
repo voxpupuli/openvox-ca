@@ -9,8 +9,8 @@ alerting rules for the vx-cadno exporter. It alerts on:
   the replicas of one vx-cadno deployment in five minutes, which is a
   compromised administrator credential or an operational mistake
   (`VxCadnoDestructiveOperationsHigh`, a warning; a bulk clean counts every
-  subject it removes), and a clean that reported success while one of its steps
-  failed (`VxCadnoCleanIncomplete`, a warning, by step);
+  subject it removes), and a clean that failed
+  (`VxCadnoCleanIncomplete`, a warning, by step);
 - an **OpenBao Transit** signer that has been unable to log in for five minutes
   (`VxCadnoOpenBaoUnauthenticated`, critical, and only where the CA key is in
   [OpenBao](../docs/openbao-transit.md)). Once the token in hand expires,
@@ -107,7 +107,7 @@ alerting rules for the vx-cadno exporter. It alerts on:
   A best-effort revocation vx-cadno does not retry, failing once, is reported
   by a rule that fires on one: `VxCadnoSupersedeFailing`, below, for a
   certificate a renewal or managed-certificate reissue replaced with immediate
-  revocation, and `VxCadnoCleanIncomplete`, above, for one in a clean. See
+  revocation. See
   [storage-retry alerts](../docs/metrics.md#storage-retry-alerts).
 - **CRL propagation** — a replica that cannot reload the stored CRL, or that
   keeps enforcing one behind it. On a shared backend each replica decides

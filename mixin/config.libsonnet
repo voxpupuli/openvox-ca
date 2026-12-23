@@ -182,9 +182,9 @@
     destructiveOpsThreshold: 25,
 
     // --- Incomplete cleans ---
-    // A clean carries on past a failed step and still reports success, so
-    // VxCadnoCleanIncomplete fires on one failed step, and stays up for the
-    // window so that it is seen.
+    // A failed step fails the clean, but nothing says the caller tried again,
+    // so VxCadnoCleanIncomplete fires on one, and stays up for the window so
+    // that it is seen.
     cleanFailureWindow: '1h',
 
     // --- OpenBao Transit session ---
@@ -208,12 +208,12 @@
     // --- CRL update failures ---
     // vx-cadno may fail to amend its CRL (a revocation it cannot record, or a
     // CRL it cannot re-sign or write). Some of these are best-effort and
-    // swallowed — e.g. the revoke step of a clean, or of a renewal on a
-    // deployment that has set superseded_cert_revoke_after_sec to 0 — leaving
-    // the old certificate valid for its key. Each of those is also counted on a
-    // counter of its own that alerts on one failure: VxCadnoCleanIncomplete
-    // and VxCadnoSupersedeFailing. With a window configured, the default, a
-    // renewal records the supersession instead and only the latter counts it.
+    // swallowed — e.g. the revoke step of a renewal on a deployment that has
+    // set superseded_cert_revoke_after_sec to 0 — leaving
+    // the old certificate valid for its key. Those are also counted on a
+    // counter of their own that alerts on one failure, VxCadnoSupersedeFailing.
+    // With a window configured, the default, a renewal records the supersession
+    // instead and only that one counts it.
     // The counter resets on restart, so the alert looks at increase() over
     // crlUpdateWindow.
     //
@@ -257,15 +257,15 @@
     // fires at all.
     //
     // What the threshold gives up is a single failure vx-cadno does not
-    // retry: the best-effort revocation in a clean, or of a certificate a
+    // retry: the best-effort revocation of a certificate a
     // renewal or a managed certificate's reissue replaced where its revocation
     // is immediate (superseded_cert_revoke_after_sec, or the entry's
-    // revoke_after, is 0). Failing once, either leaves the certificate valid —
+    // revoke_after, is 0). Failing once, it leaves the certificate valid —
     // under a sign- or write-only fault as well as a transient one, since the
-    // refresh pass does not count that fault — so neither is left to this rule:
-    // VxCadnoCleanIncomplete and VxCadnoSupersedeFailing each fire on one.
-    // A revocation an operator asked for is not in this list: it fails with an
-    // error to the caller.
+    // refresh pass does not count that fault — so it is not left to this rule:
+    // VxCadnoSupersedeFailing fires on one. A revocation an operator asked for,
+    // a clean's included, is not in this list: it fails with an error to the
+    // caller.
     crlUpdateWindow: '3h',
     crlUpdateThreshold: 2,
     crlUpdateFor: '15m',
