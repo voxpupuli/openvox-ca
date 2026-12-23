@@ -438,11 +438,9 @@ var _ = Describe("inventoryVerifyInterval", func() {
 	})
 
 	// The guard in front of time.NewTicker, which panics on a non-positive
-	// duration. The environment drops one (config.Positive leaves the field
-	// alone) before it gets here; the file does not.
-	It("falls back to the default for a negative value in the config file", func() {
-		cfg, err := loadServerConfig(writeTempConfig("inventory_verify_interval_sec: -5\n"))
-		Expect(err).NotTo(HaveOccurred())
+	// duration. Startup refuses a negative value before it gets here.
+	It("falls back to the default for a non-positive value", func() {
+		cfg := &serverConfig{InventoryVerifyIntervalSec: -5}
 		Expect(cfg.inventoryVerifyInterval()).To(Equal(defaultInventoryVerifyInterval))
 	})
 })
@@ -598,7 +596,8 @@ var _ = Describe("expired-cert cleanup resolvers", func() {
 		Expect(cfg.supersededCertRevokeAfter()).To(BeZero(),
 			"an explicit 0 must mean revoke-inside-the-renewal, not fall back to the default")
 
-		// Any other negative reads as unset, like an absent key.
+		// Startup refuses any other negative; one that got here anyway must
+		// not become a negative duration.
 		cfg.SupersededCertRevokeAfterSec = -5
 		Expect(cfg.supersededCertRevokeAfter()).To(Equal(defaultSupersededCertRevokeAfter))
 		cfg.SupersededCertSweepIntervalSec = -1
@@ -649,17 +648,17 @@ var _ = Describe("expired-cert cleanup resolvers", func() {
 			"an env value of -1 must reach the resolver and mean the built-in default")
 	})
 
-	It("falls back to defaults for non-positive values", func() {
+	It("falls back to defaults for zero values", func() {
 		clearServerEnv()
 		setEnv("VX_CADNO_EXPIRED_CERT_RETENTION_SEC", "0")
-		setEnv("VX_CADNO_EXPIRED_CERT_CLEANUP_INTERVAL_SEC", "-5")
+		setEnv("VX_CADNO_EXPIRED_CERT_CLEANUP_INTERVAL_SEC", "0")
 
 		cfg, err := loadServerConfig("")
 		Expect(err).NotTo(HaveOccurred(), "unexpected error")
 		Expect(cfg.expiredCertRetention()).To(Equal(defaultExpiredCertRetention),
 			"expiredCertRetention() with 0 = %v; want default %v", cfg.expiredCertRetention(), defaultExpiredCertRetention)
 		Expect(cfg.expiredCertCleanupInterval()).To(Equal(defaultExpiredCertCleanupInterval),
-			"expiredCertCleanupInterval() with -5 = %v; want default %v", cfg.expiredCertCleanupInterval(), defaultExpiredCertCleanupInterval)
+			"expiredCertCleanupInterval() with 0 = %v; want default %v", cfg.expiredCertCleanupInterval(), defaultExpiredCertCleanupInterval)
 	})
 })
 
@@ -1476,8 +1475,8 @@ var _ = Describe("applyServerEnv each variable", func() {
 
 	// The range gates were carried over unchanged when every binding moved
 	// onto config.EnvInt, and each binding names its own. One entry per gate
-	// at the value that tells it from the others: 0, which Positive drops and
-	// NonNegative applies, and a negative, which only a nil gate applies.
+	// at the value that tells it from the others: 0, which NonZero drops and a
+	// nil gate applies. No gate drops a negative, which is refused later.
 	DescribeTable("keeps each binding's range gate",
 		func(envKey, envVal string, field func(*serverConfig) *int, want int) {
 			clearServerEnv()
@@ -1487,11 +1486,13 @@ var _ = Describe("applyServerEnv each variable", func() {
 			Expect(applyServerEnv(cfg)).To(Succeed())
 			Expect(*field(cfg)).To(Equal(want))
 		},
-		Entry("REDIS_DB applies 0 (NonNegative)", "VX_CADNO_REDIS_DB", "0",
+		Entry("REDIS_DB applies 0 (no gate)", "VX_CADNO_REDIS_DB", "0",
 			func(c *serverConfig) *int { return &c.RedisDB }, 0),
-		Entry("REDIS_DB ignores -1 (NonNegative)", "VX_CADNO_REDIS_DB", "-1",
-			func(c *serverConfig) *int { return &c.RedisDB }, 5),
-		Entry("SQL_MAX_OPEN_CONNS ignores 0 (Positive)", "VX_CADNO_SQL_MAX_OPEN_CONNS", "0",
+		Entry("REDIS_DB applies -1 (no gate)", "VX_CADNO_REDIS_DB", "-1",
+			func(c *serverConfig) *int { return &c.RedisDB }, -1),
+		Entry("SQL_MAX_OPEN_CONNS applies -1 (NonZero)", "VX_CADNO_SQL_MAX_OPEN_CONNS", "-1",
+			func(c *serverConfig) *int { return &c.SQLMaxOpenConns }, -1),
+		Entry("SQL_MAX_OPEN_CONNS ignores 0 (NonZero)", "VX_CADNO_SQL_MAX_OPEN_CONNS", "0",
 			func(c *serverConfig) *int { return &c.SQLMaxOpenConns }, 5),
 		Entry("SUPERSEDED_CERT_REVOKE_AFTER_SEC applies 0 (no gate)", "VX_CADNO_SUPERSEDED_CERT_REVOKE_AFTER_SEC", "0",
 			func(c *serverConfig) *int { return &c.SupersededCertRevokeAfterSec }, 0),
@@ -1530,19 +1531,16 @@ var _ = Describe("applyServerEnv each variable", func() {
 		Entry("TRUE", "TRUE"), Entry("true", "true"), Entry("True", "True"),
 	)
 
-	// A zero or negative value for VX_CADNO_CA_VALIDITY_DAYS and
-	// VX_CADNO_LEAF_VALIDITY_DAYS is silently ignored (only positive values are
-	// applied).
-	It("ignores zero or negative validity-day values", func() {
+	// 0 is how these settings spell "the default", so a 0 in the environment
+	// leaves a value the config file set where it is.
+	It("ignores a zero validity-day value", func() {
 		clearServerEnv()
 		setEnv("VX_CADNO_CA_VALIDITY_DAYS", "0")
-		setEnv("VX_CADNO_LEAF_VALIDITY_DAYS", "-5")
 
-		cfg := &serverConfig{}
+		cfg := &serverConfig{CAValidityDays: 90}
 		Expect(applyServerEnv(cfg)).To(Succeed())
 
-		Expect(cfg.CAValidityDays).To(Equal(0), "CAValidityDays should stay 0 when env is 0, got %d", cfg.CAValidityDays)
-		Expect(cfg.LeafValidityDays).To(Equal(0), "LeafValidityDays should stay 0 when env is negative, got %d", cfg.LeafValidityDays)
+		Expect(cfg.CAValidityDays).To(Equal(90))
 	})
 })
 

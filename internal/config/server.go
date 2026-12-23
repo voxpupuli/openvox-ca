@@ -102,7 +102,8 @@ type ServerConfig struct {
 	// ceiling from outside it -- so claiming the whole of it would make the
 	// runtimes collect harder only once the cgroup was already at the wall.
 	// 0 selects the built-in default (defaultMemoryBudgetPercent); values
-	// outside 1-100 are ignored in favour of it. It does not apply to an
+	// over 100 are ignored in favour of it, with a warning, and negative ones
+	// refused by CheckNotNegative. It does not apply to an
 	// explicit GOMEMLIMIT, which is taken at face value because the operator
 	// naming a number has already chosen their own headroom.
 	MemoryBudgetPercent int `yaml:"memory_budget_percent"`

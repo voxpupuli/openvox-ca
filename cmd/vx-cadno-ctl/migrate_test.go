@@ -141,6 +141,17 @@ managed_certs:
 			Expect(c.CADir).To(Equal("/var/lib/vx-cadno"))
 		})
 
+		// The server refuses the same file; only the storage settings are
+		// checked, since nothing else in it is used here.
+		It("refuses a negative storage setting, and no other", func() {
+			cfg := filepath.Join(GinkgoT().TempDir(), "server.yaml")
+			writeFile(cfg, "sql_max_open_conns: -3\ncrl_validity_days: -5\n")
+			_, err := loadMigrateConfig(cfg)
+			Expect(err).To(MatchError(And(ContainSubstring(cfg),
+				ContainSubstring("sql_max_open_conns must not be negative (got -3)"))))
+			Expect(err.Error()).NotTo(ContainSubstring("crl_validity_days"))
+		})
+
 		// A misspelt storage_backend used to fall back to the filesystem
 		// backend in silence, so the copy went to cadir instead of the
 		// database the file described.

@@ -14,8 +14,8 @@ re-asserting inventory integrity when vx-cadno will not start.
 | --- | --- | --- |
 | `--config` | `""` | Path to YAML config file (auto-detected at `/etc/vx-cadno/config.yaml`) |
 | `--cadir` | `""` | CA storage directory (keys, certs, CSRs, CRL); required via flag, env, or config |
-| `--host` | `0.0.0.0` | Listen address |
-| `--port` | `8140` | Listen port |
+| `--host` | `0.0.0.0` | Listen address. Write an IPv6 address in brackets, such as `[::1]` |
+| `--port` | `8140` | Listen port, up to 65535; anything else refuses startup. `0` lets the kernel choose one |
 | `--hostname` | `""` | CN suffix for a bootstrapped CA (`Puppet CA: <hostname>`); defaults to `puppet` when empty |
 | `--autosign-config` | `""` | Autosign mode: `true`, `false`, or path to a file/executable |
 | `--tls-cert` | `""` | Server TLS certificate PEM (enables HTTPS when set with `--tls-key`) |
@@ -29,7 +29,7 @@ re-asserting inventory integrity when vx-cadno will not start.
 | `--ocsp-url` | `""` | OCSP responder URL to embed in issued certificates. Does not serve the responder; see `--enable-ocsp` |
 | `--enable-ocsp` | `false` | Serve the unauthenticated OCSP responder at `/ocsp`. See [serving OCSP](#serving-ocsp) |
 | `--crl-url` | `""` | CRL distribution point URL to embed in issued certificates |
-| `--metrics-listen` | `""` | Address for the Prometheus exporter (e.g. `127.0.0.1:9140`); empty disables it. See [metrics & monitoring](metrics.md) |
+| `--metrics-listen` | `""` | Address for the Prometheus exporter (e.g. `127.0.0.1:9140`); empty disables it. One that is not a host and a valid port refuses startup. See [metrics & monitoring](metrics.md) |
 | `--encrypt-ca-key` | `false` | Encrypt the CA private key at rest (AES-256-GCM + Argon2id). See [CA key security](ca-key-security.md) |
 | `--insecure-allow-world-readable-keys` | `false` | Start even when CA key material is readable by every local account, warning loudly instead of refusing. Treat the key as compromised if you need this |
 | `--insecure-allow-unsafe-autosign-path` | `false` | Run the autosign executable even when someone other than root or vx-cadno's own user could replace it, warning instead of refusing. See [the autosign executable's path](#the-autosign-executables-path) |
@@ -125,6 +125,16 @@ Ignoring it instead would leave the setting it was meant to be at its default,
 with nothing in the log to say so. The keys inside `labels` and `annotations`
 are data rather than settings, and take any name. A second YAML document after
 a `---` is refused for the same reason, since only the first would be read.
+
+**A negative number refuses startup too**, from the file, the environment or a
+flag, in every setting that takes a whole number. `0` is how most of them spell
+"use the default", and a negative used to be read the same way, so
+`crl_validity_days: -5` published a 30-day CRL without a word. The exception is
+`-1` in `ca_path_length`, `csr_rate_limit`, `ocsp_rate_limit`,
+`ca_signing_concurrency` and `superseded_cert_revoke_after_sec`, which is how
+those spell "use the default", because `0` means something else in each. Anything
+lower is refused. The offline subcommands refuse one too, except in `port`,
+`csr_rate_limit` and `ocsp_rate_limit`, which they do not use.
 
 **Example `/etc/vx-cadno/config.yaml`:**
 
@@ -457,6 +467,25 @@ the storage backend. The values are never printed.
 - The packages' first-boot provisioning refuses what vx-cadno does, before it
   creates anything.
 
+### Variables vx-cadno does not recognise
+
+A non-empty `VX_CADNO_*` variable that vx-cadno does not recognise is ignored,
+with a warning at startup that names it but never prints its value:
+
+```text
+level=WARN msg="The environment sets VX_CADNO_ variables that vx-cadno does not recognise, and ignores: check their spelling against docs/configuration.md" role=launcher variables=[VX_CADNO_ENCRYPT_CAKEY]
+```
+
+That is a warning where an unknown key in the config file is a refusal, because
+an environment is shared with whatever else runs in it. Look for it after
+changing a variable: a misspelt one leaves its setting at the default. The
+offline subcommands name each one in a line of the report they start with, on
+standard error, or on standard output from `rebuild-inventory-hmac`.
+
+It leaves out the variables Kubernetes sets for service links, vx-cadno-ctl's
+`VX_CADNO_CTL_*`, and the ones the packages use themselves, such as
+`VX_CADNO_CERTNAME`.
+
 ## Serving certificate
 
 > vx-cadno can also issue and renew this certificate itself, which removes the
@@ -466,6 +495,13 @@ the storage backend. The values are never printed.
 > the offline [`vx-cadno generate`](operator-cli.md#generate-minting-a-certificate-offline) can still mint one by
 > hand, but nothing then renews it — and it is mutually exclusive with the pair
 > described here.
+
+**Set both, or neither.** vx-cadno refuses to start with only one of `tls_cert`
+and `tls_key`, naming the one that is missing, rather than serve plain HTTP as
+if neither were set. It judges the settings after [every
+source](#precedence) has been applied, so one may come from the file and the
+other from the environment or a flag, and `--tls-cert= --tls-key=` clears a pair
+the file sets.
 
 `tls_cert` and `tls_key` name a **serving certificate signed by the CA
 certificate**, not `ca_crt.pem` and `ca_key.pem` themselves. The CA certificate
@@ -3411,12 +3447,13 @@ both accepted, as is a bare `25165824`. SI spellings are not — `64MB`, `64M`,
 guessing which was meant is worse than refusing. Neither may be below 8MiB: a
 share under the Go runtime's own footprint is arithmetically valid and
 operationally a process that collects continuously. A `memory_budget_percent`
-that is non-zero and outside 1-100 is likewise rejected. In each of these cases
+over 100 is likewise rejected. In each of these cases
 the built-in default is used and **the launcher logs a warning naming the key and
-the value it ignored**, so a mistyped reservation does not pass unnoticed. An
-`VX_CADNO_MEMORY_BUDGET_PERCENT` that is not an integer at all never reaches
-the launcher: like every integer environment variable, it refuses startup with
-an error naming the variable (see [environment variables](#environment-variables)).
+the value it ignored**, so a mistyped reservation does not pass unnoticed. A
+negative `memory_budget_percent`, or a `VX_CADNO_MEMORY_BUDGET_PERCENT` that is
+not an integer at all, never reaches the launcher: like every other integer
+setting, it refuses startup (see [config file](#config-file) and [environment
+variables](#environment-variables)).
 
 Nothing is divided at all in three cases. One is logged as a **warning**,
 because the operator stated a ceiling and did not get the division: a budget too
@@ -3534,7 +3571,7 @@ same `<subject>.<action>` form.
 
 On `SIGTERM` or `SIGINT`, the frontend HTTP server calls `http.Server.Shutdown()` with a drain context (wired via `signal.NotifyContext`) so in-flight requests (signing, CRL, OCSP) drain cleanly before the process exits. The request context is cancelled on signal, and the command returns normally rather than calling `os.Exit` on its error paths, so deferred storage and signer cleanup always runs. Before it does, the command stops its background jobs (CRL refresh and sync, the managed-certificate reconcile, the superseded-certificate sweep, the Kubernetes export and the rest) and waits for each to finish, so none of them is still writing to the store when it closes. Connections get the drain budget below: a request still running when it runs out is not waited for.
 
-The drain budget defaults to **25 seconds** and is configurable via `shutdown_timeout_sec` (config file) or `VX_CADNO_SHUTDOWN_TIMEOUT_SEC` (environment); a non-positive value falls back to the default.
+The drain budget defaults to **25 seconds** and is configurable via `shutdown_timeout_sec` (config file) or `VX_CADNO_SHUTDOWN_TIMEOUT_SEC` (environment); `0` selects the default.
 
 In the default isolated-process deployment, the supervisor gives its child processes the drain budget **plus a 3-second headroom** (28 seconds by default) before force-killing anything that has not exited, so the drain is never truncated.
 

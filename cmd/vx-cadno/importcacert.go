@@ -86,7 +86,7 @@ for deployments where the CA certificate is mounted read-only from outside
 			if err != nil {
 				return err
 			}
-			cfg, err := loadServerConfig(resolvedCfgFile)
+			cfg, err := loadOfflineConfig(resolvedCfgFile)
 			if err != nil {
 				return err
 			}

@@ -327,6 +327,40 @@ contending for port 8140.
   refused. The chart's refusal of `enableServiceLinks: true` now applies to a
   release whose Service is named `vx-cadno`, which would set
   `VX_CADNO_PORT=tcp://…`.
+- vx-cadno now [warns at
+  startup](configuration.md#variables-vx-cadno-does-not-recognise) about a
+  `VX_CADNO_*` variable it does not recognise, and still starts. Check the log
+  after the upgrade: a misspelt variable was ignored without a word before.
+
+### Configurations that are now refused
+
+vx-cadno now refuses to start on these mistakes, which v1.0.0-beta1 accepted
+without a word. Check your configuration file, environment and flags for them
+before you upgrade.
+
+- **Only one of `tls_cert` and `tls_key`.** v1.0.0-beta1 ignored the one that
+  was set and served plain HTTP, with no client authentication, wherever
+  plain HTTP was allowed: on a loopback address, or with `no_tls_required`.
+  Set [both, or neither](configuration.md#serving-certificate). The Helm chart
+  refuses the same at install, unless your values hide the settings from it,
+  as `args` and `envFrom` do.
+- **A `metrics_listen` that nothing could listen on**: no port, a port over
+  65535, or an IPv6 address without brackets (`::1:9140` for `[::1]:9140`).
+  v1.0.0-beta1 logged the failure and ran without the exporter. The Helm chart
+  refuses a `metrics.host` or `listen.host` without its brackets at install. An
+  out-of-range `port` never served, but is now refused before a first start
+  creates a CA rather than after.
+- **A negative number** in any setting that takes a whole number, except `-1`
+  where it is [how the setting spells "use the
+  default"](configuration.md#config-file). v1.0.0-beta1 read a negative as the
+  default, so `crl_validity_days: -5` ran with a 30-day CRL. Remove the setting
+  to keep running as you were. Do not replace the value with `0` in
+  `ca_path_length`, `csr_rate_limit`, `ocsp_rate_limit`,
+  `ca_signing_concurrency` or `superseded_cert_revoke_after_sec`, where it means
+  something else: in the two rate limits it switches the limit off. `verbosity`
+  was the one setting where a negative was not the default: it logged at trace
+  level, which is `2`. `vx-cadno-ctl migrate` refuses a negative number in the
+  storage settings of either of its files.
 
 ### Configuration directory
 

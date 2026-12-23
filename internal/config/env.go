@@ -55,10 +55,9 @@ func EnvBool(name string, dst *bool) error {
 // is an error naming the variable.
 //
 // keep, when non-nil, decides whether a well-formed value is applied; one it
-// rejects leaves *dst alone without an error. Most interval settings have
-// always ignored a zero or negative value from the environment that way, and
-// they still do: the refusal here is for a value that is not a number at all,
-// not for one out of range.
+// rejects leaves *dst alone without an error. A number out of range for its
+// setting must not be dropped that way: apply it, and let the setting's own
+// check refuse it as it would from the config file.
 func EnvInt(name string, dst *int, keep func(int) bool) error {
 	v := os.Getenv(name)
 	if v == "" {
@@ -91,9 +90,8 @@ func EnvInt(name string, dst *int, keep func(int) bool) error {
 	return nil
 }
 
-// Positive is an EnvInt keep function that applies only values above zero.
-func Positive(n int) bool { return n > 0 }
-
-// NonNegative is an EnvInt keep function that applies only values of zero or
-// more.
-func NonNegative(n int) bool { return n >= 0 }
+// NonZero is an EnvInt keep function that ignores 0, which most settings use
+// for "the default", so that a 0 in the environment does not displace a value
+// the config file sets. A negative value is applied, for CheckNotNegative to
+// refuse.
+func NonZero(n int) bool { return n != 0 }

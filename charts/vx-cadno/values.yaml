@@ -807,10 +807,11 @@ service:
 # If you deliberately terminate TLS at the ingress, set
 # config.no_tls_required: true and remove every TLS source (tls.existingSecret,
 # config.tls_cert/tls_key, config.serving_cert, VX_CADNO_TLS_CERT/_KEY):
-# while any of them is set the listener keeps serving HTTPS and the server only
-# warns. Understand that the pod then serves plain HTTP with no client
-# authentication: the admin API answers anything that reaches the pod's port,
-# so restrict it with networkPolicy below.
+# while a certificate is still configured the listener keeps serving HTTPS and
+# vx-cadno only warns, and half a tls_cert/tls_key pair is refused. Understand
+# that the pod then serves plain HTTP with no client authentication: the admin
+# API answers anything that reaches the pod's port, so restrict it with
+# networkPolicy below.
 ingress:
   enabled: false
   className: ""

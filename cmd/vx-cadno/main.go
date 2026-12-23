@@ -1197,6 +1197,20 @@ func newRootCmd() *cobra.Command {
 			if err := cfg.CAKeyProviderConfig.Validate(); err != nil {
 				return err
 			}
+			// Here, on the merged configuration and before the --daemon fork
+			// and the role dispatch, so that a refusal reaches the operator
+			// and comes before the signer writes a CA.
+			if err := cfg.checkTLSPair(); err != nil {
+				return err
+			}
+			if err := cfg.checkListenAddresses(); err != nil {
+				return err
+			}
+			// loadServerConfig has refused a negative value everywhere but in
+			// the settings a flag may have replaced since.
+			if err := config.CheckNotNegative(cfg); err != nil {
+				return err
+			}
 			// Only the frontend uses it, but it is checked here, before role
 			// dispatch and the --daemon fork, so that a typo refuses where the
 			// operator sees it and before the signer initialises the CA.
@@ -1224,9 +1238,10 @@ func newRootCmd() *cobra.Command {
 			// because VX_CADNO_DAEMON is used internally as the fork signal.
 			if daemon && os.Getenv("VX_CADNO_DAEMON") != "1" {
 				// The child's stderr is discarded below, so this is the only
-				// place the operator's terminal can see the warning. The child
-				// repeats it into the log it configures.
+				// place the operator's terminal can see these warnings. The
+				// child repeats them into the log it configures.
 				warnSQLDSNPasswordOnCommandLine(cmd.Flags())
+				warnUnknownEnv()
 				// A service manager tracks the process it started; forking and
 				// exiting makes the service look like it died the moment it
 				// started. Under systemd, drop --daemon and use Type=notify.
@@ -1383,10 +1398,11 @@ func newRootCmd() *cobra.Command {
 					return err
 				}
 				defer closeLog()
-				// Here rather than earlier, so that it reaches logfile; and
+				// Here rather than earlier, so that they reach logfile; and
 				// only here, so the signer and frontend, which carry the same
-				// argv, do not repeat it.
+				// argv and environment, do not repeat them.
 				warnSQLDSNPasswordOnCommandLine(cmd.Flags())
+				warnUnknownEnv()
 
 				// Launcher mode: spawn isolated signer + frontend children.
 				if !singleProcess {
@@ -1673,8 +1689,7 @@ func newRootCmd() *cobra.Command {
 				srv.AuthConfig = authCfg
 			}
 
-			addr := fmt.Sprintf("%s:%d", cfg.Host, cfg.Port)
-			slog.Info("Listening", "address", addr)
+			addr := cfg.listenAddress()
 
 			// --- Prometheus exporter ---
 			// The exporter owns a private registry holding the Go/process
@@ -1729,7 +1744,6 @@ func newRootCmd() *cobra.Command {
 			var metricsServer *http.Server
 			if exporter != nil {
 				metricsServer = exporter.NewServer(cfg.MetricsListen)
-				slog.Info("Prometheus metrics exporter enabled", "address", cfg.MetricsListen, "path", "/metrics")
 			}
 
 			// certs holds the operator-supplied TLS keypair, and stays nil in
@@ -1903,9 +1917,17 @@ func newRootCmd() *cobra.Command {
 
 			if metricsServer != nil {
 				serveGoroutines.Go(func(context.Context) {
+					// Bound explicitly, as the API's listener is below, so that
+					// the exporter is announced only once it can be scraped.
+					metricsLn, err := net.Listen("tcp", cfg.MetricsListen)
+					if err != nil {
+						slog.Error("Metrics exporter failed", "error", err)
+						return
+					}
+					slog.Info("Prometheus metrics exporter enabled", "address", metricsLn.Addr().String(), "path", "/metrics")
 					// Returns once the shutdown goroutine above has shut the server
 					// down; a Shutdown that comes first makes this return at once.
-					if err := metricsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+					if err := metricsServer.Serve(metricsLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
 						slog.Error("Metrics exporter failed", "error", err)
 					}
 				})
@@ -1920,6 +1942,10 @@ func newRootCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("failed to listen on %s: %w", addr, err)
 			}
+			// What was bound, not what was asked for: port 0 has the kernel
+			// choose one, and this and the status line are what report it.
+			addr = ln.Addr().String()
+			slog.Info("Listening", "address", addr)
 
 			// SIGHUP re-reads the file-backed configuration: the TLS keypair
 			// (so a renewed server certificate does not need a restart) and

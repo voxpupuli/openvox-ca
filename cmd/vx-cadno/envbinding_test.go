@@ -446,15 +446,6 @@ func envTableMentions(md string) []string {
 	return names
 }
 
-// serverEnvReadElsewhere is what the server reads outside applyServerEnv that
-// an operator sets, named by the constants the code reads so that a rename
-// moves both. VX_CADNO_ROLE, VX_CADNO_DAEMON and VX_CADNO_SIGNER_PSK are
-// read elsewhere too, but they are the launcher's own and no table should
-// offer them to an operator, so they are left out.
-func serverEnvReadElsewhere() []string {
-	return []string{configEnvVar, ca.DefaultPassphraseEnvVar}
-}
-
 // envNamesNotRead returns, sorted and once each, the names in documented that
 // the server does not read: not in read, not in serverEnvReadElsewhere, and
 // not under VX_CADNO_CTL_, the operator CLI's prefix, which applyCtlEnv
@@ -466,7 +457,7 @@ func envNamesNotRead(documented, read []string) []string {
 			server = append(server, name)
 		}
 	}
-	return namesMissing(server, append(slices.Clone(read), serverEnvReadElsewhere()...))
+	return namesMissing(server, append(slices.Clone(read), serverEnvReadElsewhere...))
 }
 
 // namesMissing returns, sorted and once each, the names in want that are not

@@ -217,7 +217,7 @@ var _ = Describe("the serve command's goroutines", func() {
 	})
 
 	It("starts the metrics exporter only once the goroutine that stops it exists", func() {
-		// The exporter's ListenAndServe does not watch the group's context; it
+		// The exporter's Serve does not watch the group's context; it
 		// returns when the shutdown goroutine calls Shutdown. Started before
 		// that goroutine exists, an early return in between -- an invalid
 		// kubernetes_export block, say -- would leave Stop waiting on it for
@@ -242,7 +242,7 @@ var _ = Describe("the serve command's goroutines", func() {
 					if len(inner.Args) == 1 && exprName(inner.Args[0]) == "shutdownDone" {
 						shutdownAt = call.Pos()
 					}
-				case "metricsServer.ListenAndServe":
+				case "metricsServer.Serve":
 					metricsAt = call.Pos()
 				}
 				return true
@@ -252,7 +252,7 @@ var _ = Describe("the serve command's goroutines", func() {
 		Expect(shutdownAt).NotTo(BeZero(),
 			"precondition: no serveGoroutines.Go call in RunE closes shutdownDone")
 		Expect(metricsAt).NotTo(BeZero(),
-			"precondition: no serveGoroutines.Go call in RunE runs metricsServer.ListenAndServe")
+			"precondition: no serveGoroutines.Go call in RunE runs metricsServer.Serve")
 		Expect(metricsAt > shutdownAt).To(BeTrue(),
 			"RunE starts the metrics exporter before the shutdown goroutine that stops it, "+
 				"so an early return in between leaves serveGoroutines.Stop waiting for ever")

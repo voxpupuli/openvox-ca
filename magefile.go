@@ -7576,6 +7576,31 @@ config:
 			wants: []string{"kind: Deployment"},
 		},
 		{
+			// Empty flags clear the pair rather than halving it, so the pod
+			// serves plain HTTP and must be probed that way.
+			name:     "both empty TLS flags clear tls.existingSecret",
+			sets:     []string{tls, "listen.host=127.0.0.1", "extraArgs[0]=--tls-cert=", "extraArgs[1]=--tls-key="},
+			wants:    []string{"scheme: HTTP\n"},
+			notWants: []string{"scheme: HTTPS"},
+		},
+		{
+			// The three below take the spelling the bracket refusals recommend,
+			// which a check that grew too broad would refuse as well.
+			name:  "listen.host as a bracketed IPv6 address",
+			sets:  []string{tls, "listen.host=[::]"},
+			wants: []string{"host: '[::]'\n"},
+		},
+		{
+			name:  "metrics.host as a bracketed IPv6 address",
+			sets:  []string{tls, "metrics.enabled=true", "metrics.host=[::]"},
+			wants: []string{"metrics_listen: '[::]:9140'\n"},
+		},
+		{
+			name:  "config.metrics_listen as a bracketed IPv6 address",
+			sets:  []string{tls, "metrics.enabled=true", "config.metrics_listen=[::1]:9140"},
+			wants: []string{"metrics_listen: '[::1]:9140'\n"},
+		},
+		{
 			name: "a replaced argv stops the TLS precondition firing",
 			sets: []string{"args[0]=--config=/etc/vx-cadno/config.yaml", "args[1]=--tls-cert=/run/tls/tls.crt", "args[2]=--tls-key=/run/tls/tls.key"},
 			// And the chart stops constructing arguments of its own.
@@ -8899,6 +8924,45 @@ config:
 			name:    "a lone --tls-key in extraArgs does not configure TLS",
 			sets:    []string{"extraArgs[0]=--tls-key=/tls/tls.key"},
 			wantErr: "refuse to start",
+		},
+		{
+			// no_tls_required lifts the plain-HTTP refusal, so half a pair used
+			// to install and serve plain HTTP; the server now refuses it (#832),
+			// and so must the install.
+			name:    "config.tls_cert without its key, with no_tls_required",
+			sets:    []string{"config.no_tls_required=true", "config.tls_cert=/tls/tls.crt"},
+			wantErr: "config.tls_cert supplies a server TLS certificate but nothing supplies its key",
+		},
+		{
+			// The mirror, on loopback, the other way past that refusal.
+			name:    "env VX_CADNO_TLS_KEY without a certificate, on loopback",
+			sets:    []string{"listen.host=127.0.0.1", "env.VX_CADNO_TLS_KEY=/tls/tls.key"},
+			wantErr: "env.VX_CADNO_TLS_KEY supplies a server TLS key but nothing supplies its certificate",
+		},
+		{
+			// An empty flag clears what the Secret set, so this is half a pair
+			// although both routes name both keys.
+			name:    "tls.existingSecret with its key cleared by a flag",
+			sets:    []string{tls, "extraArgs[0]=--tls-key="},
+			wantErr: "tls.existingSecret supplies a server TLS certificate but nothing supplies its key",
+		},
+		{
+			// Its mirror, since each half's flag is read by a line of its own.
+			name:    "tls.existingSecret with its certificate cleared by a flag",
+			sets:    []string{tls, "extraArgs[0]=--tls-cert="},
+			wantErr: "tls.existingSecret supplies a server TLS key but nothing supplies its certificate",
+		},
+		{
+			name:    "listen.host as an IPv6 address without brackets",
+			sets:    []string{tls, "listen.host=::"},
+			wantErr: `the listen address "::" has an IPv6 address without brackets`,
+		},
+		{
+			// v1.0.0-beta1 logged the failed bind and served without the
+			// exporter, so an upgrade can bring this one along unnoticed.
+			name:    "metrics.host as an IPv6 address without brackets",
+			sets:    []string{tls, "metrics.enabled=true", "metrics.host=::"},
+			wantErr: `the metrics listen address ":::9140" has an IPv6 address without brackets`,
 		},
 		{
 			// The separated spelling, which is what makes the prefix match

@@ -328,7 +328,7 @@ The alternatives, in the same message:
 | `config.tls_cert` / `config.tls_key` | A certificate you mount yourself, via `extraVolumes` |
 | `config.serving_cert` | vx-cadno issues and renews its own, into a Secret or a file pair. The way out of the bootstrap deadlock when the CA key is held at a provider, and the only route that also renews it unattended. Mutually exclusive with every route that sets `tls_cert`/`tls_key` — the two rows around this one, and `tls.existingSecret` — and the chart refuses the combination at install time. A file store must live under `persistence.mountPath` and outside `config.cadir` (both refused at install), in a directory that already exists (discovered at startup, and fatal) — see [Managed certificates](#managed-certificates). The install-time refusals need a configuration the chart can see whole — see [How the chart is configured](#how-the-chart-is-configured) |
 | `env` / `extraEnv` — `VX_CADNO_TLS_CERT` and `VX_CADNO_TLS_KEY` | The paths come from a Secret at runtime. Environment variables outrank the config file, and the chart counts them |
-| `config.no_tls_required: true` | Only behind a trusted proxy that terminates TLS, and only with every certificate route above, and `tls.existingSecret`, removed: while any of them is set the listener keeps serving HTTPS and the server only warns at startup. Without them the pod serves plain HTTP, and without TLS the server installs no client authentication at all: every endpoint, the admin API included, answers anything that reaches the pod's port. The proxy and a [network policy](#network-policy) are the only gate |
+| `config.no_tls_required: true` | Only behind a trusted proxy that terminates TLS, and only with every certificate route above, and `tls.existingSecret`, removed: while a certificate is still configured the listener keeps serving HTTPS and vx-cadno only warns at startup, and half a `tls_cert`/`tls_key` pair is refused. Without them the pod serves plain HTTP, and without TLS the server installs no client authentication at all: every endpoint, the admin API included, answers anything that reaches the pod's port. The proxy and a [network policy](#network-policy) are the only gate |
 | `listen.host: 127.0.0.1` or `localhost` | A sidecar-only deployment. Any address in `127.0.0.0/8`, or `localhost`, and no IPv6 spelling: the server tests `net.ParseIP(host).IsLoopback()`, which rejects the bracketed `[::1]`, and it builds its listen address as `host + ":" + port`, which turns a bare `::1` into the unparseable `::1:8140` |
 
 With no certificate configured the chart switches the health probes to HTTP,
@@ -662,11 +662,12 @@ effect; see [Rate limit](configuration.md#rate-limit) to size them.
 If you deliberately terminate TLS at the edge, set `config.no_tls_required:
 true` and remove every TLS source: `tls.existingSecret`,
 `config.tls_cert`/`config.tls_key`, `config.serving_cert` and the
-`VX_CADNO_TLS_CERT`/`VX_CADNO_TLS_KEY` variables. While any of them is set
-the listener keeps serving HTTPS and the server only warns, so every plain-HTTP
-request from the proxy fails. Understand what it costs: the pod serves plain
-HTTP with no client authentication, so the admin API answers anything that
-reaches the pod's port. Restrict that with a [network policy](#network-policy).
+`VX_CADNO_TLS_CERT`/`VX_CADNO_TLS_KEY` variables. While a certificate is still
+configured the listener keeps serving HTTPS and vx-cadno only warns, so every
+plain-HTTP request from the proxy fails; half a `tls_cert`/`tls_key` pair is
+refused. Understand what it costs: the pod serves plain HTTP with no client
+authentication, so the admin API answers anything that reaches the pod's port.
+Restrict that with a [network policy](#network-policy).
 
 ### Gateway API
 
