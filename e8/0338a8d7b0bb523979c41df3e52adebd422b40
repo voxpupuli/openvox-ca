@@ -1,0 +1,27 @@
+test/fixture-commands.sh
+  s_8b6571fad0c0e7::t_27a3838a39ef77 41-44
+test/Dockerfile.run
+  s_8b6571fad0c0e7::t_27a3838a39ef77 63-65
+.github/workflows/ci.yml
+  s_8b6571fad0c0e7::t_27a3838a39ef77 532
+test/compose-backends-redis.yml
+  s_8b6571fad0c0e7::t_27a3838a39ef77 23
+test/compose-puppet.yml
+  s_8b6571fad0c0e7::t_27a3838a39ef77 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e80338a8d7b0bb523979c41df3e52adebd422b40",
+  "prompts": {},
+  "sessions": {
+    "s_8b6571fad0c0e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36cf1ecd-b284-4740-b6ee-347224d7e912",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
