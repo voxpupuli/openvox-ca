@@ -7,7 +7,7 @@
 # The entrypoint.sh bootstraps TLS certificates from the Go CA, configures
 # webserver.conf and puppet.conf, then starts `puppetserver foreground`.
 
-FROM registry.access.redhat.com/ubi10/ubi:10.3@sha256:7494c76b006644073236523ae5c1f5fb45755746848438ea614460fab0094767
+FROM registry.access.redhat.com/ubi10/ubi:10.3@sha256:ed981255cbea5a1bab30f599846805f28e16c15eb56a8c3d780978cf2fa0c552
 
 # Install OpenVox Server + PuppetDB terminus + runtime tools.
 RUN dnf -y install https://yum.voxpupuli.org/openvox8-release-el-10.noarch.rpm && \
