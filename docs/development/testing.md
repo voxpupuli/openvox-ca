@@ -385,6 +385,11 @@ sed 's|^COPY --from=builder /container-config/ /etc/vx-cadno/$|COPY --chmod=0644
 #    -- expect "the default configuration's serving certificate does not verify as puppet against the CA"
 sed "s|^RUN install -D -m 0644 packaging/container/config.yaml /container-config/config.yaml\$|RUN mkdir /container-config \&\& printf 'tls_cert: %s\\\\ntls_key: %s\\\\n' /etc/puppetlabs/puppet/ssl/ca/ca_crt.pem /etc/puppetlabs/puppet/ssl/ca/ca_key.pem > /container-config/config.yaml|" \
     Dockerfile.distroless > /tmp/mut
+# 20. A pushed image that never appears in the registry. Nothing to build: run
+#    the check with PUSH=true and a digest that does not exist, as
+#    PUSHED=ghcr.io/voxpupuli/vx-cadno@sha256:$(printf '0%.0s' {1..64})
+#    -- expect "the image just pushed could not be pulled back within a minute",
+#    after a minute of docker's "not found"
 ```
 
 These are deliberately not a CI job: each mutation is a full image build, and
