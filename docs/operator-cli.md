@@ -1091,13 +1091,6 @@ in the case that needs no coordination: no server is running, so none of
 the server is already up, read that section first — the answer depends on your
 storage backend.
 
-Two details in that sequence cost time if you meet them cold.
-
-**`--ttl` has no default and step 1 fails without it.** That is deliberate, for
-the reason given above, and it fails before doing anything — but a bare `required
-flag(s) "ttl" not set` part-way through a ceremony reads as the command being
-broken rather than as an argument you have not supplied yet.
-
 **Step 3 needs `--insecure`, and that is less alarming than it sounds.** The
 serving certificate names vx-cadno's public hostname; you are connecting to
 `localhost`, the default `--server-url`, so the name check fails. `--insecure`

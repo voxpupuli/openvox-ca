@@ -106,6 +106,19 @@ cases the API cannot serve: a pp_cli_auth administrator credential, and minting
 before a server exists.`,
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
+		// cobra checks the required flags itself, but only after PreRunE and
+		// with a message that names --ttl without saying what it wants. There
+		// is deliberately no default to fall back on, so whoever leaves it out
+		// needs its meaning and an example here. cobra's own error is kept, as
+		// it names every flag that is missing and not only this one.
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			err := cmd.ValidateRequiredFlags()
+			if err != nil && !cmd.Flags().Changed("ttl") {
+				return fmt.Errorf("%w: --ttl is how long the certificate should be valid, "+
+					"e.g. --ttl 8760h for one year", err)
+			}
+			return err
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			out := cmd.ErrOrStderr()

@@ -21,7 +21,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -32,6 +31,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/voxpupuli/vx-cadno/internal/audit"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // The audit events are a closed set and public API: releasing.md (item 9)
@@ -173,30 +173,17 @@ var _ = Describe("the audit event set", func() {
 		root := filepath.Join("..", "..")
 		var calls int
 		var problems []string
-		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() {
-				switch d.Name() {
-				case ".git", ".claude", "node_modules", "vendor", "testdata", ".test-output", "dist":
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-				return nil
-			}
+		files, err := testutil.GoSourceFiles(root)
+		Expect(err).NotTo(HaveOccurred())
+		// The root package is the one a sweep of cmd and internal would miss.
+		Expect(files).To(ContainElement(filepath.Join(root, "magefile.go")))
+		for _, path := range files {
 			f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
-			if err != nil {
-				return err
-			}
+			Expect(err).NotTo(HaveOccurred())
 			c, p := inspect(path, f)
 			calls += c
 			problems = append(problems, p...)
-			return nil
-		})
-		Expect(err).NotTo(HaveOccurred())
+		}
 		Expect(problems).To(BeEmpty())
 		// The floor: the three emission sites #666 added are found, so a walk
 		// that reads nothing cannot pass.
