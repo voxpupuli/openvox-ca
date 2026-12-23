@@ -1,0 +1,25 @@
+docs/ca-key-security.md
+  s_8b6571fad0c0e7::t_ac636b18677cc3 64,238-240
+docs/development/releasing.md
+  s_8b6571fad0c0e7::t_ac636b18677cc3 135-136
+README.md
+  s_8b6571fad0c0e7::t_ac636b18677cc3 84-92
+docs/development/locking/known-gaps.md
+  s_8b6571fad0c0e7::t_5e7ec2c0b3876b 96-97,342-344
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ce617f119e0c843fc27edf5535247fd0577b2809",
+  "prompts": {},
+  "sessions": {
+    "s_8b6571fad0c0e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36cf1ecd-b284-4740-b6ee-347224d7e912",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
