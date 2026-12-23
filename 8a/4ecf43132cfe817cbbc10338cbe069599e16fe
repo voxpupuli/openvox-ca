@@ -1,0 +1,222 @@
+internal/ca/generate_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 975-976
+docs/configuration.md
+  s_8b6571fad0c0e7::t_aac827945287fa 19-20,34,115,131-140,486-504,515-521,552,2707,3624,3626-3630,3750
+internal/ca/importcert.go
+  s_8b6571fad0c0e7::t_aac827945287fa 27,162-173
+docs/upgrading.md
+  s_8b6571fad0c0e7::t_aac827945287fa 18-78,178-211,272-311
+  s_8b6571fad0c0e7::t_63be2d365c0210 312
+internal/config/negative_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1-107
+cmd/vx-cadno/runtime_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 348-364
+magefile_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 47,5578-5586,5780-5793,10148-10302,13514
+docs/helm-chart/trust.md
+  s_8b6571fad0c0e7::t_a48b74bd7b6a4c 58-62
+internal/config/unknownenv_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1-57
+packaging/systemd/vx-cadno.service
+  s_8b6571fad0c0e7::t_aac827945287fa 166-180
+internal/api/handlers_security_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 64,84,89
+cmd/vx-cadno-ctl/deps_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 27-28,67
+docs/helm-chart.md
+  s_8b6571fad0c0e7::t_a48b74bd7b6a4c 351
+README.md
+  s_8b6571fad0c0e7::t_a48b74bd7b6a4c 162
+internal/api/destructiveops_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 21,24,26,29,44,49,57-58,96-97,137-172
+  s_8b6571fad0c0e7::t_a9c81c6b1fbec6 173
+cmd/vx-cadno/goroutine_group_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 220,245,255
+internal/ca/managedcert.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1325
+internal/api/storagefault_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1-573
+internal/storage/backend.go
+  s_8b6571fad0c0e7::t_aac827945287fa 94-98,119
+docs/container-images/runtime.md
+  s_8b6571fad0c0e7::t_a48b74bd7b6a4c 52-54
+compose.yml
+  s_8b6571fad0c0e7::t_aac827945287fa 14-17,20-21
+docs/getting-started.md
+  s_8b6571fad0c0e7::t_a48b74bd7b6a4c 39,157-160
+docs/openbao-transit/external-root.md
+  s_8b6571fad0c0e7::t_a48b74bd7b6a4c 159-162
+internal/api/api_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 233,240-243,271-275,516,2223,2444,2487,2502-2505
+cmd/vx-cadno/config.go
+  s_8b6571fad0c0e7::t_aac827945287fa 25,155-158,163-195,423-425,448,481-551,662,673,705-707,709-712,714,718-719,751,779-780,805,815-817,833-836
+internal/config/server.go
+  s_8b6571fad0c0e7::t_aac827945287fa 105-106
+cmd/vx-cadno-ctl/migrate_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 144-154
+internal/metrics/collector.go
+  s_8b6571fad0c0e7::t_aac827945287fa 202-203,234-238
+internal/config/unknownenv.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1-57
+packaging/scripts/first-boot
+  s_8b6571fad0c0e7::t_aac827945287fa 871-873,888-889,904-964
+cmd/vx-cadno/generate_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 292,294-318,1030-1031,1033-1041
+magefile.go
+  s_8b6571fad0c0e7::t_aac827945287fa 7578-7602,8928-8966
+docs/container-images.md
+  s_8b6571fad0c0e7::t_aac827945287fa 144-204
+docs/operator-cli.md
+  s_8b6571fad0c0e7::t_aac827945287fa 229-231,888-892
+cmd/vx-cadno/rebuildinventoryhmac.go
+  s_8b6571fad0c0e7::t_aac827945287fa 91
+docs/systemd.md
+  s_8b6571fad0c0e7::t_a48b74bd7b6a4c 316
+  s_8b6571fad0c0e7::t_aac827945287fa 58-59,209,337,558
+docs/development/testing.md
+  s_8b6571fad0c0e7::t_aac827945287fa 214-221
+internal/config/negative.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1-86
+cmd/vx-cadno/startupchecks_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1-330
+charts/vx-cadno/values.yaml
+  s_8b6571fad0c0e7::t_aac827945287fa 810-814
+internal/api/authseam_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 26,36,144-148,158-159,161-165,169-170,175,183-195,200,202-209,211-214,216-217,706-710,726,732-755,757-761,768,775,778,787-788,790-792,794-797
+internal/api/export_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 75-81
+charts/vx-cadno/templates/_helpers.tpl
+  s_8b6571fad0c0e7::t_aac827945287fa 906,911-913,951-956,1292-1305,1307-1318
+internal/ca/ca.go
+  s_8b6571fad0c0e7::t_aac827945287fa 418-420,467-471,687-688
+internal/ca/crl.go
+  s_8b6571fad0c0e7::t_aac827945287fa 245-247
+internal/config/env_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 83-86,123,125
+internal/ca/cleaninventory_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1-247
+docs/openbao-transit.md
+  s_8b6571fad0c0e7::t_aac827945287fa 36-39,41-43,45-48,52-58,84-85,87,107-108,176,180-188,196-236,238
+  s_8b6571fad0c0e7::t_15f7756e017d23 179
+  s_8b6571fad0c0e7::t_1d6a3cdd3d43cf 237
+  s_8b6571fad0c0e7::t_a48b74bd7b6a4c 44,86,106,178
+mixin/tests.yaml
+  s_8b6571fad0c0e7::t_aac827945287fa 301,305,324-325,336-337,1742
+internal/ca/revoke.go
+  s_8b6571fad0c0e7::t_aac827945287fa 123-124,136,144-147,177-179,185,211-213,230-231,250,275,278,282-284,288-358,412-415,657-660,666-673
+cmd/vx-cadno/runtime.go
+  s_8b6571fad0c0e7::t_aac827945287fa 494-498
+mixin/config.libsonnet
+  s_8b6571fad0c0e7::t_aac827945287fa 185-187,211-216,260,263,265-268
+internal/signer/openbao/signer.go
+  s_8b6571fad0c0e7::t_aac827945287fa 324-328
+internal/config/env.go
+  s_8b6571fad0c0e7::t_aac827945287fa 58-60,93-97
+mixin/alerts.libsonnet
+  s_8b6571fad0c0e7::t_aac827945287fa 82-85,92-93,606,624
+internal/testutil/gosource_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1-213
+internal/storage/filesystem.go
+  s_8b6571fad0c0e7::t_aac827945287fa 31,171-184,237,272,301
+cmd/vx-cadno/knownenv_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1-186
+internal/api/revokeserial_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 254
+internal/ca/signing.go
+  s_8b6571fad0c0e7::t_aac827945287fa 122-127,232-235,243-244,247-250,332-337,951,1190-1201,1204,1206-1209,1220,1229-1230,1232,1234-1242,1249-1256,1259-1261,1264,1266-1272,1274,1278,1280,1283-1287,1293-1296,1314-1315,1323-1334,1362-1365,1383-1385,1819
+packaging/config/config.yaml
+  s_8b6571fad0c0e7::t_aac827945287fa 126-143
+cmd/vx-cadno/config_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 441-443,599-600,651,654,661,1478-1479,1489,1491-1495,1534-1536,1540,1543
+docs/storage-backends.md
+  s_8b6571fad0c0e7::t_aac827945287fa 169-180,404-407
+  s_8b6571fad0c0e7::t_a48b74bd7b6a4c 129-131,144,146
+internal/ca/storagefault_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1-226
+internal/metrics/collector_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 306-307,309-310
+mixin/README.md
+  s_8b6571fad0c0e7::t_aac827945287fa 12-13,110
+test/packages/install-verify.sh
+  s_8b6571fad0c0e7::t_aac827945287fa 177,447-487,657-663,837-842
+  s_8b6571fad0c0e7::t_5d74272a260eeb 843
+test/Dockerfile.run
+  s_8b6571fad0c0e7::t_aac827945287fa 19
+cmd/vx-cadno/envbinding_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 464
+CONTRIBUTING.md
+  s_8b6571fad0c0e7::t_aac827945287fa 34-37
+internal/audit/audit_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 34,176-180,182,186
+docs/migrating-from-puppet-server/differences.md
+  s_8b6571fad0c0e7::t_a48b74bd7b6a4c 17-21,269-271
+internal/ca/renewrace_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 398-399
+cmd/vx-cadno/csr.go
+  s_8b6571fad0c0e7::t_aac827945287fa 82
+docker/puppet/Dockerfile.client
+  s_8b6571fad0c0e7::t_aac827945287fa 7
+internal/ca/generate.go
+  s_8b6571fad0c0e7::t_aac827945287fa 27,258-266,283-286,310-312,403-408
+docker/puppet/Dockerfile
+  s_8b6571fad0c0e7::t_aac827945287fa 10
+cmd/vx-cadno/knownenv.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1-209
+internal/api/handlers.go
+  s_8b6571fad0c0e7::t_aac827945287fa 158-161,214,320,329-335,346-349,408-413,415-418,443-444,493,498-505,516-534,562,572,707-708,714,755,759-762,774-777,781-784,880,917,936,940-943,1085,1544-1547,1551-1557,1572-1587,1603,1632-1634,1637-1640,1684,1693-1695,1697-1698,1701,1717,1723-1725,1727-1728,1731,1743,1754-1756,1758-1759,2187,2223
+internal/storage/subjectblobs_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 23-24,52-57,76-103
+cmd/vx-cadno/importcacert.go
+  s_8b6571fad0c0e7::t_aac827945287fa 89
+docs/migrating-from-puppet-server.md
+  s_8b6571fad0c0e7::t_aac827945287fa 21-22,53-54,63-68,71-82,85,87,89-90,93-97,184-187,363,401-488,509-542,601-603,632-633
+  s_8b6571fad0c0e7::t_a48b74bd7b6a4c 102,623
+  s_8b6571fad0c0e7::t_65401598f975d7 604
+cmd/vx-cadno-ctl/migrate.go
+  s_8b6571fad0c0e7::t_aac827945287fa 69-73
+internal/api/readfault.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1-79
+cmd/vx-cadno/generate.go
+  s_8b6571fad0c0e7::t_aac827945287fa 109-121,130,495-507,509-511
+internal/testutil/testutil_suite_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1-30
+internal/testutil/gosource.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1-153
+docs/file-export.md
+  s_8b6571fad0c0e7::t_a48b74bd7b6a4c 217-221,257
+  s_8b6571fad0c0e7::t_aac827945287fa 24-84,169-170,259-261
+internal/ca/ca_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 596,1972,1978-1998,2016-2018,2054-2064,2067-2072,2077,2079-2083,2086-2089,2092-2095,2098-2102,2105,2112-2113,2116
+internal/fileexport/config.go
+  s_8b6571fad0c0e7::t_aac827945287fa 24-27
+cmd/vx-cadno/main.go
+  s_8b6571fad0c0e7::t_aac827945287fa 832-834,1201-1214,1242-1243,1245,1402,1404,1406,1693,1921-1928,1931,1946-1949
+internal/storage/storage.go
+  s_8b6571fad0c0e7::t_aac827945287fa 1152-1154,1162-1164
+docs/api.md
+  s_8b6571fad0c0e7::t_aac827945287fa 10-33,38,61,69,80-89,203-207,290-293,390,452-453,467-471,647-664,805
+  s_8b6571fad0c0e7::t_a48b74bd7b6a4c 39-40,57,67
+internal/ca/crlchain_test.go
+  s_8b6571fad0c0e7::t_aac827945287fa 443-446,461,467-470,473-475,566-568,577,586,589-592,596-598,633-634
+docs/metrics.md
+  s_8b6571fad0c0e7::t_a48b74bd7b6a4c 292-294,320,322,336-338,357,372-373,385,396,1093-1094
+  s_8b6571fad0c0e7::t_aac827945287fa 32-35,331-333,367,370-371,640,655-666,1191-1194,1196-1201
+docs/helm-chart/networking.md
+  s_8b6571fad0c0e7::t_a48b74bd7b6a4c 71-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8a4ecf43132cfe817cbbc10338cbe069599e16fe",
+  "prompts": {},
+  "sessions": {
+    "s_8b6571fad0c0e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36cf1ecd-b284-4740-b6ee-347224d7e912",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
