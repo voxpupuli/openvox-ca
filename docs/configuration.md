@@ -110,7 +110,7 @@ below applies to it; what it sets and why 8141 rather than 8140 is in
 [installing from a package](systemd.md#installing-from-a-package). The
 container images ship one that sets only
 [`serving_cert`](#vx-cadnos-own-serving-certificate), and a file you mount over
-it replaces it whole; see [running a container](container-images.md#running).
+it replaces it whole; see [running a container](container-images.md#configuring-the-container).
 Release tarballs ship no configuration file at all, so there the settings below
 are yours to write.
 
@@ -533,7 +533,7 @@ images do not need it either: their baked configuration has vx-cadno issue its
 own, through [`serving_cert`](#vx-cadnos-own-serving-certificate), and while that
 file is in place this procedure fails, because `serving_cert` keeps TLS on and
 refuses `tls_cert`/`tls_key`. To use it in a container, replace the baked file
-first; see [running a container](container-images.md#running). What follows is
+first; see [running a container](container-images.md#configuring-the-container). What follows is
 for a release tarball, a container whose baked configuration you have replaced,
 or a packaged install whose certificate you are replacing by hand.
 
@@ -2594,7 +2594,7 @@ Enabling `serving_cert` enables TLS on its own. A deployment with neither it nor
 effect while TLS is configured, by either route, and the server warns at
 startup when it is set alongside it, because a proxy forwarding plain HTTP to
 an HTTPS listener fails every request. Running behind such a proxy is in
-[container images](container-images.md#running).
+[container images](container-images.md#configuring-the-container).
 
 ### What this deliberately does not do
 

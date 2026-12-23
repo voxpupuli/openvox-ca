@@ -479,16 +479,23 @@ func reportBackendCapabilities(ctx context.Context, w io.Writer, store *storage.
 	if lockErr == nil && locking && atomicInventory {
 		// The one branch that gives an operator a green light, so it is the one
 		// that must not over-reassure. Writes are coordinated; the running
-		// server's view of them is not. serialIndex is an in-process map built
-		// by Init, so a serial minted by this process is absent from it until
-		// that server restarts, and OCSPResponse answers "unknown" for an
-		// unknown serial. A verifier set to hard-fail on unknown rejects a
-		// correctly issued certificate, and nothing else in this command's
-		// output points at the restart that fixes it. The --force path already
-		// surfaces the analogous CRL-reload staleness in reportSuccess.
+		// server's view of them lags. serialIndex is an in-process map, so a
+		// serial minted by this process is absent from it until that server's
+		// next runOCSPIndexSync pass re-reads the inventory, and OCSPResponse
+		// answers "unknown" for an unknown serial. A verifier set to hard-fail
+		// on unknown rejects a correctly issued certificate in the meantime,
+		// and nothing else in this command's output says that waiting fixes it.
+		// The backends that reach this branch are the ones that job runs on
+		// (sharedStorageBackend), so no restart is needed. The --force path
+		// already surfaces the analogous CRL-reload staleness in reportSuccess.
+		//
+		// The interval is named rather than resolved: it is the running
+		// server's setting that decides, and this command's configuration need
+		// not be the one that server reads.
 		_, _ = fmt.Fprintf(w, "Backend coordinates across processes: safe to run alongside a live server.\n"+
-			"  Note: a running server answers OCSP 'unknown' for the new serial until it restarts,\n"+
-			"  because its serial index is built at startup. The CRL and inventory are correct immediately.\n")
+			"  Note: a running server that serves OCSP answers 'unknown' for the new serial until it next\n"+
+			"  reloads its serial index, within ocsp_index_sync_interval_sec (5 minutes by default).\n"+
+			"  The CRL and inventory are correct immediately.\n")
 		return locking, true
 	}
 

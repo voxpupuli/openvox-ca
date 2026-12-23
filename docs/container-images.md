@@ -125,7 +125,67 @@ default server name, `puppet`, verifies that certificate as it stands, and the
 CA's private key stays in the signer process rather than on the listener (see
 [process isolation](ca-key-security.md#process-isolation)).
 
-That comes from the configuration baked into the image at
+### Create your first administrator
+
+A new deployment has no administrator. Listing, signing and revoking
+certificates with `vx-cadno-ctl` needs a client certificate that carries
+administrator access, and the API cannot issue the first one. Mint it offline
+instead, with [`vx-cadno
+generate`](operator-cli.md#generate-minting-a-certificate-offline) in a one-shot
+container on the same volume. Wait until `docker ps` reports vx-cadno healthy,
+because `generate` needs the CA certificate and key that the first start
+creates, then stop it: the default storage backend allows one running process at
+a time.
+
+```console
+$ docker stop vx-cadno
+$ docker run --rm \
+    -v vx-cadno-ssl:/etc/puppetlabs/puppet/ssl \
+    "$(docker inspect --format '{{.Image}}' vx-cadno)" \
+    generate --cadir /etc/puppetlabs/puppet/ssl/ca \
+    --certname admin-cli --ttl 8760h --pp-cli-auth \
+    --key-out /etc/puppetlabs/puppet/ssl/admin-cli_key.pem \
+    --cert-out /etc/puppetlabs/puppet/ssl/admin-cli_crt.pem
+$ docker start vx-cadno
+```
+
+`docker inspect` names the image the stopped container runs, so the same version
+writes to the volume both times. If you mounted your own configuration or set
+`VX_CADNO_*` variables, give this container the same ones.
+
+`vx-cadno-ctl` in the running container can then use the certificate, and lists
+`"admin-cli"` as `signed`:
+
+```console
+$ docker exec vx-cadno vx-cadno-ctl list --all \
+    --ca-cert /etc/puppetlabs/puppet/ssl/ca/ca_crt.pem \
+    --client-cert /etc/puppetlabs/puppet/ssl/admin-cli_crt.pem \
+    --client-key /etc/puppetlabs/puppet/ssl/admin-cli_key.pem
+```
+
+To stop repeating the three flags, set `VX_CADNO_CTL_CA_CERT`,
+`VX_CADNO_CTL_CLIENT_CERT` and `VX_CADNO_CTL_CLIENT_KEY` to those paths with
+`-e` when you create the container.
+
+With [`compose.yml`](#compose), put the same `generate` arguments after `docker
+compose run --rm openvox-ca`, between `docker compose stop` and `docker compose
+up -d`, and use `docker compose exec openvox-ca` in place of `docker exec
+vx-cadno`. `up -d` rather than `start`, because it recreates the container if
+the tag has been pulled again since, so that the version that ran `generate` is
+the one that serves.
+
+Whoever holds that key has full administrator access. Here it stays on the
+volume, beside the CA key. To keep it elsewhere, write it to a
+bind mount: [running alongside a live
+server](operator-cli.md#running-alongside-a-live-server) has that recipe and the
+file ownership it needs, and says which storage backends do not need vx-cadno
+stopped. [Administrator
+credentials](operator-cli.md#administrator-credentials) explains how to withdraw
+one.
+
+### Configuring the container
+
+The serving certificate comes from the configuration baked into the image at
 `/etc/vx-cadno/config.yaml`
 ([its source](https://github.com/voxpupuli/vx-cadno/blob/main/packaging/container/config.yaml)),
 which sets [`serving_cert`](configuration.md#vx-cadnos-own-serving-certificate)
@@ -234,7 +294,9 @@ not work, and needs another route:
 
 - **Running `vx-cadno-ctl`.** Exec the binary directly, which needs no shell:
   `docker exec <container> vx-cadno-ctl …`, or `kubectl exec <pod> --
-  vx-cadno-ctl …`. `sh -c '…'` fails.
+  vx-cadno-ctl …`. `sh -c '…'` fails. Most commands need an administrator's
+  certificate: see [create your first
+  administrator](#create-your-first-administrator).
 - **Reloading on `SIGHUP`.** There is no `kill` to exec. Send the signal from
   outside instead: `docker kill --signal=HUP <container>`, or `podman kill
   --signal=HUP`. Under Kubernetes, `kubectl rollout restart` works for every

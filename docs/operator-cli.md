@@ -298,7 +298,7 @@ vx-cadno-ctl renew --certname component.example.com --keep-key > component.pem
 vx-cadno-ctl import-cert --certname legacy-node.example.com --cert-file legacy-node_cert.pem
 
 # Bootstrap a new CA offline (no server required)
-vx-cadno-ctl setup --cadir /etc/puppetlabs/puppet/ssl --hostname puppet.example.com
+vx-cadno-ctl setup --cadir /etc/puppetlabs/puppet/ssl/ca --hostname puppet.example.com
 
 # A cadir that already holds a CA is loaded, not re-bootstrapped, and the run
 # reports which happened:
@@ -314,7 +314,7 @@ vx-cadno-ctl setup --cadir /etc/puppetlabs/puppet/ssl --hostname puppet.example.
 
 # Import an external CA cert/key offline
 vx-cadno-ctl import \
-  --cadir      /etc/puppetlabs/puppet/ssl \
+  --cadir      /etc/puppetlabs/puppet/ssl/ca \
   --cert-bundle ca_cert.pem \
   --private-key ca_key.pem \
   --crl-chain   ca_crl.pem     # optional; omitting it leaves the stored CRL
@@ -853,8 +853,11 @@ then reaped is the same as having no key at all.
 
 One more asymmetry to expect: a running server that serves OCSP
 ([`enable_ocsp`](configuration.md#serving-ocsp)) answers `unknown` for a
-certificate minted this way until it restarts, because its serial index is built
-at startup. The CRL and the inventory are correct immediately.
+certificate minted this way until it next reloads its serial index, which it
+does within `ocsp_index_sync_interval_sec` (5 minutes by default). It needs no
+restart: see [OCSP status across
+replicas](configuration.md#ocsp-status-across-replicas). The CRL and the
+inventory are correct immediately.
 
 ##### Reading the version back off a floating tag
 
