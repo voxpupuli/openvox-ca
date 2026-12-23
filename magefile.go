@@ -7584,6 +7584,23 @@ config:
 			notWants: []string{"scheme: HTTPS"},
 		},
 		{
+			// The three below take the spelling the bracket refusals recommend,
+			// which a check that grew too broad would refuse as well.
+			name:  "listen.host as a bracketed IPv6 address",
+			sets:  []string{tls, "listen.host=[::]"},
+			wants: []string{"host: '[::]'\n"},
+		},
+		{
+			name:  "metrics.host as a bracketed IPv6 address",
+			sets:  []string{tls, "metrics.enabled=true", "metrics.host=[::]"},
+			wants: []string{"metrics_listen: '[::]:9140'\n"},
+		},
+		{
+			name:  "config.metrics_listen as a bracketed IPv6 address",
+			sets:  []string{tls, "metrics.enabled=true", "config.metrics_listen=[::1]:9140"},
+			wants: []string{"metrics_listen: '[::1]:9140'\n"},
+		},
+		{
 			name: "a replaced argv stops the TLS precondition firing",
 			sets: []string{"args[0]=--config=/etc/vx-cadno/config.yaml", "args[1]=--tls-cert=/run/tls/tls.crt", "args[2]=--tls-key=/run/tls/tls.key"},
 			// And the chart stops constructing arguments of its own.
