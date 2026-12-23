@@ -463,8 +463,8 @@ That covers a cadir either OpenVox Server or vx-cadno created.
   logs `No inventory HMAC found on an established store` at `WARN`, once, as it
   establishes the integrity value over an inventory nothing has verified. If
   OpenVox Server still serves agents, also [keep its own copy of the CRL
-  current](migrating-from-puppet-server.md#step-8-keep-openvox-servers-crl-current),
-  or it accepts agents whose certificates you have revoked.
+  current](migrating-from-puppet-server.md#step-8-keep-openvox-servers-crl-current):
+  its CA no longer does, and an agent on that host does so only about once a day.
 - **To go back to OpenVox Server**, stop vx-cadno (and disable its unit, or
   it starts again at the next boot) and start OpenVox Server's CA on the same
   directory. Nothing in it needs changing first. Keep a copy of `inventory.txt`

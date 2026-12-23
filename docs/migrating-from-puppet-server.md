@@ -383,9 +383,15 @@ filesystem the next time it mints.
 OpenVox Server checks each agent against a CRL of its own,
 `/etc/puppetlabs/puppet/ssl/crl.pem` (Puppet's `hostcrl` setting), and not
 against the one in the CA directory. Its built-in CA copied every revocation
-there, and step 6 turned that CA off. **Until you take this step, OpenVox Server
-goes on serving agents whose certificates you have revoked**, and restarting it
-does not help.
+there, and step 6 turned that CA off. An agent on the same host still refreshes
+the file, but by default only about once a day, so a revocation can take that
+long to take effect. This step makes it sooner.
+
+**If no agent runs on the OpenVox Server host, do not skip this step.** Nothing
+else updates the file there, and OpenVox Server would go on serving agents whose
+certificates you have revoked, for good. Restarting it does not help. [How OpenVox
+Server gets its CRL](file-export.md#how-openvox-server-gets-its-crl) explains how
+the pieces fit together.
 
 ### OpenVox Server on the same host as vx-cadno
 
@@ -430,18 +436,23 @@ From then on a revocation reaches the file within a minute, and OpenVox Server
 picks it up without a restart.
 
 A symbolic link from `crl.pem` into the CA directory is not a substitute, though
-it looks like one. The agent on this host keeps the same file, and when it
-refreshes the CRL it replaces the link with a copy, which then goes stale. A
-file export and the agent do not get in each other's way: both write the CRL
-vx-cadno serves.
+it looks like one. OpenVox Server does not notice a change behind a link until it
+restarts, and when an agent on this host refreshes the CRL it replaces the link
+with a copy. A file export and the agent do not get in each other's way: both
+write the CRL vx-cadno serves.
+
+If an agent runs on this host and you would rather not give vx-cadno the extra
+write access, set `crl_refresh_interval = 0` for that agent instead, as below. A
+revocation then waits for the next agent run rather than a minute.
 
 ### OpenVox Server on another host
 
-vx-cadno cannot write a file there. That includes every compiler. On those hosts
-the agent is what refreshes `crl.pem`, and by default only on its first run after
-the file is a day old, so a revocation can take that long to reach OpenVox
-Server. Make sure an agent runs on each one and fetches its CRL from vx-cadno
-(`ca_server` and `ca_port`, as in step 6), and have it refresh on every run:
+vx-cadno cannot write a file there. That includes every compiler. The built-in CA
+did not update other hosts either, so this is not new. On those hosts the agent
+is what refreshes `crl.pem`, and by default only on its first run after the file
+is a day old. Make sure an agent runs on each one and fetches its CRL from
+vx-cadno (`ca_server` and `ca_port`, as in step 6), and have it refresh on every
+run:
 
 ```ini
 [main]
@@ -449,7 +460,8 @@ crl_refresh_interval = 0
 ```
 
 A revocation then takes effect after that host's next agent run, 30 minutes or
-less at the default `runinterval`.
+less at the default `runinterval`. If you cannot run an agent there, fetch the
+CRL to that path yourself, on a schedule, over the [HTTP API](api.md).
 
 <a id="step-8-verify"></a>
 
@@ -492,8 +504,9 @@ Revoke it, with the same connection options as `list` above:
 vx-cadno-ctl revoke --certname crl-test.example.com
 ```
 
-Wait a minute, or run the agent on the OpenVox Server host if that is a separate
-one, then try again from the same shell on the node:
+Wait a minute if you set up the export, or run the agent on the OpenVox Server
+host if you set `crl_refresh_interval` there. Then try again from the same shell
+on the node:
 
 ```bash
 crl_test   # must fail: "Could not retrieve catalog from remote server"
@@ -1025,8 +1038,8 @@ systemctl restart puppetserver
 ```
 
 OpenVox Server's CA takes `ssl/crl.pem` back as it starts, so an export from step
-8 needs no undoing there. If you set `crl_refresh_interval` on another host, it
-can stay.
+8 needs no undoing there. If you set `crl_refresh_interval` on any host, it can
+stay.
 
 Then undo the `ca_server` change from step 6, on the server and on every agent
 you pointed at vx-cadno (see [Agent configuration](#agent-configuration)), so

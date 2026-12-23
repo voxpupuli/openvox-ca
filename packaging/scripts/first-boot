@@ -934,13 +934,16 @@ crl_is_exported() {
 		grep -qxF "$SSLDIR/crl.pem"
 }
 
-# warn_unexported_crl says that OpenVox Server on this host may keep serving
-# agents that have been revoked (#825). Server checks each agent against
-# $SSLDIR/crl.pem, and only its built-in CA kept that file current. On a
+# warn_unexported_crl says that a revocation may reach OpenVox Server on this
+# host late, or never (#825). Server checks each agent against $SSLDIR/crl.pem.
+# Its built-in CA updated that file on every change; with that CA off, this
+# host's agent does, about once a day by default, and without an agent nothing
+# does. The script cannot tell which host this is, so the text covers both. On a
 # takeover the file is a copy Server's CA left behind, which link_if_absent
-# rightly leaves alone. On a new install it is the link made above, but this
-# host's agent replaces that with a copy on its first run after the CA
-# certificate is a day old, so a link is no better and is warned about too.
+# rightly leaves alone. On a new install it is the link made above, and that is
+# warned about too: the agent replaces it with a copy on its first run after the
+# CA certificate is a day old, and while it lasts Server does not notice a change
+# behind it until it restarts.
 #
 # Said on every run, since every boot without the export is another chance
 # for a revocation to go unnoticed. Silent without OpenVox Server: an agent
@@ -951,12 +954,13 @@ warn_unexported_crl() {
 	if crl_is_exported; then
 		return 0
 	fi
-	warn "OpenVox Server is installed here and checks agents against $SSLDIR/crl.pem, which
-nothing keeps current: no file_export target in $CONFIG names it. After you revoke a
-certificate, OpenVox Server goes on accepting it until this host's own agent refreshes that file,
-up to a day later by default, and for good if no agent runs here. A symbolic link there does not
-help, because the agent replaces it with a copy. Add the file_export target, and the systemd
-drop-in it needs, as step 8 of
+	warn "OpenVox Server is installed here and checks agents against $SSLDIR/crl.pem, and
+no file_export target in $CONFIG names that file. If an agent runs on this host, it refreshes the
+file about once a day by default, so a certificate you revoke can be accepted for that long; an
+export makes it a minute. If no agent runs here, nothing updates a copy of the CRL there, and
+OpenVox Server goes on accepting a revoked certificate for good. A symbolic link is no substitute:
+OpenVox Server does not notice a change behind it until it restarts, and an agent replaces it with
+a copy. Add the file_export target, and the systemd drop-in it needs, as step 8 of
 /usr/share/doc/vx-cadno/docs/migrating-from-puppet-server.md describes."
 }
 

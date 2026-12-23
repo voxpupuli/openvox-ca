@@ -460,7 +460,7 @@ exports_crl() {
         "systemctl stop vx-cadno.service && mkdir -p ${cadir%/*} && mv $SSL/ca $cadir && ln -s $cadir $SSL/ca &&
          rm $SSL/crl.pem && install -o puppet -g puppet -m 0644 $cadir/ca_crl.pem $SSL/crl.pem &&
          printf '[Service]\nExecStart=/bin/true\n' >/etc/systemd/system/puppetserver.service"
-    check "provisioning warns that nothing keeps OpenVox Server's CRL current" \
+    check "provisioning warns that no export keeps OpenVox Server's CRL current" \
         "systemctl restart vx-cadno-first-boot.service && systemctl start vx-cadno.service &&
          $log && grep -F 'checks agents against $SSL/crl.pem' /root/first-boot.log"
     # The shipped block, uncommented, with an interval short enough to wait for.

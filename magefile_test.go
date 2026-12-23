@@ -10146,10 +10146,11 @@ var _ = Describe("first-boot's provisioning steps", func() {
 	})
 
 	// OpenVox Server checks agents against $SSLDIR/crl.pem. On a takeover that
-	// is a copy its own CA left behind, which provisioning must not replace,
-	// and nothing updates it any more: Server goes on serving agents that have
-	// been revoked (#825). The link made on a new install is no better, because
-	// the host's agent replaces it with a copy.
+	// is a copy its own CA left behind, which provisioning must not replace.
+	// From then on only an agent on the host updates it, about once a day, and
+	// nothing does without one (#825). The link made on a new install is no
+	// better: the agent replaces it with a copy, and until then Server does not
+	// notice a change behind it without a restart.
 	Describe("a host where OpenVox Server reads the CRL", func() {
 		var units, crl, cfg string
 		const warning = "OpenVox Server is installed here and checks agents against"
@@ -10177,6 +10178,9 @@ var _ = Describe("first-boot's provisioning steps", func() {
 			Expect(out).To(And(
 				ContainSubstring(warning+" "+crl),
 				ContainSubstring("no file_export target in "+cfg),
+				// The two hosts differ, and it cannot tell which this is.
+				ContainSubstring("If an agent runs on this host"),
+				ContainSubstring("If no agent runs here"),
 				ContainSubstring("migrating-from-puppet-server.md"),
 			))
 			info, err := os.Lstat(crl)

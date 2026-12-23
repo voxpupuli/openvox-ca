@@ -19,24 +19,57 @@ target is configured.
 
 ## When you need it
 
-**Whenever OpenVox Server runs on the same host as vx-cadno**, whatever the
-backend. OpenVox Server checks agents against its `hostcrl`,
-`/etc/puppetlabs/puppet/ssl/crl.pem`, and only its own built-in CA kept that file
-current. With that CA turned off, OpenVox Server goes on serving agents whose
-certificates you have revoked. Export the CRL there; [step 8 of the migration
+**Where OpenVox Server runs on the same host as vx-cadno, export the CRL**,
+whatever the backend. If that host also runs an agent, OpenVox Server gets the
+CRL without an export, but a revocation can take about a day to reach it, and
+the export makes that a minute. If the host runs no agent, OpenVox Server does
+not see a revocation without the export. [Step 8 of the migration
 guide](migrating-from-puppet-server.md#step-8-keep-openvox-servers-crl-current)
 has the configuration, the systemd drop-in and a check that it works.
 
-This applies to a new install of the packages too. On the **filesystem** backend
-they link `/etc/puppetlabs/puppet/ssl/crl.pem` and
-`/etc/puppetlabs/puppet/ssl/certs/ca.pem` into the CA directory, but only where
-nothing is there already, and the links do not last on a host that runs an
-agent. The agent keeps the same two files. On its first run after the CA
-certificate is a day old it refreshes both, and replaces the links with copies.
-After that it refreshes them once a day by default (`crl_refresh_interval` and
-`ca_refresh_interval`), so a revocation reaches OpenVox Server up to a day late.
-The packages' provisioning warns about this at each boot on a host that has
-OpenVox Server installed, until a target names `crl.pem`.
+### How OpenVox Server gets its CRL
+
+OpenVox Server checks the agents that connect to it against a file on its own
+host, `/etc/puppetlabs/puppet/ssl/crl.pem` (Puppet's `hostcrl` setting), and not
+against the CRL in the CA directory. An agent on that host uses the same file,
+for its own connections. OpenVox Server picks up a change to the file without a
+restart, but not a change behind a symbolic link. Three things can write it:
+
+- **OpenVox Server's built-in CA** copied the CRL there each time it changed, on
+  its own host only. It no longer does once you turn that CA off to use
+  vx-cadno.
+- **An agent on that host** fetches the CRL from vx-cadno, if its `ca_server`
+  names vx-cadno. It does so on its first run after the file is older than
+  `crl_refresh_interval`, which is one day by default. Set to `0`, it does so on
+  every run.
+- **A file export** writes it within a minute of a change, on vx-cadno's own host
+  only.
+
+What that means for a certificate you revoke depends on the host OpenVox Server
+runs on:
+
+| OpenVox Server runs on | With an agent on that host | Without one |
+| --- | --- | --- |
+| The same host as vx-cadno | Refused within about a day. An export makes it a minute; `crl_refresh_interval = 0` makes it the next agent run | Not refused, unless you export the CRL |
+| Another host, such as a compiler | Refused within about a day, or after the next agent run with `crl_refresh_interval = 0`. An export cannot reach it | Not refused. Run an agent there, or fetch the CRL to that path yourself over the [HTTP API](api.md) |
+
+The second row is not new with vx-cadno: the built-in CA never updated another
+host either.
+
+The packages' own links do not change this. On the **filesystem** backend the
+packages link `/etc/puppetlabs/puppet/ssl/crl.pem` and
+`/etc/puppetlabs/puppet/ssl/certs/ca.pem` into the CA directory, where nothing is
+there already:
+
+- An agent on the host keeps the same two files. On its first run after the CA
+  certificate is a day old it replaces the links with copies, and refreshes those
+  once a day by default (`crl_refresh_interval` and `ca_refresh_interval`).
+- Without an agent the links stay, and lead to the current CRL, but OpenVox
+  Server reads it again only when it restarts (checked with OpenVox Server
+  9.3.0).
+
+On a host that has OpenVox Server installed, the packages' provisioning warns at
+each boot until a target names `crl.pem`.
 
 A host with an agent and no OpenVox Server needs no export: the agent uses the
 files only for its own connections, as it does on any other host.
