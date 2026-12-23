@@ -1,0 +1,21 @@
+docs/container-images.md
+  s_8b6571fad0c0e7::t_a3075529d3b037 245-246
+  s_8b6571fad0c0e7::t_baa2401f4814b4 195-196
+  s_8b6571fad0c0e7::t_36788c23cec1dc 29-33,41-60,76,188-194,197-198,205-210,229,231-232,238,267-279,283,293,361,365-367,376-377
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "965717fe1352d30dbcc478f1fde9e94f2533e4ac",
+  "prompts": {},
+  "sessions": {
+    "s_8b6571fad0c0e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36cf1ecd-b284-4740-b6ee-347224d7e912",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
