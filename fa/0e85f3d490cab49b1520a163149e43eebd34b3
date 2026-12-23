@@ -1,0 +1,21 @@
+docs/file-export.md
+  s_8b6571fad0c0e7::t_e43a4c3fbc1585 31-33,128-133,186-191
+  s_8b6571fad0c0e7::t_97a0af59e2839d 3-4,7-9,16,30,94-98,117,124,142-145,164-174,180,185,198,234
+  s_8b6571fad0c0e7::t_d78f03733305f8 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fa0e85f3d490cab49b1520a163149e43eebd34b3",
+  "prompts": {},
+  "sessions": {
+    "s_8b6571fad0c0e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36cf1ecd-b284-4740-b6ee-347224d7e912",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
