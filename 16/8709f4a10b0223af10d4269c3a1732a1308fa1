@@ -1,0 +1,59 @@
+docs/migrating-from-puppet-server.md
+  s_8b6571fad0c0e7::t_7076d22074592b 172-174,412-413,443-444
+docs/storage-backends/sql.md
+  s_8b6571fad0c0e7::t_7076d22074592b 109-110,222-223
+docs/operator-cli.md
+  s_8b6571fad0c0e7::t_7076d22074592b 683
+docs/helm-chart.md
+  s_8b6571fad0c0e7::t_7076d22074592b 569-570
+docs/file-export.md
+  s_8b6571fad0c0e7::t_7076d22074592b 28-29
+docs/openbao-transit.md
+  s_8b6571fad0c0e7::t_7076d22074592b 236-237
+docs/systemd.md
+  s_8b6571fad0c0e7::t_7076d22074592b 40,141,558
+docs/upgrading.md
+  s_8b6571fad0c0e7::t_7076d22074592b 36-37,112-113
+docs/development/locking/tiers.md
+  s_8b6571fad0c0e7::t_7076d22074592b 218-219
+docs/metrics.md
+  s_8b6571fad0c0e7::t_7076d22074592b 450
+docs/installing.md
+  s_8b6571fad0c0e7::t_7076d22074592b 39-40,120-122
+docs/development/releasing.md
+  s_8b6571fad0c0e7::t_7076d22074592b 218
+docs/getting-started.md
+  s_8b6571fad0c0e7::t_7076d22074592b 96-98,176
+CONTRIBUTING.md
+  s_8b6571fad0c0e7::t_7076d22074592b 145-147
+docs/container-images.md
+  s_8b6571fad0c0e7::t_7076d22074592b 195-199
+docs/ca-key-security.md
+  s_8b6571fad0c0e7::t_7076d22074592b 418-419,452-454
+docs/openbao-transit/external-root.md
+  s_8b6571fad0c0e7::t_7076d22074592b 132-134
+docs/storage-backends/server-side-keys.md
+  s_8b6571fad0c0e7::t_7076d22074592b 26-28,100-101
+README.md
+  s_8b6571fad0c0e7::t_7076d22074592b 29-30,66,108-109,172
+docs/helm-chart/trust.md
+  s_8b6571fad0c0e7::t_7076d22074592b 58-62,407-408
+docs/configuration.md
+  s_8b6571fad0c0e7::t_7076d22074592b 567-569
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "168709f4a10b0223af10d4269c3a1732a1308fa1",
+  "prompts": {},
+  "sessions": {
+    "s_8b6571fad0c0e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36cf1ecd-b284-4740-b6ee-347224d7e912",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
