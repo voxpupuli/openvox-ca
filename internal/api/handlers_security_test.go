@@ -61,7 +61,7 @@ func (b *csrFaultBackend) Put(ctx context.Context, key string, data []byte, kind
 
 var _ = Describe("API security hardening", func() {
 	Context("internal errors are not leaked to clients", func() {
-		It("returns a generic 500 body that does not contain the on-disk path when storage listing fails", func() {
+		It("returns a generic 503 body that does not contain the on-disk path when storage listing fails", func() {
 			// Build a CA whose signed-cert listing is guaranteed to fail with a
 			// path-bearing error: the "signed" entry is a regular file, so
 			// os.ReadDir returns a *PathError containing the temp directory path.
@@ -81,12 +81,12 @@ var _ = Describe("API security hardening", func() {
 			rr := httptest.NewRecorder()
 			leakMux.ServeHTTP(rr, req)
 
-			Expect(rr.Code).To(Equal(http.StatusInternalServerError))
+			Expect(rr.Code).To(Equal(http.StatusServiceUnavailable))
 			// The raw error chain (including the temp directory path) must not
 			// reach the client.
 			Expect(rr.Body.String()).NotTo(ContainSubstring(tmpDir))
 			Expect(rr.Body.String()).NotTo(ContainSubstring("not a directory"))
-			Expect(rr.Body.String()).To(ContainSubstring("internal server error"))
+			Expect(rr.Body.String()).To(ContainSubstring("could not read every certificate and request"))
 		})
 
 		// Unauthenticated endpoint. Each entry faults one storage call on the

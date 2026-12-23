@@ -1149,7 +1149,9 @@ func (s *StorageService) DeleteCert(ctx context.Context, subject string) error {
 	return s.backend.Delete(ctx, CertKey(subject))
 }
 
-// HasCert reports whether a signed certificate exists for subject.
+// HasCert reports whether a signed certificate exists for subject, reading a
+// backend error as absence. It is kept for specs: production code must use
+// CertExists, because a storage failure is not an absent certificate (#830).
 func (s *StorageService) HasCert(ctx context.Context, subject string) bool {
 	s.fileMu.RLock()
 	defer s.fileMu.RUnlock()
@@ -1157,7 +1159,9 @@ func (s *StorageService) HasCert(ctx context.Context, subject string) bool {
 	return ok
 }
 
-// HasCSR reports whether a pending CSR exists for subject.
+// HasCSR reports whether a pending CSR exists for subject, reading a backend
+// error as absence. It is kept for specs, like HasCert: production code must
+// use CSRExists.
 func (s *StorageService) HasCSR(ctx context.Context, subject string) bool {
 	s.fileMu.RLock()
 	defer s.fileMu.RUnlock()

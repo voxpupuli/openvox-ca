@@ -132,7 +132,7 @@ func (c *CA) Revoke(ctx context.Context, subject string) error {
 //
 // The by-subject counterpart to ErrSerialUnknown, and a sentinel for the same
 // reason: absence has to be distinguishable from failure at the API boundary,
-// which answers it 404 rather than 409. It cannot be left to the caller to
+// which answers it 404 rather than 503. It cannot be left to the caller to
 // recognise fs.ErrNotExist, because every Backend.Get wraps that when a key is
 // absent, so a missing CRL blob reaches the same caller carrying the same
 // error — and a CA that has lost its CRL must not report the subject as
@@ -588,17 +588,23 @@ func serialInCRL(crl *x509.RevocationList, serial *big.Int) bool {
 // responses) but NOT for authentication decisions.  For auth, use
 // IsRevokedSerial with the serial of the presented certificate instead.
 // Returns false (not an error) if the subject has no signed cert.
+//
+// A certificate that cannot be read also answers false, so it is kept for specs
+// only. Production code must read the certificate and use IsRevokedCert, or a
+// storage failure reports a revoked certificate as good (#830).
 func (c *CA) IsRevoked(ctx context.Context, subject string) bool {
 	certPEM, err := c.Storage.GetCert(ctx, subject)
 	if err != nil {
 		return false
 	}
-	block, _ := pem.Decode(certPEM)
-	if block == nil {
-		return false
-	}
-	cert, err := x509.ParseCertificate(block.Bytes)
-	if err != nil {
+	return c.IsRevokedCert(subject, certPEM)
+}
+
+// IsRevokedCert is IsRevoked for subject's certificate as already read from
+// storage. Like it, it is for display and not for authentication decisions.
+func (c *CA) IsRevokedCert(subject string, certPEM []byte) bool {
+	cert := parseCertPEM(certPEM)
+	if cert == nil {
 		return false
 	}
 

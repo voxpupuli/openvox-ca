@@ -119,6 +119,12 @@ func serialHexStr(n *big.Int) string {
 // answers a *DuplicateCertError instead.
 var ErrCertExists = errors.New("certificate already exists")
 
+// ErrCACertExpired is returned by every issuance path once the CA certificate's
+// NotAfter has passed: a leaf cannot outlive its issuer, so there is nothing
+// left to issue. A sentinel so the API can tell this lasting refusal from a
+// fault worth retrying.
+var ErrCACertExpired = errors.New("ca certificate has expired")
+
 // The states DuplicateCertError reports, in OpenVox Server's words.
 const (
 	DuplicateRequested = "requested"
@@ -223,8 +229,10 @@ var ErrNotInitialized = errors.New("CA certificate and key not initialised")
 //   - Cert exists and is NOT revoked → returns ErrCertExists (block issuance).
 //   - Cert exists and IS revoked → deletes it and returns nil (allow re-issuance).
 //
-// A certificate that cannot be read or parsed counts as not revoked, and so
-// blocks issuance.
+// A certificate that cannot be parsed counts as not revoked, and so blocks
+// issuance. One that cannot be read is returned as the storage error: read as
+// absence it would let a second live certificate be issued for the subject, and
+// read as a conflict it would report a decision nothing had measured.
 //
 // SaveRequest does not evict: it applies checkDuplicateLocked instead, which
 // refuses a revoked certificate as it does a signed one.
@@ -232,10 +240,14 @@ var ErrNotInitialized = errors.New("CA certificate and key not initialised")
 // c.mu must be held by the caller. This method checks revocation via the
 // in-memory CRL cache directly to avoid re-acquiring the lock.
 func (c *CA) evictRevokedLocked(ctx context.Context, subject string) error {
-	if !c.Storage.HasCert(ctx, subject) {
+	certPEM, err := c.Storage.GetCert(ctx, subject)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	if !c.revokedLocked(c.storedCertLocked(ctx, subject)) {
+	if err != nil {
+		return fmt.Errorf("checking for an existing certificate for %s: %w", subject, err)
+	}
+	if !c.revokedLocked(parseCertPEM(certPEM)) {
 		return fmt.Errorf("certificate already exists for %s: %w", subject, ErrCertExists)
 	}
 	slog.Debug("Removing revoked certificate", "subject", subject)
@@ -317,6 +329,12 @@ func (c *CA) storedCertLocked(ctx context.Context, subject string) *x509.Certifi
 	if err != nil {
 		return nil
 	}
+	return parseCertPEM(certPEM)
+}
+
+// parseCertPEM returns the certificate certPEM holds, or nil when it holds none
+// that can be parsed.
+func parseCertPEM(certPEM []byte) *x509.Certificate {
 	block, _ := pem.Decode(certPEM)
 	if block == nil {
 		return nil
@@ -930,7 +948,7 @@ func (c *CA) issueLeafLocked(ctx context.Context, subject string, subjectName pk
 	// would appear valid after the CA cert expired, breaking chain verification.
 	caRemaining := c.CACert.NotAfter.Sub(now)
 	if caRemaining <= 0 {
-		return nil, fmt.Errorf("ca certificate has expired")
+		return nil, ErrCACertExpired
 	}
 	validity = min(validity, caRemaining)
 
@@ -1171,7 +1189,12 @@ func (c *CA) reissueLeafLocked(ctx context.Context, subject string, original *x5
 
 // Clean revokes (if signed) and removes both the certificate and any pending CSR
 // for subject. It is the "puppet cert clean" equivalent: the subject must have at
-// least a cert or CSR on disk, otherwise ErrNotFound is returned.
+// least a cert or CSR in storage, otherwise ErrNotFound is returned.
+//
+// ErrNotFound means storage answered that there is neither. A lookup that
+// failed is returned as its own error, before anything is revoked or deleted:
+// reporting it as ErrNotFound would tell the operator there was nothing to
+// clean while the certificate was still there and still valid.
 //
 // Errors from individual operations (revoke, delete) are best-effort, logged
 // and counted (CleanFailures), but do not prevent the others from running.
@@ -1187,7 +1210,7 @@ func (c *CA) Clean(ctx context.Context, subject string) error {
 
 	// Hold the per-subject lock for the entire check+revoke+delete sequence to
 	// prevent TOCTOU races with concurrent Sign() or SaveRequest() calls. Without
-	// the lock, a Sign() completing between HasCert() and DeleteCert() would leave
+	// the lock, a Sign() completing between CertExists() and DeleteCert() would leave
 	// an unrevoked certificate in storage after Clean() returns.
 	//
 	// Lock ordering: subject-lock (distributed) → CRL-lock (distributed) → c.mu.
@@ -1198,8 +1221,14 @@ func (c *CA) Clean(ctx context.Context, subject string) error {
 	// subject lock this whole closure holds. See logUnknownSubjectCause.
 	var unknownCause error
 	lockErr := c.Storage.WithLock(ctx, subjectLockName(subject), func() error {
-		hasCert := c.Storage.HasCert(ctx, subject)
-		hasCSR := c.Storage.HasCSR(ctx, subject)
+		hasCert, err := c.Storage.CertExists(ctx, subject)
+		if err != nil {
+			return fmt.Errorf("checking for a certificate for %s: %w", subject, err)
+		}
+		hasCSR, err := c.Storage.CSRExists(ctx, subject)
+		if err != nil {
+			return fmt.Errorf("checking for a pending CSR for %s: %w", subject, err)
+		}
 
 		if !hasCert && !hasCSR {
 			return ErrNotFound
@@ -1280,8 +1309,8 @@ type SignResult struct {
 }
 
 // SignMultiple signs the CSRs for the given subjects.
-// Subjects with no pending CSR are collected in NoCSR; those that fail signing
-// are collected in SigningErrors.
+// Subjects with no pending CSR are collected in NoCSR; those that fail signing,
+// or whose CSR could not be looked up, are collected in SigningErrors.
 func (c *CA) SignMultiple(ctx context.Context, subjects []string) SignResult {
 	result := SignResult{
 		Signed:        []string{},
@@ -1289,7 +1318,18 @@ func (c *CA) SignMultiple(ctx context.Context, subjects []string) SignResult {
 		SigningErrors: []string{},
 	}
 	for _, subject := range subjects {
-		if !c.Storage.HasCSR(ctx, subject) {
+		hasCSR, err := c.Storage.CSRExists(ctx, subject)
+		if errors.Is(err, storage.ErrInvalidKey) {
+			// A mistyped name, not a fault: no request can be stored under it.
+			result.NoCSR = append(result.NoCSR, subject)
+			continue
+		}
+		if err != nil {
+			slog.Warn("Bulk sign failed: could not look up the pending CSR", "subject", subject, "error", err)
+			result.SigningErrors = append(result.SigningErrors, subject)
+			continue
+		}
+		if !hasCSR {
 			result.NoCSR = append(result.NoCSR, subject)
 			continue
 		}

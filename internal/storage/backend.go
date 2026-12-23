@@ -91,6 +91,11 @@ func CSRKey(subject string) string { return csrPrefix + subject }
 // CertKey returns the logical key addressing subject's signed certificate.
 func CertKey(subject string) string { return certPrefix + subject }
 
+// ErrInvalidKey is wrapped by every operation refused because of the key's name
+// rather than by anything in the store. Nothing can be stored under such a
+// name, so a caller looking one up may read it as absence.
+var ErrInvalidKey = errors.New("invalid key")
+
 // validateKey is the shared defence-in-depth guard every backend runs on a
 // logical key before translating it to a physical key/path. Per-subject keys
 // are built from a subject that ca.ValidateSubject has already vetted, so in
@@ -111,7 +116,7 @@ func validateKey(key string) error {
 		}
 	}
 	if err := validateKeyName(name); err != nil {
-		return fmt.Errorf("invalid key %q: %w", key, err)
+		return fmt.Errorf("%w %q: %w", ErrInvalidKey, key, err)
 	}
 	return nil
 }

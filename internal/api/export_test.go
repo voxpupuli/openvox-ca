@@ -72,3 +72,10 @@ func PrincipalLogValueForTest(cn string, domain *TrustDomain) slog.Value {
 func SetCSRRateLimitedWarnClockForTest(s *Server, now func() time.Time) {
 	s.csrLimitedWarn.now = now
 }
+
+// SetReadFaultClockForTest replaces the clock behind route's throttled Warn for
+// a failed storage read, as SetCSRRateLimitedWarnClockForTest does for refused
+// CSR submissions. Call it before the route's first failure.
+func SetReadFaultClockForTest(s *Server, route string, now func() time.Time) {
+	s.readFaults.byRoute = map[string]*logThrottle{route: {now: now}}
+}

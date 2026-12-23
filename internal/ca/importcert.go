@@ -24,6 +24,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"time"
 
@@ -158,23 +159,18 @@ func (c *CA) ImportCertificate(ctx context.Context, subject string, certPEM []by
 func (c *CA) importCertificateLocked(ctx context.Context, subject, serialStr string, cert *x509.Certificate, certPEM []byte) (*ImportResult, error) {
 	// Idempotent-duplicate check: if the exact same certificate is already
 	// the live cert tracked for this subject, accept with no further writes.
-	if c.Storage.HasCert(ctx, subject) {
-		existingPEM, err := c.Storage.GetCert(ctx, subject)
-		if err == nil {
-			if block, _ := pem.Decode(existingPEM); block != nil {
-				if existingCert, err := x509.ParseCertificate(block.Bytes); err == nil {
-					if existingCert.SerialNumber.Cmp(cert.SerialNumber) == 0 && bytes.Equal(existingCert.Raw, cert.Raw) {
-						return &ImportResult{
-							Subject:   subject,
-							Serial:    serialStr,
-							NotBefore: cert.NotBefore,
-							NotAfter:  cert.NotAfter,
-							Imported:  false,
-						}, nil
-					}
-				}
-			}
-		}
+	existingPEM, err := c.Storage.GetCert(ctx, subject)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("checking for an existing certificate for %s: %w", subject, err)
+	}
+	if existing := parseCertPEM(existingPEM); existing != nil && bytes.Equal(existing.Raw, cert.Raw) {
+		return &ImportResult{
+			Subject:   subject,
+			Serial:    serialStr,
+			NotBefore: cert.NotBefore,
+			NotAfter:  cert.NotAfter,
+			Imported:  false,
+		}, nil
 	}
 
 	// Global serial-conflict check (ordering pre-check only — see

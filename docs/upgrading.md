@@ -420,6 +420,37 @@ said openvox-ca: a replica that is not ready yet answers
 `503 vx-cadno not ready`, for example, rather than `openvox-ca not ready`.
 Update any log alert, saved search or probe that matches on the old text.
 
+A storage failure is no longer reported as something else
+([#830](https://github.com/voxpupuli/vx-cadno/issues/830)). If a script or a
+monitor of yours branches on these status codes, note that each is now
+`503 Service Unavailable`, with the cause in the vx-cadno log:
+
+- fetching a certificate, the CA certificate, a request or a status that could
+  not be read (was `404`);
+- `DELETE /certificate_status/{subject}` for a subject whose certificate or
+  request could not be looked up (was `404`), which now revokes and deletes
+  nothing;
+- a revocation or a signature that failed on storage, on a lock or in the CA
+  key's signer, and a `DELETE` that could not take its lock (was
+  `409 conflict`);
+- `GET /certificate_statuses` and `POST /sign/all` when storage could not be
+  listed (was `500`). `GET /certificate_statuses` also answers `503` where it
+  used to leave out a subject it could not read.
+
+`PUT /clean` lists a subject it could not look up under `clean-errors` rather
+than `not-found`, and `POST /sign` lists one under `signing-errors` rather than
+`no-csr`. `POST /generate/{subject}` and `PUT /certificate/{subject}` answer
+`500` and issue or import nothing when they cannot read the subject's existing
+certificate; they could answer `409`, or take it as absent and go ahead.
+
+`404` and `409` keep their other meanings; see [when storage
+fails](api.md#when-storage-fails).
+
+A request refused for a weak key, for a CSR that cannot be parsed or because the
+CA certificate has expired still gets a `409`, whose body now gives the reason
+instead of `conflict`
+([#839](https://github.com/voxpupuli/vx-cadno/issues/839)).
+
 ### Outbound requests
 
 Requests vx-cadno makes, such as fetching upstream CRLs from
