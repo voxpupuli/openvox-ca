@@ -158,12 +158,13 @@ var _ = Describe("a variable the server does not recognise", func() {
 		Expect(logged()).NotTo(ContainSubstring(warning))
 	})
 
-	It("is named by a --daemon parent, whose child's stderr is discarded", func() {
+	It("is named by a --daemon parent, without its value, since the child's stderr is discarded", func() {
 		var buf bytes.Buffer
 		slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-		_, err := startToFork("", map[string]string{"VX_CADNO_ENCRYPT_CAKEY": "true"})
+		_, err := startToFork("", map[string]string{"VX_CADNO_ENCRYPT_CAKEY": "hunter2"})
 		Expect(err).To(MatchError(errStubbedFork))
 		Expect(buf.String()).To(ContainSubstring("VX_CADNO_ENCRYPT_CAKEY"))
+		Expect(buf.String()).NotTo(ContainSubstring("hunter2"))
 	})
 
 	// What a stock install, a pod and the CLI put in the environment without
