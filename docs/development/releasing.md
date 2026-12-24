@@ -317,7 +317,7 @@ are placeholders: substitute the version you are releasing.
    ```console
    $ docker run --rm -v "$PWD:/src" -w /src golang:1-bookworm \
        sh -c 'apt-get update && apt-get install -y gcc-aarch64-linux-gnu \
-              && go install github.com/magefile/mage@v1.17.2 && mage build:dist'
+              && go run mage.go build:dist'
    ```
 
    That is for an amd64 host. The build needs a cross-compiler only for the
