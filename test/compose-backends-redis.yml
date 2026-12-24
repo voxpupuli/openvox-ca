@@ -20,7 +20,7 @@
 #                    layer is the actual single source of truth (a CSR signed
 #                    by replica 1 must be retrievable from replica 2 byte for
 #                    byte).
-#   puppet-master  - OpenVox 8 WEBrick master with PuppetDB integration.
+#   puppet-master  - OpenVox Server 8 (JVM) with PuppetDB integration.
 #   postgres       - PostgreSQL 17 backend for OpenVoxDB.
 #   openvoxdb      - OpenVoxDB (PuppetDB fork); bootstraps certs from the CA.
 #   puppet-client  - OpenVox 8 agent; kept alive for `$engine exec` commands.

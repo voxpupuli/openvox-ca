@@ -38,9 +38,10 @@
 # This is the command-level half of a pair. test/Dockerfile.run declares the
 # *packages*; this declares the *commands* those packages have to deliver, and
 # FIXTURE_COMMANDS_EXPECTED below declares how many. Adding a command therefore
-# means three edits, not two -- the package, the entry, and the count -- and
-# leaving any of them out either blinds the check or fails the preflight, which
-# is the intended coupling. The lists are deliberately the
+# means four edits: the package, the entry, the count, and the entry in
+# _expected_contract in test/fixture-commands-test.sh. Leaving any of them out
+# blinds the check, fails the preflight, or fails `mage test:fixtureCommands`,
+# which is the intended coupling. The lists are deliberately the
 # union across every suite that runs in the image: it describes the image's
 # contract, not any one script's needs.
 #

@@ -4,7 +4,7 @@
 # --------
 #   vx-cadno      - Go CA with TLS enabled (two-phase bootstrap; see
 #                    docker/puppet/ca-entrypoint.sh).
-#   puppet-master  - OpenVox 8 WEBrick master with PuppetDB integration.
+#   puppet-master  - OpenVox Server 8 (JVM) with PuppetDB integration.
 #   postgres       - PostgreSQL 17 backend for OpenVoxDB.
 #   openvoxdb      - OpenVoxDB (PuppetDB fork); bootstraps certs from the CA.
 #   puppet-client  - OpenVox 8 agent; kept alive for `$engine exec` commands.

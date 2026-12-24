@@ -60,8 +60,9 @@ FROM docker.io/library/debian:13.8-slim@sha256:faa19aad47c2bab02ff384beff2e98af8
 # carries the same set as commands and both in-container suites assert it before
 # doing any work. Declaring a package here without adding its commands there
 # leaves the check blind, and the contract also carries its own expected size --
-# so adding a command is three edits: the package here, the entry there, and
-# FIXTURE_COMMANDS_EXPECTED alongside it. The mutations that prove
+# so adding a command is four edits: the package here, the entry there,
+# FIXTURE_COMMANDS_EXPECTED alongside it, and the entry in _expected_contract
+# in test/fixture-commands-test.sh. The mutations that prove
 # those guards still fail are registered in docs/development/testing.md,
 # "Fixture image command contract".
 #

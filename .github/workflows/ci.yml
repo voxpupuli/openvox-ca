@@ -531,7 +531,7 @@ jobs:
     uses: ./.github/workflows/packages.yml
 
   # -- Puppet stack integration tests ------------------------------------------
-  # Runs the full OpenVox 8 stack: Go CA (TLS) → OpenVox Server (WEBrick) →
+  # Runs the full OpenVox 8 stack: Go CA (TLS) → OpenVox Server (JVM) →
   # OpenVoxDB.  Requires docker compose and network access to pull base images
   # on first run.  Same standard/FIPS matrix as the compose job.
   puppet:
