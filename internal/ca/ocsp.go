@@ -475,7 +475,7 @@ func (c *CA) AnswerOCSP(ctx context.Context, reqDER []byte) (OCSPAnswer, error) 
 		// unreachable. Signing outside c.mu means an external signer's per-call
 		// deadline is now the expected failure under load rather than a rarity,
 		// so this is the routine degradation path — see #274 and the concurrency
-		// gap it tracks in docs/development/locking.md.
+		// gap it tracks in docs/development/locking/known-gaps.md.
 		return OCSPAnswer{}, fmt.Errorf("%w: creating OCSP response: %w", ErrInternal, err)
 	}
 

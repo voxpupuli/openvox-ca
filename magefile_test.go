@@ -3087,7 +3087,7 @@ var _ = Describe("verifyImageUIDs", func() {
 
 	// The sites are compared with each other and then with publishedImageUID,
 	// so moving every site together is refused: the uid is public API, and
-	// moving it needs a major release and a releasing.md update.
+	// moving it needs a major release and a releasing/versioning.md update.
 	It("refuses the uid moving everywhere at once, which is a major-release change", func() {
 		// Consistent, so the agreement check passes; the published uid is what
 		// refuses it.

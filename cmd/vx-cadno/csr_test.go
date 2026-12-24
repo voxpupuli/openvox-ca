@@ -188,7 +188,7 @@ var _ = Describe("vx-cadno csr", func() {
 	It("warns that a created key leaves the server unable to start", func() {
 		_, stderr, err := runCSRStreams("--cadir", caDir, "--hostname", "puppet.example.com", "--create-key")
 		Expect(err).NotTo(HaveOccurred())
-		// docs/openbao-transit.md quotes this notice, so pin the sentence.
+		// docs/openbao-transit/external-root.md quotes this notice, so pin the sentence.
 		Expect(stderr).To(ContainSubstring("The CA key has no certificate, so vx-cadno will refuse to start until "))
 		Expect(stderr).To(ContainSubstring("'vx-cadno import-ca-cert' installs the chain the parent signs."))
 	})

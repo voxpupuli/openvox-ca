@@ -168,18 +168,22 @@ compares the selected material with the file:
   rename replaces the link itself. This is the expected case when you point the
   export at a path the packages had linked into the CA directory.
 - **Anything else** at the path (a directory, a FIFO, a device) is refused and
-  left in place. A FIFO is never read, since reading one would block the export.
+  left in place. A FIFO is never read, since reading one would block the export,
+  and the comparison judges the file it actually opened, so a FIFO or link
+  swapped in after the check is refused too.
 
 The export does not create directories, change the mode or owner of an existing
 file, or remove a file.
 
 A revocation therefore reaches the file within one interval, whichever replica
 made it: the same bound `crl_sync_interval_sec` puts on a revocation reaching
-another replica's own checks.
+another replica's own checks
+([why it polls](development/design-notes.md#polling-in-the-file-export)).
 
 ### When a write fails
 
-**The previous file is kept.** A stale CRL copy is a problem, because Puppet's
+**The previous file is kept**
+([why](development/design-notes.md#keeping-a-stale-exported-file)). A stale CRL copy is a problem, because Puppet's
 default `certificate_revocation = chain` fails closed once the copy passes its
 NextUpdate. On the default `crl_validity_days` (30, re-signed when 10 remain) a
 copy that stops updating still has days of validity left. The export logs the

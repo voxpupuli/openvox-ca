@@ -250,7 +250,7 @@ var _ = Describe("CA.Init and the bootstrap lock", func() {
 	// holds nothing, so it must still acquire.
 	//
 	// Shaped as an acquisition count rather than as a lock wait, which
-	// locking.md's Tests section names as the cheaper of the two shapes when
+	// locking/tests.md names as the cheaper of the two shapes when
 	// the operation is not otherwise concurrent. Dropping the acquisition fails
 	// on the count.
 	It("still takes the bootstrap lock when the fast path seeds an absent CRL", func() {

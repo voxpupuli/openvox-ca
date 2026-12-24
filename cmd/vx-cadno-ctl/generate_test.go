@@ -145,7 +145,7 @@ var _ = Describe("generate subcommand --dns", func() {
 	})
 })
 
-// The output split releasing.md promises as public API: the certificate on
+// The output split releasing/versioning.md promises as public API: the certificate on
 // standard output, exactly as the server returned it, and the message on
 // standard error, so that `vx-cadno-ctl generate ... > cert.pem` yields a
 // usable file. The specs above discard stdout, and the compose suite only

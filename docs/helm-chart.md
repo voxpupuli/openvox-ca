@@ -146,7 +146,8 @@ vx-cadno has a large configuration surface, and the chart deliberately does
     cannot judge.
 
   The only argument the chart passes is `--config`, so `config.verbosity`
-  takes effect.
+  takes effect
+  ([why](development/design-notes.md#verbosity-in-the-charts-rendered-configuration)).
 
 So this:
 

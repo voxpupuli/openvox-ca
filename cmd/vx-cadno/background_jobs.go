@@ -29,8 +29,8 @@ import (
 // sharedStorageBackend reports whether name is a backend more than one CA
 // process can be serving from at once, and echoes the parsed kind for logging.
 //
-// Only filesystem and SQLite are not: both are a local file with no
-// cross-process coordination (see docs/development/locking.md on #187), so a
+// Only filesystem and SQLite are not: both are local storage that one
+// instance holds at a time (see docs/development/locking/tiers.md on #275), so a
 // second writer is not a configuration this project supports rather than one it
 // merely does not expect. Everything else is reachable by several replicas by
 // design, which is what makes an in-memory index built at startup go stale.

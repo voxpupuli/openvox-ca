@@ -34,7 +34,7 @@ ENV PATH=/opt/puppetlabs/server/bin:/opt/puppetlabs/puppet/bin:${PATH}
 # uid:gid pair skips that walk.
 #
 # Re-verify by hand when editing this -- CI only ever takes the passing branch.
-# See docs/development/testing.md, "Container identity guards"; mutate the image
+# See docs/development/testing/container-guards.md, "Container identity guards"; mutate the image
 # rather than `expected`, or the check proves only that the comparison runs.
 RUN expected="52:52:52"; actual="$(id -u puppet):$(id -g puppet):$(id -G puppet)"; \
     [ "$actual" = "$expected" ] || { \

@@ -76,7 +76,7 @@ world-readable however the process is launched.
 
 Group access is deliberately allowed, so that a store owned by a Unix group is
 reachable by that group without vx-cadno widening anything afterwards — which
-it will not do, since it never changes the mode of a file it did not create. If
+it will not do, since it never changes the mode of an existing file in place. If
 you do not want it, set a umask: `0077` gives `0600` and nothing in the server
 objects. The shipped systemd unit already does; see
 [systemd](../systemd.md#hardening).
@@ -119,7 +119,7 @@ it, so when vx-cadno refuses to start because another instance holds the
 store, the error says the process it names may not be the real holder: check it
 before stopping it.
 
-**`vx-cadno` never changes the mode of a file it did not create.** Not the
+**`vx-cadno` never changes the mode of an existing file in place.** Not the
 database, not the sidecars, not the directory holding them. A store whose
 permissions are wrong is yours to fix, and the server tells you rather than
 quietly narrowing it.

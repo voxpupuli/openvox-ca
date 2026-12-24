@@ -318,7 +318,7 @@ func (c *CA) recordSuperseded(ctx context.Context, subject, serial string, after
 // process does not queue behind a step that has not taken the lock, unless that
 // step is already waiting on another process, and waits for at most the step in
 // progress. One on another replica waits for that step and for any step another
-// replica already has queued; locking.md's known gaps say what each of those
+// replica already has queued; locking/known-gaps.md says what each of those
 // leaves. Each step writes back its own survivors, so stopping between steps
 // loses nothing. ctx ends the pass between steps and ends a step's wait for the
 // lock, but never a step that holds it; see sweepStep. A pass that ctx ends is

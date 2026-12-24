@@ -343,7 +343,8 @@ variable that is present but empty still takes precedence, so it hides the
 
 `vx-cadno` deliberately keeps honouring them, so an administrator can still
 use them, but some override the `openbao` settings above. The table lists
-every variable the client reads and which side wins.
+every variable the client reads and which side wins
+([how it is kept complete](development/design-notes.md#enumeration-of-openbao-environment-variables)).
 
 | Variable | What it controls | Which wins |
 | --- | --- | --- |

@@ -1,10 +1,11 @@
 # Cutting a release
 
 > This is a maintainer reference. It describes how to publish a tagged release
-> of vx-cadno, what the automation does, and how to rehearse the whole thing
-> on a personal fork before touching the upstream repository. It also declares
-> [what the version number promises](releasing/versioning.md#what-the-version-number-promises): the
-> public API that semantic versioning covers from v1.0.0-beta2.
+> of vx-cadno and what the automation does. Two companion pages cover
+> [rehearsing a release on your own fork](releasing/rehearsal.md), which comes
+> before touching the upstream repository, and
+> [what the version number promises](releasing/versioning.md#what-the-version-number-promises),
+> the public API that semantic versioning covers from v1.0.0-beta2.
 
 A release is two actions: **land a change setting the release version, then
 push an annotated `v*` tag** pointing at it. Everything else is automation —
@@ -118,7 +119,8 @@ The packaging job must export `SOURCE_DATE_EPOCH`. nfpm stamps every
 entry it generates from that variable, and `stageDocTree` stamps the
 documentation tree with it too, so with it set a rebuild of the same inputs is
 byte-identical and a published checksum keeps its meaning; with it unset the
-packages carry the build's own clock and no two builds agree.
+packages carry the build's own clock and no two builds agree
+([how that is tested](design-notes.md#testing-that-packages-rebuild-identically)).
 
 The major-only container tag (`:1`, `:2`) is deliberately suppressed while the
 version is `v0.*`, because a `0.x` major carries no compatibility promise.
@@ -565,4 +567,4 @@ composite actions or reusable workflows they call
 | --- | --- |
 | **`helm verify` has nothing to check.** | The chart is signed with cosign and carries SLSA provenance like everything else, but it is packaged without `helm package --sign`, so there is no `.prov` file for `helm push` to upload. Helm's own provenance mechanism is PGP: it wants a long-lived keyring, which is the thing Sigstore's short-lived certificates exist to avoid. Anyone whose tooling asserts specifically on `helm verify`, rather than on a cosign signature, is not served. |
 | **No package manager checks a signature on either format.** | The same gap in a second ecosystem, and it covers both packages rather than only the `.rpm`. The `.rpm` carries no rpm header signature, so a `gpgcheck=1` repository rejects it. The `.deb` is unverified too, for a different reason: `apt` checks a repository's `InRelease` index, and a release asset is not served from a repository — `apt install ./file.deb` and `dpkg -i` check nothing. Both carry the Sigstore bundle over `checksums.txt`, which neither tool can read, so that bundle is the only provenance check a downloader has. Signing rpm headers is [#256](https://github.com/voxpupuli/vx-cadno/issues/256). Nothing tracks a signed apt repository; [#257](https://github.com/voxpupuli/vx-cadno/issues/257) publishes the packages to a bucket but does not sign an index. See [verifying a release](#verifying-a-release). |
-| **Nothing installs the packages a release publishes.** | Tarballs are unpacked and their binaries executed by `verify-dist-artifact` before they are attested. The release's packages have no counterpart: they are built again from the tag and checksummed, attested and published without being installed. CI's *Packages* legs install packages built by the same `mage build:packages` from the same commit, on every pull request and on the push to `main` whose *CI success* the tag gate requires, so a packaging defect fails there before a tag. What they cannot see is the published bytes themselves, which is why the [rehearsal checklist](releasing/rehearsal.md#rehearsing-on-your-own-fork) still asks a maintainer to open one by hand. |
+| **Nothing installs the packages a release publishes.** | Tarballs are unpacked and their binaries executed by `verify-dist-artifact` before they are attested. The release's packages have no counterpart: they are built again from the tag and checksummed, attested and published without being installed. CI's *Packages* legs install packages built by the same `mage build:packages` from the same commit, on every pull request and on the push to `main` whose *CI success* the tag gate requires, so a packaging defect fails there before a tag. What they cannot see is the published bytes themselves, which is why the [rehearsal checklist](releasing/rehearsal.md#rehearsing-on-your-own-fork) still asks a maintainer to open one by hand. This gap is deliberate ([why](design-notes.md#installing-release-packages-before-publishing)). |

@@ -34,7 +34,7 @@ import (
 	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
-// The audit events are a closed set and public API: releasing.md (item 9)
+// The audit events are a closed set and public API: releasing/versioning.md (item 9)
 // covers each event value and the attributes documented beside it, and points
 // at the table in docs/configuration.md#audit-events as the list. These hold
 // the places that name the set to one another: the constants audit.go
@@ -112,7 +112,7 @@ var _ = Describe("the audit event set", func() {
 		}
 	})
 
-	It("keeps the values releasing.md's coverage was given", func() {
+	It("keeps the values releasing/versioning.md's coverage was given", func() {
 		// Literals, so a rename of a constant's value fails here as well as
 		// at the emission sites.
 		Expect(values(declared())).To(Equal([]string{"certificate.auth_grant_issued", "signer.request_refused"}))

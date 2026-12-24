@@ -807,7 +807,8 @@ Only present when [`managed_certs`](configuration.md#managed-certificates) or
 [`serving_cert`](configuration.md#vx-cadnos-own-serving-certificate) is configured.
 Two series per entry, whatever store it uses: one published from the
 configuration rather than from anything that has happened, and one saying how
-the entry's latest reconcile went.
+the entry's latest reconcile went
+([why they do not name the store](development/design-notes.md#metrics-independent-of-certificate-storage)).
 
 vx-cadno's own serving certificate is one such entry, labelled with its own
 certname, because it renews on the same loop through the same mechanism. So a

@@ -63,7 +63,7 @@ FROM docker.io/library/debian:13.8-slim@sha256:faa19aad47c2bab02ff384beff2e98af8
 # so adding a command is four edits: the package here, the entry there,
 # FIXTURE_COMMANDS_EXPECTED alongside it, and the entry in _expected_contract
 # in test/fixture-commands-test.sh. The mutations that prove
-# those guards still fail are registered in docs/development/testing.md,
+# those guards still fail are registered in docs/development/testing/container-guards.md,
 # "Fixture image command contract".
 #
 # Why these are declared at all, rather than left to the base: on 2026-09-10 the
@@ -77,7 +77,7 @@ FROM docker.io/library/debian:13.8-slim@sha256:faa19aad47c2bab02ff384beff2e98af8
 # (see Dockerfile.alpine): `USER` has to be numeric, and the local runtime
 # image should present the same identity as the one it stands in for.
 # The assertion below must be re-verified by hand when edited -- CI only ever
-# takes its passing branch. See docs/development/testing.md, "Container
+# takes its passing branch. See docs/development/testing/container-guards.md, "Container
 # identity guards".
 RUN apt-get update && \
     apt-get install -y --no-install-recommends bash coreutils curl dash \

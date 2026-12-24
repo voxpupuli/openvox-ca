@@ -83,7 +83,7 @@ const LockTimeout = 60 * time.Second
 // delete CSR, renew, import, clean, revoke, generate (offline and through
 // POST /generate) and managed-certificate reconcile. Anything that issues or
 // mutates that subject's certificate takes it. Keep this list and the
-// Serialises cell of the Tier 1 table in docs/development/locking.md in step
+// Serialises cell of the Tier 1 table in docs/development/locking/tiers.md in step
 // — they are the same claim written twice, so they should read the same.
 func subjectLockName(subject string) string { return lockSubjectPrefix + subject }
 

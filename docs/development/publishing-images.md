@@ -172,7 +172,9 @@ GHCR, since a private package fails only for users who are.
      which `mage test:magefile` holds to the same variable.
 
    Neither workflow can see the other's jobs, so leaving one out lets a PR merge
-   with that workflow red.
+   with that workflow red, which is how
+   [#454](https://github.com/voxpupuli/vx-cadno/pull/454) merged with its Alpine
+   builds failing.
 
    Adding a check strands the PRs already open: their existing runs used the
    old workflow, and re-running them does not pick up the new job. Each needs

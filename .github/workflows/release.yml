@@ -166,7 +166,7 @@ jobs:
         # every push to main, and the release-tag gate requires that push's CI
         # success. So the packaging is verified; THESE bytes are not. Running
         # the legs here as well was left out of #254 deliberately, so the
-        # rehearsal checklist in docs/development/releasing.md still has a
+        # rehearsal checklist in docs/development/releasing/rehearsal.md still has a
         # maintainer open one of the published packages by hand.
         run: mage build:packages
       - name: Upload packages

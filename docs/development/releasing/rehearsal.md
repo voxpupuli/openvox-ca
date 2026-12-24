@@ -95,7 +95,7 @@ Worth checking specifically:
   two non-FIPS variants. Run `sha256sum -c` **without** `--ignore-missing`, so
   that a file listed in `checksums.txt` and absent from the download is a
   failure rather than a silent skip. That command is the check, not a count of
-  the files:
+  the files ([why](../design-notes.md#counting-release-artefacts-in-the-rehearsal)):
 
   ```console
   $ sha256sum -c checksums.txt

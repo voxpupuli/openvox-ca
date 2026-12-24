@@ -217,12 +217,16 @@ recorded so the control is not credited with more than it does.
      store you migrated away from, so a cutover does not destroy the evidence —
      decommissioning or re-forcing into that store afterwards is what does.
      Migrating into a scratch destination preserves nothing: the rebuild
-     overwrites the copied value there. An operator with no second store has
-     only one in-field move — delete the stored value and let the next verifier
-     re-baseline — and that is the same path described above as the attacker's
-     cheap bypass. It is silent and irreversible, so copy the inventory and its
-     integrity value aside first: the mismatch is the only evidence that there
-     was one.
+     overwrites the copied value there.
+
+     To repair a store in place, use [`rebuild-inventory-hmac
+     --yes-re-bless`](../../operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity),
+     which reports what it found before it re-asserts the value. Deleting the
+     stored value, so that the next start sets a new baseline, also works, but
+     it is the path described above as the attacker's cheap bypass, and its only
+     trace is a `WARN` in the log. Neither can be undone, so copy the inventory
+     and its integrity value aside first: the mismatch is the only evidence that
+     there was one.
 
    **Against an adversary with storage write access, this control should not be
    relied upon.**

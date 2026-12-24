@@ -8,7 +8,8 @@ before or after you upgrade.
 ## From v1.0.0-beta1
 
 v1.0.0-beta2 is the first release under the project's new name, vx-cadno
-([#738](https://github.com/voxpupuli/vx-cadno/issues/738)). For the
+([#738](https://github.com/voxpupuli/vx-cadno/issues/738);
+[why](development/design-notes.md#the-name)). For the
 compatibility promise from v1.0.0-beta2, see [what the version number
 promises](development/releasing/versioning.md#what-the-version-number-promises). The
 Puppet-compatibility names do not change: the `/puppet-ca/v1` routes, the

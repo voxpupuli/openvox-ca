@@ -312,7 +312,8 @@ set on a store holding no upstream CRL at all (or one whose stored chain cannot
 be read), readiness also waits for a fetch round to store one, so an upstream
 that cannot be reached shows here as an unhealthy container. The check's output,
 in `docker inspect`, then ends `answered HTTP 503 (reason
-"waiting_for_upstream_crl_chain")`.
+"waiting_for_upstream_crl_chain")`
+([why it is quoted](development/design-notes.md#health-check-output-handling)).
 
 The check is its own process. It sees the container's environment and the
 server's config file, but not the arguments the server was started with:

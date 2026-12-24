@@ -792,7 +792,7 @@ func verifyAttestationsIn(identities []attestationIdentity, sources map[string][
 		where := ".github/workflows/" + id.workflow
 		if !bytes.Contains(readme, []byte(id.readme)) {
 			return fmt.Errorf("docs/installing.md no longer pins %s by %q; the signing identity is public API "+
-				"(docs/development/releasing.md), so changing it needs a major release", where, id.readme)
+				"(docs/development/releasing/versioning.md), so changing it needs a major release", where, id.readme)
 		}
 		var doc struct {
 			Jobs map[string]struct {
@@ -819,7 +819,7 @@ func verifyAttestationsIn(identities []attestationIdentity, sources map[string][
 					if !attestInputs[key] {
 						return fmt.Errorf("%s job %s step %q sets %s, which may change the predicate its "+
 							"bundle carries; the predicate type docs/installing.md verifies is public API "+
-							"(docs/development/releasing.md)", where, name, step.Name, key)
+							"(docs/development/releasing/versioning.md)", where, name, step.Name, key)
 					}
 				}
 				if _, sbom := step.With["sbom-path"]; sbom {
@@ -840,7 +840,7 @@ func verifyAttestationsIn(identities []attestationIdentity, sources map[string][
 		}
 		if provenance != id.provenance || sboms != id.sboms {
 			return fmt.Errorf("%s makes %d provenance and %d SBOM attestations, not the %d and %d docs/installing.md "+
-				"has operators verify; the attestations are public API (docs/development/releasing.md)",
+				"has operators verify; the attestations are public API (docs/development/releasing/versioning.md)",
 				where, provenance, sboms, id.provenance, id.sboms)
 		}
 	}
@@ -1827,10 +1827,10 @@ var (
 // compose suites run, so a fixture left on an old uid stops them exercising the
 // one shipped. The values are compared with each other first, so an edit that
 // moves one site names the site, and then with publishedImageUID: the uid the
-// images run as is covered by the 1.0.0 public API (releasing.md, item 8),
+// images run as is covered by the 1.0.0 public API (releasing/versioning.md, item 8),
 // because operators set file ownership and security contexts by it. Moving it
 // everywhere at once is therefore a major-release change, which means editing
-// that constant, releasing.md and the docs that state it, not only the sites.
+// that constant, releasing/versioning.md and the docs that state it, not only the sites.
 // Wired into dev:check.
 func verifyImageUIDs() error {
 	alpine, err := os.ReadFile(alpineDockerfilePath)
@@ -1928,8 +1928,8 @@ func verifyImageUIDsIn(alpine, distroless, values, fixture []byte) error {
 	}
 	if want := strconv.Itoa(publishedImageUID); sites[0].value != want {
 		return fmt.Errorf("the images and the chart run the CA as uid and gid %s, not the published %s: "+
-			"the uid is public API (docs/development/releasing.md), so moving it needs a major release, "+
-			"and publishedImageUID, releasing.md and the docs that state it change with it",
+			"the uid is public API (docs/development/releasing/versioning.md), so moving it needs a major release, "+
+			"and publishedImageUID, releasing/versioning.md and the docs that state it change with it",
 			sites[0].value, want)
 	}
 	return nil
@@ -5672,7 +5672,7 @@ func (Chart) Test() error {
 
 	renders := []chartRenderCase{
 		{
-			// What `helm upgrade` depends on, which releasing.md covers. The
+			// What `helm upgrade` depends on, which releasing/versioning.md covers. The
 			// Deployment's selector is immutable, so a label added to
 			// vx-cadno.selectorLabels fails every upgrade; it is anchored on
 			// the key after it so that an addition fails here too. Renaming the
@@ -9730,7 +9730,7 @@ func (Test) Unit() error {
 }
 
 // publishedMixinAlerts and publishedMixinConfigKeys are the monitoring mixin's
-// alert names and _config keys as published. releasing.md (item 6 of "What the
+// alert names and _config keys as published. releasing/versioning.md (item 6 of "What the
 // version number promises") covers both: routing and silences are keyed on the
 // alert names, and an override on a renamed _config key silently does nothing.
 // So a name here that the mixin no longer renders is a rename or a removal,
@@ -9900,7 +9900,7 @@ func verifyMixinPublishedNames(alerts, configKeys []string) error {
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("%s: renaming or removing a published mixin alert or _config key is a breaking "+
-			"change and needs a major release (docs/development/releasing.md); if this one is deliberate, "+
+			"change and needs a major release (docs/development/releasing/versioning.md); if this one is deliberate, "+
 			"remove it from publishedMixinAlerts or publishedMixinConfigKeys in that release",
 			strings.Join(problems, "; "))
 	}
@@ -10222,7 +10222,7 @@ func (Test) FailureLogHelpers() error {
 //
 // Host-side, no container runtime, sub-second, so it rides in the unit job like
 // FailureLogHelpers. The mutations that need a real image are in
-// docs/development/testing.md, "Fixture image command contract".
+// docs/development/testing/container-guards.md, "Fixture image command contract".
 func (Test) FixtureCommands() error {
 	fmt.Println("Running fixture command contract tests...")
 	return sh.RunV("bash", "test/fixture-commands-test.sh")

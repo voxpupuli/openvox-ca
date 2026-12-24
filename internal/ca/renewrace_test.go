@@ -59,7 +59,7 @@ import (
 // way rather than stepping past it, and takes the subject lock without holding
 // the CRL lock. A table then makes that ordering an assertion for every caller
 // that holds both locks — Clean, Renew, AutoRenew — which is the block
-// docs/development/locking.md points at as the automation of the nested
+// docs/development/locking/tests.md points at as the automation of the nested
 // invariant; an inversion of it deadlocks rather than failing, so the check is
 // that the CRL lock stays grantable while each one waits. The last pins what
 // happens when the renewal wins that race instead: the revocation behind it
@@ -397,7 +397,7 @@ var _ = Describe("A revocation racing a renewal", func() {
 			// not *holding* the CRL lock, which is equally true of one that
 			// never takes it. The two renewals swallow a failed revoke step and
 			// return nil, so without this their entries would go on passing if that
-			// step were dropped — and locking.md advertises this table as the
+			// step were dropped — and locking/tests.md advertises this table as the
 			// automation of the ordering invariant. Assert the CRL-locked work
 			// actually ran: each of the three retires ownCrt's serial, Clean as
 			// the subject's latest and the two renewals as the one they replace.

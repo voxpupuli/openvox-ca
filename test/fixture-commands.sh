@@ -46,7 +46,7 @@
 # contract, not any one script's needs.
 #
 # The failing branches here are never taken in CI, so they are registered as
-# mutations in docs/development/testing.md ("Fixture image command contract")
+# mutations in docs/development/testing/container-guards.md ("Fixture image command contract")
 # and exercised by test/fixture-commands-test.sh (`mage test:fixtureCommands`).
 
 # Every external command the in-container suites invoke. Derived by extracting

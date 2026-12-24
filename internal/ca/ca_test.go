@@ -862,7 +862,7 @@ var _ = Describe("CA Revocation", func() {
 
 	It("does not count a revocation refused at a same-host lock acquisition", func() {
 		// The fourth arm of the split, added by #187 and until now asserted only
-		// in docs/metrics.md, docs/api.md and docs/development/locking.md. On the
+		// in docs/metrics.md, docs/api.md and docs/development/locking/tiers.md. On the
 		// single-node backends there is now one acquisition that *can* reject a
 		// spent deadline -- a wait for another process on this host -- and like
 		// the cross-node rejection it fails ahead of any CRL work, so it must not

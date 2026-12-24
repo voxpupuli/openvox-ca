@@ -99,7 +99,8 @@ Not covered, so free to change in a minor or patch release:
   documentation quotes a message or tells you to look for one. Logs are for a
   human to learn more once something has fired. Alert on a metric, or on an
   audit record's `event` field: every condition the documentation tells you to
-  watch for has one or the other.
+  watch for has one or the other, except a change in the [length of the stored
+  CRL chain](../../metrics.md#upstream-crl-chain), which only the log shows.
 - **The HTTP fine print:** error-body wording, response headers other than
   `Content-Type`, the order of `certificate_statuses`, and the body and media
   type of a request no route serves, the same things the [Puppet-parity

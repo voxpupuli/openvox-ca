@@ -29,7 +29,7 @@ import (
 	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
-// The defaults the 1.0.0 public API covers (docs/development/releasing.md,
+// The defaults the 1.0.0 public API covers (docs/development/releasing/versioning.md,
 // "What the version number promises": every default except a performance or
 // capacity one and ocsp_index_sync_interval_sec), each pinned as a literal and
 // read through the path the server applies it with.
@@ -38,7 +38,7 @@ import (
 // constant that supplies it, so lengthening an interval or raising a limit
 // passes them all. A literal here is what fails. Where a row repeats a pin
 // that exists elsewhere, it is so that this table is the list a reviewer
-// checks against releasing.md, not a list of the gaps.
+// checks against releasing/versioning.md, not a list of the gaps.
 //
 // Four covered defaults are pinned beside the code that applies them instead,
 // because this package cannot reach them the way the server applies them:
@@ -80,7 +80,7 @@ var _ = Describe("the covered defaults, as literals", func() {
 		return c
 	}
 
-	const breaking = " is a covered default (docs/development/releasing.md): changing it needs a major release"
+	const breaking = " is a covered default (docs/development/releasing/versioning.md): changing it needs a major release"
 
 	DescribeTable("access, refusal and key-strength defaults",
 		func(what string, actual func() any, want any) {

@@ -313,7 +313,9 @@ the inventory, in-memory caches) must follow
 ## File permissions: create narrow, never correct
 
 **A file that can contain key material is never created with world access, and
-vx-cadno never changes the mode of a file it did not create.**
+vx-cadno never changes the mode of an existing file in place.** A file it
+rewrites is replaced by a new one, at the mode its kind sets and owned by the
+user running vx-cadno.
 
 Two halves, and both matter:
 
@@ -333,7 +335,7 @@ Two halves, and both matter:
   and their directory (`lockFilePerm`, `lockDirPerm`), which hold no key
   material but follow the same rule for the reason the #493 paragraph below
   gives.
-- **Never correcting.** No `chmod` of an existing file, no `chown`, ever. Group
+- **Never correcting.** No `chmod` of an existing file in place, no `chown`, ever. Group
   access is legitimate — a Kubernetes `fsGroup` ORs it back into the volume at
   every mount, so a store that arrives group-accessible did so without the
   operator doing anything — and `chmod(2)` needs ownership, so tightening would

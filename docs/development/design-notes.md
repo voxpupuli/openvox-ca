@@ -48,6 +48,23 @@ Explains [export metrics](../kubernetes-export.md#metrics).
 
 vx-cadno publishes the apply counters at zero even when it gives up on the export. Prometheus does not expose a counter child that has never been touched, and no PromQL comparison matches an absent series. The failure is otherwise silent: readiness stays green and the exported objects stop being updated. Without the zeroed series, neither export alert could report it.
 
+## Polling in the file export
+
+Explains [how the file export works](../file-export.md#how-it-works).
+
+The export compares files on an interval rather than waiting to be told that the
+CRL changed. The CRL-update signal the Kubernetes export uses does not fire on a
+replica that picks up another replica's re-sign. That is right for a Kubernetes
+object every replica writes to the same place, and wrong for a file on each host.
+
+## Keeping a stale exported file
+
+Explains [when a file export write fails](../file-export.md#when-a-write-fails).
+
+Puppet's default `certificate_revocation = chain` fails closed once the CRL copy
+passes its NextUpdate. Removing the file would fail closed at once, while a copy
+that stops updating usually has days of validity left in which to fix the export.
+
 ## Health check output handling
 
 Explains [the container health check](../container-images.md#health-check).

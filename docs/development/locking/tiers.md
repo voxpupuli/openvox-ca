@@ -452,7 +452,7 @@ process-wide issuance serialiser, and it spans a network or IPC round trip.
 Issuance therefore proceeds at roughly one signing round trip at a time within
 a process, and a stalled signer backend pins the mutex and stalls all issuance
 — see the "Performance and outage behaviour" section of [the OpenBao Transit
-guide](../../openbao-transit.md). This is the one deliberate exception to rule 3
+guide](../../openbao-transit/operations.md#performance-and-outage-behaviour). This is the one deliberate exception to rule 3
 of [Rules for new or changed code](../locking.md#rules-for-new-or-changed-code)
 (keep expensive work outside the lock): the signature is inside the lock
 because the cache update it guards must be atomic with the issuance.
@@ -465,8 +465,8 @@ exactly four **direct** callers — `signWithDuration`, `GenerateWithOptions`,
 it, has exactly those three, each with the reason it may carry a certificate's
 authorisation extensions forward. The list above would stay true-looking if,
 say, `SignWithTTL` stopped routing through `signWithDuration`, and nothing
-would fail — No spec checks the list of eight entry points above, so a wrong
-entry in it, such as `ImportCertificate`, fails nothing.
+would fail: no spec checks that list, so a wrong entry in it, such as
+`ImportCertificate`, fails nothing.
 
 **The OCSP responder is not in that set, and the difference is worth stating
 because it used to be.** `AnswerOCSP` reads what it needs under `c.mu.RLock` —
