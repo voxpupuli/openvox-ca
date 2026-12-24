@@ -1,0 +1,22 @@
+docs/development/locking/tiers.md
+  s_91933c98d641c8::t_a316c713b0dbcf 445-447,461-463,468-471
+internal/ca/issuanceseam_test.go
+  s_91933c98d641c8::t_63a3df1ad900b8 26,96-99,104-106,162-195,198-202
+  s_91933c98d641c8::t_9e42d2f2cc7825 203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d82c74766fe3a7ca75785eb8e5b43ba661993ea2",
+  "prompts": {},
+  "sessions": {
+    "s_91933c98d641c8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c59a879-1a0c-4121-a458-47c1ad5ec15d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
