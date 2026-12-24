@@ -38,7 +38,7 @@ and the serial against the CRL. None of that is influenced by a flag on the
 client. So `--insecure` widens what *you* will talk to; it does not widen what
 the server will accept from you.
 
-That distinction is worth having in advance, because the `WARNING:` line says
+This matters because the `WARNING:` line says
 `vulnerable to MITM` and an operator part-way through a key ceremony may
 reasonably decline on those grounds — see [The first credential on a new
 CA](#the-first-credential-on-a-new-ca), where it is the flag that unblocks the
@@ -622,7 +622,7 @@ before you ask the parent to sign:
     role — an OpenBao PKI role with a restricted `key_usage`, say — is the usual
     cause.
   - An absent KeyUsage extension is unconstrained by RFC 5280 and is accepted.
-  - `pathlen:0` is correct for this CA, not a fault: it permits end-entity
+  - `pathlen:0` is correct here, not a fault: it permits end-entity
     certificates and forbids further CAs, which is exactly what vx-cadno issues.
 - **Every certificate in the chain must be within its validity window.** Not
   just the leading one: an expired root or issuer further up is refused here

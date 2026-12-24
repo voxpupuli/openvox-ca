@@ -113,14 +113,11 @@ With a `client_ca` entry the middleware trusts a second issuer for
 authentication, but renewal stays scoped to the CA certificate's own namespace:
 a foreign certificate authenticates, may be an administrator of its own domain,
 and is refused renewal by the middleware with `403 access denied`, logged as
-`Auth: rejecting a foreign client certificate for an own-domain operation` —
-renewal reissues under the CA certificate's authority using the presented
-certificate's subject, which is only safe for names assigned under the CA
-certificate.
+`Auth: rejecting a foreign client certificate for an own-domain operation`.
 
 Renewal reissues under the CA certificate's authority using the presented
-certificate's own subject, so it is only meaningful for names assigned under
-the CA certificate. Both forms carry its extensions forward too,
+certificate's own subject, so it is only safe for names assigned under the CA
+certificate. Both forms carry its extensions forward too,
 authorisation-arc ones included, and the CSR form takes only the new public key
 from its CSR; see [certificate renewal](../api.md#certificate-renewal).
 

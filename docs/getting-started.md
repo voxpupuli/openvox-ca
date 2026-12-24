@@ -36,66 +36,24 @@ saying so at every start.
 
 ### HTTPS with mTLS
 
-Serving HTTPS needs a serving certificate signed by the CA certificate and issued
-to this host. The CA certificate, `ca_crt.pem`, is not one — its `keyUsage` is
-`certSign, cRLSign` and it carries no `subjectAltName`, so a server presenting
-it completes the handshake and is then rejected by every agent, and vx-cadno
-says so at startup. Issue one by starting vx-cadno on loopback with TLS off
-and asking it for a certificate, then restart it with TLS.
-
 #### 1. Issue a serving certificate
 
-Stop the local demo above, then run:
+Start the local demo above once, so that it creates the CA certificate and key.
+Stop it with Ctrl-C, then run:
 
 ```bash
-# Stop anything already listening on 8140 first, or this one cannot bind.
-./bin/vx-cadno --tls-cert= --tls-key= --insecure-allow-plain-http-generate \
-  --cadir "$PWD/tmp/ca-demo" --host 127.0.0.1 --hostname puppet.example.com &
-PCA_PID=$!
-
-# Wait for it to serve: a cold cadir generates an RSA-4096 key first. Stop
-# waiting if it exits instead, or is still not serving after five minutes.
-wait_for_ca() {
-  for _ in $(seq 1 300); do
-    curl -sf http://127.0.0.1:8140/puppet-ca/v1/certificate/ca >/dev/null && return 0
-    kill -0 "$PCA_PID" 2>/dev/null || { echo "vx-cadno has exited; see its output above" >&2; return 1; }
-    sleep 1
-  done
-  echo "vx-cadno is still not serving after 300 seconds" >&2
-  return 1
-}
-
-wait_for_ca && ./bin/vx-cadno-ctl generate \
-  --server-url http://127.0.0.1:8140 \
-  --certname   puppet.example.com \
-  --dns        puppet.example.com \
-  --out-dir    "$PWD/tmp/ca-demo/private"
-
-kill $PCA_PID; wait $PCA_PID 2>/dev/null
+./bin/vx-cadno generate --cadir "$PWD/tmp/ca-demo" \
+  --certname puppet.example.com --dns puppet.example.com --ttl 8760h
 ```
 
-**While that server is up its whole admin API is unauthenticated**:
-authorisation is only enforced when TLS is configured (`tls_cert` and
-`tls_key`, their environment equivalents, or `serving_cert`). That
-includes `POST /generate/<subject>`, which hands back a
-signed certificate and its private key. `--host 127.0.0.1` is required rather
-than advisable, and the `kill` above is part of the procedure, not tidying.
-`--insecure-allow-plain-http-generate` is what lets that route answer at all
-without TLS; keep it to this one start.
+This prints the certificate, and saves it and its key under `tmp/ca-demo`. It
+warns that no server may be running on the same directory, which is why you
+stopped the demo.
 
-`--server-url` is needed because it defaults to HTTPS while that server speaks
-plain HTTP, and the empty `--tls-cert=`/`--tls-key=` keep this start in plain
-HTTP even if a `tls_cert` is configured elsewhere, such as in
-`/etc/vx-cadno/config.yaml`.
-
-`--out-dir` points at the directory vx-cadno
-writes the key to anyway, so no second copy of it is left lying around; omit it
-and one lands in the current directory. The certificate is printed on stdout,
-and with the default filesystem backend vx-cadno also writes both halves under
-`cadir`, at the two paths `--tls-cert` and `--tls-key` point at in step 2, so
-once the temporary server is stopped you can start again with the TLS flags. For
-other storage backends, or to run it under systemd, see [serving
-certificate](configuration.md#serving-certificate).
+Do not serve `ca_crt.pem` itself: agents reject it. For other storage backends,
+or to do this under systemd, see
+[serving certificate](configuration.md#serving-certificate). vx-cadno can also
+[issue and renew its own](configuration.md#vx-cadnos-own-serving-certificate).
 
 #### 2. Restart with TLS
 
@@ -106,6 +64,9 @@ certificate](configuration.md#serving-certificate).
   --tls-key  "$PWD/tmp/ca-demo/private/puppet.example.com_key.pem" \
   --puppet-server puppet.example.com
 ```
+
+`--puppet-server` names the certificates that may administer vx-cadno. Here it
+is the serving certificate itself.
 
 When TLS is configured — `--tls-cert` and `--tls-key`, their environment
 equivalents, or `serving_cert` — the server:
@@ -174,3 +135,48 @@ certificate: add `--cacert "$PWD/tmp/ca-demo/ca_crt.pem"` to the
 and `VX_CADNO_CTL_CLIENT_KEY`; a deployment sets them in
 `/etc/vx-cadno/ctl.yaml` (see [configuration](operator-cli.md#configuration)).
 For the other subcommands, see the [operator CLI reference](operator-cli.md).
+
+## Connect an agent
+
+These steps connect an agent that has no certificate yet. If your agents already
+have certificates from OpenVox Server or Puppet Server, follow the
+[migration guide](migrating-from-puppet-server.md) instead.
+
+1. On the agent, set these in `/etc/puppetlabs/puppet/puppet.conf`:
+
+   ```ini
+   [main]
+   ca_server = vx-cadno.example.com
+   ca_port = 8140
+   ```
+
+   `ca_server` must be a name on vx-cadno's serving certificate, and the agent
+   must be able to resolve it. A container's certificate is for `puppet` and
+   `localhost` until you [configure another](container-images.md#configuring-the-container).
+   A `.deb` or `.rpm` install listens on 8141, so use `ca_port = 8141` there.
+
+2. Submit the agent's request:
+
+   ```bash
+   sudo puppet ssl bootstrap --waitforcert 0
+   ```
+
+   Unless [autosigning](configuration.md#autosigning) is on, this exits with an
+   error saying the certificate has not been signed yet.
+
+3. Sign it from where you administer vx-cadno. On a package install, that is the
+   vx-cadno host:
+
+   ```bash
+   sudo vx-cadno-ctl list
+   sudo vx-cadno-ctl sign --certname agent.example.com
+   ```
+
+   In a container, [create an administrator](container-images.md#create-your-first-administrator)
+   first.
+
+4. Run the command from step 2 again. It ends with `Completed SSL
+   initialization`.
+
+OpenVox Server must stop using its built-in CA as well: see
+[step 6 of the migration guide](migrating-from-puppet-server.md#step-6-disable-the-built-in-ca).

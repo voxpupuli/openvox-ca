@@ -2,14 +2,15 @@
 
 For operators whose migrated CA certificate has a parent CA. Back to [Migrating from OpenVox Server (or Puppet Server) to vx-cadno](../migrating-from-puppet-server.md).
 
-Re-import has limits as a refresh mechanism.
+You can refresh an ancestor's CRL by stopping vx-cadno and importing the CA again
+with a new CRL bundle. [`crl_chain`](../configuration.md#publishing-an-upstream-crl-chain)
+does it without a stop, so prefer that. Re-importing has these limits.
 
 > **The bundle replaces the stored ancestor set wholesale.** Only *the CA
 > certificate's own* CRL is recovered from storage; ancestors are taken solely
 > from what you supply. So a refresh bundle must contain **every** ancestor
 > CRL, not just the one that changed — supplying a new root CRL alone drops
-> the intermediate's, which is exactly the loss this preservation exists to
-> prevent.
+> the intermediate's.
 >
 > **Ancestor CRLs age in place.** vx-cadno cannot re-sign another CA's list,
 > so whatever was imported stays until something replaces it, and it must be
@@ -57,7 +58,7 @@ Re-import has limits as a refresh mechanism.
 On those backends the refresh is a round trip with vx-cadno stopped, and the
 return leg needs `--force` because the destination still holds a CA
 certificate. **Back up the destination first** — `migrate` is not
-transactional, and the write-back covers, to refresh one PEM blob:
+transactional, and to refresh one CRL it rewrites all of this:
 
 - the CA certificate, key and public key;
 - the CRL and the serial;

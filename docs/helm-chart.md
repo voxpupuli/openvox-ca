@@ -16,21 +16,33 @@ This is the narrative guide. The exhaustive values table is the
 ## Installing
 
 The chart is distributed as an **OCI artefact only** — there is no HTTP chart
-repository and no `helm repo add` step. The commands below omit `--version`, so
-Helm resolves the newest final release; add `--version X.Y.Z` to pin one (the
-chart version is the vx-cadno version).
+repository and no `helm repo add` step. The chart version is the vx-cadno version.
 
 The chart needs Kubernetes 1.34 or newer (`kubeVersion` in `Chart.yaml`), and
-Helm refuses to install it on an older cluster. `my-values.yaml` must also say
-how vx-cadno gets its TLS certificate, or the install is refused: see
-[TLS](#tls-the-charts-most-important-setting). To check the chart's signature
+Helm refuses to install it on an older cluster. To check the chart's signature
 first, see [verifying the chart](#verifying-the-chart).
+
+The chart also needs to know how vx-cadno gets its serving certificate. The
+simplest `my-values.yaml` has vx-cadno issue and renew its own:
+
+```yaml
+config:
+  serving_cert:
+    certname: vx-cadno
+    names: [vx-cadno.example.com]   # the name agents use for ca_server
+    store:
+      secret:
+        name: vx-cadno-serving-tls
+```
+
+For the other ways, see [TLS](#tls-the-charts-most-important-setting).
 
 Inspect it before installing:
 
 ```console
-$ helm show values oci://ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno
+$ helm show values oci://ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno --version <version>
 $ helm template vx-cadno oci://ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno \
+    --version <version> \
     --values my-values.yaml
 ```
 
@@ -39,15 +51,15 @@ Then install it:
 ```console
 $ helm install vx-cadno \
     oci://ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno \
+    --version <version> \
     --namespace puppet --create-namespace \
     --values my-values.yaml
 ```
 
 Helm never chooses a pre-release by itself. A chart whose version has a hyphen,
 such as `1.0.0-beta2`, is installed, shown or rendered only when `--version`
-names it. So while every published chart is a pre-release, as before 1.0.0,
-each command above fails with `could not locate a version matching provided
-version string` until you add one. `--devel` is not a substitute: it takes the
+names it. Without it, each command above fails with `could not locate a version
+matching provided version string` until 1.0.0 is published. `--devel` is not a substitute: it takes the
 highest version published, pre-releases included, which is usually the rolling
 development chart described below rather than the release you meant.
 
@@ -118,8 +130,8 @@ vx-cadno has a large configuration surface, and the chart deliberately does
   one exception: it creates RBAC and sets nothing, because the certificates it
   grants access to are declared under `config.managed_certs` and
   `config.serving_cert` rather than in values.
-- **`config` always wins**, with three exceptions. The two are deep-merged with
-  your `config` on top — except `port`, `cadir` and `metrics_listen`, which also
+- **`config` always wins**, with three exceptions. Whatever the convenience
+  blocks set is deep-merged with your `config` on top — except `port`, `cadir` and `metrics_listen`, which also
   shape a Kubernetes object (the container port and Service, the volume mount,
   the exporter's port and any ServiceMonitor).
   - An override of one of those that would move the server and leave the object

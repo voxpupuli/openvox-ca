@@ -57,7 +57,7 @@ Download, verify and extract a tarball as [release tarballs](installing.md#relea
 
 The unit as rendered for a tarball expects the binary at `/usr/local/bin/vx-cadno` (the packages' copy names `/usr/bin`) and its configuration at `/etc/vx-cadno/config.yaml`. See [configuring the server](configuration.md). It also reads `/etc/sysconfig/vx-cadno` if that exists; nothing creates it on a tarball install, but a variable set there outranks the same variable set with `Environment=` in a drop-in (see [the environment file on EL](#the-environment-file-on-el)).
 
-The unit also names that directory in `BindPaths=-`, so that vx-cadno can write to it where `ssl/ca` is a link, as `puppetserver ca setup` makes it, even with a drop-in that grants the directory above. If the directory is missing, or the link is broken, vx-cadno exits with an error naming the path; systemd does not stop the unit at `226/NAMESPACE`, as it does when a missing directory is named in `ReadWritePaths=` alone.
+The unit also names the default CA directory, `/etc/puppetlabs/puppet/ssl/ca`, in `BindPaths=-`, so that vx-cadno can write to it where `ssl/ca` is a link, as `puppetserver ca setup` makes it, even with a drop-in that grants the directory above. If the directory is missing, or the link is broken, vx-cadno exits with an error naming the path; systemd does not stop the unit at `226/NAMESPACE`, as it does when a missing directory is named in `ReadWritePaths=` alone.
 
 ### Using a different CA directory
 
@@ -136,7 +136,7 @@ $ systemctl status vx-cadno
      Status: "Waiting for the signer process to initialise"
 ```
 
-That wait is bounded. The frontend gives up after [`sql_migration_timeout_sec`](storage-backends/sql.md#how-long-startup-may-wait) plus 60 seconds, 11 minutes by default and never less than 3, logs `Gave up waiting for the signer process`, and the service stops. The bound is longer than most steps inside the signer's initialisation, so a step that sticks normally fails first and reports itself in the signer's own lines. Two steps have no ceiling of their own and can outlast the wait: CA key generation on a first start, and, on the SQL, etcd and Redis backends, the certificate index backfill on the first start after a migration between backends or after adding a status fingerprint digest. If a large fleet makes that backfill slow, [raise the settings](storage-backends/sql.md#how-long-startup-may-wait) for that start, as below. Either way, `journalctl -u vx-cadno | grep 'role=signer'` shows the last thing it did; in a [`log_file`](configuration.md#log-output), which is JSON, search for `"role":"signer"` instead. A healthy start never comes near the bound.
+That wait is bounded. The frontend gives up after [`sql_migration_timeout_sec`](storage-backends/sql.md#how-long-startup-may-wait) plus 60 seconds, 11 minutes by default and never less than 3, logs `Gave up waiting for the signer process`, and the service stops. The bound is longer than most steps inside the signer's initialisation, so a step that sticks normally fails first and reports itself in the signer's own lines. Two steps have no ceiling of their own and can outlast the wait: CA key generation on a first start, and, on the SQL, etcd and Redis backends, the certificate index backfill on the first start after a migration between backends or after adding a status fingerprint digest. If a large fleet makes that backfill slow, [raise the settings](storage-backends/sql.md#how-long-startup-may-wait) for that start, as below. Either way, `journalctl -u vx-cadno | grep 'role=signer'` shows the last thing it did; in a [`logfile`](configuration.md#log-output), which is JSON, search for `"role":"signer"` instead. A healthy start never comes near the bound.
 
 The unit's `TimeoutStartSec=900s` is ordered above that bound, so the frontend's message, or the signer's own, arrives before systemd's kill. Raise both together: if you raise `sql_migration_timeout_sec`, raise `TimeoutStartSec` by the same amount in a drop-in. On the filesystem backend, which the packages configure, `sql_migration_timeout_sec` is refused, so the wait stays at 11 minutes; that backend runs no migration and no index backfill, so nothing in the signer's initialisation needs longer.
 
@@ -175,7 +175,7 @@ Some files are re-read while vx-cadno runs, and need neither a reload nor a rest
 
 - the autosign allowlist or script, and the credential files for the OpenBao AppRole auth method, on every use;
 - each `client_ca` entry's `crl_file`, on a timer (`client_crl_refresh_interval_sec`);
-- [`crl_chain.file`](configuration.md#fetching-upstream-crls), by a refresh job and whenever the CRL is amended.
+- [`crl_chain.file`](configuration.md#publishing-from-a-file), by a refresh job and whenever the CRL is amended.
 
 When vx-cadno issues its own serving certificate — [`serving_cert`](configuration.md#vx-cadnos-own-serving-certificate), which is the only way to have that certificate renewed unattended once the CA key is held at a provider — it needs no reload for it either. The reconcile loop renews the certificate and installs it on the listener, so `systemctl reload` is a no-op for that certificate and the row above applies only to an operator-supplied `tls_cert` / `tls_key` pair. The two are mutually exclusive.
 
@@ -283,25 +283,7 @@ $ systemd-analyze security vx-cadno.service
 
 ## Installing from a package
 
-### Getting the packages
-
-Each release publishes a `.deb` and an `.rpm` for amd64 and arm64 as release assets; see [release tarballs](installing.md#release-tarballs) for downloading and checking them. With downloaded packages, go straight to [installing them](#installing). To build them from a checkout instead:
-
-```console
-$ mage build:distVariant linux_amd64
-$ mage build:distVariant linux_arm64
-$ mage build:packages      # reads those tarballs; builds no binaries
-```
-
-Both variants, because `build:packages` builds the packages for every variant
-marked packaged. It checks all of their tarballs before writing anything, so a
-missing one fails with nothing in `dist/` rather than leaving a partial set.
-
-`mage build:dist` produces both in one command and also works — but it builds
-all four release tarballs including the two FIPS ones, which need a cgo cross
-toolchain the packages never use.
-
-They land in `dist/`, one `.deb` and one `.rpm` per non-FIPS architecture. A FIPS deployment uses the `_fips` tarball and the unit it ships; the packages carry the pure-Go build only.
+Each release publishes a `.deb` and an `.rpm` for amd64 and arm64 as release assets; see [release tarballs](installing.md#release-tarballs) for downloading and checking them. To build them yourself, see [building the packages](#building-the-packages).
 
 ### Installing
 
@@ -380,6 +362,26 @@ If provisioning needs to write in a directory it cannot, it stops and tells you 
 **The packages make these two directories, and do not own them.** A package manager removes what a package lists, and both dpkg and rpm delete a symlink they find where a package lists a directory. OpenVox Server makes `ssl/ca` a symlink to `/etc/puppetlabs/puppetserver/ca`, and you may have linked the ssl root somewhere yourself, so neither format lists anything under `/etc/puppetlabs`: `rpm -qf` and `dpkg -S` name no package for them. The postinstall makes each one only where there is nothing, `ssl` at `0771` and `ssl/ca` at `0770`, and never changes the mode of one it finds.
 
 **It puts OpenVox Server's symlink back if it has been lost.** Where `ssl/ca` is missing or an empty directory, and `/etc/puppetlabs/puppetserver/ca` holds a CA certificate, the postinstall makes `ssl/ca` the symlink OpenVox Server makes it, and says so. OpenVox Server uses `ssl/ca` in preference to its own directory whenever it is a real directory, and creates a new CA certificate and key in an empty one the next time it starts.
+
+### Building the packages
+
+To build them from a checkout instead of downloading them:
+
+```console
+$ mage build:distVariant linux_amd64
+$ mage build:distVariant linux_arm64
+$ mage build:packages      # reads those tarballs; builds no binaries
+```
+
+Both variants, because `build:packages` builds the packages for every variant
+marked packaged. It checks all of their tarballs before writing anything, so a
+missing one fails with nothing in `dist/` rather than leaving a partial set.
+
+`mage build:dist` produces both in one command and also works — but it builds
+all four release tarballs including the two FIPS ones, which need a cgo cross
+toolchain the packages never use.
+
+They land in `dist/`, one `.deb` and one `.rpm` per non-FIPS architecture. A FIPS deployment uses the `_fips` tarball and the unit it ships; the packages carry the pure-Go build only.
 
 ### The packages listen on 8141
 

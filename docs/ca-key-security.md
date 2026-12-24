@@ -60,6 +60,7 @@ sequenceDiagram
   L->>S: start, with a socket (fd 3) and the pre-shared key (fd 4)
   L->>F: start, with the other end of the socket and the same key
   S->>S: load the CA key, certificate and CRL
+  S->>F: a random challenge
   F->>S: prove it knows the pre-shared key
   S->>F: prove it knows the pre-shared key
   A->>F: request that needs a signature
@@ -302,8 +303,7 @@ source, which is not a risk to be weighed but a configuration that cannot
 proceed. The permission check and its remedy are described in full under [the
 filesystem backend](storage-backends.md#filesystem-backend-default).
 
-Worth being precise about what this protects, because the two are easy to
-conflate: encryption at rest defends **copies** of the stored key — a backup, a
+Encryption at rest defends **copies** of the stored key — a backup, a
 snapshot, a restored tarball. It does not defend the key from the service user,
 which has to be able to decrypt it to sign. A passphrase vx-cadno
 can read unattended is a passphrase an attacker who is already that user can

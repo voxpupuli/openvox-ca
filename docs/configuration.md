@@ -10,6 +10,26 @@ external root CA with any `ca_key_provider`, `generate`, for minting a
 certificate with no running server, and `rebuild-inventory-hmac`, for
 re-asserting inventory integrity when vx-cadno will not start.
 
+## A minimal configuration
+
+This is enough to start vx-cadno from a release tarball or a source build, in
+`/etc/vx-cadno/config.yaml`:
+
+```yaml
+cadir: /etc/puppetlabs/puppet/ssl/ca
+serving_cert:
+  certname: vx-cadno
+  names: [vx-cadno.example.com]   # the name agents use for ca_server
+  store:
+    files:
+      cert: /etc/puppetlabs/puppet/ssl/serving_crt.pem
+      key: /etc/puppetlabs/puppet/ssl/serving_key.pem
+```
+
+vx-cadno creates the CA certificate and key in `cadir` if there are none, and
+issues and renews its own serving certificate. The packages and container images
+ship a working configuration already. Everything else has a default.
+
 ## Flags
 
 | Flag | Default | Description |
@@ -86,21 +106,6 @@ and the reason, rather than starting on built-in defaults. Every `vx-cadno`
 subcommand that reads the configuration, `healthcheck` included, does the same.
 Fix the path's permissions, or name another file with `--config` or
 `VX_CADNO_CONFIG`.
-
-### A file at the old path
-
-Before v1.0.0-beta2 the default was `/etc/openvox-ca/config.yaml`. Nothing
-reads that path any more, so when neither `--config` nor `VX_CADNO_CONFIG`
-names a file, every subcommand that reads the configuration refuses to start
-while a file is there, even if `/etc/vx-cadno/config.yaml` exists as well.
-Left unread, it would leave every setting in it at its default, or, in a
-container, give way to the file the image ships at the new path. Move it to
-`/etc/vx-cadno`, or delete it if the new file already holds what you want. A
-symbolic link from either path to the other is accepted. A path that cannot be
-examined is refused as well, naming the reason. Naming a file with `--config`
-or `VX_CADNO_CONFIG` skips the check, which is why the Helm chart is not
-affected by it: it passes `--config` to the server, and sets `VX_CADNO_CONFIG`
-for anything else run in the pod.
 
 ## Config file
 
@@ -462,8 +467,24 @@ On Kubernetes, set `enableServiceLinks: false` on the pod (the Helm chart's
 default). Service links give the pod a variable for every Service in its
 namespace, named after the Service, and a Service called `vx-cadno` sets
 `VX_CADNO_PORT=tcp://<cluster IP>:8140`, which vx-cadno reads as its port
-and refuses. A Service called `openvox-ca` gives the old prefix, `OPENVOX_CA_*`,
-which the refusal below skips for link variables.
+and refuses. A Service called `openvox-ca` sets link variables such as
+`OPENVOX_CA_PORT`. vx-cadno skips those, although it refuses other `OPENVOX_CA_*`
+variables.
+
+### A file at the old path
+
+Before v1.0.0-beta2 the default was `/etc/openvox-ca/config.yaml`. Nothing
+reads that path any more, so when neither `--config` nor `VX_CADNO_CONFIG`
+names a file, every subcommand that reads the configuration refuses to start
+while a file is there, even if `/etc/vx-cadno/config.yaml` exists as well.
+Left unread, it would leave every setting in it at its default, or, in a
+container, give way to the file the image ships at the new path. Move it to
+`/etc/vx-cadno`, or delete it if the new file already holds what you want. A
+symbolic link from either path to the other is accepted. A path that cannot be
+examined is refused as well, naming the reason. Naming a file with `--config`
+or `VX_CADNO_CONFIG` skips the check, which is why the Helm chart is not
+affected by it: it passes `--config` to the server, and sets `VX_CADNO_CONFIG`
+for anything else run in the pod.
 
 ### Variables under the old prefix
 
@@ -505,12 +526,12 @@ It leaves out the variables Kubernetes sets for service links, vx-cadno-ctl's
 ## Serving certificate
 
 > vx-cadno can also issue and renew this certificate itself, which removes the
-> bootstrap below entirely — see [vx-cadno's own serving
-> certificate](#vx-cadnos-own-serving-certificate). Once the CA key is held at a
-> provider that is the only way to get this certificate renewed unattended —
-> the offline [`vx-cadno generate`](operator-cli.md#generate-minting-a-certificate-offline) can still mint one by
-> hand, but nothing then renews it — and it is mutually exclusive with the pair
-> described here.
+> bootstrap below entirely: see [vx-cadno's own serving
+> certificate](#vx-cadnos-own-serving-certificate). Set either `serving_cert` or
+> the `tls_cert` and `tls_key` pair described here, not both. Once the CA key is
+> held at a provider, only `serving_cert` renews unattended. The offline
+> [`vx-cadno generate`](operator-cli.md#generate-minting-a-certificate-offline)
+> can still mint a certificate by hand.
 
 **Set both, or neither.** vx-cadno refuses to start with only one of `tls_cert`
 and `tls_key`, naming the one that is missing, rather than serve plain HTTP as
@@ -700,7 +721,7 @@ two production deployments in these docs work:
     decrypted CA key into a core dump — so keep it to the length of this
     procedure.
 - Under Kubernetes it does not apply: the chart takes the serving certificate
-  from a Secret — see [Helm chart](helm-chart.md).
+  from a Secret or from `config.serving_cert` — see [Helm chart](helm-chart.md).
 
 ### When the certificate cannot serve
 
@@ -1241,17 +1262,18 @@ published one kept, counted by `vx_cadno_crl_chain_regressed_total`. Ancestors
 are matched by which certificate signed their CRL, and ordered by CRL number, or
 by `thisUpdate` where there is none.
 
-There is one legitimate way to trip this: an ancestor CA rebuilt from backup that
+Publishing the older CRL would un-revoke, fleet-wide, every certificate that
+ancestor revoked in between. The usual causes are a stale copy, a rolled-back
+mirror or a replay. Unlike a corrupt file this does *not* block revocation: the
+published chain is already correct, so failing would let anyone who can write the
+file deny revocation instead.
+
+There is one legitimate cause: an ancestor CA rebuilt from backup that
 resumes numbering from a low value while still signing with the same key. To
 adopt it, drop that ancestor from the file for one publish cycle and then add the
 new CRL back — with nothing published to compare against, it is accepted. (An
 ancestor that *re-keys* needs nothing special: a different signing certificate is
-a different ancestor to this comparison.) Publishing
-it would un-revoke, fleet-wide, every certificate that ancestor revoked in
-between, and there is no legitimate cause for it: a stale copy, a rolled-back
-mirror, or a replay. Unlike a corrupt file this does *not* block revocation —
-the published chain is already correct, so failing would let anyone who can
-write the file deny revocation instead.
+a different ancestor to this comparison.)
 
 **Every CRL in the file is signature-verified** against a certificate in the
 stored CA bundle before it is served, and discarded with a warning otherwise.
@@ -1830,13 +1852,9 @@ compromised predecessor could do, it can still do until the sweep catches up.
 
 Two things bound that, and they are why the default is defensible:
 
-- **A superseded certificate cannot renew itself.** The renewal paths check the
-  pending list as well as the CRL, so the credential the window keeps alive
-  cannot mint a fresh full-lifetime successor and leave the window behind. That
-  check is what makes the window bound the exposure rather than end it, and it
-  runs for every deployment because the window is on by default.
-- **Revoking the subject retires it.** `revoke --certname` reaches a recorded
-  predecessor in the same call, so containment is not weakened by the window.
+- a superseded certificate cannot renew itself, so the exposure ends with the
+  window;
+- revoking the subject revokes a recorded predecessor in the same call.
 
 If you are replacing a certificate *because* it was compromised, still do not
 rely on the window: revoke the serial directly with
@@ -3143,8 +3161,8 @@ Read standard input to the end first, as the example's `csr_pem=$(cat)` does.
 A process the script starts can inherit standard input, and vx-cadno waits at
 most 2 seconds after the script ends for it to be released. If the script
 exited zero, the request is still signed and vx-cadno logs a `WARN` saying a
-process it started was holding standard input. A non-zero exit still means
-vx-cadno refuses the request, and a timeout is still the timeout above.
+process it started was holding standard input. After a
+non-zero exit the request stays pending, and a timeout is still the timeout above.
 
 vx-cadno does not hold its in-memory lock while the executable runs, so
 authentication, readiness probes, metrics scrapes, `certificate_statuses` and
