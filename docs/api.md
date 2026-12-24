@@ -529,7 +529,7 @@ which mints against storage directly.
 whatever the storage backend, so on a platform that may run vx-cadno as a
 different uid from one run to the next it needs a stable uid: see [server-side
 key generation and the
-uid](storage-backends.md#server-side-key-generation-and-the-uid).
+uid](storage-backends/server-side-keys.md#server-side-key-generation-and-the-uid).
 
 ## Certificate import
 
@@ -742,7 +742,7 @@ the authorisation middleware is only installed when TLS is configured — by
 [`serving_cert`](configuration.md#vx-cadnos-own-serving-certificate), where vx-cadno
 issues its own.
 
-> **Note:** `GET /certificate_status/{subject}` is **admin-only**, matching Puppet Server's shipped `auth.conf`, which grants `certificate_status` and `certificate_statuses` to `pp_cli_auth` only. An ordinary agent certificate is refused with 403. Use `--allow-public-status` to make it public instead, for environments where bootstrapping agents need to poll status before obtaining a client certificate — note that this removes authentication from the route entirely rather than relaxing it to any client. The response exposes state, fingerprint, serial number, and authorization extensions. If tooling of yours read statuses with an agent certificate, see [Authorisation parity](migrating-from-puppet-server.md#authorisation-parity) for the ways to restore it and what each one grants.
+> **Note:** `GET /certificate_status/{subject}` is **admin-only**, matching Puppet Server's shipped `auth.conf`, which grants `certificate_status` and `certificate_statuses` to `pp_cli_auth` only. An ordinary agent certificate is refused with 403. Use `--allow-public-status` to make it public instead, for environments where bootstrapping agents need to poll status before obtaining a client certificate — this removes authentication from the route entirely rather than relaxing it to any client. The response exposes state, fingerprint, serial number, and authorization extensions. If tooling of yours read statuses with an agent certificate, see [Authorisation parity](migrating-from-puppet-server/differences.md#authorisation-parity) for the ways to restore it and what each one grants.
 
 ### Admin credential resolution
 
@@ -776,7 +776,7 @@ The routes OpenVox Server also serves are checked against responses recorded fro
 
 Not part of the Puppet-parity contract: error-body wording, response headers other than `Content-Type`, the order of `certificate_statuses`, and the body and media type of a request no route serves. Nor is who may reach a route: the fixtures are recorded with OpenVox Server's `auth.conf` opened up, so that each request reaches the CA, and vx-cadno's own authorisation is checked separately (see [Authorization tiers](#authorization-tiers)).
 
-This is the parity contract with OpenVox Server. What vx-cadno promises across its own releases is declared in [what the version number promises](development/releasing.md#what-the-version-number-promises).
+This is the parity contract with OpenVox Server. What vx-cadno promises across its own releases is declared in [what the version number promises](development/releasing/versioning.md#what-the-version-number-promises).
 
 Where vx-cadno still differs, the spec carries an exception for each difference.
 

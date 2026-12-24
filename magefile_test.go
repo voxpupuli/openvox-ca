@@ -13155,7 +13155,7 @@ func signingIdentityProblems(page string, data []byte, workflows map[string]bool
 }
 
 var _ = Describe("the signing identities the pages pin", func() {
-	// verifyAttestations reads README.md's gh attestation pins. The cosign
+	// verifyAttestations reads docs/installing.md's gh attestation pins. The cosign
 	// identities beside them, and the copies in the image and chart guides,
 	// were checked by review alone, and the repository rename moved every
 	// one of them. A stale one refuses every release, and a widened regexp
@@ -13222,7 +13222,7 @@ var _ = Describe("the signing identities the pages pin", func() {
 			Expect(filepath.Join(".github", "workflows", workflow)).To(BeAnExistingFile())
 		}
 		total := 0
-		for _, page := range []string{"README.md", "docs/container-images.md", "docs/helm-chart.md"} {
+		for _, page := range []string{"docs/installing.md", "docs/container-images.md", "docs/helm-chart.md"} {
 			data, err := os.ReadFile(page)
 			Expect(err).NotTo(HaveOccurred())
 			problems, checked := signingIdentityProblems(page, data, signers)
@@ -13315,18 +13315,18 @@ var _ = Describe("verifyAttestations", func() {
 		Entry("no attestations permission",
 			workflow("      contents: write\n      id-token: write\n", provenance), readme, 1, 0,
 			"does not grant attestations: write"),
-		Entry("a README that no longer pins the identity",
+		Entry("an install guide that no longer pins the identity",
 			workflow(goodPerms, provenance),
 			[]byte("--signer-workflow voxpupuli/vx-cadno/.github/workflows/publish.yml"), 1, 0,
-			"README.md no longer pins"),
+			"docs/installing.md no longer pins"),
 	)
 
-	It("covers every workflow README.md verifies against", func() {
+	It("covers every workflow docs/installing.md verifies against", func() {
 		// The floor under the table. verifyAttestations checks each row is
-		// still pinned in README.md, not that each pin there has a row, so a
+		// still pinned in docs/installing.md, not that each pin there has a row, so a
 		// row dropped from attestationIdentities would pass it. Read the pins
-		// from README.md's verify commands instead of restating the table.
-		readme, err := os.ReadFile("README.md")
+		// from docs/installing.md's verify commands instead of restating the table.
+		readme, err := os.ReadFile("docs/installing.md")
 		Expect(err).NotTo(HaveOccurred())
 		pin := regexp.MustCompile(`workflows/([A-Za-z0-9_-]+)\\?\.yml`)
 		var pinned []string
@@ -13338,15 +13338,15 @@ var _ = Describe("verifyAttestations", func() {
 				pinned = append(pinned, m[1]+".yml")
 			}
 		}
-		// Its own floor: README.md verifies the release, the images and the
+		// Its own floor: docs/installing.md verifies the release, the images and the
 		// chart, so a pattern that matches nothing cannot pass.
-		Expect(len(pinned)).To(BeNumerically(">=", 3), "found too few verify commands in README.md")
+		Expect(len(pinned)).To(BeNumerically(">=", 3), "found too few verify commands in docs/installing.md")
 		var rows []string
 		for _, id := range attestationIdentities {
 			rows = append(rows, id.workflow)
 		}
 		for _, w := range pinned {
-			Expect(rows).To(ContainElement(w), "README.md verifies attestations from "+w+
+			Expect(rows).To(ContainElement(w), "docs/installing.md verifies attestations from "+w+
 				", which attestationIdentities has no row for")
 		}
 	})
@@ -13369,6 +13369,12 @@ func withoutOldEnvPrefix(environ []string) []string {
 // spelt once for the same reason as oldEnvPrefix.
 const oldPackage = "openvox-ca" // the old package
 
+// upgradeGuide is every page of the upgrade guide, which names the old names
+// on purpose, so the specs below leave it out whole.
+var upgradeGuide = map[string]bool{
+	"docs/upgrading.md": true, "docs/upgrading/kubernetes.md": true, "docs/upgrading/packages.md": true,
+}
+
 var _ = Describe("the retired command names", func() {
 	// v1.0.0-beta2 renamed the commands with no links under the old names, so
 	// a page or script that still runs one fails with "command not found".
@@ -13387,7 +13393,7 @@ var _ = Describe("the retired command names", func() {
 		// which names the package, is not one.
 		"`" + regexp.QuoteMeta(oldPackage) + "( [a-z][a-z-]*([ `]|$)|$)")
 	runs := regexp.MustCompile(`^\s*(\$\s+)?(sudo\s+)?([A-Z_][A-Z0-9_]*=\S*\s+)*` + regexp.QuoteMeta(oldPackage) + `(\s|$)`)
-	exempt := map[string]bool{"docs/upgrading.md": true}
+	exempt := upgradeGuide
 
 	isScript := func(path string) bool {
 		return strings.HasSuffix(path, ".sh") || strings.HasPrefix(path, "packaging/scripts/") ||
@@ -13440,9 +13446,9 @@ var _ = Describe("the retired image and chart references", func() {
 	// pattern in pieces, so it does not match itself.
 	retired := regexp.MustCompile(`ghcr\.io/voxpupuli/` + regexp.QuoteMeta(oldPackage) + `\b|` +
 		regexp.QuoteMeta(oldPackage) + `-charts\b|charts/` + regexp.QuoteMeta(oldPackage) + `\b`)
-	exempt := map[string]bool{"docs/upgrading.md": true}
+	exempt := upgradeGuide
 	allowed := map[string]int{
-		"README.md": 2, "docs/container-images.md": 2, "docs/helm-chart.md": 1, "docs/operator-cli.md": 1,
+		"docs/installing.md": 2, "docs/container-images.md": 2, "docs/helm-chart.md": 1, "docs/operator-cli.md": 1,
 		"magefile.go": 2, "magefile_chart_test.go": 4, ".lefthook/pre-push/verify-tags.sh": 2,
 	}
 
@@ -13493,11 +13499,11 @@ var _ = Describe("the project's old name", func() {
 	// counted against what it is allowed, and a page that needs a new mention
 	// says so here. The upgrade guide is about the old name throughout and is
 	// left out whole. Counted by line, so a line naming it twice is one.
-	exempt := map[string]bool{"docs/upgrading.md": true}
+	exempt := upgradeGuide
 	allowed := map[string]int{
-		"README.md": 5, "charts/vx-cadno/README.md": 7, "docs/configuration.md": 4,
+		"README.md": 1, "docs/installing.md": 4, "charts/vx-cadno/README.md": 7, "docs/configuration.md": 4,
 		"docs/container-images.md": 5, "docs/development/publishing-images.md": 1,
-		"docs/development/testing.md": 4, "docs/helm-chart.md": 11, "docs/kubernetes-export.md": 1,
+		"docs/development/design-notes.md": 1, "docs/development/testing.md": 4, "docs/helm-chart.md": 9, "docs/helm-chart/trust.md": 2, "docs/kubernetes-export.md": 1,
 		"docs/migrating-from-puppet-server.md": 3, "docs/operator-cli.md": 5, "docs/systemd.md": 9,
 	}
 

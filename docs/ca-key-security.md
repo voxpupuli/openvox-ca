@@ -60,8 +60,8 @@ sequenceDiagram
   L->>S: start, with a socket (fd 3) and the pre-shared key (fd 4)
   L->>F: start, with the other end of the socket and the same key
   S->>S: load the CA key, certificate and CRL
-  S->>F: prove it knows the pre-shared key
   F->>S: prove it knows the pre-shared key
+  S->>F: prove it knows the pre-shared key
   A->>F: request that needs a signature
   F->>S: digest only
   alt SHA-256, SHA-384 or SHA-512 digest of the right length
@@ -87,10 +87,9 @@ Transit, so the frontend can serve them on `/metrics` under
 takes no input and never touches the key. What it returns is aggregate runtime
 telemetry with nothing in it that depends on the key, and it reaches the same
 audience as the frontend's own `go_*` series: whoever can reach `metrics_listen`.
-The frontend keeps at most one such request outstanding, shared by scrapes that
-overlap, and gives up on it after five seconds, so a wedged signer costs a
-scrape the series the signer returns (`go_*`, and
-`vx_cadno_openbao_authenticated` under Transit) and nothing more.
+A signer that does not answer within five seconds costs a scrape only the
+series the signer returns (`go_*`, and `vx_cadno_openbao_authenticated` under
+Transit) ([why](development/design-notes.md#one-outstanding-signer-metrics-request)).
 
 The two children inherit two file descriptors from the launcher:
 
@@ -111,7 +110,7 @@ whole start. That wait is bounded at `sql_migration_timeout_sec` plus 60
 seconds, 11 minutes by default and never less than 3; when it expires the
 frontend logs `Gave up waiting for the signer process` and exits, and the
 signer's own log lines say where it stopped. See [how long startup may
-wait](storage-backends.md#how-long-startup-may-wait).
+wait](storage-backends/sql.md#how-long-startup-may-wait).
 
 **The signer signs only the kinds of signature that vx-cadno itself produces.** A request
 must name SHA-256, SHA-384 or SHA-512 and carry a digest of that hash's length;
@@ -235,17 +234,12 @@ abandoned call leaves the child still signing and its reply is discarded. The
 signer child's own call is bounded at roughly twice the OpenBao client's fixed
 10-second login timeout, well inside two minutes.
 
-An abandoned call also leaves a small entry in the RPC client's pending table,
-which is only reclaimed if a reply eventually arrives. Against a signer that is
-wedged rather than dead none ever does, so during such an incident the frontend
-accumulates roughly a megabyte a day — bounded at `ca_signing_concurrency`
-entries per two minutes, because every signature passes through that bound
-first. Setting `ca_signing_concurrency: 0` removes the bound, and the entries
-are then limited only by how many requests the frontend is serving. It is a deliberate trade: without the deadline the frontend instead
-accumulated stuck goroutines and never got its signing slots back. Nothing
-needs doing about it beyond fixing the signer; the frontend cannot re-dial,
-since the socketpair is inherited once at spawn, so restarting the service is
-what clears it.
+While a signer is wedged rather than dead, abandoned calls also make the
+frontend's memory grow slowly, by roughly a megabyte a day. `ca_signing_concurrency`
+caps that growth; with it set to 0, only the number of requests being served
+limits it. Nothing needs doing beyond fixing the signer;
+restarting the service clears it
+([why](development/design-notes.md#abandoned-signing-calls)).
 
 Fronting `/ocsp` with a cache or a proxy-level rate limit remains worthwhile
 where it is reachable by untrusted clients: the cap stops CA-key work growing
@@ -259,8 +253,8 @@ no rise in issuance *rate* is still the signal that OCSP is crowding issuance
 out. See [metrics.md](metrics.md).
 
 The equivalent note for the OpenBao Transit backend is in
-[the OpenBao Transit guide](openbao-transit.md) under "Performance and outage
-behaviour".
+[Performance and outage
+behaviour](openbao-transit/operations.md#performance-and-outage-behaviour).
 
 ## CA key encryption at rest
 
@@ -272,7 +266,7 @@ in the store instead — unless `ca_key_file` pins it to a local file. The
 encryption below is applied before the key reaches the store, so it protects it
 on every backend; failing that, what protects it at rest is whatever protects
 the store itself. For SQLite that is the mode of the database file and its
-sidecars; see [storage backends](storage-backends.md#sqlite-backend).
+sidecars; see [storage backends](storage-backends/sql.md#sqlite-backend).
 
 ### How it works
 
@@ -413,7 +407,7 @@ in a database can be encrypted by migrating it into a fresh database and
 pointing vx-cadno at that.
 
 1. Stop vx-cadno on both ends; see [migrating between
-   backends](storage-backends.md#migrating-between-backends). On a backend with
+   backends](storage-backends/migrating.md#migrating-between-backends). On a backend with
    distributed locking nothing detects a running server.
 2. Set `encrypt_ca_key` and `ca_key_passphrase_file` in `--dest-config`.
 3. Run `vx-cadno-ctl migrate` with `--source-config` and `--dest-config`. The
@@ -421,9 +415,8 @@ pointing vx-cadno at that.
 4. Point the server at the destination and start it.
 5. Remove the key from the source, or the whole source store. `migrate` copies
    and never deletes, so the source store still holds the key as it was, in
-   plaintext if it was plaintext. [Removing an orphaned CA
-   key](storage-backends.md#removing-an-orphaned-ca-key) shows where it lives on
-   each backend.
+   plaintext if it was plaintext. To find it on each backend, see [removing an
+   orphaned CA key](storage-backends/ca-files.md#removing-an-orphaned-ca-key).
 
 How `migrate` treats the key:
 
@@ -456,9 +449,9 @@ The other options are:
      certificate.
    - Then delete the plaintext key from the store. The server no longer reads
      it, so nothing warns about it either.
-     [Removing an orphaned CA key](storage-backends.md#removing-an-orphaned-ca-key)
-     shows where it lives on each backend; here, unlike there, removing it does
-     not retire the CA, because Transit holds the same key.
+     To find it on each backend, see [removing an orphaned CA
+     key](storage-backends/ca-files.md#removing-an-orphaned-ca-key). Here, unlike
+     there, removing it does not retire the CA, because Transit holds the same key.
 3. Bootstrap a new CA with the setting on. Its key is created encrypted, but
    every certificate the old CA signed has to be reissued.
 
@@ -525,14 +518,8 @@ never leave the token; only signing operations would be delegated via the PKCS#1
 It would slot in as a third `--ca-key-provider` value, alongside `file` (default) and
 `openbao`.
 
-**Planned design:**
-
-- `--ca-key-provider pkcs11`: a PKCS#11 module URI or library path, slot or token label, and PIN
-  (via file or env var, same pattern as `--ca-key-passphrase-file`)
-- Integration with **p11-kit** for module discovery, allowing operators to configure the
-  PKCS#11 backend (SoftHSM2, TPM2 PKCS#11, cloud KMS bridges, Nitrokey, YubiHSM, etc.)
-  via the system p11-kit configuration rather than hardcoding library paths
-- CGo dependency for the PKCS#11 C bindings (build-time opt-in)
+PKCS#11 is not available: there is no `--ca-key-provider pkcs11` value today
+([planned design](development/design-notes.md#planned-pkcs11-design)).
 
 Contributions welcome.
 
@@ -622,7 +609,7 @@ bulk revocation is uncommon. Future versions may make this configurable.
 The certificate inventory has its own integrity control — an HMAC-SHA256 over
 the inventory, or a hash chain on backends that store it as rows — keyed by
 `hmac_key`. It is documented, with its threat model, in
-[inventory-store.md](development/inventory-store.md#inventory-integrity-threat-model-and-rationale).
+[inventory-store.md](development/inventory-store/integrity.md#inventory-integrity-threat-model-and-rationale).
 
 It is mentioned here because it is a **key-custody** question as much as an
 integrity one, and the custody choice is the opposite of the one this page makes

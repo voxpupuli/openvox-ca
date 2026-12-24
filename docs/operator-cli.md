@@ -2,7 +2,7 @@
 
 The command reference for operators of vx-cadno; the [README](../README.md) is the way to the rest of the documentation.
 
-`vx-cadno-ctl` is modelled on `puppetserver ca`, with the differences listed in [the CLI command mapping](migrating-from-puppet-server.md#cli-command-mapping), and communicates with a running `vx-cadno` server over HTTP(S). The `setup`, `import` and `migrate` subcommands operate directly on storage and need no running server.
+`vx-cadno-ctl` is modelled on `puppetserver ca`, with the differences listed in [the CLI command mapping](migrating-from-puppet-server/differences.md#cli-command-mapping), and communicates with a running `vx-cadno` server over HTTP(S). The `setup`, `import` and `migrate` subcommands operate directly on storage and need no running server.
 
 ## Global flags
 
@@ -436,7 +436,7 @@ they reach storage directly they take the same locks a running server takes,
 so run them as the user the server runs as rather than under `sudo` (see the
 link below for why). See [running a second process against a
 live store](storage-backends.md#running-a-second-process-against-a-live-store).
-See [storage backends](storage-backends.md#migrating-between-backends) for migration details.
+See [storage backends](storage-backends/migrating.md#migrating-between-backends) for migration details.
 
 ### `list` output
 
@@ -656,7 +656,7 @@ pointing at a Kubernetes Secret, say), `--out` validates the bundle — includin
 the key-binding proof — and writes it to a file instead of to storage, for
 loading into the Secret out of band.
 
-See [running under an external root CA](openbao-transit.md#running-under-an-external-root-ca)
+See [running under an external root CA](openbao-transit/external-root.md#running-under-an-external-root-ca)
 — written against OpenBao Transit, but the procedure is identical for every
 `ca_key_provider`, including the default file provider —
 for the end-to-end procedure.
@@ -675,7 +675,7 @@ an agent submitting a CSR, needs no outage and no shell on the vx-cadno host.
 This command exists for the two cases the API cannot serve:
 
 - a `pp_cli_auth` administrator credential, which the API refuses to issue by
-  construction (see [Auth-arc OID stripping](migrating-from-puppet-server.md#auth-arc-oid-stripping));
+  construction (see [Auth-arc OID stripping](migrating-from-puppet-server/differences.md#auth-arc-oid-stripping));
 - minting before a server exists. `vx-cadno-ctl generate` can only reach that
   by starting vx-cadno temporarily on loopback with TLS disabled, where every
   endpoint is unauthenticated — which is what this command exists to make
@@ -747,7 +747,7 @@ credential whose key evaporates is the worst version of that problem) and with
 On a platform that may run vx-cadno as a different uid from one run to the
 next, writing into `private/` needs a stable uid, and `--key-out` sidesteps it:
 see [server-side key generation and the
-uid](storage-backends.md#server-side-key-generation-and-the-uid).
+uid](storage-backends/server-side-keys.md#server-side-key-generation-and-the-uid).
 
 Both `--key-out` and `--cert-out` refuse a path that already exists rather than
 overwriting it, and they refuse before anything is issued — a mint cannot be
@@ -802,7 +802,7 @@ That second failure is the reason to take this seriously. It does not apply to
 `redis`, whose inventories are decomposed into per-entry keys and fields and
 whose appends commit the entry and the integrity head together. The threat model
 is in
-[inventory-store.md](development/inventory-store.md#inventory-integrity-threat-model-and-rationale).
+[inventory-store.md](development/inventory-store/integrity.md#inventory-integrity-threat-model-and-rationale).
 
 On a fresh install this costs nothing, because there is no server running yet.
 It is re-minting on an established deployment that forces a real outage.
@@ -834,7 +834,7 @@ podman unshare chown 0:0 ca-admin-out/admin-cli_key.pem
 
 A volume name that matches no volume creates a new, empty one, and `generate`
 then stops for want of a CA. Under [`compose.yml`](../compose.yml) the volume's
-name carries the project name as a prefix, as [upgrading](upgrading.md#container-images-renamed-to-vx-cadno)
+name carries the project name as a prefix, as [upgrading](upgrading/kubernetes.md#container-images-renamed-to-vx-cadno)
 shows; the [container images](container-images.md) examples use `vx-cadno-ssl`.
 
 Five details that are easy to get wrong. **Pin the image to the version the
@@ -1346,7 +1346,7 @@ start is a crash-loop under the shipped Deployment, so there is no healthy pod
 to `kubectl exec` into — and on a distributed backend you have been told to stop
 every replica first, after which there is no pod at all. Use the same one-shot
 Job recipe the [OpenBao intermediate-CA
-flow](openbao-transit.md#running-under-an-external-root-ca) uses: the same
+flow](openbao-transit/external-root.md#running-under-an-external-root-ca) uses: the same
 image, ServiceAccount and volumes as the Deployment, with the command replaced.
 Mount the configuration at `/etc/vx-cadno`, as that recipe does: a subcommand
 reads `/etc/vx-cadno/config.yaml` by default, which is also the chart's default

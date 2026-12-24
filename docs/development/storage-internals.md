@@ -97,7 +97,7 @@ Stored values carry an 8-byte big-endian `time.UnixNano` mtime prefix so
 
 The certificate inventory is not stored at `inventory/data` — that key is only
 a presence marker, with an empty payload. A non-empty payload is refused at
-startup (see [the inventory store](inventory-store.md#the-etcd-decomposition)).
+startup (see [the inventory store](inventory-store/key-value-stores.md#the-etcd-decomposition)).
 The inventory itself is decomposed into one key per issued certificate under
 `inventory/entries/<seq>`, with `inventory/seq` acting as sequence allocator
 and mutation fence and `inventory/by-serial/<serial>` /
@@ -105,7 +105,7 @@ and mutation fence and `inventory/by-serial/<serial>` /
 guarded on the fence's `ModRevision` with bounded retry, so concurrent
 appends across replicas lose nothing and duplicate serials are rejected
 cluster-wide. See
-[the inventory store](inventory-store.md#the-etcd-decomposition) for the full
+[the inventory store](inventory-store/key-value-stores.md#the-etcd-decomposition) for the full
 key family and the rules that keep it coherent. When two replicas race to
 bootstrap, the distributed `bootstrap` lock (see
 [locking and concurrency](locking.md)) prevents double-writes of `ca/cert` and
@@ -120,13 +120,16 @@ serialised across replicas by distributed locks implemented on top of etcd's
 `concurrency.Mutex`. The backend keeps a lease-backed session (30s TTL) and
 grabs per-name mutexes under `<prefix>/locks/<name>`. This section owns the
 per-backend *mechanism*; the lock *names*, every operation that holds each one,
-and the ordering invariant are documented in
-[locking and concurrency](locking.md) — that table is authoritative for those,
-so they are not duplicated here (its own backend table is only a summary of the
+are documented in
+[the three tiers](locking/tiers.md#tier-1-cluster-wide-named-locks-withlock), and
+the ordering invariant in [lock ordering](locking.md#lock-ordering). Those are
+authoritative,
+so they are not duplicated here (the backend table in the three tiers is only a summary of the
 mechanism detail below).
 
 The session belongs to the backend, not to the request that happens to create
-it (locking.md has the rule and why). `ensureSession` grants the lease under the
+it ([tier 1](locking/tiers.md#tier-1-cluster-wide-named-locks-withlock) has the
+rule and why). `ensureSession` grants the lease under the
 caller's context, bounded by the request timeout, then starts the session with
 `concurrency.WithLease` on a context the backend owns and only `Close` cancels.
 `Close` revokes the lease before cancelling that context, so locks the backend
@@ -163,8 +166,8 @@ backend (single-node), the same call path falls through to a same-host lock: an
 exclusive `flock(2)` on `<cadir>/locks/<sha256 of the name>.lock`, taken behind
 a per-name process-local `sync.Mutex` and released when the descriptor closes.
 That excludes another process on the host and nothing beyond it — see
-[locking and concurrency](locking.md) for why the two capabilities are separate
-interfaces.
+[the three tiers](locking/tiers.md#tier-1-cluster-wide-named-locks-withlock) for why
+the two capabilities are separate interfaces.
 
 ## Redis / Valkey backend
 
@@ -193,7 +196,7 @@ Stored values carry an 8-byte big-endian `time.UnixNano` mtime prefix so
 The certificate inventory is not stored at `inventory:data` — that key is only
 a presence marker, with an empty payload. A non-empty payload is refused at
 startup (see
-[the inventory store](inventory-store.md#the-redis-decomposition)).
+[the inventory store](inventory-store/key-value-stores.md#the-redis-decomposition)).
 The inventory itself is decomposed into one hash field per issued certificate
 in `inventory:entries`, with `inventory:seq` acting as sequence allocator and
 mutation fence and `inventory:by-serial` / `inventory:by-subject` as index
@@ -207,7 +210,7 @@ consensus-backed writes above, Redis replication under Sentinel is
 asynchronous, so a failover can still lose an entry the primary had
 acknowledged but not yet replicated. Decomposition does not change that — it
 is the same caveat `AcquireLock` documents for locks. See
-[the inventory store](inventory-store.md#the-redis-decomposition) for the full
+[the inventory store](inventory-store/key-value-stores.md#the-redis-decomposition) for the full
 key family and the rules that keep it coherent.
 
 ### Cross-node coordination
@@ -217,7 +220,8 @@ random token. A background heartbeat extends the TTL (default 30s) while the
 lock is held; `Unlock` runs a Lua script that deletes the key only when the
 stored value still matches the caller's token. Lock names and their holders
 are shared across every backend and documented in
-[locking and concurrency](locking.md). If a replica holding a lock
+[the three tiers](locking/tiers.md#tier-1-cluster-wide-named-locks-withlock). If
+a replica holding a lock
 crashes, the lock releases automatically when the TTL elapses.
 
 Redis replication under Sentinel is asynchronous, so an in-flight failover
@@ -320,8 +324,10 @@ single-row operations instead of scanning the whole inventory. Integrity uses a
 
 ### Cross-node coordination
 
-Lock names, holders, and ordering are documented in
-[locking and concurrency](locking.md); only the per-dialect mechanism differs:
+Lock names and holders are documented in
+[the three tiers](locking/tiers.md#tier-1-cluster-wide-named-locks-withlock), and
+ordering in [lock ordering](locking.md#lock-ordering); only the per-dialect
+mechanism differs:
 
 - **SQLite** is single-node: `AcquireLock` reports
   `ErrDistributedLockingUnsupported` and `WithLock` falls through to the
@@ -353,7 +359,7 @@ Lock names, holders, and ordering are documented in
     lock that `SupportsDistributedLocking` takes — takes the leading 64 bits of
     SHA-256 over the domain-separated name with bit 63 set. The two halves
     cannot meet, so no subject name can reach a singleton's key; see rule 11 of
-    [locking](locking.md) for why.
+    [locking](locking.md#rules-for-new-or-changed-code) for why.
   - The lock is taken on a dedicated connection and released with
     `pg_advisory_unlock` on that same connection. A crashed replica's session
     ends and the lock releases automatically.
@@ -382,7 +388,7 @@ whether it is safe to write to storage a live server is also using, and
 at all — on a backend that coordinates across hosts the single-instance rule
 does not apply, so it requires an explicit `--replicas-stopped` assertion
 instead. See the `capability-probe` row in
-[tier 1: cluster-wide named locks](locking.md#tier-1-cluster-wide-named-locks-withlock).
+[tier 1: cluster-wide named locks](locking/tiers.md#tier-1-cluster-wide-named-locks-withlock).
 
 A third question sits beside them without belonging in the table, because it is
 not a property of a backend: `storage.LockIsEnforced` is a package-level

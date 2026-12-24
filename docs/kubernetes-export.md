@@ -58,7 +58,7 @@ concurrent exports from multiple replicas are safe.
 Kubernetes export is **YAML-file only** — its nested structure (a list of
 targets, each with labels and annotations) does not map cleanly onto flags or
 environment variables. Add a `kubernetes_export` block to the config file. With
-the Helm chart, set its [`kubernetesExport` values](helm-chart.md#kubernetes-export)
+the Helm chart, set its [`kubernetesExport` values](helm-chart/certificates.md#kubernetes-export)
 instead, which write this block, the RBAC and the ServiceAccount token mount.
 However you deploy, the pod needs its ServiceAccount token mounted.
 
@@ -176,9 +176,8 @@ must also contain `tls.crt` and `tls.key`, so the API server would reject the
 apply.
 
 Secret data is written under `data` (base64-encoded by the client), and
-ConfigMap data as plain text under `data`. Using `data` rather than the
-write-only `stringData` keeps each server-side apply idempotent, so re-exporting
-unchanged material is a genuine no-op.
+ConfigMap data as plain text under `data`. Re-exporting unchanged material is a no-op
+([why](development/design-notes.md#exported-secret-data-under-data)).
 
 ## RBAC
 
@@ -227,7 +226,7 @@ cannot be restricted with `resourceNames`, and `create` on Secrets lets the
 holder create a `kubernetes.io/service-account-token` Secret for any
 ServiceAccount in scope, which the token controller then fills with a token for
 that account. Bound cluster-wide, that is every ServiceAccount in the cluster,
-`kube-system` included. The [Helm chart](helm-chart.md#kubernetes-export)
+`kube-system` included. The [Helm chart](helm-chart/certificates.md#kubernetes-export)
 refuses to create its `rbac.scope: ClusterRole` grant for this reason unless
 `kubernetesExport.rbac.allowClusterWideSecretCreate` is `true`.
 
@@ -288,10 +287,10 @@ before attempting anything, or never started at all.
 "Never started" is covered because vx-cadno publishes those counters at zero
 even when it gives up on the export: if the in-cluster client cannot be built,
 or the pod namespace cannot be resolved, vx-cadno logs the error, carries on
-serving, and still exports the zeroed counters. That case is otherwise entirely
-silent — readiness stays green and the exported objects simply stop being
-updated — so without the zeroed series neither alert could report it. Deploy
-both.
+serving, and still exports the zeroed counters. In that case
+readiness stays green and the exported objects stop being updated, and only the
+alerts report it, so deploy both
+([why the zeros matter](development/design-notes.md#zeroed-export-counters)).
 
 When the export never started, a target that relies on the pod namespace has an
 empty `namespace` label on its counters. Whether the alert shows it blank depends
@@ -318,7 +317,7 @@ log, which names the actual error.
   manually.
   - They carry the `app.kubernetes.io/managed-by=vx-cadno` label, or
     `=openvox-ca` if v1.0.0-beta1 was the last release to export them (see
-    [upgrading](upgrading.md#kubernetes-the-managed-by-label-and-field-managers)).
+    [upgrading](upgrading/kubernetes.md#kubernetes-the-managed-by-label-and-field-managers)).
   - **That label alone is not a safe delete selector**: a
     [managed certificate](configuration.md#managed-certificates) Secret, and the
     one holding [vx-cadno's own serving

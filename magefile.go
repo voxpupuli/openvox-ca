@@ -725,20 +725,20 @@ func verifyDistVariantsIn(ciSrc, relSrc, sbomSrc []byte) error {
 	return nil
 }
 
-// attestationIdentity is one signing identity README.md's verification steps
-// pin: the workflow that signs, the text README.md pins it by, and the
+// attestationIdentity is one signing identity docs/installing.md's verification steps
+// pin: the workflow that signs, the text docs/installing.md pins it by, and the
 // attestations it makes, counted exactly. Covered by the 1.0.0 public API
-// (releasing.md, item 8): renaming the workflow, moving or dropping an
+// (releasing/versioning.md, item 8): renaming the workflow, moving or dropping an
 // attestation, or changing the predicate one carries breaks every verification
 // an operator has scripted, and needs a major release.
 type attestationIdentity struct {
 	workflow   string // file under .github/workflows
-	readme     string // what README.md pins the identity by
+	readme     string // what docs/installing.md pins the identity by
 	provenance int    // actions/attest steps that keep the default SLSA v1 provenance predicate
 	sboms      int    // actions/attest steps that attest an SBOM (sbom-path)
 }
 
-// attestationIdentities are the signing identities README.md pins. The release
+// attestationIdentities are the signing identities docs/installing.md pins. The release
 // tarballs and packages carry one provenance bundle (`gh attestation verify
 // --signer-workflow`, and cosign's slsaprovenance1); each image carries
 // provenance per platform and for its index, and an SPDX and a CycloneDX SBOM
@@ -759,9 +759,9 @@ var attestInputs = map[string]bool{
 	"push-to-registry": true, "show-summary": true, "github-token": true, "sbom-path": true,
 }
 
-// verifyAttestations asserts that each workflow README.md tells operators to
+// verifyAttestations asserts that each workflow docs/installing.md tells operators to
 // verify against still makes the attestations they verify: for each identity in
-// attestationIdentities, README.md still pins it, the workflow runs exactly the
+// attestationIdentities, docs/installing.md still pins it, the workflow runs exactly the
 // counted actions/attest steps, every such step uses only attestInputs (so a
 // provenance step keeps the action's default SLSA v1 predicate,
 // https://slsa.dev/provenance/v1, which `cosign --type slsaprovenance1`
@@ -770,7 +770,7 @@ var attestInputs = map[string]bool{
 // after the fact; this catches the change before a tag is cut. Wired into
 // dev:check.
 func verifyAttestations() error {
-	readme, err := os.ReadFile("README.md")
+	readme, err := os.ReadFile("docs/installing.md")
 	if err != nil {
 		return err
 	}
@@ -791,7 +791,7 @@ func verifyAttestationsIn(identities []attestationIdentity, sources map[string][
 	for _, id := range identities {
 		where := ".github/workflows/" + id.workflow
 		if !bytes.Contains(readme, []byte(id.readme)) {
-			return fmt.Errorf("README.md no longer pins %s by %q; the signing identity is public API "+
+			return fmt.Errorf("docs/installing.md no longer pins %s by %q; the signing identity is public API "+
 				"(docs/development/releasing.md), so changing it needs a major release", where, id.readme)
 		}
 		var doc struct {
@@ -818,7 +818,7 @@ func verifyAttestationsIn(identities []attestationIdentity, sources map[string][
 				for key := range step.With {
 					if !attestInputs[key] {
 						return fmt.Errorf("%s job %s step %q sets %s, which may change the predicate its "+
-							"bundle carries; the predicate type README.md verifies is public API "+
+							"bundle carries; the predicate type docs/installing.md verifies is public API "+
 							"(docs/development/releasing.md)", where, name, step.Name, key)
 					}
 				}
@@ -834,12 +834,12 @@ func verifyAttestationsIn(identities []attestationIdentity, sources map[string][
 			for _, perm := range []string{"id-token", "attestations"} {
 				if job.Permissions[perm] != "write" {
 					return fmt.Errorf("%s job %s does not grant %s: write, so it cannot sign the "+
-						"attestations README.md tells operators to verify", where, name, perm)
+						"attestations docs/installing.md tells operators to verify", where, name, perm)
 				}
 			}
 		}
 		if provenance != id.provenance || sboms != id.sboms {
-			return fmt.Errorf("%s makes %d provenance and %d SBOM attestations, not the %d and %d README.md "+
+			return fmt.Errorf("%s makes %d provenance and %d SBOM attestations, not the %d and %d docs/installing.md "+
 				"has operators verify; the attestations are public API (docs/development/releasing.md)",
 				where, provenance, sboms, id.provenance, id.sboms)
 		}
@@ -8193,7 +8193,7 @@ networkPolicy:
 				": v1.0.0-beta2 moved the chart's mounts from /etc/openvox-ca, /var/lib/openvox-ca and /run/secrets/openvox-ca-* to the same paths under the vx-cadno name." +
 				" Left as it is, the path points at the read-only root filesystem or at nothing: a file there is missing, and a store there is a new, empty one." +
 				" Change it to the new directory, keep the old one with ca.mountPath: /run/secrets/openvox-ca-ca, or mount a volume at the path or above it with an extraVolumeMounts entry." +
-				" See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno",
+				" See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading/kubernetes.md#helm-chart-renamed-to-vx-cadno",
 		},
 		{
 			// The must-fail twin of the kept ca.mountPath render: the
@@ -10724,7 +10724,7 @@ func (Dev) Check() error {
 	if err := verifyReleaseJobConfinement(); err != nil {
 		return err
 	}
-	fmt.Println("Checking the workflows make the attestations README.md verifies...")
+	fmt.Println("Checking the workflows make the attestations docs/installing.md verifies...")
 	if err := verifyAttestations(); err != nil {
 		return err
 	}

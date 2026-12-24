@@ -49,7 +49,7 @@ re-asserting inventory integrity when vx-cadno will not start.
 | `--redis-sentinel-master-name` | `""` | Redis Sentinel primary name; set to enable Sentinel-managed failover |
 | `--redis-sentinel-addrs` | `""` | Comma-separated Redis Sentinel addresses |
 | `--redis-key-prefix` | `puppet-ca` | Redis key namespace for this deployment |
-| `--sql-dsn` | `""` | SQL data source name (used when `--storage-backend` is `sqlite`, `postgres` or `mysql`). Do not put a password here: use `--sql-dsn-file` instead. See [keeping the database password private](storage-backends.md#keeping-the-database-password-private) |
+| `--sql-dsn` | `""` | SQL data source name (used when `--storage-backend` is `sqlite`, `postgres` or `mysql`). Do not put a password here: use `--sql-dsn-file` instead. See [keeping the database password private](storage-backends/sql.md#keeping-the-database-password-private) |
 | `--sql-dsn-file` | `""` | Path to a file containing the SQL data source name (first line used). Mutually exclusive with `--sql-dsn` |
 | `--ca-cert-file` | `""` | Keep the CA certificate at this local path regardless of backend |
 | `--ca-key-file` | `""` | Keep the CA private key at this local path regardless of backend |
@@ -68,7 +68,7 @@ file or environment variables. Precedence
 That ordering applies to each setting on its own. `sql_dsn` and `sql_dsn_file`
 are two settings, so neither overrides the other: setting both, from any mix of
 sources, is refused at startup. See
-[keeping the database password private](storage-backends.md#keeping-the-database-password-private).
+[keeping the database password private](storage-backends/sql.md#keeping-the-database-password-private).
 
 Key generation and CA subject options are intentionally **not** exposed as CLI flags. They are one-time bootstrap decisions that belong in a config file or environment variable. Use the config file or `VX_CADNO_CA_KEY_ALGO` / `VX_CADNO_CA_SUBJECT_*` env vars to set them.
 
@@ -387,7 +387,7 @@ The CA key passphrase can also be provided via `VX_CADNO_KEY_PASSPHRASE` (env va
 Under the default process split the launcher passes it to the signer child only, not to the frontend; see [process isolation](ca-key-security.md#process-isolation).
 A database password needs the same care. Give it in `--sql-dsn-file`,
 `VX_CADNO_SQL_DSN` or `sql_dsn` in the config file, never in `--sql-dsn`; see
-[keeping the database password private](storage-backends.md#keeping-the-database-password-private).
+[keeping the database password private](storage-backends/sql.md#keeping-the-database-password-private).
 
 **Config file / env var only, no CLI flag:**
 
@@ -979,7 +979,7 @@ carries the stored ancestor CRLs forward unchanged, so an unreachable upstream
 cannot fail a revocation the way an unreadable `crl_chain.file` does. Nor does
 a round's merge hold one up: it takes the CRL lock only after the fetch, as a
 background job that stands aside for a revocation waiting for the lock (see
-[locking](development/locking.md#revocations-go-before-background-work)).
+[locking](development/locking/tiers.md#revocations-go-before-background-work)).
 
 What each entry's result does:
 
@@ -1132,7 +1132,7 @@ The published chart has no dedicated support for this: it exposes
 `initContainers`, `extraContainers`, `extraVolumes` and `extraVolumeMounts` as
 generic escape hatches, and the sidecar above is assembled from those rather
 than configured by a value of its own — see [trust and revocation across
-CAs](helm-chart.md#trust-and-revocation-across-cas), which describes gating on
+CAs](helm-chart/trust.md#trust-and-revocation-across-cas), which describes gating on
 the file in chart terms and recommends `crl_chain.urls` for a writer that would
 fetch over HTTP.
 
@@ -1457,7 +1457,7 @@ trusted, because the server takes direct connections and has no trusted-proxy
 setting, and the server does not accept the PROXY protocol. So behind a proxy
 that does not preserve the client's address, the per-IP limits become one
 shared bucket per replica. TLS passthrough through haproxy-ingress, the
-chart's [Ingress](helm-chart.md#ingress) setup, is one such case: vx-cadno
+chart's [Ingress](helm-chart/networking.md#ingress) setup, is one such case: vx-cadno
 sees every connection come from the controller's address. Then:
 
 - `csr_rate_limit`, 60 a minute by default, is one budget for every agent
@@ -1600,7 +1600,7 @@ entries up, and the pass still reports the error. As a guide, on a local NVMe di
 one step took about 1 second over a 2-million-row filesystem inventory and
 about 3 seconds per million rows on SQLite; slower storage lowers the ceiling
 in proportion. Turning the cleanup on before the inventory is large keeps it
-well clear (see [locking](development/locking.md#known-gaps)).
+well clear (see [locking](development/locking/known-gaps.md#known-gaps)).
 
 Watch `vx_cadno_ocsp_index_serials` across replicas to confirm they agree, and
 `vx_cadno_ocsp_index_sync_failures_total` for a replica that cannot catch up.
@@ -1880,14 +1880,14 @@ Before you rely on it:
   Each step holds the shared CRL lock on its
   own, for at most 15 seconds plus any CA signature already in flight
   (normally milliseconds; about 10 seconds for a slow OpenBao signer, see
-  [locking](development/locking.md#known-gaps)), and the sweep pauses for a
+  [locking](development/locking/known-gaps.md#known-gaps)), and the sweep pauses for a
   second between steps.
 
   On the replica running the sweep a revocation goes first: a step does not
   start while one is waiting. On another replica it waits for the step in
   progress and for any steps other replicas already have queued, and on Redis,
   whose lock is polled, it can miss the pause and wait for one more; see
-  [locking](development/locking.md#known-gaps).
+  [locking](development/locking/known-gaps.md#known-gaps).
 
   A step that cannot amend the
   CRL ends the pass — it leaves every entry still due on the list, raises
@@ -2080,13 +2080,8 @@ a mistake.
 required. `names` carries the DNS entries, and `ip_addresses`,
 `email_addresses` and `uris` carry the other three subjectAltName types. An IP
 address is the case that makes the others concrete: a component reached at a
-fixed address has nothing else to be named by.
-
-`names` rather than `dns_names` is the one asymmetry, and it is deliberate —
-DNS is what almost every entry uses. The other three say what they carry
-because there is nothing to infer them from: a list of strings that might be a
-hostname, an address or an email address is exactly what the `store` block
-refuses to guess.
+fixed address has nothing else to be named by. (Why the DNS key is
+[`names` rather than `dns_names`](development/design-notes.md#the-names-key-for-dns-entries).)
 
 An address vx-cadno cannot parse, or a URI with no scheme, is refused at startup
 naming the string. Both would otherwise reach the certificate as a name that
@@ -2397,14 +2392,8 @@ connection outright.
 `openbao.kubernetes_jwt_file` is excluded for a different reason again: the
 kubelet projects it, so it is not vx-cadno's to protect and replacing it is a pod
 restart.
-That list is not prose: `cmd/vx-cadno/reserved_paths_test.go` walks the
-configuration and fails if a path-shaped setting is neither reserved nor
-exempted there with a reason. It checks the other two directions as well — an
-exemption naming a setting the sweep never reaches, and a setting reserved in a
-spelling the sweep cannot see, both fail — because the first version of that
-sweep matched four key suffixes and so was blind to `sql_dsn`, `tls_cert` and
-`tls_key` while claiming to cover everything. Directory permissions remain what
-actually confines the store.
+Directory permissions remain what actually confines the store
+([how the list is kept complete](development/design-notes.md#the-reserved-path-list)).
 
 ### Watching managed certificates
 
@@ -2719,11 +2708,8 @@ an HTTPS listener fails every request. Running behind such a proxy is in
 ### What this deliberately does not do
 
 - **It never stores the serving key in the backing store.** That store holds
-  exactly one private key, the CA key, and only under `ca_key_provider: file`.
-  A cluster-wide serving pair would also need replicas to converge on a union of
-  every replica's names, under a dedicated lock. A certificate with a configured
-  name and a store of its own, locked on its subject like any managed
-  certificate, needs none of that.
+  exactly one private key, the CA key, and only under `ca_key_provider: file`
+  ([why](development/design-notes.md#no-cluster-wide-serving-key)).
 - **There is no option to encrypt the serving key.** `crypto/tls` accepts any
   PEM block whose type ends `" PRIVATE KEY"`, so an `ENCRYPTED PRIVATE KEY`
   block passes its type check and then fails to parse — fatally, since a
@@ -2891,11 +2877,8 @@ keeps badly. `cRLNumber` is compared only where both sides publish one, so an
 issuer that never publishes it, or stops, is ordered by date alone rather than
 pinned.
 
-Two marks rather than one "newest CRL" because a bundle can hold numbered and
-unnumbered CRLs for the same anchor, and a comparison that switches axis
-depending on whether both sides carry a number is intransitive across such a
-mixture — which would leave the outcome depending on the order the CRLs happen
-to appear in the file. Taking each maximum separately is order-independent.
+The order in which CRLs appear in the file does not change the outcome
+([why two marks](development/design-notes.md#two-high-water-marks-for-crls)).
 
 The practical cost is that an issuer whose `thisUpdate` moves backwards while
 its numbers rise — two signers with a clock skew between them is the usual way —
@@ -3059,7 +3042,7 @@ Under Kubernetes the anchor and its CRL are a mounted Secret and the entry is
 `config.client_ca`, with the same rule against `subPath` that `crl_chain.file`
 carries, and one further consequence: anchors are read only at startup, so
 editing that Secret in place changes nothing until the pods roll. See [trust and
-revocation across CAs](helm-chart.md#trust-and-revocation-across-cas).
+revocation across CAs](helm-chart/trust.md#trust-and-revocation-across-cas).
 
 ## Autosigning
 
@@ -3488,11 +3471,12 @@ serves, as part of the index repair it already runs at startup: one
 certificate read and one index write per certificate, with progress logged
 (`Certificate index repair: backfill progress`). On a large fleet that start
 can take minutes, as the backfill after [a backend
-migration](storage-backends.md) does. Under the Helm chart, raise
+migration](storage-backends/migrating.md#migrating-between-backends) does.
+Under the Helm chart, raise
 `startupProbe.failureThreshold` for that start, or the kubelet restarts the pod
 before it finishes; the rows it has written are kept, so it still completes,
 but only across restarts. In the default topology, with or without a
-supervisor, the frontend waits [`sql_migration_timeout_sec`](storage-backends.md#how-long-startup-may-wait)
+supervisor, the frontend waits [`sql_migration_timeout_sec`](storage-backends/sql.md#how-long-startup-may-wait)
 plus 60 seconds for the signer to finish it, 11 minutes by default; raise that
 setting, and the unit's `TimeoutStartSec`, for this start if it may need longer.
 That holds on etcd and Redis too, where the setting bounds no migration and only
@@ -3573,7 +3557,7 @@ backend: on SQLite the CA key, the CRL, the pending-supersession list, the
 inventory and the public data are rows in the database instead, and the
 same-host lock files sit in `.<database>.locks/` beside it. The database and its `-wal`, `-shm` and
 `-journal` sidecars are created without world access and otherwise follow your
-umask — see [storage backends](storage-backends.md#sqlite-backend).
+umask — see [storage backends](storage-backends/sql.md#sqlite-backend).
 
 The user running `vx-cadno` must own (or have write access to) `--cadir` —
 and so must anything else that touches the store. `vx-cadno-ctl setup`, `import`
@@ -3732,7 +3716,7 @@ time it happens, and carries an `event` attribute naming it. Match on `event`
 and on the attributes listed for it, not on the message. The message is for a
 human reading the record and may be reworded in any release, while the `event`
 values and their attributes are part of the
-[public API](development/releasing.md#what-the-version-number-promises) from
+[public API](development/releasing/versioning.md#what-the-version-number-promises) from
 v1.0.0-beta2. This table is the whole set; a record without `event` is an ordinary
 log record, whatever it says.
 

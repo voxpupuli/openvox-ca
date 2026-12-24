@@ -100,12 +100,11 @@ describes, with the same values as the `role` attribute on
 "Linux only" is for everything but the start time: on macOS a sibling reports
 `process_start_time_seconds` and nothing else.
 
-The launcher hands the frontend both PIDs when it starts it. All three processes
-run as the same user, so reading a sibling's `/proc` entry needs nothing the
-frontend does not already have. A frontend started by hand, outside the
-launcher, has no PIDs to read, so its `process_*` series cover only itself; it
-still reports the signer's `go_*` series, which arrive over the socketpair
-rather than from `/proc`.
+Reading a sibling's `process_*` series needs no extra permission
+([why](development/design-notes.md#reading-sibling-process-metrics)). A
+frontend started by hand, outside the launcher, has no PIDs to read, so its
+`process_*` series cover only itself; it still reports the signer's `go_*`
+series, which arrive over the socketpair rather than from `/proc`.
 
 That difference is what reveals a signer that is running but has stopped
 answering. Its `process_*` series stay, because the frontend reads them from
@@ -297,7 +296,7 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 > - On the filesystem backend that includes an **integrity MAC that no longer
 >   verifies**, since both revoke paths verify there, so a tamper signal can
 >   surface here too, under a CRL name (see the [inventory integrity threat
->   model](development/inventory-store.md#inventory-integrity-threat-model-and-rationale)).
+>   model](development/inventory-store/integrity.md#inventory-integrity-threat-model-and-rationale)).
 >   Alert on `vx_cadno_inventory_verify_failures_total{reason="tampered"}`
 >   ([inventory verification](#inventory-verification)) for that, not on this.
 > - A failed inventory read includes a revocation whose wait for the per-subject
@@ -344,7 +343,7 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 >   CRL work lasting a whole 15 seconds counts here too, as a refresh, cleanup or
 >   merge step that did not happen, and vx-cadno logs it as
 >   `waiting to acquire lock "crl" behind a priority caller` (see
->   [locking](development/locking.md#revocations-go-before-background-work)).
+>   [locking](development/locking/tiers.md#revocations-go-before-background-work)).
 >   A wait that a shutdown ends is not counted: the process is stopping, and the
 >   pass did not fail.
 > - The `crl_chain.file` refresh is a background job on the same terms, and
@@ -726,7 +725,7 @@ sweep is not completing — check the failure counter.
 > so a pass that could not take the lock includes one that waited behind
 > revocations, cleans or reissues for its whole 15 seconds; its warning then
 > contains `behind a priority caller` (see
-> [locking](development/locking.md#revocations-go-before-background-work)). A
+> [locking](development/locking/tiers.md#revocations-go-before-background-work)). A
 > pass that a shutdown ends is not counted.
 >
 > The cases differ in what you have to do about them, and the log line is what
@@ -787,14 +786,10 @@ has no `requested` series of its own.
 > as the mixin does.
 
 On the SQL, etcd and Redis backends the serial and validity times come from the
-certificate index: two listings of the signed certificates (the index joins its
-rows against one of them) and one read of the rows, instead of a read per
-certificate. On Redis each listing is a `SCAN` of the keyspace, about one round
-trip per 100 keys. A stored certificate is read only for a subject the index has
-no usable row for. The filesystem backend
-has no index and reads every certificate on every scrape, which local disk
-makes cheap; on a remote backend a read per certificate costs a round trip each,
-and on a large fleet that can push the gather past its 10-second budget. Either
+certificate index, and a stored certificate is read only for a subject the index
+has no usable row for. The filesystem backend has no index and reads every
+certificate on every scrape
+([why](development/design-notes.md#certificate-index-reads-on-scrape)). Either
 way the `state` comes from the CRL. The values and labels are the same on both
 paths, except briefly around a write and after a managed certificate's failed
 store write. In that second case vx-cadno revokes the new certificate and
@@ -876,12 +871,6 @@ deployment attached, so the two sides match per scrape target instead of across
 all of them. A replica whose configuration differs from its siblings' is then
 its own answer rather than being masked by theirs.
 
-This says nothing about *where* a certificate is stored, deliberately. A
-managed certificate may live in a Kubernetes Secret or in local files, and
-vx-cadno's own serving certificate is a third case with different failure
-semantics again — a series shaped around Secrets would be one those could not
-use.
-
 **A reissue that keeps failing is the other series' job.** An entry that has
 issued before, whose reissue then keeps failing, is not silent because of the
 rule above: vx-cadno restores the predecessor after a failed store write, so a
@@ -900,12 +889,9 @@ the entry's passes — 15m, then 30m, doubling to a cap of 24h, cleared outright
 by any successful write — so a counter would rise once and then sit flat for up
 to a day while the entry was still broken. A withheld pass leaves the gauge at
 `1`. Any other failure — a read, a lock, a signature — is retried on every pass,
-so for those the gauge clears as soon as a pass succeeds. The backoff exists
-because every failed write revokes the serial it had just signed: without it a
-refused store cost one revoked serial per interval, and each stays on the CRL
-until its certificate's `NotAfter`. For an entry with no `ttl` that is
-`leaf_validity_days` ahead, or five years where that is unset, and never past
-the CA certificate's own expiry.
+so for those the gauge clears as soon as a pass succeeds. Each failed write
+leaves one revoked serial on the CRL until that certificate's `NotAfter`
+([why vx-cadno backs off](development/design-notes.md#backoff-after-failed-store-writes)).
 
 ```promql
 vx_cadno_managed_certificate_reconcile_failing == 1
@@ -989,13 +975,9 @@ series, indistinguishable from a target that is not configured, and no
 threshold can match an absence. The mixin's
 `VxCadnoKubernetesExportNotRunning` alerts on that zero.
 
-The timestamp gauges are deliberately *not* published this way. A `last_success`
-of zero is not a neutral placeholder: it asserts that the last successful export
-happened in 1970, which poisons any `time() - last_success` staleness query or
-dashboard panel written against a gauge whose help text promises the time of the
-last successful apply. (Alert coverage would survive it — a never-succeeded
-target still trips the `last_error > last_success` arm against a zero — but the
-`unless` arm would become dead code and every derived query would lie.)
+The timestamp gauges are not published at zero: each is absent until its first
+success or failure
+([why](development/design-notes.md#export-timestamp-gauges-not-published-at-zero)).
 
 ### File export
 

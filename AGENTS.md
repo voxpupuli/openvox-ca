@@ -292,7 +292,7 @@ the inventory, in-memory caches) must follow
   claim a key nothing uses. The ordinals and the
   derivation are protocol; changing either needs a full cluster restart, not a
   rolling one, and from v1.0.0-beta2 a major release
-  ([what the version number promises](docs/development/releasing.md#what-the-version-number-promises)).
+  ([what the version number promises](docs/development/releasing/versioning.md#what-the-version-number-promises)).
 - Lock ordering is `subject:<name>` → `crl` → `c.mu`, plus `bootstrap` → `crl`
   on the CA-import path and `bootstrap` → `hmac-key` on the migration path; all
   are one-way and `bootstrap` is never held with a subject lock. Lock names are a
@@ -525,7 +525,7 @@ published names, which existing deployments are bound to just as firmly:
 
 These are the names; the whole public API that semantic versioning covers from
 v1.0.0-beta2 is declared in
-[releasing.md](docs/development/releasing.md#what-the-version-number-promises).
+[versioning.md](docs/development/releasing/versioning.md#what-the-version-number-promises).
 From v1.0.0-beta2, a breaking change to anything that declaration covers (whatever the
 documentation tells an operator to depend on, not only what its list names)
 needs a new major version, except as its security-fix reservation allows.

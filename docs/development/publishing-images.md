@@ -97,7 +97,7 @@ that end to end:
   the digest that was signed, and fails if not. That does not prevent a race — it
   converts one from a silently unsigned tag into a red build.
 
-See [verifying what you downloaded](../../README.md#verifying-what-you-downloaded)
+See [verifying what you downloaded](../installing.md#verifying-what-you-downloaded)
 for the verification commands, and
 [verifying a release](releasing.md#verifying-a-release) for what each artefact
 carries.

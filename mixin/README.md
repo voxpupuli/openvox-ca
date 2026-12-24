@@ -246,7 +246,7 @@ than waiting to be noticed in an alertmanager that never fires. It skips with a
 message if `jsonnet` or `promtool` is not on your `PATH`.
 
 The alert names and `_config` keys are public API
-([what the version number promises](../docs/development/releasing.md#what-the-version-number-promises)),
+([what the version number promises](../docs/development/releasing/versioning.md#what-the-version-number-promises)),
 so `tests.yaml` has at least one case naming every alert, and `mage test:mixin`
 also refuses any name in `publishedMixinAlerts` or `publishedMixinConfigKeys`
 (in `magefile.go`) that the mixin no longer renders: renaming or removing one
@@ -265,7 +265,7 @@ jb install https://github.com/voxpupuli/vx-cadno/mixin@v<version>
 Pin the same release tag as the vx-cadno you run, and move it with each
 vx-cadno upgrade: the thresholds are tuned to that release's defaults. `@main`
 tracks unreleased changes, and the alert names and `_config` keys are
-[promised](../docs/development/releasing.md#what-the-version-number-promises)
+[promised](../docs/development/releasing/versioning.md#what-the-version-number-promises)
 only as published at a release tag.
 
 Then combine it with your overrides:

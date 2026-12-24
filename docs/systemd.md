@@ -11,11 +11,11 @@ None of it needs configuration. The protocol is driven entirely by `$NOTIFY_SOCK
 
 ## Installing the unit
 
-A ready-to-use unit ships in every [release tarball](../README.md#release-tarballs), alongside the two binaries.
+A ready-to-use unit ships in every [release tarball](installing.md#release-tarballs), alongside the two binaries.
 
 The copy in the repository, [`packaging/systemd/vx-cadno.service`](https://github.com/voxpupuli/vx-cadno/blob/main/packaging/systemd/vx-cadno.service), is a **template** rather than an installable file: its `ExecStart` carries a placeholder that is substituted per channel, because a tarball is extracted by hand into `/usr/local` and a package owns `/usr/bin`. Building from source? `mage build:unit /usr/local/bin` renders it to `dist/vx-cadno.service`; `mage build:all` puts the binaries in `bin/`, so install from those two paths instead of from an extracted tarball.
 
-Download, verify and extract a tarball as the README describes, then work through these steps from the extracted directory.
+Download, verify and extract a tarball as [release tarballs](installing.md#release-tarballs) describes, then work through these steps from the extracted directory.
 
 1. Create the `puppet` account, and install the binaries and the unit:
 
@@ -57,8 +57,6 @@ Download, verify and extract a tarball as the README describes, then work throug
 
 The unit as rendered for a tarball expects the binary at `/usr/local/bin/vx-cadno` (the packages' copy names `/usr/bin`) and its configuration at `/etc/vx-cadno/config.yaml`. See [configuring the server](configuration.md). It also reads `/etc/sysconfig/vx-cadno` if that exists; nothing creates it on a tarball install, but a variable set there outranks the same variable set with `Environment=` in a drop-in (see [the environment file on EL](#the-environment-file-on-el)).
 
-**Set `cadir` to `/etc/puppetlabs/puppet/ssl/ca`**, which is the one writable path the unit grants (`ReadWritePaths=`), or vx-cadno will not be able to write: `ProtectSystem=strict` makes the rest of the filesystem read-only, and on the filesystem backend vx-cadno has to write a signed certificate, a serial and a CRL. It is also the Clojure CA's own layout, so a CA directory migrated from OpenVox/Puppet Server is already there. To use a different directory, make it writable too — see [using a different CA directory](#using-a-different-ca-directory). If OpenVox Server's CA may take that directory back, vx-cadno must run as OpenVox Server's user, which the shipped unit already does (`User=puppet`); see [sharing the cadir with OpenVox Server](storage-backends.md#sharing-the-cadir-with-openvox-server).
-
 The unit also names that directory in `BindPaths=-`, so that vx-cadno can write to it where `ssl/ca` is a link, as `puppetserver ca setup` makes it, even with a drop-in that grants the directory above. If the directory is missing, or the link is broken, vx-cadno exits with an error naming the path; systemd does not stop the unit at `226/NAMESPACE`, as it does when a missing directory is named in `ReadWritePaths=` alone.
 
 ### Using a different CA directory
@@ -91,9 +89,7 @@ The check runs every time `vx-cadno-first-boot.service` starts, including on a h
 
 ### Why `puppet` and not a private account
 
-OpenVox Server creates `puppet:puppet` in its own `preinst` and chowns `/etc/puppetlabs/puppet/ssl` to it, so the tree vx-cadno needs to write is already expected to be owned by that account: running as it fits rather than intrudes. openvox-agent creates no account at all and runs as root.
-
-vx-cadno does not assume either is installed. The packages create the account themselves, and the recipe above does it by hand, because vx-cadno has to work on a host running neither. Divergence is tolerable in one direction only: Server's `preinst` runs `usermod` over an account it finds, so installing Server afterwards repairs the home directory and shell to its own values rather than creating a second account.
+vx-cadno runs as `puppet`, the account OpenVox Server creates and gives `/etc/puppetlabs/puppet/ssl` to ([why](development/design-notes.md#the-puppet-service-account)). openvox-agent creates no account and runs as root. vx-cadno needs neither installed: the packages create the account, and the recipe above does it by hand. Installing OpenVox Server afterwards resets the account's home directory and shell to Server's values rather than creating a second account.
 
 **What sharing the account costs, stated plainly.** On a host that also runs OpenVox Server, the CA's private key is now readable by Server's own uid — the two are the same account. Anything running as `puppet` can read the key that signs every certificate in the estate, so a compromise of Server is a compromise of the CA key on that host, without a privilege boundary in between.
 
@@ -108,8 +104,6 @@ That does not make sharing a host with a root-running agent free. If provisionin
 **Encrypting the CA key at rest does not reduce this.** [Encryption at rest](ca-key-security.md) protects a key that leaves the host — in a backup, a snapshot, a stolen disk — because whoever holds the file does not hold the passphrase. It does nothing against an attacker who *is* the `puppet` uid, because that account reads whatever decrypts the key as readily as the key itself: the server has to read its passphrase unattended to sign, so wherever it reads it from — a `ca_key_passphrase_file`, or `VX_CADNO_KEY_PASSPHRASE` in its environment — that account can read it too.
 
 That is the price of fitting the layout Server already establishes. What actually removes it is not sharing the host: where the CA key matters, vx-cadno should not live beside the server it issues for, and a dedicated vx-cadno host has no `puppet` account but its own, so the question does not arise.
-
-A private `puppet-ca` account was the alternative and was rejected deliberately: it leaves `/etc/puppetlabs/puppet/ssl` owned by one account and written by another, which is a permissions problem an operator has to solve on every upgrade of either package.
 
 ### The two settings you must not drop
 
@@ -142,11 +136,11 @@ $ systemctl status vx-cadno
      Status: "Waiting for the signer process to initialise"
 ```
 
-That wait is bounded. The frontend gives up after [`sql_migration_timeout_sec`](storage-backends.md#how-long-startup-may-wait) plus 60 seconds, 11 minutes by default and never less than 3, logs `Gave up waiting for the signer process`, and the service stops. The bound is longer than most steps inside the signer's initialisation, so a step that sticks normally fails first and reports itself in the signer's own lines. Two steps have no ceiling of their own and can outlast the wait: CA key generation on a first start, and, on the SQL, etcd and Redis backends, the certificate index backfill on the first start after a migration between backends or after adding a status fingerprint digest. If a large fleet makes that backfill slow, [raise the settings](storage-backends.md#how-long-startup-may-wait) for that start, as below. Either way, `journalctl -u vx-cadno | grep 'role=signer'` shows the last thing it did; in a [`log_file`](configuration.md#log-output), which is JSON, search for `"role":"signer"` instead. A healthy start never comes near the bound.
+That wait is bounded. The frontend gives up after [`sql_migration_timeout_sec`](storage-backends/sql.md#how-long-startup-may-wait) plus 60 seconds, 11 minutes by default and never less than 3, logs `Gave up waiting for the signer process`, and the service stops. The bound is longer than most steps inside the signer's initialisation, so a step that sticks normally fails first and reports itself in the signer's own lines. Two steps have no ceiling of their own and can outlast the wait: CA key generation on a first start, and, on the SQL, etcd and Redis backends, the certificate index backfill on the first start after a migration between backends or after adding a status fingerprint digest. If a large fleet makes that backfill slow, [raise the settings](storage-backends/sql.md#how-long-startup-may-wait) for that start, as below. Either way, `journalctl -u vx-cadno | grep 'role=signer'` shows the last thing it did; in a [`log_file`](configuration.md#log-output), which is JSON, search for `"role":"signer"` instead. A healthy start never comes near the bound.
 
 The unit's `TimeoutStartSec=900s` is ordered above that bound, so the frontend's message, or the signer's own, arrives before systemd's kill. Raise both together: if you raise `sql_migration_timeout_sec`, raise `TimeoutStartSec` by the same amount in a drop-in. On the filesystem backend, which the packages configure, `sql_migration_timeout_sec` is refused, so the wait stays at 11 minutes; that backend runs no migration and no index backfill, so nothing in the signer's initialisation needs longer.
 
-A start that wedges holds whatever started it until one of those bounds fires, and the package manager is one of them: `apt install` starts the service, and an upgrade restarts it, so either can sit silent for up to 11 minutes, and on a first install the provisioning step before it for up to 15. `systemctl status vx-cadno vx-cadno-first-boot` from another shell shows what the start is waiting on. [How long startup may wait](storage-backends.md#how-long-startup-may-wait) explains the order.
+A start that wedges holds whatever started it until one of those bounds fires, and the package manager is one of them: `apt install` starts the service, and an upgrade restarts it, so either can sit silent for up to 11 minutes, and on a first install the provisioning step before it for up to 15. `systemctl status vx-cadno vx-cadno-first-boot` from another shell shows what the start is waiting on. See [how long startup may wait](storage-backends/sql.md#how-long-startup-may-wait).
 
 Once serving, the status summarises the listener, the CA certificate and the CRL:
 
@@ -291,7 +285,7 @@ $ systemd-analyze security vx-cadno.service
 
 ### Getting the packages
 
-Each release publishes a `.deb` and an `.rpm` for amd64 and arm64 as release assets; see [release tarballs](../README.md#release-tarballs) for downloading and checking them. With downloaded packages, go straight to [installing them](#installing). To build them from a checkout instead:
+Each release publishes a `.deb` and an `.rpm` for amd64 and arm64 as release assets; see [release tarballs](installing.md#release-tarballs) for downloading and checking them. With downloaded packages, go straight to [installing them](#installing). To build them from a checkout instead:
 
 ```console
 $ mage build:distVariant linux_amd64
@@ -323,13 +317,13 @@ $ sudo systemctl enable --now vx-cadno                # EL: creates the CA certi
 
 **It does not start on a takeover, and nor does the rpm suggest it.** A first install onto a host that already holds a CA — a `ca_crt.pem` in `/etc/puppetlabs/puppet/ssl/ca`, in the CA directory `config.yaml` names, or in OpenVox Server's `/etc/puppetlabs/puppetserver/ca` — or that has OpenVox Server installed, running or not, leaves the unit neither enabled nor started, and says so, on both formats. Starting could let a second process write to Server's live CA directory, which [the filesystem backend does not allow](#one-instance-per-ca-directory). Disable Server's CA first, as the [migration guide](migrating-from-puppet-server.md) describes, then `systemctl enable --now vx-cadno`.
 
-An upgrade, or a reinstall after `apt remove`, finds the package's own CA and starts as usual, and so does installing over openvox-ca, the package's name before v1.0.0-beta2, which [the upgrade guide](upgrading.md#packages-vx-cadno-replaces-openvox-ca) describes. A reinstall after an `apt purge` that kept the CA key, certificate and issuance records does not: dpkg has forgotten the package by then, and nothing on disk says whose the CA is, so it is treated as a takeover too, and `systemctl enable --now vx-cadno` is all it needs. On EL that is every reinstall that finds a CA, because rpm forgets a package as soon as it is removed.
+An upgrade, or a reinstall after `apt remove`, finds the package's own CA and starts as usual, and so does installing over openvox-ca, the package's name before v1.0.0-beta2, which [the upgrade guide](upgrading/packages.md#packages-vx-cadno-replaces-openvox-ca) describes. A reinstall after an `apt purge` that kept the CA key, certificate and issuance records does not: dpkg has forgotten the package by then, and nothing on disk says whose the CA is, so it is treated as a takeover too, and `systemctl enable --now vx-cadno` is all it needs. On EL that is every reinstall that finds a CA, because rpm forgets a package as soon as it is removed.
 
 The deb may also ask one question first, the name to issue this host's certificate under; see [the debconf question and /etc/default on Debian](#the-debconf-question-and-etcdefault-on-debian).
 
 **On EL, `enable --now`, not `start`.** The rpm deliberately leaves `vx-cadno.service` disabled — an install is not consent to create a CA certificate and key — so `start` alone gives you a running service that does not come back after a reboot. Enabling is the step that says yes.
 
-On EL the rpm applies the systemd preset for `vx-cadno.service` on its first install, as an rpm built with `%systemd_post` would. The distribution's default policy disables a third-party unit, so on most hosts this changes nothing; a site or image whose own preset enables `vx-cadno.service` gets it enabled, which is what presets are for. It is not applied on a takeover, where starting at the next boot could put a second writer on OpenVox Server's CA directory, nor again on upgrade, so whatever you enable or disable yourself stays in place. Installing it over openvox-ca is not a first install either: it carries over openvox-ca's own enablement instead, as [the upgrade guide](upgrading.md#packages-vx-cadno-replaces-openvox-ca) describes. The first install also prints the command above, where to find this page, and `journalctl -u vx-cadno-first-boot` for a start that fails.
+On EL the rpm applies the systemd preset for `vx-cadno.service` on its first install, as an rpm built with `%systemd_post` would. The distribution's default policy disables a third-party unit, so on most hosts this changes nothing; a site or image whose own preset enables `vx-cadno.service` gets it enabled, which is what presets are for. It is not applied on a takeover, where starting at the next boot could put a second writer on OpenVox Server's CA directory, nor again on upgrade, so whatever you enable or disable yourself stays in place. Installing it over openvox-ca is not a first install either: it carries over openvox-ca's own enablement instead, as [the upgrade guide](upgrading/packages.md#packages-vx-cadno-replaces-openvox-ca) describes. The first install also prints the command above, where to find this page, and `journalctl -u vx-cadno-first-boot` for a start that fails.
 
 The `.deb` and `.rpm` install the same unit, rendered for `/usr/bin`, and add a second one: `vx-cadno-first-boot.service`, a `Type=oneshot` that provisions vx-cadno the first time you start the service. They also install this documentation tree at `/usr/share/doc/vx-cadno`, which is where the shipped configuration file points you when it says to read the full reference — so the answers are on the host rather than only in the repository.
 
@@ -355,7 +349,7 @@ Like every other step it is guarded on absence, so pointing `tls_cert` at your o
 
 Besides step 2 beside OpenVox Server's CA, step 3 is the one that can stop rather than warn, and it does so in three cases. If **one half of a credential** is present — a certificate with no key, or the reverse — it refuses to guess and says which file to move aside. If the binary has **no `generate` subcommand** it stops too, because a build that cannot mint leaves the service with no certificate to serve and `vx-cadno` refuses to start without TLS on a non-loopback address; failing here names the cause, where failing at the service would only report that TLS is not configured.
 
-The third is the one that bites a host you are adding vx-cadno to rather than building from nothing: **a complete credential for `$NAME` already exists, but the CA in the CA directory has no record of issuing it**. That is the ordinary state of a machine already enrolled with an estate's CA — an agent certificate under `certs/`, signed by a CA elsewhere, and no local CA directory. Serving it from a CA that did not issue it would fail verification for every client, so provisioning stops and lets you choose, since it cannot choose for you: point `cadir` at the estate's existing CA (and [grant that directory to both units](#using-a-different-ca-directory)), or move the credential aside and let vx-cadno mint one from the CA in the CA directory. Where the estate's CA is OpenVox Server's on this same host, and the one in `ssl/ca` is a second CA created there after the symlink was lost, there is no choice to make: the message says how to move the second CA aside and put the symlink back, and [upgrading](upgrading.md#packages-symlinks-under-etcpuppetlabs) says what to check afterwards.
+The third is the one that bites a host you are adding vx-cadno to rather than building from nothing: **a complete credential for `$NAME` already exists, but the CA in the CA directory has no record of issuing it**. That is the ordinary state of a machine already enrolled with an estate's CA — an agent certificate under `certs/`, signed by a CA elsewhere, and no local CA directory. Serving it from a CA that did not issue it would fail verification for every client, so provisioning stops and lets you choose, since it cannot choose for you: point `cadir` at the estate's existing CA (and [grant that directory to both units](#using-a-different-ca-directory)), or move the credential aside and let vx-cadno mint one from the CA in the CA directory. Where the estate's CA is OpenVox Server's on this same host, and the one in `ssl/ca` is a second CA created there after the symlink was lost, there is no choice to make: the message says how to move the second CA aside and put the symlink back, and [upgrading](upgrading/packages.md#packages-symlinks-under-etcpuppetlabs) says what to check afterwards.
 
 All three stop after step 2, so a CA certificate and key are already in the CA directory.
 
@@ -443,7 +437,7 @@ To have provisioning write a fresh one:
 
 Writing the two lines yourself comes to the same thing.
 
-Neither the file nor the record is part of the package, so rpm never compares them, the file never produces an `.rpmnew`, and `dnf remove` leaves both. That is the point of the design: install-time values have to live somewhere, and if the package wrote them into `config.yaml`, rpm would stop updating that file on every later upgrade, because the installed copy would no longer match the packaged one.
+Neither the file nor the record is part of the package, so rpm never compares them, the file never produces an `.rpmnew`, and `dnf remove` leaves both. [Why the values are not in `config.yaml`](development/design-notes.md#install-time-values-outside-configyaml).
 
 The file is root-owned and mode `0600`. systemd reads it as root before starting either unit as `puppet`, so nothing else needs to read it — and it is the natural place on EL for credentials the server reads from its environment, such as `VX_CADNO_SQL_DSN`. Keep it that way if you add any.
 
@@ -509,7 +503,7 @@ The units find it through vendor drop-ins the deb ships, `/usr/lib/systemd/syste
 
 Neither `apt remove` nor `dnf remove` deletes **the CA private key, anything else under `/etc/puppetlabs/puppet/ssl`, a symlink there or in place of it, the `puppet` account, `/etc/sysconfig/vx-cadno`, the record that it was written, or `/etc/vx-cadno/ctl.yaml`.** On EL the service is stopped and disabled; on Debian it is stopped and masked, as `dh_installsystemd` does, and its enablement is kept, so a reinstall enables and starts it again while a disable you made yourself still holds. The shipped files go, and the CA's material stays exactly where it was. The one thing that goes with them under `/etc/puppetlabs` is a directory nobody used: `ssl/ca`, and then `ssl`, if it is empty. OpenVox Server would take an empty `ssl/ca` for its CA directory and create a new CA certificate and key in it.
 
-The openvox-ca v1.0.0-beta1 packages did not keep to this: removing one deletes a symlink at either path. See [the upgrade guide](upgrading.md#packages-symlinks-under-etcpuppetlabs) before you remove or upgrade it beside OpenVox Server.
+The openvox-ca v1.0.0-beta1 packages did not keep to this: removing one deletes a symlink at either path. See [the upgrade guide](upgrading/packages.md#packages-symlinks-under-etcpuppetlabs) before you remove or upgrade it beside OpenVox Server.
 
 That is deliberate. `/etc/puppetlabs/puppet/ssl` holds the key that signs every certificate in the estate, and the account may be shared with openvox-agent or OpenVox Server, so removing either could take an estate's trust root — or another product's account — with it on what an operator meant as an uninstall. `apt purge` asks before changing this; see below.
 
@@ -553,7 +547,7 @@ Because `vx-cadno-first-boot.service` is `RequiredBy=vx-cadno.service`, that ref
 
 2. Set `storage_backend` and its settings in `/etc/vx-cadno/config.yaml`. For a new CA, set `hostname` too if you want it in the CA certificate's name (`Puppet CA: <hostname>`, default `puppet`); it cannot be changed afterwards.
 
-3. Decide which CA the new store holds. vx-cadno bootstraps a new one on its first start against an empty store. To keep an existing one — including one provisioning has already created in `cadir`, as installing on Debian does — [copy it into the store](storage-backends.md#migrating-between-backends) with `vx-cadno-ctl migrate` before that start.
+3. Decide which CA the new store holds. vx-cadno bootstraps a new one on its first start against an empty store. To keep an existing one — including one provisioning has already created in `cadir`, as installing on Debian does — [copy it into the store](storage-backends/migrating.md#migrating-between-backends) with `vx-cadno-ctl migrate` before that start.
 
 4. Provide the serving certificate. A certificate that provisioning linked stays valid only under the CA that issued it. To issue one, follow [issuing one](configuration.md#issuing-one), running its commands as `puppet` (`sudo -u puppet`); its temporary start bootstraps the CA if the store is still empty. Then point `tls_cert` and `tls_key` at the results, or place them at the paths the shipped configuration names, `certs/vx-cadno-server.pem` and `private_keys/vx-cadno-server.pem`.
 
@@ -569,7 +563,7 @@ Every spelling of the filesystem backend that `vx-cadno` itself accepts — `fil
 
 ### The first-boot enable, and making a disable stick
 
-Installing the package enables `vx-cadno-first-boot.service`, except over openvox-ca, where it follows `openvox-ca-first-boot.service` (on the deb, judged from the storage backend) and records the marker below either way: see [the upgrade guide](upgrading.md#packages-vx-cadno-replaces-openvox-ca). That is symlink work on disk only: the unit has no `WantedBy=multi-user.target`, so nothing is provisioned by the install or by the next reboot, and it still runs at nothing but the first start of `vx-cadno.service` — which is the install's own start on Debian, or the next boot where `policy-rc.d` declined it, and on an EL host whose own preset enables `vx-cadno.service` is the next boot (see [installing from a package](#installing-from-a-package)).
+Installing the package enables `vx-cadno-first-boot.service`, except over openvox-ca, where it follows `openvox-ca-first-boot.service` (on the deb, judged from the storage backend) and records the marker below either way: see [the upgrade guide](upgrading/packages.md#packages-vx-cadno-replaces-openvox-ca). That is symlink work on disk only: the unit has no `WantedBy=multi-user.target`, so nothing is provisioned by the install or by the next reboot, and it still runs at nothing but the first start of `vx-cadno.service` — which is the install's own start on Debian, or the next boot where `policy-rc.d` declined it, and on an EL host whose own preset enables `vx-cadno.service` is the next boot (see [installing from a package](#installing-from-a-package)).
 
 The package enables `vx-cadno-first-boot.service` only **once**, and records that it has done so at `/var/lib/vx-cadno/first-boot-enabled`. So a later `systemctl disable vx-cadno-first-boot` is not undone by the next upgrade — the marker is what tells the upgrade that `vx-cadno-first-boot.service` has already been enabled. Removing the package deletes the marker, and the directory if nothing else is in it, so a subsequent reinstall enables again. On EL the directory usually also holds `environment-recorded`, which is left on purpose: see [the environment file on EL](#the-environment-file-on-el).
 

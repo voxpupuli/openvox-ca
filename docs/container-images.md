@@ -14,12 +14,12 @@ single multi-arch manifest per variant, so `docker`/`podman` pulls the right
 architecture automatically. The images are published as
 `ghcr.io/voxpupuli/vx-cadno`. Releases up to 1.0.0-beta1 were published as
 `ghcr.io/voxpupuli/openvox-ca` and stay there, but nothing new is published
-under that name: see [upgrading](upgrading.md#container-images-renamed-to-vx-cadno).
+under that name: see [upgrading](upgrading/kubernetes.md#container-images-renamed-to-vx-cadno).
 
 The distroless variant holds the two binaries, a CA trust store and little
 else: no shell, no package manager, no `curl` or `kill`. It has the least in it
 to patch or to exploit, and what that costs is listed under [the distroless
-variant](#the-distroless-variant). Its tags carry no suffix, and each is
+variant](container-images/runtime.md#the-distroless-variant). Its tags carry no suffix, and each is
 published again with `-distroless` appended, for anyone who wants to name the
 variant. The Alpine variant adds a shell and busybox. Both run as the same uid,
 so either can take over data the other wrote.
@@ -100,7 +100,7 @@ Each per-architecture image also carries an SBOM in both SPDX-JSON and
 CycloneDX-JSON, catalogued from the image itself so the base-layer packages are
 included as well as the Go modules. Those are attached to the architecture
 digests, not to the multi-arch index a tag resolves to; see [verifying what you
-downloaded](../README.md#verifying-what-you-downloaded) for the two-step form,
+downloaded](installing.md#verifying-what-you-downloaded) for the two-step form,
 and [verifying a release](development/releasing.md#verifying-a-release) for what
 each check does and does not prove.
 
@@ -124,7 +124,7 @@ $ docker run -d --name vx-cadno \
 
 A deployment started from an earlier version of this example keeps its CA in a
 volume named `openvox-ca-ssl`, so keep that name: a new one starts a new, empty
-CA. See [upgrading](upgrading.md#container-images-renamed-to-vx-cadno).
+CA. See [upgrading](upgrading/kubernetes.md#container-images-renamed-to-vx-cadno).
 
 On first run this bootstraps a new CA under `/etc/puppetlabs/puppet/ssl/ca`, and
 vx-cadno issues its own serving certificate, for the names `puppet` and
@@ -275,76 +275,18 @@ reference](api.md) for the endpoints agents use.
 
 ### Memory limits
 
-If you set a memory limit — `--memory`, podman's `-m`, or a compose `mem_limit`
-— the launcher reads it from the container's **cgroup v2** ceiling and divides
-it across the three processes it runs (a supervisor, an isolated signer and the
-frontend), rather than letting each apply the whole of it. On a cgroup v1 host
-nothing is derived; set `GOMEMLIMIT` on the container instead. `GOMEMLIMIT` set
-on the container likewise names the budget for the whole tree, not for one
-process. See [memory budget](configuration.md#memory-budget).
+How vx-cadno follows the container's memory limit. See
+[Memory limits](container-images/runtime.md#memory-limits).
 
 ### Runtime user
 
-Both variants run as uid and gid **65532**: the distroless base image's own
-`nonroot` user, and a `puppet` user created with that uid in the Alpine image.
-Each declares its user numerically, so under
-Kubernetes a pod that sets `runAsNonRoot` needs no `runAsUser`.
-
-A named volume like the one above is created with the right ownership
-automatically. A bind mount is not, so `chown` the host directory to
-`65532:65532` before starting the container, or vx-cadno cannot write its state. Under rootless Podman
-the container's uid maps to a subordinate uid on the host, so a plain `chown`
-leaves the directory unwritable — use `podman unshare chown 65532:65532 <dir>`,
-or mount with the `:U` suffix. Under Kubernetes, `fsGroup` on the pod covers
-PersistentVolumeClaims and `emptyDir`, but the kubelet does not apply it to a
-`hostPath`, which needs the same treatment as a bind mount.
-
-**Data written by a container that ran as another uid** does not follow by
-itself. The private keys are written `0600`, readable by their owner alone, and
-vx-cadno never changes the owner or mode of an existing file in place; only a
-file it rewrites is replaced by one it owns. Re-own a Docker
-or Podman volume or bind mount to `65532:65532` before starting the container,
-and do it for every volume vx-cadno reads, not only its `--cadir`: a
-`crl_chain.file` kept on another volume and left unreadable fails every chain
-refresh. Under Kubernetes the Helm chart runs the pod as `65532:65532` through
-`podSecurityContext`. Where the kubelet applies `fsGroup` to the volume, as it
-does to most PersistentVolumeClaims and to `emptyDir`, it re-groups data another
-uid wrote and adds group read and write, so the pod can take it over; a
-`hostPath`, or a driver without `fsGroup` support, needs re-owning like a bind
-mount. See [choosing an image](helm-chart.md#choosing-an-image).
+The uid the images run as, and what must be writable. See
+[Runtime user](container-images/runtime.md#runtime-user).
 
 ### The distroless variant
 
-With no shell in the image, anything that runs one inside the container does
-not work, and needs another route:
-
-- **Running `vx-cadno-ctl`.** Exec the binary directly, which needs no shell:
-  `docker exec <container> vx-cadno-ctl …`, or `kubectl exec <pod> --
-  vx-cadno-ctl …`. `sh -c '…'` fails. Most commands need an administrator's
-  certificate: see [create your first
-  administrator](#create-your-first-administrator).
-- **Reloading on `SIGHUP`.** There is no `kill` to exec. Send the signal from
-  outside instead: `docker kill --signal=HUP <container>`, or `podman kill
-  --signal=HUP`.
-  - Under Kubernetes, `kubectl rollout restart` works for every variant.
-  - To signal without a restart, run `kill` from an ephemeral container that
-    joins vx-cadno's process namespace: `kubectl debug -it <pod>
-    --profile=restricted --image=docker.io/library/busybox:1.37@sha256:<digest>
-    --target=vx-cadno -- kill -HUP 1`, where `vx-cadno` is the chart's container
-    name.
-  - That container must run as vx-cadno's uid, which a pod-level `runAsUser`
-    gives it, and `--profile=restricted` lets a namespace that enforces the
-    `restricted` Pod Security standard admit it.
-  - It can read vx-cadno's private keys through its `/proc/1/root`, so pin the
-    image by digest, and trust it as much as you trust the vx-cadno image
-    itself.
-- **Healthchecks.** A Docker or Compose healthcheck that runs `curl` or `wget`
-  cannot run here. The image's own [health check](#health-check), `vx-cadno
-  healthcheck`, needs neither, and Kubernetes `httpGet` probes are unaffected,
-  because the kubelet sends each request from outside the container.
-- **A policy-based autosign executable** written as a script needs its
-  interpreter, which the image does not have. Use a statically linked
-  executable, or another variant.
+Working without a shell in the image. See
+[The distroless variant](container-images/runtime.md#the-distroless-variant).
 
 ### Health check
 
@@ -388,8 +330,7 @@ server's config file, but not the arguments the server was started with:
   needs nothing repeated.
 - **Certificate.** It does not verify the certificate vx-cadno serves. It
   sends no credentials, and reads only the status code and, on a failure, the
-  `not_ready` reason, which it prints quoted and which cannot change its
-  result. It also has no way to know which name or CA a deployment's
+  `not_ready` reason, which it prints quoted. It also has no way to know which name or CA a deployment's
   certificate should verify against: vx-cadno serving its CA certificate as
   its TLS certificate, which no verifying client accepts, is still reported
   healthy.

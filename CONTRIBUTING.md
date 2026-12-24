@@ -82,6 +82,39 @@ BoringCrypto:
 mage build:fips   # → bin/vx-cadno + bin/vx-cadno-ctl  (GOEXPERIMENT=boringcrypto, CGO_ENABLED=1)
 ```
 
+### Building without network access
+
+The build needs the Go modules in [`go.mod`](go.mod), and the Go release its
+`go` directive names. Fetch both on a connected machine with the same operating
+system and architecture, then carry them over:
+
+1. On the connected machine, fill a module cache beside a fresh checkout. If its
+   Go is older than `go.mod` asks for, this also fetches the right toolchain
+   into the same directory:
+
+   ```bash
+   git clone https://github.com/voxpupuli/vx-cadno.git
+   cd vx-cadno
+   GOMODCACHE="$PWD/../vx-cadno-modules" go mod download
+   ```
+
+2. Copy `vx-cadno/` and `vx-cadno-modules/` to the offline machine, side by
+   side. The cache takes about 1.5 GB. That machine needs Go installed, 1.21 or
+   newer. If it is older than `go.mod` asks for, leave `GOTOOLCHAIN` at its
+   default, `auto`, and check that step 1 fetched the toolchain: there is a
+   `vx-cadno-modules/golang.org/toolchain@…` directory if it did.
+3. On the offline machine, build from the copied cache:
+
+   ```bash
+   cd vx-cadno
+   export GOMODCACHE="$PWD/../vx-cadno-modules" GOPROXY=off
+   go run mage.go build:all      # → bin/vx-cadno and bin/vx-cadno-ctl
+   ```
+
+`GOPROXY=off` makes a missing module fail the build at once instead of trying
+the network. This covers `build:all` only: the linters, the vulnerability scan
+and the container suites fetch more than the modules.
+
 ## Testing
 
 ```bash
@@ -156,7 +189,7 @@ fails until both name it.
 See [`AGENTS.md`](AGENTS.md) for the details. The essentials:
 
 - **Tests use [Ginkgo](https://onsi.github.io/ginkgo/) v2 + [Gomega](https://onsi.github.io/gomega/)** — no plain `testing.T` tests (beyond the one suite bootstrap per package) and no other assertion library. The one legacy exception is `internal/signer/openbao`'s older `testing.T` tests, which [#713](https://github.com/voxpupuli/vx-cadno/issues/713) will convert; they are not a precedent.
-- **Compatibility contracts must not be renamed.** vx-cadno is a drop-in for the Puppet CA, so the `/puppet-ca/v1` route prefix is deliberately preserved. Its own published names, such as the `puppet-ca` storage key prefix, the `VX_CADNO_` / `VX_CADNO_CTL_` environment prefixes, the `vx_cadno_` metric namespace and the `/etc/vx-cadno` config-file location, are contracts too and are not renamed either. The one sanctioned exception is the project rename in progress before v1.0.0-beta2 ([#738](https://github.com/voxpupuli/vx-cadno/issues/738)), which [AGENTS.md](AGENTS.md#compatibility-contracts-do-not-rename) describes; the Puppet-compatibility names stay. Those are only the names: from v1.0.0-beta2, anything [the public-API declaration](docs/development/releasing.md#what-the-version-number-promises) covers needs a major release to break, except as its security-fix reservation allows. The declaration covers what the documentation tells an operator to depend on, not only what its list names.
+- **Compatibility contracts must not be renamed.** vx-cadno is a drop-in for the Puppet CA, so the `/puppet-ca/v1` route prefix is deliberately preserved. Its own published names, such as the `puppet-ca` storage key prefix, the `VX_CADNO_` / `VX_CADNO_CTL_` environment prefixes, the `vx_cadno_` metric namespace and the `/etc/vx-cadno` config-file location, are contracts too and are not renamed either. The one sanctioned exception is the project rename in progress before v1.0.0-beta2 ([#738](https://github.com/voxpupuli/vx-cadno/issues/738)), which [AGENTS.md](AGENTS.md#compatibility-contracts-do-not-rename) describes; the Puppet-compatibility names stay. Those are only the names: from v1.0.0-beta2, anything [the public-API declaration](docs/development/releasing/versioning.md#what-the-version-number-promises) covers needs a major release to break, except as its security-fix reservation allows. The declaration covers what the documentation tells an operator to depend on, not only what its list names.
 - **Non-test code logs through `log/slog`** — no other logging library, and no in-tree `slog.Handler`. slog's handlers escape control characters, which is what the CodeQL `go/log-injection` exclusion depends on; the lint rule that backs this is a denylist, so it will not stop you reaching for an unlisted one.
 - **Route test artifacts to `.test-output/`** (gitignored), except `mage test:unit`'s `coverage.out`, which CI reads from the repository root.
 - **British English** in prose (docs, comments, commit messages, PR text); code identifiers follow the surrounding codebase.
