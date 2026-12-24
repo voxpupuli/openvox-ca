@@ -10682,6 +10682,33 @@ func checkModuleTidy(dir string, files []string, tidy func() error) error {
 	return nil
 }
 
+// unformattedGoFiles returns what `gofmt -l` prints for the Go files in the git
+// checkout at dir: tracked ones, and new ones git does not ignore. Tooling kept
+// in an ignored directory is not this project's to format, and `mage dev:tidy`
+// does not reach it either.
+func unformattedGoFiles(dir string) (string, error) {
+	out, err := gitListFiles([]string{"-C", dir, "ls-files", "-z",
+		"--cached", "--others", "--exclude-standard", "--deduplicate", "--", "*.go"})
+	if err != nil {
+		return "", fmt.Errorf("listing the Go files to check: %w", err)
+	}
+	args := []string{"-l"}
+	for _, name := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
+		path := filepath.Join(dir, name)
+		// The index still lists a file deleted from the working tree.
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
+			args = append(args, path)
+		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
+	// With no file named, gofmt formats its standard input and reports success.
+	if len(args) == 1 {
+		return "", fmt.Errorf("git lists no Go files under %s", dir)
+	}
+	return sh.Output("gofmt", args...)
+}
+
 // Check is the static half of the CI gate: the non-test checks, gathered behind
 // one target. The suites run as separate ci.yml jobs, so a green dev:check is
 // necessary and not sufficient -- deliberately not listed here, for the reason
@@ -10699,11 +10726,11 @@ func checkModuleTidy(dir string, files []string, tidy func() error) error {
 // the target or reads the banners.
 func (Dev) Check() error {
 	fmt.Println("Running verify...")
-	out, err := sh.Output("gofmt", "-l", ".")
+	out, err := unformattedGoFiles(".")
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(out) != "" {
+	if out != "" {
 		return fmt.Errorf("these files need formatting (run 'mage dev:tidy'):\n%s", out)
 	}
 	fmt.Println("Checking go mod tidy...")

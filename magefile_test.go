@@ -13245,6 +13245,62 @@ var _ = Describe("the signing identities the pages pin", func() {
 	})
 })
 
+var _ = Describe("unformattedGoFiles", func() {
+	const bad = "package p\nfunc  f( ) {}\n"
+	var dir string
+
+	write := func(name, body string) {
+		GinkgoHelper()
+		path := filepath.Join(dir, name)
+		Expect(os.MkdirAll(filepath.Dir(path), 0o755)).To(Succeed())
+		Expect(os.WriteFile(path, []byte(body), 0o644)).To(Succeed())
+	}
+
+	BeforeEach(func() {
+		dir = GinkgoT().TempDir()
+		gitIn(dir, "init", "--quiet")
+		write(".gitignore", "/tooling/\n")
+		write("good.go", "package p\n")
+		gitIn(dir, "add", "good.go")
+	})
+
+	It("reports tracked and new files, and leaves ignored ones alone", func() {
+		write("tracked.go", bad)
+		gitIn(dir, "add", "tracked.go")
+		write("sub/new file.go", bad)
+		write("tooling/ignored.go", bad)
+
+		out, err := unformattedGoFiles(dir)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(strings.Split(out, "\n")).To(ConsistOf(
+			filepath.Join(dir, "tracked.go"), filepath.Join(dir, "sub", "new file.go")))
+	})
+
+	It("skips a tracked file deleted from the working tree", func() {
+		write("gone.go", bad)
+		gitIn(dir, "add", "gone.go")
+		Expect(os.Remove(filepath.Join(dir, "gone.go"))).To(Succeed())
+
+		out, err := unformattedGoFiles(dir)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(out).To(BeEmpty())
+	})
+
+	It("fails when there is nothing to check, rather than passing", func() {
+		gitIn(dir, "rm", "--quiet", "--force", "good.go")
+
+		_, err := unformattedGoFiles(dir)
+		Expect(err).To(MatchError(ContainSubstring("git lists no Go files")))
+	})
+
+	It("reports a file gofmt cannot parse as an error", func() {
+		write("broken.go", "package\n")
+
+		_, err := unformattedGoFiles(dir)
+		Expect(err).To(HaveOccurred())
+	})
+})
+
 var _ = Describe("the tag that cuts a release", func() {
 	// release:prepare's PR tells the maintainer how to tag, and so does
 	// releasing.md. They were renamed separately, and nothing held the two
