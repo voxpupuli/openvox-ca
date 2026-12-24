@@ -75,8 +75,8 @@ one fails the run with nothing written and names all of them at once.
 
 ### FIPS build (Linux/amd64)
 
-The core CA uses the Go standard library only and builds with `CGO_ENABLED=0`
-by default. A FIPS-mode build links BoringCrypto:
+vx-cadno builds with `CGO_ENABLED=0` by default. A FIPS-mode build links
+BoringCrypto:
 
 ```bash
 mage build:fips   # → bin/vx-cadno + bin/vx-cadno-ctl  (GOEXPERIMENT=boringcrypto, CGO_ENABLED=1)
@@ -109,9 +109,9 @@ The vulnerability scan fails on any reachable advisory that `vulncheckAccepted`
 in `magefile.go` does not accept for that scan. On a pull request it fails only
 on one your change adds: an advisory `main` already reaches shows up as a
 warning in the job summary rather than failing your PR. Accepting one is a
-reviewed change to that list, with a reason;
-[development/testing.md](docs/development/testing.md) says how the list works
-and where CI runs each scan.
+reviewed change to that list, with a reason. See
+[development/testing.md](docs/development/testing.md) for how the list works and
+where CI runs each scan.
 
 Markdown documentation is linted with
 [markdownlint-cli2](https://github.com/DavidAnson/markdownlint-cli2) against

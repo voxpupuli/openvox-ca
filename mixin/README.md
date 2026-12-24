@@ -63,7 +63,7 @@ alerting rules for the vx-cadno exporter. It alerts on:
   **`VxCadnoUpstreamCRLRemoved` is a one-shot notification, not a standing
   one.** The counter it watches increments once, at the evaluation where the
   ancestor drops out of the published chain; on every pass after that the
-  ancestor is simply absent, so nothing increments again. The alert therefore
+  ancestor is absent, so nothing increments again. The alert therefore
   clears once its window closes and reads healthy from then on, while the
   ancestor stays dropped and its revocations stay unenforced fleet-wide. A
   restart zeroes the counter too. Treat a firing of this rule as an incident to

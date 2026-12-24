@@ -10447,6 +10447,11 @@ var _ = Describe("first-boot's provisioning steps", func() {
 					ContainSubstring("storage_backend: "+backend),
 					ContainSubstring("only supports"),
 				))
+				// setup writes only to a local --cadir, so advising it here
+				// would send the operator to a command that cannot reach the
+				// store.
+				Expect(r.output).NotTo(ContainSubstring("vx-cadno-ctl setup"))
+				Expect(r.output).To(ContainSubstring("docs/systemd.md"))
 				// And it stopped before creating a CA of its own, which is the
 				// whole point of refusing.
 				Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())

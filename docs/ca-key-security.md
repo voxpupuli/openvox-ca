@@ -1,5 +1,8 @@
 # CA key security
 
+For operators deciding how to protect vx-cadno's CA key. Back to the
+[README](../README.md).
+
 This page covers how the CA private key is protected while vx-cadno is running
 and at rest, the options for moving key custody off the vx-cadno host
 entirely, the detective control that watches for anomalous destructive
@@ -25,6 +28,50 @@ gives that up; it is a debugging aid. The container images and the Helm chart ru
 the default three processes, because the isolation matters in a container as much
 as anywhere.
 
+How the three processes start, and how a signature is made:
+
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {
+  'primaryColor': '#2f6dab',
+  'primaryTextColor': '#1e1e1e',
+  'primaryBorderColor': '#7c8ba1',
+  'lineColor': '#7c8ba1',
+  'edgeLabelBackground': '#eef2f8',
+  'tertiaryColor': 'transparent',
+  'tertiaryTextColor': '#7c8ba1',
+  'tertiaryBorderColor': '#7c8ba1',
+  'clusterBkg': 'transparent',
+  'clusterBorder': '#7c8ba1',
+  'titleColor': '#7c8ba1',
+  'noteBkgColor': '#eef2f8',
+  'noteTextColor': '#1e1e1e',
+  'actorTextColor': '#ffffff',
+  'labelTextColor': '#ffffff',
+  'loopTextColor': '#7c8ba1',
+  'signalTextColor': '#7c8ba1',
+  'signalColor': '#7c8ba1',
+  'fontFamily': 'system-ui, sans-serif'
+}, 'themeCSS': '.node .nodeLabel{color:#ffffff!important;fill:#ffffff!important;}'}}%%
+sequenceDiagram
+  participant L as Launcher
+  participant S as Signer
+  participant F as Frontend
+  participant A as Agent
+  L->>S: start, with a socket (fd 3) and the pre-shared key (fd 4)
+  L->>F: start, with the other end of the socket and the same key
+  S->>S: load the CA key, certificate and CRL
+  S->>F: prove it knows the pre-shared key
+  F->>S: prove it knows the pre-shared key
+  A->>F: request that needs a signature
+  F->>S: digest only
+  alt SHA-256, SHA-384 or SHA-512 digest of the right length
+    S->>F: signature
+    F->>A: response
+  else anything else
+    S->>F: refusal, recorded in the audit log
+  end
+```
+
 The isolation holds only while the frontend's own TLS key is something else. A `tls_key`
 (or `--tls-key`) naming `ca_key.pem` loads the CA key straight into the
 frontend to serve TLS with, and vx-cadno warns at startup that it has.
@@ -34,14 +81,16 @@ and key of its own instead.
 
 The signer answers one other request over the socketpair: `Metrics`, which
 returns its Go runtime statistics (heap, garbage collection, goroutines, its
-memory limit) so the frontend can serve them on `/metrics` under
+memory limit), plus `vx_cadno_openbao_authenticated` when the key is in OpenBao
+Transit, so the frontend can serve them on `/metrics` under
 `role="signer"`. The signer has no listener of its own, by design. `Metrics`
 takes no input and never touches the key. What it returns is aggregate runtime
 telemetry with nothing in it that depends on the key, and it reaches the same
 audience as the frontend's own `go_*` series: whoever can reach `metrics_listen`.
 The frontend keeps at most one such request outstanding, shared by scrapes that
 overlap, and gives up on it after five seconds, so a wedged signer costs a
-scrape its `go_*` series and nothing more.
+scrape the series the signer returns (`go_*`, and
+`vx_cadno_openbao_authenticated` under Transit) and nothing more.
 
 The two children inherit two file descriptors from the launcher:
 
@@ -64,7 +113,7 @@ frontend logs `Gave up waiting for the signer process` and exits, and the
 signer's own log lines say where it stopped. See [how long startup may
 wait](storage-backends.md#how-long-startup-may-wait).
 
-**The signer makes only the kinds of signature vx-cadno makes.** A request
+**The signer signs only the kinds of signature that vx-cadno itself produces.** A request
 must name SHA-256, SHA-384 or SHA-512 and carry a digest of that hash's length;
 anything else is refused, and the signer writes the
 [audit record](configuration.md#audit-events) `event=signer.request_refused`,
@@ -112,7 +161,9 @@ also withholds `VX_CADNO_KEY_PASSPHRASE` from the frontend, along with every
 The signer still receives them. The rest of the `VX_CADNO_*` configuration,
 `VX_CADNO_OPENBAO_*` included, still reaches the frontend, which reads its own
 settings from it; the OpenBao credentials among those settings are file paths,
-not the credentials themselves. `--single-process` has no frontend to withhold
+not the credentials themselves, except that the AppRole `role_id` can be given
+as a literal value (`openbao.approle_role_id`), which cannot log in without the
+`secret_id`. `--single-process` has no frontend to withhold
 anything from.
 
 The same isolation is why the shipped systemd unit sets `LimitCORE=0` and
@@ -154,9 +205,8 @@ reaches it.
 **OCSP signing does not serialise, and `/ocsp` is unauthenticated.** Issuance
 holds a process-wide lock across its signing call, so it proceeds at
 roughly one round trip at a time. The OCSP responder does not
-([#197](https://github.com/voxpupuli/vx-cadno/issues/197)) — that was the
-point of the change — so concurrent OCSP requests become concurrent signer
-round trips. The endpoint is public by design (verifiers query it before they
+([#197](https://github.com/voxpupuli/vx-cadno/issues/197)), so concurrent OCSP
+requests become concurrent signer round trips. The endpoint is public by design (verifiers query it before they
 hold a client certificate), its rate limit (`ocsp_rate_limit`) is per client
 address, and a response that misses the cache signs. An RFC 8954 nonced
 request misses on every request. All of this applies only while
@@ -173,7 +223,7 @@ queue for a slot; the OCSP responder is refused with RFC 6960 `tryLater`, which
 costs no key work because a non-success OCSP response carries no signature. See
 [bounding CA-key signing](configuration.md#bounding-ca-key-signing).
 
-**`RemoteSigner.Sign` waits at most two minutes.** The OpenBao Transit path
+**The frontend waits at most two minutes for each signature.** The OpenBao Transit path
 bounds every call by its login timeout, and the isolated signer's RPC is
 bounded too: without a deadline, a signer child that stopped answering would
 block its caller indefinitely. The caller gives up and returns an error, which
@@ -190,7 +240,8 @@ which is only reclaimed if a reply eventually arrives. Against a signer that is
 wedged rather than dead none ever does, so during such an incident the frontend
 accumulates roughly a megabyte a day — bounded at `ca_signing_concurrency`
 entries per two minutes, because every signature passes through that bound
-first. It is a deliberate trade: without the deadline the frontend instead
+first. Setting `ca_signing_concurrency: 0` removes the bound, and the entries
+are then limited only by how many requests the frontend is serving. It is a deliberate trade: without the deadline the frontend instead
 accumulated stuck goroutines and never got its signing slots back. Nothing
 needs doing about it beyond fixing the signer; the frontend cannot re-dial,
 since the socketpair is inherited once at spawn, so restarting the service is
@@ -260,7 +311,7 @@ filesystem backend](storage-backends.md#filesystem-backend-default).
 Worth being precise about what this protects, because the two are easy to
 conflate: encryption at rest defends **copies** of the stored key — a backup, a
 snapshot, a restored tarball. It does not defend the key from the service user,
-which has to be able to decrypt it in order to sign. A passphrase vx-cadno
+which has to be able to decrypt it to sign. A passphrase vx-cadno
 can read unattended is a passphrase an attacker who is already that user can
 read.
 
@@ -302,45 +353,46 @@ plaintext, it logs a warning saying so, once per start, from the process that
 loads the key. A key held by OpenBao Transit is not in the store, so it never
 triggers one.
 
-To encrypt an existing key where it is, stop vx-cadno and re-import the CA
-certificate and key with `vx-cadno-ctl import --encrypt-ca-key`. `import`
-addresses a local directory, so this is the route on the `filesystem` backend.
-It writes the cadir's own key file (`ca_key.pem`) and does not read the server's
-configuration. Where
-`ca_key_file` keeps the key somewhere else, `import` does not reach the key the
-server reads.
+To encrypt an existing key where it is, re-import the CA certificate and key
+with `vx-cadno-ctl import --encrypt-ca-key`. `import` addresses a local
+directory, so this is the route on the `filesystem` backend. It writes the
+cadir's own key file (`ca_key.pem`) and does not read the server's
+configuration. Where `ca_key_file` keeps the key somewhere else, `import` does
+not reach the key the server reads.
 
-Copy the plaintext key somewhere offline first. The conversion cannot be
-undone with vx-cadno's own tools: no command writes an encrypted key back in
-plaintext, so going back to a plaintext key, or moving the key into OpenBao
-Transit (option 2 below), needs that copy. So does going back to OpenVox Server
-on a cadir it shares with vx-cadno: OpenVox Server cannot sign with the
-encrypted key (see [sharing the cadir with OpenVox
-Server](storage-backends.md#sharing-the-cadir-with-openvox-server)). Keep the
-copy until vx-cadno has started on the encrypted key with its passphrase,
-then destroy it, or keep it as carefully as any other copy of the key.
+1. Stop vx-cadno.
+2. Copy the plaintext key somewhere offline. The conversion cannot be undone
+   with vx-cadno's own tools: no command writes an encrypted key back in
+   plaintext, so going back to a plaintext key, or moving the key into OpenBao
+   Transit (option 2 below), needs that copy. So does going back to OpenVox
+   Server on a cadir it shares with vx-cadno: OpenVox Server cannot sign with
+   the encrypted key (see [sharing the cadir with OpenVox
+   Server](storage-backends.md#sharing-the-cadir-with-openvox-server)).
+3. Re-import, as the user the server runs as (`puppet` under the shipped unit),
+   so the key it writes stays readable by the server; see [running
+   `vx-cadno-ctl` as the service
+   user](storage-backends.md#running-vx-cadno-ctl-as-the-service-user). The
+   passphrase file has to be readable by that user too.
 
-Run it as the user the server runs as (`puppet` under the shipped unit), so
-the key it writes stays readable by the server; see [running `vx-cadno-ctl`
-as the service
-user](storage-backends.md#running-vx-cadno-ctl-as-the-service-user). The
-passphrase file has to be readable by that user too.
+   ```bash
+   sudo -u puppet vx-cadno-ctl import --cadir /srv/vx-cadno \
+     --cert-bundle /srv/vx-cadno/ca_crt.pem \
+     --private-key /srv/vx-cadno/ca_key.pem \
+     --encrypt-ca-key --ca-key-passphrase-file /etc/vx-cadno/key-passphrase
+   ```
 
-```bash
-sudo -u puppet vx-cadno-ctl import --cadir /srv/vx-cadno \
-  --cert-bundle /srv/vx-cadno/ca_crt.pem \
-  --private-key /srv/vx-cadno/ca_key.pem \
-  --encrypt-ca-key --ca-key-passphrase-file /etc/vx-cadno/key-passphrase
-```
+   The key is written through the same encoder a bootstrap uses, so the result
+   cannot be told apart from a key created encrypted. No `--crl-chain` is
+   needed: the stored CRL is left as it is.
 
-The key is written through the same encoder a bootstrap uses, so the result
-cannot be told apart from a key created encrypted. Then set `encrypt_ca_key`
-and the same passphrase source on the server. No `--crl-chain` is needed: the
-stored CRL is left as it is.
-
-If `ca_key.pem` is a symbolic link, `import` replaces the link with a regular
-file holding the encrypted key. The file the link pointed to is not touched and
-still holds the key in plaintext, so remove it yourself.
+   If `ca_key.pem` is a symbolic link, `import` replaces the link with a regular
+   file holding the encrypted key. The file the link pointed to is not touched
+   and still holds the key in plaintext, so remove it yourself.
+4. Set `encrypt_ca_key` and the same passphrase source on the server.
+5. Start vx-cadno.
+6. Keep the plaintext copy until vx-cadno has started on the encrypted key with
+   its passphrase, then destroy it, or keep it as carefully as any other copy of
+   the key.
 
 Once the key is encrypted, `import` keeps it so. It accepts the encrypted key
 as `--private-key`, decrypting it with the passphrase to check it against the
@@ -355,43 +407,58 @@ has an `ENCRYPTED PRIVATE KEY` header but a different format, and is refused:
 decrypt it first (`openssl pkey -in key.enc.pem -out key.pem`) and import the
 plaintext key with `--encrypt-ca-key`.
 
-On any backend, `vx-cadno-ctl migrate` encrypts the key on its way into a
-new store: set `encrypt_ca_key` and `ca_key_passphrase_file` in
-`--dest-config`, and the copy is written encrypted under that passphrase. The
-same works between two stores of the same backend kind, so a CA key in a
-database can be encrypted by migrating it into a fresh database and pointing
-vx-cadno at that. `migrate` keeps an encrypted key encrypted whatever the
-destination sets. It decrypts it with the source's passphrase
-(`ca_key_passphrase_file` in `--source-config`) and encrypts it again under the
-destination's, which makes it the way to change the passphrase too. It refuses,
-before writing anything, when either end has no passphrase it needs. Both ends
-fall back to `VX_CADNO_KEY_PASSPHRASE` when their file names none, so with
-only the variable set they share one passphrase. `migrate` reads
-`encrypt_ca_key` and `ca_key_passphrase_file` from the files themselves, not
-from the `VX_CADNO_ENCRYPT_CA_KEY` or `VX_CADNO_KEY_PASSPHRASE_FILE`
-variables, which could not tell the two ends apart. It honours `ca_key_file` at
-both ends, so it is also the route for a `filesystem` store whose CA key
-`ca_key_file` keeps outside the cadir, where `import` does not reach.
+On any backend, `vx-cadno-ctl migrate` encrypts the key on its way into a new
+store. The same works between two stores of the same backend kind, so a CA key
+in a database can be encrypted by migrating it into a fresh database and
+pointing vx-cadno at that.
 
-`migrate` copies and never deletes, so the source store still holds the key as
-it was, in plaintext if it was plaintext. Once the server is running on the
-destination, remove the key from the source, or the whole source store;
-[removing an orphaned CA key](storage-backends.md#removing-an-orphaned-ca-key)
-shows where it lives on each backend.
+1. Stop vx-cadno on both ends; see [migrating between
+   backends](storage-backends.md#migrating-between-backends). On a backend with
+   distributed locking nothing detects a running server.
+2. Set `encrypt_ca_key` and `ca_key_passphrase_file` in `--dest-config`.
+3. Run `vx-cadno-ctl migrate` with `--source-config` and `--dest-config`. The
+   copy is written encrypted under the destination's passphrase.
+4. Point the server at the destination and start it.
+5. Remove the key from the source, or the whole source store. `migrate` copies
+   and never deletes, so the source store still holds the key as it was, in
+   plaintext if it was plaintext. [Removing an orphaned CA
+   key](storage-backends.md#removing-an-orphaned-ca-key) shows where it lives on
+   each backend.
+
+How `migrate` treats the key:
+
+- It keeps an encrypted key encrypted whatever the destination sets. It
+  decrypts it with the source's passphrase (`ca_key_passphrase_file` in
+  `--source-config`) and encrypts it again under the destination's, which makes
+  it the way to change the passphrase too.
+- It refuses, before writing anything, when either end has no passphrase it
+  needs.
+- Both ends fall back to `VX_CADNO_KEY_PASSPHRASE` when their file names none,
+  so with only the variable set they share one passphrase.
+- It reads `encrypt_ca_key` and `ca_key_passphrase_file` from the files
+  themselves, not from the `VX_CADNO_ENCRYPT_CA_KEY` or
+  `VX_CADNO_KEY_PASSPHRASE_FILE` variables, which could not tell the two ends
+  apart.
+- It honours `ca_key_file` at both ends, so it is also the route for a
+  `filesystem` store whose CA key `ca_key_file` keeps outside the cadir, where
+  `import` does not reach.
 
 The other options are:
 
 1. Keep the plaintext key and unset `encrypt_ca_key`. That stops the warning
    and changes nothing else.
-2. Move the key into OpenBao Transit by importing it there (BYOK; see
-   [provisioning the Transit key](openbao-transit.md#provisioning-the-transit-key))
-   and set `ca_key_provider: openbao`. The CA and every certificate it issued
-   are kept: the server checks at startup that the Transit key matches the CA
-   certificate. Then delete the plaintext key from the store. The server no
-   longer reads it, so nothing warns about it either.
-   [Removing an orphaned CA key](storage-backends.md#removing-an-orphaned-ca-key)
-   shows where it lives on each backend; here, unlike there, removing it does
-   not retire the CA, because Transit holds the same key.
+2. Move the key into OpenBao Transit:
+
+   - Import it there (BYOK; see [provisioning the Transit
+     key](openbao-transit.md#provisioning-the-transit-key)) and set
+     `ca_key_provider: openbao`. The CA and every certificate it issued are
+     kept: the server checks at startup that the Transit key matches the CA
+     certificate.
+   - Then delete the plaintext key from the store. The server no longer reads
+     it, so nothing warns about it either.
+     [Removing an orphaned CA key](storage-backends.md#removing-an-orphaned-ca-key)
+     shows where it lives on each backend; here, unlike there, removing it does
+     not retire the CA, because Transit holds the same key.
 3. Bootstrap a new CA with the setting on. Its key is created encrypted, but
    every certificate the old CA signed has to be reissued.
 
@@ -429,7 +496,7 @@ below) or consider a hardware security module (HSM) via PKCS#11 (planned; see
 any `vx-cadno` process at all, on disk or in memory — only a digest crosses the wire
 to be signed. This works identically whether `vx-cadno` runs as a plain systemd
 service (AppRole or a static token file) or as a Kubernetes pod authenticating via its
-own ServiceAccount (Kubernetes auth) — with no Vault/OpenBao Agent sidecar required:
+own ServiceAccount (Kubernetes auth) — with no Vault or OpenBao Agent sidecar required:
 `vx-cadno` maintains its own OpenBao token lifecycle, proactively renewing it and
 re-authenticating from source credentials whenever renewal fails.
 
@@ -447,10 +514,8 @@ that never leaves the vault. See [offline subcommands on the server
 binary](operator-cli.md#offline-subcommands-on-the-server-binary).
 
 This integration is built and tested against OpenBao specifically, against current
-OpenBao releases. It should also work against HashiCorp Vault, since Vault's Transit
-engine, AppRole/Kubernetes auth methods, and Go client API are what OpenBao forked from
-and remains wire-compatible with — but Vault is not part of the test matrix, so this is
-currently unverified. Compatibility bug reports (and fixes) for Vault are welcome.
+OpenBao releases. HashiCorp Vault is not part of the test matrix, so it is unverified;
+see [Vault compatibility](openbao-transit.md#vault-compatibility).
 
 ## Planned: PKCS#11 / HSM support
 
@@ -462,7 +527,7 @@ It would slot in as a third `--ca-key-provider` value, alongside `file` (default
 
 **Planned design:**
 
-- `--ca-key-provider pkcs11`: a PKCS#11 module URI or library path, slot/token label, and PIN
+- `--ca-key-provider pkcs11`: a PKCS#11 module URI or library path, slot or token label, and PIN
   (via file or env var, same pattern as `--ca-key-passphrase-file`)
 - Integration with **p11-kit** for module discovery, allowing operators to configure the
   PKCS#11 backend (SoftHSM2, TPM2 PKCS#11, cloud KMS bridges, Nitrokey, YubiHSM, etc.)
@@ -502,12 +567,12 @@ which of them acted.
 
 > **`client.domain` takes one of three shapes.** `this CA` for a certificate
 > signed by the CA certificate; `client_ca "<name>"` — quoted — for one
-> attributed to a configured entry; and **`unattributed`** where the request
-> never passed through the authorisation middleware, so nothing vouched for the
-> name. The last is not an error and is the normal value on a deployment with no
-> mTLS configured, but on one that does have it, an `unattributed` record is a
-> request that reached a handler without being attributed, and is worth looking
-> at.
+> attributed to a configured entry; and **`unattributed`** where the
+> authorisation middleware attributed nothing, so nothing vouched for the name.
+> That is normal on a deployment with no mTLS configured, and in records for
+> public endpoints, which need no client certificate. With mTLS configured,
+> it also appears on the `Auth: client cert verification failed` warning, where
+> the request is rejected; that one is worth looking at.
 
 This is a detective control, not a preventive one. It does not block the operation, but alerts
 operators to potentially anomalous administrative activity. Operators should:
@@ -541,7 +606,10 @@ operators to potentially anomalous administrative activity. Operators should:
   compromised admin certificate or an operational error
 - Consider whether the allow list that granted the client should be tightened
   if unexpected clients appear in these warnings. Read `client.domain` first: it
-  names which one. `this CA` means `--puppet-server` or `--puppet-server-file`;
+  names which one. `this CA` means
+  [`--puppet-server` or `--puppet-server-file`](configuration.md#flags), or the
+  `pp_cli_auth` extension on the certificate, which is honoured unless
+  [`--no-pp-cli-auth`](configuration.md#flags) is set;
   `client_ca "<name>"` means that entry's own `admin_cns`, or its
   `allow_pp_cli_auth` if the certificate carries the extension — tightening the
   wrong one changes nothing and leaves the grant in place
@@ -563,7 +631,7 @@ inventory it protects, behind the same permissions. An attacker who can write
 the inventory can usually also read the key and recompute a valid MAC, so the
 control is aimed at accidental corruption and at tampering that cannot reach the
 key — not at an adversary with write access to the store. Unlike the CA private
-key, there is at present no option to move `hmac_key` outside that boundary.
+key, there is no option to move `hmac_key` outside that boundary.
 
 Whether that should change is an open question, and moving the key would close
 only part of the gap: the cheaper bypass needs no key at all. The trade-offs are

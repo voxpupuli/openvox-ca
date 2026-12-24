@@ -1,5 +1,8 @@
 # Storage backends
 
+For operators choosing and configuring where vx-cadno keeps its state. Back to
+the [README](../README.md).
+
 `vx-cadno` keeps its state — the CA certificate, private key, CRL,
 certificate inventory, pending CSRs and issued certificates — in a pluggable
 storage backend. Pick the one that matches how you want to run vx-cadno:
@@ -19,11 +22,16 @@ driver. All drivers are pure Go, so the default `CGO_ENABLED=0` and FIPS
 
 Two things are true regardless of backend:
 
-- **Server-generated per-subject private keys always live on local disk** (under
-  `cadir`). They are issued once, handed back to the requester, and kept locally
-  for operator convenience only; they are never written to a remote store.
-- The **CA certificate and/or CA private key can be pinned to a local file**
-  (e.g. a mounted secret volume) independent of the chosen backend — see
+- **Private keys that
+  [`/generate`](api.md#server-side-key-generation) creates for a subject always
+  live on local disk** (under `cadir`). They are issued once, handed back to the
+  requester, and kept locally for operator convenience only; they are never
+  written to a remote store. The offline `vx-cadno generate` keeps its key there
+  too, unless `--key-out` names another file. The keys of [managed
+  certificates](configuration.md#managed-certificates) are the exception: each
+  goes to its own store, such as a Kubernetes Secret.
+- The **CA certificate, the CA private key, or both can be pinned to a local
+  file** (e.g. a mounted secret volume) independent of the chosen backend — see
   [CA cert/key as local files](#ca-certkey-as-local-files).
 
 Because those per-subject keys are local files, generating them on a platform
@@ -38,11 +46,13 @@ recovers automatically if one crashes. You don't need to configure any of that.
 The CRL an agent downloads is served straight from storage, so it is current on
 whichever replica answers.
 
-What is not instant is a replica's *own* revocation verdicts — both the client
-certificates it will accept and the OCSP responses it signs. Those are answered
-from a CRL it holds in memory and reloads on a timer, so a certificate revoked
-on one replica stops working against the others within `crl_sync_interval_sec`
-(60s by default) rather than at once. See
+What is not instant is a replica's *own* revocation verdicts — the client
+certificates it will accept, the OCSP responses it signs, and the `revoked`
+state that `certificate_status` and `certificate_statuses` report. Those are
+answered from a CRL it holds in memory and reloads on a timer, so a certificate
+revoked on one replica stops working against the others, and is reported
+`revoked` by them, within `crl_sync_interval_sec` (60s by default) rather than
+at once. See
 [Revocation across replicas](configuration.md#revocation-across-replicas).
 
 While [`enable_ocsp`](configuration.md#serving-ocsp) serves it, the responder
@@ -78,8 +88,6 @@ server](operator-cli.md#running-alongside-a-live-server)), and
 `rebuild-inventory-hmac --yes-re-bless` needs them stopped, which you confirm
 with `--replicas-stopped` (see
 [`rebuild-inventory-hmac`](operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity)).
-A future backend inherits whichever
-behaviour its locking earns it.
 
 ### Why only one
 
@@ -103,11 +111,12 @@ directory beside the database file for `sqlite`. So:
   store: `another vx-cadno or vx-cadno-ctl process is already running against
   this store: vx-cadno (pid 1234) on ca1.example.com since …`. It is a refusal rather than
   a wait, because waiting would only postpone the same answer.
-- **`vx-cadno-ctl setup`, `import` and `migrate` are refused the same way**,
-  as are the offline `vx-cadno` subcommands (`csr`, `generate`,
-  `import-ca-cert`, and `rebuild-inventory-hmac` on its `--yes-re-bless` path;
-  reporting takes no store-wide instance lock). Those are the commands that
-  reach storage directly.
+- **The commands that reach storage directly are refused the same way:**
+  - `vx-cadno-ctl setup`, `import` and `migrate`;
+  - the offline `vx-cadno` subcommands: `csr`, `generate`, `import-ca-cert`,
+    and `rebuild-inventory-hmac` on its `--yes-re-bless` path (reporting takes
+    no store-wide instance lock).
+
   Every other `vx-cadno-ctl` subcommand works through the admin API over HTTP
   instead, never opens the store, and is unaffected — asking a running
   instance to sign, revoke or list remains an ordinary thing to do.
@@ -120,18 +129,21 @@ directory beside the database file for `sqlite`. So:
   [the filesystem backend](#filesystem-backend-default). There can be leftover
   processes to stop, if [only the launcher was
   killed](#what-the-lock-cannot-do-and-why-the-rule-matters-more-than-it-does).
-- **Under `--daemon` the refusal comes before the fork.** That flag re-execs
-  vx-cadno and discards the child's output, so a refusal raised there would reach
-  nobody: you would be told vx-cadno had started, get a zero exit, and have
-  the child die in silence. The check therefore runs in the process you started,
-  which fails with a non-zero exit and names the holder. It is a pre-flight — it
-  takes the lock and releases it again, and the child takes the real one — so a
-  third process that wins the moment between them still produces the silent
-  failure. A server that is already running does not, which is the case this
-  exists for.
+- **Under `--daemon` the refusal comes before the fork.**
+  - That flag re-execs vx-cadno and discards the child's output, so a refusal
+    raised there would reach nobody: you would be told vx-cadno had started,
+    get a zero exit, and have the child die in silence.
+  - The check therefore runs in the process you started, which fails with a
+    non-zero exit and names the holder.
+  - It is a pre-flight — it takes the lock and releases it again, and the child
+    takes the real one — so a third process that wins the moment between them
+    still produces the silent failure. A server that is already running does
+    not, which is the case this exists for.
 
-Under the default isolated-process topology the lock is held by the launcher
-process, once, on behalf of the signer and frontend children it starts. One
+By default vx-cadno runs as [isolated
+processes](ca-key-security.md#process-isolation): a launcher, which you start,
+and two children it starts, a signer (holds the CA key) and a frontend (serves
+requests). The launcher holds the lock, once, on behalf of both children. One
 instance means one `vx-cadno` service, not one operating-system process.
 
 ### What the lock cannot do, and why the rule matters more than it does
@@ -145,11 +157,11 @@ unsupported thing is attempted on one host. It cannot do more than that:
   anything else we could build.
 - **Absolute paths matter.** Two processes exclude each other only if they
   resolve the same lock directory, so `cadir` and `sql_dsn` should be absolute.
-  A relative path used from two different working directories, or one store
-  reached through two different symlinks, gives two independent locks and no
-  mutual exclusion.
+  A relative path used from two different working directories gives two
+  independent locks and no mutual exclusion.
 - **A lock file that is not a plain file is refused.** The lock directory can
-  be group-writable (see the SQLite section), so a symbolic link, a hard link or
+  be group-writable (see [group access on
+  SQLite](#sqlite-group-access)), so a symbolic link, a hard link or
   any other special file found at a lock file's name stops the acquisition with
   an error naming it, and nothing is followed or changed. `vx-cadno` only
   ever creates lock files as plain files, so remove it by hand and find out who
@@ -177,50 +189,54 @@ one instance, and the lock catches the case it can.
 
 ### Running `vx-cadno-ctl` as the service user
 
-- **Run `vx-cadno-ctl` as the user the server runs as**, not under `sudo`.
-  The lock files are group-accessible at most, but a command run as root still
-  leaves a root-owned lock file the service account cannot open, and the
-  server's next acquisition of that name fails — deliberately and loudly, with
-  an error naming the file, its owner and `chown -R`, because the alternative is
-  it quietly giving up on locking while the root process believes it holds an
-  exclusive one. Under systemd that means `sudo -u puppet vx-cadno-ctl …`
-  (or `runuser -u puppet --`), matching the `User=` in the unit. It applies
-  even to commands that only read, such as `migrate` from a live source, since
-  taking the lock is what creates the file.
+- **Run `vx-cadno-ctl` as the user the server runs as**, not as root.
+  - The lock files are group-accessible at most, but a command run as root
+    still leaves a root-owned lock file the service account cannot open, and
+    the server's next acquisition of that name fails.
+  - It fails deliberately and loudly, with an error naming the file, its owner
+    and `chown -R`, because the alternative is it quietly giving up on locking
+    while the root process believes it holds an exclusive one.
+  - Under systemd that means `sudo -u puppet vx-cadno-ctl …` (or
+    `runuser -u puppet --`), matching the `User=` in the unit.
+  - It applies even to commands that only read, such as `migrate` from a live
+    source, since taking the lock is what creates the file.
 
 Within a single instance the per-lock-name `flock(2)` coordination added for
 `filesystem` and `sqlite` still applies: a command that is not refused outright
-waits for the named lock it needs and then fails if it cannot get it, logging
+waits for the named lock it needs, logging
 `Waiting for the vx-cadno lock: another process on this host holds it` the
 first time it is refused, so a command that pauses is distinguishable from one
-that has hung.
+that has hung. A command with a time limit fails when that runs out;
+`vx-cadno-ctl migrate` sets none, so it waits until you interrupt it.
 
 ### If you run two anyway
 
-The damage is not limited to the stale caches above. `SameHostLocker` excludes
-another process per lock *name*, and the inventory append takes no cluster lock
-of its own — it is serialised by a process-local mutex. Two processes issuing
-for **different** subjects therefore hold different `subject:<name>` locks, and
-can still interleave an append with its integrity update, leaving an integrity
-value covering an inventory that never existed — which the *next* start rejects,
-and which a running server's [inventory verification](configuration.md#inventory-verification)
+The damage is not limited to the stale caches above. On `filesystem`, the
+same-host lock excludes another process one lock *name* at a time, and appending
+to the inventory takes no cluster-wide lock of its own — only a mutex inside
+each process serialises it. Two processes issuing for **different** subjects
+therefore hold different `subject:<name>` locks, and can still interleave an
+append with its integrity update, leaving an integrity value covering an
+inventory that never existed — which the *next* start rejects, and which a
+running server's [inventory verification](configuration.md#inventory-verification)
 reports within `inventory_verify_interval_sec` as `reason="tampered"`, paging
-`VxCadnoInventoryTampered`. On these two backends that page may mean this
-rather than an edit made from outside.
+`VxCadnoInventoryTampered`. On this backend that page may mean this rather than
+an edit made from outside.
 
-That is not a tracked defect, because it describes a configuration that is not
-supported rather than a bug in one that is. Note *why* it is not one, because
-the distinction decides whether this paragraph is still worth reading: it is
-closed by **scope**, not by mechanism. Nothing makes the interleave impossible —
-the same-host locking work did not close it and was never going to — so the
-rule, and the store lock that holds operators to it, are the whole of the
-protection. Stop the server before issuing certificates from a second process.
+`sqlite` is not exposed to this interleave, because it writes the inventory entry
+and its integrity value in one database transaction. It still supports only one
+instance, for the reasons above.
 
-A deployment that genuinely needs concurrent writers wants a structured backend,
-where the entry and its integrity head are written in one step: SQL in one
-transaction, redis in one atomic script, etcd in one transaction. On those
-backends concurrent writers are the supported case, and this whole section is
-moot.
+This is an unsupported configuration, and nothing makes the interleave
+impossible on `filesystem`: the one-instance rule, and the store lock that holds
+operators to it, are the whole of the protection. Stop the server before issuing
+certificates from a second process.
+
+A deployment that genuinely needs concurrent writers wants `postgres`, `mysql`,
+`redis` or `etcd`, where the entry and its integrity head are written in one
+step: SQL in one transaction, redis in one atomic script, etcd in one
+transaction. On those backends concurrent writers are the supported case, and
+this whole section is moot.
 
 ---
 
@@ -288,33 +304,43 @@ Where it does bite, you have three options:
    vx-cadno as root.
 2. **Create `private/` yourself before the first start**, with the mode your
    platform needs and no world access: `2770`, owned by the store's group, for
-   instance. `vx-cadno` never changes the mode of a directory that already
-   exists, so it keeps that mode, but it does not check it either. A
-   world-writable `private/` starts without a word and lets every local account
-   add, replace or remove the files in it. A store that is already failing can
-   be given that mode with a one-off `chmod`, run by the uid that owns
-   `private/` or by root (in a pod, a one-off pod or Job running as that uid);
-   the running uid cannot, since `chmod` needs ownership.
+   instance.
+
+   - `vx-cadno` never changes the mode of a directory that already exists, so
+     it keeps that mode, but it does not check it either. A world-writable
+     `private/` starts without a word and lets every local account add, replace
+     or remove the files in it.
+   - A store that is already failing can be given that mode with a one-off
+     `chmod`, run by the uid that owns `private/` or by root (in a pod, a
+     one-off pod or Job running as that uid). The running uid cannot, since
+     `chmod` needs ownership.
 
    In a pod vx-cadno creates `private/` on its first start, so do it from an
-   init container: with the Helm chart, one in `initContainers` that mounts the
-   chart's `data` volume at `persistence.mountPath`. The chart's cadir is that
-   mount point unless `config.cadir` narrows it to a directory below, so the
-   directory to create is `<cadir>/private` for whichever applies, with the
-   cadir itself created first if it does not exist yet. The init container runs
-   on every start, as whatever uid that run is given, so it must create
-   directories only when they are absent and never `chmod` one that exists: one
-   that changes the mode fails with `EPERM` once the uid changes, and the pod
-   does not start at all.
+   init container:
 
-   Each key is still written `0600`, so this lets a later uid add keys, not read
-   earlier ones (see above). It also lets every member of the group add,
-   replace or remove the files in `private/`, though not read them, so do this
-   only where the group is vx-cadno's own. It is no help on a backend whose
-   other files a later uid cannot reach anyway: the filesystem backend is one,
-   and [the SQLite backend](#sqlite-backend) says what that one needs. On the
-   filesystem backend `private/` also holds the inventory's integrity key,
-   which group write would let the group replace or remove.
+   - With the Helm chart, use one in `initContainers` that mounts the chart's
+     `data` volume at `persistence.mountPath`.
+   - The chart's cadir is that mount point unless `config.cadir` narrows it to
+     a directory below, so the directory to create is `<cadir>/private` for
+     whichever applies, with the cadir itself created first if it does not
+     exist yet.
+   - The init container runs on every start, as whatever uid that run is given,
+     so it must create directories only when they are absent and never `chmod`
+     one that exists: one that changes the mode fails with `EPERM` once the uid
+     changes, and the pod does not start at all.
+
+   What this does and does not do:
+
+   - Each key is still written `0600`, so this lets a later uid add keys, not
+     read earlier ones (see above).
+   - It also lets every member of the group add, replace or remove the files in
+     `private/`, though not read them, so do this only where the group is
+     vx-cadno's own.
+   - It is no help on a backend whose other files a later uid cannot reach
+     anyway: the filesystem backend is one, and [the SQLite
+     backend](#sqlite-backend) says what that one needs.
+   - On the filesystem backend `private/` also holds the inventory's integrity
+     key, which group write would let the group replace or remove.
 3. **For the offline command only, use `--key-out`.** It writes the key to the
    file you name and writes none into `private/`. `/generate` has no
    equivalent: it always keeps a copy.
@@ -323,8 +349,8 @@ Where it does bite, you have three options:
 
 ## Filesystem backend (default)
 
-All state lives under `--cadir`. The on-disk layout matches the OpenVox/Puppet
-Server CA, so you can swap in `vx-cadno` without reorganising your SSL tree:
+All state lives under `--cadir`. The on-disk layout matches the OpenVox or
+Puppet Server CA, so you can swap in `vx-cadno` without reorganising your SSL tree:
 
 ```text
 <cadir>/
@@ -354,8 +380,9 @@ Server CA, so you can swap in `vx-cadno` without reorganising your SSL tree:
 > implementation has used has the key where the other looks.
 >
 > **`superseded.json` is absent until the first supersession.** It appears only
-> where [`superseded_cert_revoke_after_sec`](configuration.md#delayed-supersession)
-> grants renewals an overlap window, and it holds the serials — with their
+> where [`superseded_cert_revoke_after_sec`](configuration.md#delayed-supersession),
+> or a [managed certificate](configuration.md#managed-certificates)'s
+> `revoke_after`, grants a replaced certificate an overlap window, and it holds the serials — with their
 > subjects and due times — of certificates that have been replaced but not yet
 > revoked. Deleting it does not revoke anything; it strands every certificate it
 > named, each of which stays valid until it expires. If you must remove it, take
@@ -363,7 +390,7 @@ Server CA, so you can swap in `vx-cadno` without reorganising your SSL tree:
 >
 > **`ca_crl.pem` may hold more than one CRL.** Once a chain has been imported
 > with `--crl-chain`, the blob is the CA certificate's own CRL followed
-> by its ancestors', so agents can do full-chain revocation checking. Every backend
+> by its ancestors', so agents can check revocation across the full chain. Every backend
 > stores it as one logical value — a single file here, a single key elsewhere —
 > so nothing below changes; only the number of PEM blocks inside it does. See
 > [storage internals](development/storage-internals.md).
@@ -376,8 +403,8 @@ integrity files and `superseded.json`, and for anything under `private/`;
 `0644` for certificates, CSRs, `ca_crt.pem`, `ca_pub.pem`, `ca_crl.pem` and
 `serial`. Group access to the lock files lets a member of the cadir's group
 hold a lock, and so stop vx-cadno starting or stall signing and revocation;
-a umask of `0077` removes it (see the SQLite section for the detail, which
-applies here too). The CRL is world-readable because it is
+a umask of `0077` removes it (see [group access on
+SQLite](#sqlite-group-access) for the detail, which applies here too). The CRL is world-readable because it is
 public: it is served without authentication, and OpenVox Server writes it
 `0644` too. The inventory is not, because it names every subject signed
 by the CA certificate. A file vx-cadno rewrites gets its mode, so a cleanup that drops
@@ -386,9 +413,10 @@ where it was `0640`. The blob modes are set on each file as it is created and
 your umask cannot widen them; the lock files and the directories are created at
 these modes and a tighter umask narrows them further.
 
-`vx-cadno` never changes the mode of a file it did not create, so anything
-already on disk is left as you have it — but it does check its key material at
-startup. That is `ca_key.pem`, every file under `private/` — the per-subject
+`vx-cadno` never changes the mode of an existing file in place, so a file it
+does not rewrite is left as you have it. A file it rewrites is replaced by a new
+one, with the mode listed above and owned by the user running `vx-cadno`. It
+does check its key material at startup. That is `ca_key.pem`, every file under `private/` — the per-subject
 `*_key.pem` keys and the inventory-integrity key alike, because that directory
 holds secrets by construction — and a `ca_key_passphrase_file` you point it at.
 A file readable by every local account
@@ -405,7 +433,7 @@ vx-cadno cannot tell from the inside whether that group has members other than
 itself. (On the SQLite backend the store genuinely is created group-accessible;
 that is described [below](#sqlite-backend).)
 `insecure_allow_world_readable_keys` downgrades the refusal to a loud warning if
-you need vx-cadno running in order to fix the thing it is refusing over.
+you need vx-cadno running to fix the thing it is refusing over.
 
 There is a second refusal, and the opt-out does not cover it: a path holding key
 material whose permissions could not be read **at all**. vx-cadno names the
@@ -467,8 +495,8 @@ A cadir works with either vx-cadno or OpenVox Server's own CA, as it stands.
 vx-cadno keeps the CA key where OpenVox Server does, and writes each
 `inventory.txt` line in OpenVox Server's format: a `0x` serial zero-padded to
 four hex digits, and `/CN=<certname>`. It also reads the shorter
-`<serial> ... /<certname>` form, in the same file, and never rewrites a line
-except to drop an expired one during cleanup.
+`<serial> ... /<certname>` form, in the same file. The only change it makes to
+an existing line is to drop an expired one during cleanup.
 
 That covers a cadir either OpenVox Server or vx-cadno created.
 
@@ -481,42 +509,47 @@ That covers a cadir either OpenVox Server or vx-cadno created.
   its CA no longer does, and an agent on that host does so only about once a day.
 - **To go back to OpenVox Server**, stop vx-cadno (and disable its unit, or
   it starts again at the next boot) and start OpenVox Server's CA on the same
-  directory. Nothing in it needs changing first. Keep a copy of `inventory.txt`
-  somewhere outside it if you may come back: it is what lets you check, before
-  returning, that OpenVox Server only appended. One thing does
-  not carry over: a [delayed revocation](configuration.md#delayed-supersession)
-  still pending in `superseded.json`. OpenVox Server ignores that file, so a
-  certificate vx-cadno replaced within the last
-  `superseded_cert_revoke_after_sec` stays valid until it expires, or until
-  vx-cadno takes the directory back and its sweep resumes. To have those
-  revocations in force under OpenVox Server, retire them first with
-  `vx-cadno-ctl revoke --serial <hex>`, or let the sweep empty the file.
+  directory. Nothing in it needs changing first.
+  - Keep a copy of `inventory.txt` somewhere outside it if you may come back:
+    it is what lets you check, before returning, that OpenVox Server only
+    appended.
+  - One thing does not carry over: a [delayed
+    revocation](configuration.md#delayed-supersession) still pending in
+    `superseded.json`. OpenVox Server ignores that file, so a certificate
+    vx-cadno replaced whose overlap window is still open stays valid until it
+    expires, or until vx-cadno takes the directory back and its sweep resumes.
+  - To have those revocations in force under OpenVox Server, retire them first
+    with `vx-cadno-ctl revoke --serial <hex>`, or let the sweep empty the file.
 - **To return to vx-cadno after OpenVox Server has signed anything**, rebuild
   the inventory integrity value first. OpenVox Server appends to
-  `inventory.txt` without updating `.inventory.hmac`, so vx-cadno will not
-  start until you do; see
+  `inventory.txt` without updating `.inventory.hmac`, so vx-cadno refuses to
+  start while that value is stale; see
   [`rebuild-inventory-hmac`](operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity).
   That is the only preparation.
 
 Two conditions apply, and neither is about the directory's contents.
 
-1. **Both must run as the same user.** vx-cadno cannot read a key OpenVox
-   Server created group-readable for `puppet`, and the files vx-cadno creates
-   are private to its own user, so OpenVox Server could not read them otherwise.
-   This is already satisfied: OpenVox Server runs as `puppet`, and so does the
-   shipped systemd unit, so no drop-in and no group change is needed. The
-   configuration is `0640 root:puppet`, so `sudo -u puppet vx-cadno …` can
-   read it as well. The cost is the one [sharing the `puppet`
-   account](systemd.md#why-puppet-and-not-a-private-account) describes: OpenVox
-   Server can read vx-cadno's `private/` files, including the inventory
-   integrity key.
+1. **Both must run as the same user.**
+   - vx-cadno cannot read a key OpenVox Server created group-readable for
+     `puppet`. In the other direction, vx-cadno creates the CA key, the
+     inventory and the other private files `0600`, so only its own user can
+     read them.
+   - This is already satisfied: OpenVox Server runs as `puppet`, and so does
+     the shipped systemd unit, so no drop-in and no group change is needed.
+   - The configuration is `0640 root:puppet`, so `sudo -u puppet vx-cadno …`
+     can read it as well.
+   - The cost is the one [sharing the `puppet`
+     account](systemd.md#why-puppet-and-not-a-private-account) describes:
+     OpenVox Server can read vx-cadno's `private/` files, including the
+     inventory integrity key.
 2. **The CA key must be a plain PEM file in the cadir**, because that is the
    only kind OpenVox Server can use. With `encrypt_ca_key`, `ca_key_file`
    pointing elsewhere, or the [OpenBao Transit](openbao-transit.md) key
    provider, the cadir does not hold a key OpenVox Server can sign with.
 
-The other backends do not share a format with OpenVox Server. Moving to one is a
-conversion, done by [`vx-cadno-ctl migrate`](#migrating-between-backends).
+The other backends do not share a format with OpenVox Server. Moving to one
+converts the data, which you do with
+[`vx-cadno-ctl migrate`](#migrating-between-backends).
 
 ---
 
@@ -585,7 +618,7 @@ etcd_tls_key_file:  /etc/vx-cadno/etcd-client-key.pem
   [CA key encryption at rest](ca-key-security.md) (`encrypt_ca_key: true`), or
   pin the key to a local file with `ca_key_file` (see
   [CA cert/key as local files](#ca-certkey-as-local-files)).
-- **`vx-cadno-ctl setup` / `import` work on the local filesystem only.** To
+- **`vx-cadno-ctl setup` and `import` work on the local filesystem only.** To
   import a CA into an etcd-backed cluster, run them against a scratch
   filesystem cadir first, then copy it into etcd with `vx-cadno-ctl migrate`
   (see [migrating between backends](#migrating-between-backends)). Pointing an
@@ -598,26 +631,30 @@ etcd_tls_key_file:  /etc/vx-cadno/etcd-client-key.pem
   rejected atomically across all replicas (see
   [the inventory internals](development/inventory-store.md)). A store whose
   inventory is still the single blob that builds of main from before
-  v1.0.0-alpha1 wrote is refused at startup.
+  v1.0.0-alpha1 wrote is refused at startup. Start such a store once on
+  v1.0.0-alpha1, which converts it, then start this version.
 - **The etcd backend also maintains the certificate index**: `GET
   /certificate_statuses` (`puppetserver ca list`) is answered from the
   decomposed inventory entries instead of reading and parsing every stored
   certificate, with the same rebuildable-projection semantics as the SQL
-  backends — after migrating from another backend the display fields are
-  backfilled automatically on the next server start. Note the first start
-  after a migration therefore performs a per-certificate projection backfill
-  before serving; on a large fleet expect it to take a while (progress is
-  logged), and see [how long startup may wait](#how-long-startup-may-wait).
-- **Bulk inventory rewrites are batched.** Imports and prunes larger than one
-  etcd transaction are split into multiple transactions; batch sizes stay
-  well under etcd's default `--max-txn-ops` (128), so no cluster tuning is
-  needed. Every *prune* transaction leaves the inventory and its integrity
-  head consistent. The expired-certificate cleanup prunes in steps of at most
-  100 entries, each its own hold on the CRL lock with a second's pause
-  between them, and a pass keeps stepping until the backlog is gone, so the
-  cleanup interval does not limit how fast a backlog drains. Each step reads the
-  whole inventory, though, so a first pass over a backlog of N expired
-  certificates reads it N/100 times rather than once.
+  backends.
+  - After migrating from another backend the display fields are backfilled
+    automatically on the next server start.
+  - The first start after a migration therefore backfills the per-certificate
+    projection before serving; on a large fleet expect it to take a while
+    (progress is logged), and see [how long startup may
+    wait](#how-long-startup-may-wait).
+- **Bulk inventory rewrites are batched.**
+  - Imports and prunes larger than one etcd transaction are split into multiple
+    transactions; batch sizes stay well under etcd's default `--max-txn-ops`
+    (128), so no cluster tuning is needed. Every *prune* transaction leaves the
+    inventory and its integrity head consistent.
+  - The expired-certificate cleanup prunes in steps of at most 100 entries, each
+    its own hold on the CRL lock with a second's pause between them, and a pass
+    keeps stepping until the backlog is gone, so the cleanup interval does not
+    limit how fast a backlog drains.
+  - Each step reads the whole inventory, though, so a first pass over a backlog
+    of N expired certificates reads it N/100 times rather than once.
 - **Serial numbers marked ambiguous.** A store whose single-blob inventory
   v1.0.0-alpha1 converted may hold records sharing a serial number (possible,
   because the blob had no cluster-wide uniqueness guarantee). The certificate
@@ -743,12 +780,12 @@ redis_tls_key_file:  /etc/vx-cadno/redis-client-key.pem
 ### Operational notes
 
 - **Persistence.** Make sure the instance is durable enough for vx-cadno's
-  state (RDB snapshots and/or AOF). A pure in-memory instance with no
+  state (RDB snapshots, AOF or both). A pure in-memory instance with no
   persistence loses the whole store, CA key included, on restart.
 - **The CA private key lives in Redis by default.** Restrict ACLs, enable
   `encrypt_ca_key`, or pin the key to a local file with `ca_key_file` (see
   [CA cert/key as local files](#ca-certkey-as-local-files)).
-- **`vx-cadno-ctl setup` / `import` work on the local filesystem only.**
+- **`vx-cadno-ctl setup` and `import` work on the local filesystem only.**
   Bootstrap or import against a scratch filesystem cadir, then copy it into
   Redis with `vx-cadno-ctl migrate` (see [migrating between
   backends](#migrating-between-backends)). Pointing a Redis-backed `vx-cadno`
@@ -760,26 +797,31 @@ redis_tls_key_file:  /etc/vx-cadno/redis-client-key.pem
   rejected atomically across all replicas (see
   [the inventory internals](development/inventory-store.md)). A store whose
   inventory is still the single blob that builds of main from before
-  v1.0.0-alpha1 wrote is refused at startup.
+  v1.0.0-alpha1 wrote is refused at startup. Start such a store once on
+  v1.0.0-alpha1, which converts it, then start this version.
 - **The Redis backend also maintains the certificate index**: `GET
   /certificate_statuses` (`puppetserver ca list`) is answered from the
   decomposed inventory entries instead of reading and parsing every stored
   certificate, with the same rebuildable-projection semantics as the SQL
-  backends — after migrating from another backend the display fields are
-  backfilled automatically on the next server start. Note the first start
-  after a migration therefore performs a per-certificate projection backfill
-  before serving; on a large fleet expect it to take a while (progress is
-  logged), and see [how long startup may wait](#how-long-startup-may-wait).
-- **Bulk inventory rewrites are bounded.** Redis executes a Lua script
-  atomically, blocking every other client for its duration, so an inventory
-  import (a migration into Redis) is split into scripts of 512 records. The
-  expired-certificate cleanup prunes in steps of at most 100 entries, each one
-  atomic script — the inventory and its integrity head are never observably
-  out of step — and its own hold on the CRL lock, with a second's pause between
-  them. A pass keeps stepping until the backlog is gone, so the cleanup interval
-  does not limit how fast a backlog drains, but each step reads the whole
-  inventory, so a first pass over a backlog of N expired certificates reads it
-  N/100 times rather than once, each in a script that blocks the server.
+  backends.
+  - After migrating from another backend the display fields are backfilled
+    automatically on the next server start.
+  - The first start after a migration therefore backfills the per-certificate
+    projection before serving; on a large fleet expect it to take a while
+    (progress is logged), and see [how long startup may
+    wait](#how-long-startup-may-wait).
+- **Bulk inventory rewrites are bounded.**
+  - Redis executes a Lua script atomically, blocking every other client for its
+    duration, so an inventory import (a migration into Redis) is split into
+    scripts of 512 records.
+  - The expired-certificate cleanup prunes in steps of at most 100 entries, each
+    one atomic script — the inventory and its integrity head are never
+    observably out of step — and its own hold on the CRL lock, with a second's
+    pause between them.
+  - A pass keeps stepping until the backlog is gone, so the cleanup interval
+    does not limit how fast a backlog drains, but each step reads the whole
+    inventory, so a first pass over a backlog of N expired certificates reads it
+    N/100 times rather than once, each in a script that blocks the server.
 - **Serial numbers marked ambiguous.** A store whose single-blob inventory
   v1.0.0-alpha1 converted may hold records sharing a serial number (possible,
   because the blob had no cluster-wide uniqueness guarantee). The certificate
@@ -867,6 +909,8 @@ Your umask still applies and can narrow it further: `0022` gives `0640`, `0077`
 gives `0600`. What it cannot do is widen it, so the database is never created
 world-readable however the process is launched.
 
+<a id="sqlite-group-access"></a>
+
 Group access is deliberately allowed, so that a store owned by a Unix group is
 reachable by that group without vx-cadno widening anything afterwards — which
 it will not do, since it never changes the mode of a file it did not create. If
@@ -887,7 +931,7 @@ restart has to reacquire the same-host locks, so those are created
 group-accessible too: the files in `.<database>.locks/` at `0660` and the
 directory at `0770`, narrowed by the umask the same way. The directory needs
 group write because each subject's lock is a file of its own, created the first
-time that subject is signed. Under the usual `0022` the database comes out
+time anything takes that subject's lock, such as a CSR submission. Under the usual `0022` the database comes out
 `0640` and the locks `0640` in a `0750` directory, which a second uid can
 neither write nor create in, so on such a platform run `vx-cadno` under a
 umask of `0002` or `0007` from the first start.
@@ -965,7 +1009,7 @@ The directory holding the database is yours, and `vx-cadno` never changes its
 mode. Anything that copies the database — a backup, a volume snapshot, a restored
 tarball — has to preserve the modes, sidecars included.
 
-`vx-cadno-ctl setup` / `import` work on the local filesystem only: bootstrap
+`vx-cadno-ctl setup` and `import` work on the local filesystem only: bootstrap
 or import against a scratch filesystem cadir, then copy it into the database
 with `vx-cadno-ctl migrate` (see [migrating between
 backends](#migrating-between-backends)). A SQLite-backed `vx-cadno` started on
@@ -1012,9 +1056,8 @@ the connection, checks the server's certificate against `sslrootcert`, and
 checks that the certificate names the host in the DSN. `sslmode=require`
 encrypts the connection but does not verify the server's certificate at all,
 and `verify-ca` checks the certificate without checking the host name; with
-`sslrootcert` present, `require` behaves as `verify-ca`. PostgreSQL's
-[SSL mode table](https://www.postgresql.org/docs/current/libpq-ssl.html#LIBPQ-SSL-SSLMODE-STATEMENTS)
-sets out what each mode protects against.
+`sslrootcert` present, `require` behaves as `verify-ca`. See
+PostgreSQL's [SSL mode table](https://www.postgresql.org/docs/current/libpq-ssl.html#LIBPQ-SSL-SSLMODE-STATEMENTS).
 
 The `sql_tls_*_file` options stand in for the DSN's `sslrootcert`, `sslcert`
 and `sslkey`, and `sslmode` means the same with either:
@@ -1051,7 +1094,7 @@ The CA private key lives in the database by default; enable `encrypt_ca_key` or
 pin it to a local file with `ca_key_file`. The configured role creates the
 tables on first run and changes them on later upgrades; see [database rights
 for schema migrations](#database-rights-for-schema-migrations).
-`vx-cadno-ctl setup` / `import` work on the local filesystem only.
+`vx-cadno-ctl setup` and `import` work on the local filesystem only.
 
 ### MySQL / MariaDB backend
 
@@ -1090,7 +1133,7 @@ enable `encrypt_ca_key` or pin it to a local file with `ca_key_file`. The
 configured user creates the tables on first run and changes them on later
 upgrades; see [database rights for schema
 migrations](#database-rights-for-schema-migrations).
-`vx-cadno-ctl setup` / `import` work on the local filesystem only.
+`vx-cadno-ctl setup` and `import` work on the local filesystem only.
 
 Do not point two independent `vx-cadno` deployments at one MySQL server, even
 with separate databases. `GET_LOCK` names are scoped to the server instance
@@ -1109,7 +1152,7 @@ the role it connects as needs more than the rights to read and write rows:
 - **PostgreSQL:** only a table's owner can alter it, so the role must own the
   tables it uses, `puppet_ca_inventory` among them. Letting it create them on
   first run does that.
-- **MySQL/MariaDB:** the user needs `CREATE`, `ALTER` and `INDEX` on the
+- **MySQL and MariaDB:** the user needs `CREATE`, `ALTER` and `INDEX` on the
   database, besides `SELECT`, `INSERT`, `UPDATE` and `DELETE`.
 
 If you create the schema yourself and grant vx-cadno's role row access only,
@@ -1118,6 +1161,10 @@ Apply that release's schema change yourself first, as the owner. A migration
 that adds a column looks for it before adding it, so vx-cadno then finds it in
 place and only records the migration in `bun_migrations`, which row access
 allows.
+
+Each migration is a Go file in [`internal/storage/`](../internal/storage/),
+named `<timestamp>_<name>.go`. The ones the release adds over the version you run
+are the schema change to apply.
 
 ### How long startup may wait
 
@@ -1156,12 +1203,13 @@ any of these. That window has to cover a migration too, so raise its
 release that adds a migration on a large inventory. A migration cut off
 part-way is retried from the start on the next one.
 
-One step inside the signer's initialisation has no ceiling of its own: the
-index backfill on the first start after [migrating between
+Two steps inside the signer's initialisation have no ceiling of their own. One
+is generating the CA key on a first start, when the key is a local one (RSA-4096
+by default). The other is the index backfill on the first start after [migrating between
 backends](#migrating-between-backends), or after adding a digest to
 [`status_fingerprint_algorithms`](configuration.md#status-fingerprints), which
-reads and writes every stored certificate. It runs on every backend with a
-certificate index, SQL, [etcd](#etcd-backend) and [Redis](#redis--valkey-backend)
+reads and writes every stored certificate. The backfill runs on every backend
+with a certificate index, SQL, [etcd](#etcd-backend) and [Redis](#redis--valkey-backend)
 (the filesystem backend has none), and has to finish inside the frontend's
 wait. On a fleet large enough that it might not, raise
 `sql_migration_timeout_sec` (and `TimeoutStartSec`) for that start. Despite its
@@ -1243,10 +1291,8 @@ The cost shows up when revocations overlap — several admin clients or an orche
 They queue one at a time on the single `crl` lock, and each one holds its own
 `subject:<name>` connection for the whole of that wait. Size the
 pool for the retirements you expect to overlap rather than for a single request.
-Note that `PUT /clean` is not that case: it processes its certnames
-sequentially, so a bulk clean holds one subject lock at a time. See rule 8 in the
-[locking notes](development/locking.md#rules-for-new-or-changed-code) for the
-invariant behind this.
+`PUT /clean` is not that case: it processes its certnames
+sequentially, so a bulk clean holds one subject lock at a time.
 
 ---
 
@@ -1261,8 +1307,8 @@ Common scenarios:
 - **Operator-supplied cert.** The CA cert came from an offline ceremony and
   should never be rewritten by the server.
 
-Set either or both of these options and the named asset is read/written
-against the given local path instead of the selected backend. Everything
+Set either or both of these options and the named asset is read from and
+written to the given local path instead of the selected backend. Everything
 else (CSRs, signed certs, CRL, inventory, serial) still flows through the
 configured backend.
 
@@ -1295,15 +1341,20 @@ ca_key_file:  /etc/vx-cadno/secrets/ca_key.pem
 ### Behaviour
 
 - On **first start** with no existing CA, `vx-cadno` bootstraps a new CA
-  and writes the cert/key to the configured local paths (not the backend).
+  and writes the certificate and key to the configured local paths (not the
+  backend).
 - A populated `ca_key_file` with **no** CA certificate is refused rather than
-  bootstrapped over. That state is what `vx-cadno csr --create-key` leaves
-  behind while a parent signs the request, and also what a partial restore or an
-  interrupted bootstrap looks like; overwriting the key would orphan every
-  certificate issued under it, and would destroy the key an outstanding signing
-  request is bound to. The startup error names the three ways out: install the
-  signed chain with `vx-cadno import-ca-cert`, restore the certificate, or
-  remove the orphaned key. See
+  bootstrapped over.
+  - That state is what `vx-cadno csr --create-key` leaves behind while a parent
+    signs the request, and also what a partial restore or an interrupted
+    bootstrap looks like.
+  - Overwriting the key would orphan every certificate issued under it, and
+    would destroy the key an outstanding signing request is bound to.
+  - The startup error names the three ways out: install the signed chain with
+    `vx-cadno import-ca-cert`, restore the certificate, or remove the orphaned
+    key.
+
+  See
   [offline subcommands on the server binary](operator-cli.md#offline-subcommands-on-the-server-binary),
   and [removing an orphaned CA key](#removing-an-orphaned-ca-key) below for how
   to do the last of those on each backend.
@@ -1322,9 +1373,11 @@ ca_key_file:  /etc/vx-cadno/secrets/ca_key.pem
   `defaultMode: 0600`.
 - Existing protections still apply: `encrypt_ca_key` encrypts the key PEM
   before writing, and `ca_key_passphrase_file` is where its passphrase comes
-  from. There is no default source: with `encrypt_ca_key` set and neither
-  `ca_key_passphrase_file` nor `VX_CADNO_KEY_PASSPHRASE` configured, the
-  server refuses to start.
+  from. There is no default source. With neither `ca_key_passphrase_file` nor
+  `VX_CADNO_KEY_PASSPHRASE` configured, vx-cadno refuses to start if the stored
+  key is encrypted, or if `encrypt_ca_key` is set and there is no key yet. A
+  stored key that is already plaintext needs no passphrase: with
+  `encrypt_ca_key` set, vx-cadno starts and warns that the key is unencrypted.
 
 This override also works with the filesystem backend, e.g. to pull the CA
 key out of the cadir tree and onto a separately-mounted volume.
@@ -1339,7 +1392,7 @@ request is outstanding and no certificate is coming), removing it lets
 vx-cadno bootstrap a new CA. **This retires the CA:** every certificate
 already issued stops verifying, and every agent must be re-enrolled. There is no
 `vx-cadno-ctl` command for it precisely because it is not an operation to
-perform casually. Take a backup and stop vx-cadno first.
+perform casually. Stop vx-cadno and back up the store first.
 
 Where the key lives depends on the backend. Note the physical names differ from
 the logical key `ca_key`:
@@ -1353,7 +1406,7 @@ the logical key `ca_key`:
 | `redis` / `valkey` | `<prefix>:ca:key` | `redis-cli DEL <prefix>:ca:key` |
 
 The column is `blob_key` rather than `key` because `KEY` is reserved in
-MySQL/MariaDB. The etcd and Redis paths are `ca/key` and `ca:key`, not `ca_key` —
+MySQL and MariaDB. The etcd and Redis paths are `ca/key` and `ca:key`, not `ca_key` —
 and both `etcdctl del` and `redis-cli DEL` exit successfully having deleted
 nothing when the name is wrong, so check the reported count. A zero means you
 have the wrong name, not that the problem is solved. Do not reach for
@@ -1362,21 +1415,23 @@ have the wrong name, not that the problem is solved. Do not reach for
 #### With the CA key at a provider
 
 `ca_key_provider: openbao` puts the key in a Transit engine rather than a
-storage backend, and `HasCAKey` asks the provider directly — so a populated
+storage backend, and vx-cadno asks the provider directly whether the key exists
+— so a populated
 Transit slot counts as present however empty the backend is. Three routes exist
 for abandoning a half-finished sub-CA, and only the first two are cheap:
 
 1. **Finish the round trip.** Have the parent sign the outstanding request and
    install it with `vx-cadno import-ca-cert`. This is the intended path and
    costs nothing.
-2. **Have any CA you control sign the outstanding request.** `vx-cadno csr`
-   emits a PKCS#10 request bound to the Transit key; a throwaway root made with
-   `openssl` or `bao pki` can sign it, and `import-ca-cert` accepts the result
-   (a lone self-signed CA is a valid bundle). This satisfies the startup check
-   without touching the key. Note that *self*-signing a certificate for a
-   non-exportable Transit key is not one of the options: it would mean signing a
-   TBSCertificate with the Transit key and assembling the DER by hand, and
-   neither `vx-cadno` nor `vx-cadno-ctl` will do that.
+2. **Have any CA you control sign the outstanding request.**
+   - `vx-cadno csr` emits a PKCS#10 request bound to the Transit key; a
+     throwaway root made with `openssl` or `bao pki` can sign it, and
+     `import-ca-cert` accepts the result (a lone self-signed CA is a valid
+     bundle). This satisfies the startup check without touching the key.
+   - *Self*-signing a certificate for a non-exportable Transit key is not one of
+     the options: it would mean signing a TBSCertificate with the Transit key
+     and assembling the DER by hand, and neither `vx-cadno` nor `vx-cadno-ctl`
+     will do that.
 3. **Delete the Transit key**, which requires `deletion_allowed` on it, and let
    vx-cadno bootstrap a new CA. Irreversible, and it retires the CA as above.
 
@@ -1402,14 +1457,21 @@ server reads, checked the same way: `migrate` accepts every server setting, and
 refuses a key the server would refuse, naming the file and the key.
 `--source-config` is read from; `--dest-config` is written to.
 
+Run `migrate` [as the user the server runs as](#running-vx-cadno-ctl-as-the-service-user),
+which under systemd is `puppet`, and make sure that user can read both config
+files and the files they name. `sudo` does not normally pass
+`VX_CADNO_KEY_PASSPHRASE` through, so set `ca_key_passphrase_file` instead. Run
+as root, it leaves root-owned lock files that later block the server, and
+creates a `filesystem` or `sqlite` destination owned by root.
+
 ```bash
 # Import a filesystem store into PostgreSQL.
-vx-cadno-ctl migrate \
+sudo -u puppet vx-cadno-ctl migrate \
   --source-config /etc/vx-cadno/filesystem.yaml \
   --dest-config   /etc/vx-cadno/postgres.yaml
 
 # Export it back out to a directory of files.
-vx-cadno-ctl migrate \
+sudo -u puppet vx-cadno-ctl migrate \
   --source-config /etc/vx-cadno/postgres.yaml \
   --dest-config   /etc/vx-cadno/filesystem.yaml
 ```
@@ -1435,60 +1497,72 @@ the canonical one, and onto the filesystem they are written in OpenVox Server's
 format, so the result can be [shared with OpenVox
 Server](#sharing-the-cadir-with-openvox-server). Between two backends of the
 same kind they are copied unchanged. Per-subject generated private keys are
-**not** copied: they always live on the local filesystem under `cadir`, so on a
-remote backend they stay put across a migration. The `ca_cert_file` /
+**not** copied: they live on the local filesystem under `cadir`, so on a remote
+backend they stay put across a migration. The `ca_cert_file` /
 `ca_key_file` overrides are honoured on both ends.
 
 Notes:
 
 - **Stop the server first**, on both ends. Run `migrate` while no `vx-cadno`
-  is serving either backend, so the copy sees a consistent snapshot. On a
-  backend that supports a single running instance it does not race one that
-  is, and does not wait for one either: it is refused at once, naming the
-  process holding the store, for the source as well as the destination —
-  reading a live store still copies an inventory the server is appending to.
-  On a backend with distributed locking nothing detects a running server, so
-  `migrate` copies whatever it reads, and stopping every replica first is up to
-  you. Pointing
-  `--source-config` and `--dest-config` at the same filesystem or SQLite store
-  is refused for the same reason, rather than waiting for ever on a lock it has
-  already taken itself. On a backend with distributed locking nothing refuses
-  it: the destination's `bootstrap` lock waits for ever on the source's, which
-  `migrate` already holds, so interrupt it. See [running a second process against a live
+  is serving either backend, so the copy sees a consistent snapshot.
+  - On a backend that supports a single running instance it does not race one
+    that is, and does not wait for one either: it is refused at once, naming the
+    process holding the store, for the source as well as the destination —
+    reading a live store still copies an inventory the server is appending to.
+  - On a backend with distributed locking nothing detects a running server, so
+    `migrate` copies whatever it reads, and stopping every replica first is up
+    to you.
+  - Pointing `--source-config` and `--dest-config` at the same filesystem or
+    SQLite store is refused for the same reason, rather than waiting for ever on
+    a lock it has already taken itself.
+  - On a backend with distributed locking nothing refuses that: the
+    destination's `bootstrap` lock waits for ever on the source's, which
+    `migrate` already holds, so interrupt it.
+
+  See [running a second process against a live
   store](#running-a-second-process-against-a-live-store).
 - **Overwrite protection.** `migrate` refuses to write into a destination that
   already holds a CA certificate. Pass `--force` to overwrite it.
 - **The source inventory is verified first.** Because the destination's
   integrity value is recomputed over whatever is copied, a mismatch present
   before the copy would not survive it, so `migrate` checks the source against
-  its own stored value before touching the destination. It refuses a source
-  that does not verify: one whose inventory does not match the value, one with
-  an HMAC key but no value or a value but no key, and one whose key is the
-  wrong length. Run [`vx-cadno
-  rebuild-inventory-hmac`](operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity)
-  with the source's configuration to see its state, or pass
-  `--allow-unverified-source` to migrate it as it stands, which makes the
-  destination vouch for it. A source that never recorded an integrity value at
-  all — no HMAC key and no value, such as a cadir written by OpenVox Server — is
-  migrated without the flag, since there is nothing to verify it against. Either
-  way `migrate` prints a warning saying the source was not verified. A source
-  with no HMAC key gives the destination none either, unless it already had
-  one, so its first start then logs
-  `No inventory HMAC found on an established store` at `WARN`, once, as it
-  establishes the value.
-- **The CA key is written as `--dest-config` says.** With `encrypt_ca_key`
-  set there, it is encrypted under the destination's `ca_key_passphrase_file`
-  (or `VX_CADNO_KEY_PASSPHRASE`). An encrypted source key is decrypted with
-  the source's passphrase and encrypted again under the destination's, whether
-  or not the destination sets `encrypt_ca_key`: `migrate` never writes a
-  decrypted copy. Without the passphrase either end needs, it refuses before
-  writing anything. A plaintext source key is written in plaintext when the
-  destination does not set `encrypt_ca_key`, and with `--force` that includes
-  over an encrypted key already in the destination: `migrate` does not refuse
-  it, as `import` does, and says nothing. Set `encrypt_ca_key` in
-  `--dest-config` to keep that destination's key encrypted. See [encrypting a
-  key that already exists](ca-key-security.md#encrypting-a-key-that-already-exists)
-  for doing it this way.
+  its own stored value before touching the destination.
+  - It refuses a source that does not verify: one whose inventory does not match
+    the value, one with an HMAC key but no value or a value but no key, and one
+    whose key is the wrong length.
+  - Run [`vx-cadno
+    rebuild-inventory-hmac`](operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity)
+    with the source's configuration to see its state, or pass
+    `--allow-unverified-source` to migrate it as it stands, which makes the
+    destination vouch for it.
+  - A source that never recorded an integrity value at all — no HMAC key and no
+    value, such as a cadir written by OpenVox Server — is migrated without the
+    flag, since there is nothing to verify it against.
+  - Either way `migrate` prints a warning saying the source was not verified.
+  - From a source with neither an HMAC key nor a value, the destination gets
+    neither. Unless it already had a key, its first start then logs
+    `No inventory HMAC found on an established store` at `WARN`, once, as it
+    establishes the value.
+  - A source with a value but no key, which needs `--allow-unverified-source`,
+    is different: `migrate` copies the value.
+    Unless the destination already had a key, its first start mints one, finds
+    that the value does not match, and refuses to start with an inventory
+    integrity error. See [`rebuild-inventory-hmac`](operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity).
+- **The CA key is written as `--dest-config` says.**
+  - With `encrypt_ca_key` set there, it is encrypted under the destination's
+    `ca_key_passphrase_file` (or `VX_CADNO_KEY_PASSPHRASE`).
+  - An encrypted source key is decrypted with the source's passphrase and
+    encrypted again under the destination's, whether or not the destination sets
+    `encrypt_ca_key`: `migrate` never writes a decrypted copy.
+  - Without the passphrase either end needs, it refuses before writing anything.
+  - A plaintext source key is written in plaintext when the destination does not
+    set `encrypt_ca_key`, and with `--force` that includes over an encrypted key
+    already in the destination: `migrate` does not refuse it, as `import` does,
+    and says nothing.
+  - Set `encrypt_ca_key` in `--dest-config` to keep that destination's key
+    encrypted. See [encrypting a key that already
+    exists](ca-key-security.md#encrypting-a-key-that-already-exists) for doing
+    it this way.
 - **Re-runnable.** The copy is idempotent per item; an interrupted run can be
   repeated (with `--force` if a partial copy already landed).
 - Use `--verbose` to log each item as it is copied.
@@ -1505,9 +1579,9 @@ Notes:
 | Backup/restore | tar `<cadir>/` | copy `.db` (+ WAL) + local dirs | DB dump + local dirs | etcd snapshot + local dirs | RDB/AOF + local dirs |
 | Cross-node consistency | single node | single node | strong | strongest | strong (narrow failover window) |
 | Second instance, same store | refused (`flock`) | refused (`flock`) | supported | supported | supported |
-| Drop-in for OpenVox/Puppet Server CA | yes | no (key paths change) | no (key paths change) | no (key paths change) | no (key paths change) |
+| Drop-in for OpenVox or Puppet Server CA | yes | no (key paths change) | no (key paths change) | no (key paths change) | no (key paths change) |
 
-> **If you publish an upstream CRL chain**, note that `vx-cadno-ctl import`
+> **If you publish an upstream CRL chain:** `vx-cadno-ctl import`
 > writes to a local filesystem directory only, and on `filesystem` too it takes
 > the instance lock, so it refuses to run beside a server. On every backend,
 > then — and on any backend under `ca_key_provider: openbao` — the
@@ -1520,12 +1594,13 @@ Notes:
 > for it, and for the limits. Under `ca_key_provider: openbao` there is **no**
 > fallback: there is no exportable key at all.
 
-Use `filesystem` for single-node installs or migrating from an OpenVox/Puppet
-Server CA. Use `sqlite` for a single-node install that prefers one database file
+Use `filesystem` for single-node installs or migrating from an OpenVox or
+Puppet Server CA. Use `sqlite` for a single-node install that prefers one database file
 over a cadir tree (e.g. simpler backups). Use `postgres` or `mysql` when you
 want multiple `vx-cadno` replicas backed by a database you already operate.
 Use `etcd` when you need multiple replicas and want the strongest cross-node
-guarantees. Use `redis`/`valkey` when you already run Redis/Valkey and are
+guarantees. Use `redis` (or its alias `valkey`) when you already run Redis or
+Valkey and are
 willing to accept the narrower failover window in exchange for reusing existing
 infrastructure.
 
@@ -1533,8 +1608,9 @@ infrastructure.
 
 ## Internals
 
-The on-disk / in-store key layout for each backend, the cross-node coordination
-mechanisms, the SQL schema, and the inventory integrity design are documented in
+The key layout for each backend (on disk and in the store), the cross-node
+coordination mechanisms, the SQL schema, and the inventory integrity design are
+documented in
 [storage internals](development/storage-internals.md) and
 [the inventory store](development/inventory-store.md) — reference material for
 contributors, not needed to deploy.

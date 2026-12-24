@@ -700,15 +700,19 @@ or disable provisioning and bootstrap by hand:
 reads its own from the $backend store, leaving two CA certificates and keys and nothing to say
 which one agents should trust.
 
-Create the CA certificate and key in that store yourself, then start the service:
+Turn provisioning off:
 
   systemctl disable --now vx-cadno-first-boot
-  vx-cadno-ctl setup   # against your configured backend, per
-                         # /usr/share/doc/vx-cadno/docs/storage-backends.md, which this
-                         # package installs
 
-and supply the credential the configuration names -- $SERVING_CERT
-and $SERVING_KEY -- or point tls_cert and tls_key at your own."
+Supply the credential the configuration names -- $SERVING_CERT
+and $SERVING_KEY -- or point tls_cert and tls_key at your own. Then start the service:
+
+  systemctl enable --now vx-cadno
+
+vx-cadno creates the CA certificate and key on its first start against an empty store. To keep
+ones you already have, copy them into the store with vx-cadno-ctl migrate before that start. For
+the full steps, see \"Configuring another backend\" in /usr/share/doc/vx-cadno/docs/systemd.md,
+which this package installs."
 }
 
 # server_ca_elsewhere succeeds when this host has OpenVox Server's CA in its

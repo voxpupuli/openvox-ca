@@ -1,5 +1,8 @@
 # Decomposing the inventory: the `InventoryStore` capability
 
+For contributors working on inventory storage and its integrity check. Back to
+the [development documentation](README.md).
+
 ## Background
 
 Historically the certificate inventory is a single append-only text blob, the
@@ -15,13 +18,15 @@ canonical one (`2 ... /agent`). The structured backends store the canonical
 form, and their hash chain is folded over it; `vx-cadno-ctl migrate` converts
 between the two.
 
-It is addressed by the logical key `inventory` and manipulated through a handful
-of `StorageService` methods (`AppendInventory`, `ReadInventory`,
-`TouchInventory`, `HasInventory`). Integrity is provided by an HMAC-SHA256 over
+It is addressed by the logical key `inventory` and manipulated through
+`StorageService` methods: appends (`AppendInventory`, `AppendInventoryRecord`),
+reads (`ReadInventory`, `InventoryEntries`), lookups (`SerialExists`,
+`SubjectForSerial`, `LatestSerialForSubject`), `PruneInventory`,
+`TouchInventory` and `HasInventory`. Integrity is provided by an HMAC-SHA256 over
 the **entire blob**, stored under `inventory_hmac` and keyed by `hmac_key`
 (see [storage-backends.md](../storage-backends.md)).
 
-Despite being a blob, the inventory is only ever used four ways:
+Despite being a blob, the inventory is used in only a few ways:
 
 1. **Append one entry** when a certificate is signed.
 2. **Find the latest serial for a subject** during revocation — a full scan.
@@ -29,14 +34,21 @@ Despite being a blob, the inventory is only ever used four ways:
    held in memory and updated incrementally on each signing.
 4. **Find the subject holding a given serial** during a by-serial revocation
    (`StorageService.SubjectForSerial`) — a full scan on **every** backend,
-   including `InventoryStore` ones. The unique index on `serial` cannot serve
-   it: that index is an exact match over the stored text, while this lookup
-   matches on the normalised value, and a row's text is not guaranteed
-   canonical, because the serial is stored exactly as the writer passed it. An
-   indexed exact match would miss a certificate whose row holds another
-   rendering. A canonical-first fast path with
-   fallback to the scan would be sound and is noted as future work in
-   `SubjectForSerial`'s own comment.
+   including `InventoryStore` ones.
+   - The unique index on `serial` cannot serve it: that index is an exact match
+     over the stored text, while this lookup matches on the normalised value.
+   - A row's text is not guaranteed canonical, because the serial is stored
+     exactly as the writer passed it. An indexed exact match would miss a
+     certificate whose row holds another rendering.
+   - A canonical-first fast path with fallback to the scan would be sound and is
+     noted as future work in `SubjectForSerial`'s own comment.
+5. **Prune and rewrite** during expired-certificate cleanup (`PruneInventory`).
+6. **Check that a serial is unused** on certificate import (`SerialExists`).
+7. **Verify or report** on its integrity: the inventory-verify job, `migrate`
+   and `rebuild-inventory-hmac`.
+
+The by-subject lookup of use 2 also serves renewal and the API's
+issued-subject check.
 
 The inventory is never served over the API; the `inventory.txt` text format is
 an internal and on-disk-compatibility concern only.
@@ -142,8 +154,10 @@ mac_i = HMAC-SHA256(key, mac_{i-1} ‖ canonical(entry_i))      mac_{-1} = ∅
 head  = mac_n
 ```
 
-- `canonical(entry)` is the canonical `SERIAL NB NA /SUBJECT\n` line the
-  issuance paths build (`FormatInventoryLine`), so the chain is trivially
+- `canonical(entry)` is the canonical `SERIAL NB NA /SUBJECT` line, with no
+  trailing newline. `canonicalInventoryLine` renders it from a stored entry, and
+  `FormatInventoryLine`, which the issuance paths use, builds its line through
+  that same function, so the chain is trivially
   reproducible and independent of any backend's row encoding. The filesystem
   backend no longer writes that form to disk: its `inventory.txt` is OpenVox
   Server's and takes OpenVox Server's format.
@@ -152,21 +166,25 @@ head  = mac_n
   their shape. The key still lives in `StorageService` (`s.hmacKey`); the
   `newHead` closure captures it, so no key handling leaks into backends.
 - **Append is O(1)**: read the current head, hash one entry onto it, store the
-  new head — all inside the backend's append transaction so the chain cannot
-  fork across replicas.
-- **Verification** is an O(n) fold over all rows at startup (same cost profile
-  as the existing OCSP index build), compared against the stored head; a
-  mismatch returns `ErrInventoryTampered`, exactly as today.
+  new head. The chain cannot fork across replicas: SQL does all three in one
+  database transaction, while etcd and Redis hash in Go between a read and a
+  guarded commit that aborts if another writer got in first, then retry.
+- **Verification** is an O(n) fold over all rows (same cost profile as the
+  existing OCSP index build), compared against the stored head; a mismatch
+  returns `ErrInventoryTampered`, exactly as today. It runs at startup and at
+  the other points the [threat model](#what-the-control-is) lists.
 
 This detects modification, insertion, deletion, and truncation of the entry set
 — the same tamper-evidence guarantee the blob HMAC provides, with the same
-locally-held key threat model.
+threat model, where the key is held locally.
 
 ### Migration
 
 `Migrate` copies blobs via `Backend.Get`/`Put` keyed by logical key, opaquely
-except for one: when exactly one end is structured it converts the `inventory`
-blob, from the filesystem's OpenVox Server form to the canonical form
+except for two. It replaces the CA key with the output of the
+`MigrateOptions.CAKey` hook, which `vx-cadno-ctl migrate` supplies to re-encode
+the key for the destination. And when exactly one end is structured it converts
+the `inventory` blob, from the filesystem's OpenVox Server form to the canonical form
 (`canonicaliseBlobInventory`) or back (`openVoxBlobInventory`). Between two
 structured backends, or two filesystem ones, it stays opaque. A structured
 backend serves the `inventory` logical key through a **render/parse shim**:
@@ -196,23 +214,23 @@ integrity, so there is nothing to verify, and it is copied without the
 override. Both of those outcomes are reported in `MigrateReport.UnverifiedSource`,
 which `vx-cadno-ctl migrate` prints as a warning.
 
-`RebuildInventoryHMAC` is no longer reached only from a migration: the offline
-[`vx-cadno rebuild-inventory-hmac`](../operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity)
-calls it too, as the supported repair for a CA whose stored integrity value has
+`RebuildInventoryHMAC` is called from a migration and also from the offline
+[`vx-cadno rebuild-inventory-hmac`](../operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity),
+as the supported repair for a CA whose stored integrity value has
 stopped verifying. Note what that command
 re-asserts rather than verifies, and why it cannot say *which* entry diverged —
 one head is persisted, not one per entry.
 
 `InventoryIntegrityReport` is the read side of that command, and the reason it
-exists is that every ordinary read path is fail-closed: `ReadInventory` and
+exists is that the verifying reads are fail-closed: `ReadInventory` and
 `InventoryEntries` return `ErrInventoryTampered` on a mismatch, which is correct
 for serving and useless for diagnosis. It reports the scheme, the entry count,
 the stored and computed heads, the HMAC key's state and any blob content the
 entry count does not describe — without verifying, and without writing. It reads
 the key through `loadHMACKey` rather than `EnsureHMACKey` deliberately: the
 latter regenerates a wrong-length key, which is itself one of the ways an
-inventory stops verifying, and a report must not perform the act it exists to
-describe.
+inventory stops verifying, and a report must not itself regenerate the key that
+it exists to describe.
 
 The report also asks a backend that implements `UndecomposedInventoryRefuser`
 (etcd and Redis) to check its presence marker, and fails if it refuses. A store
@@ -228,7 +246,9 @@ The inventory table doubles as a **certificate index**: alongside the four
 canonical columns, each row carries a denormalised display projection
 (`fingerprint_sha256`, `dns_alt_names`, `ip_alt_names`, `auth_extensions`, `fingerprints`, filled at signing or
 import — see `issueLeafLocked` and `ImportCertificate`)
-and the one mutable fact, revocation (`state`, `revoked_at`). Backends owning
+and the one mutable fact, revocation (`state`, `revoked_at`). In Go a row is a
+`CertRecord`: an `InventoryEntry`, a `CertProjection`, `State` (`signed` or
+`revoked`) and `RevokedAt`. Backends owning
 the rows may advertise a second optional capability:
 
 ```go
@@ -256,8 +276,8 @@ methods, the interface's are not because the receiver already says `CertIndex`:
   `AppendInventory`, projection ignored
 
 `GET /certificate_statuses` probes it (via `StorageService.CertStatuses`,
-mirroring `asInventoryStore`) and collapses from an O(N) *list-certs →
-read-PEM → parse → CRL-check* scan to indexed queries; blob backends keep the
+mirroring `asInventoryStore`) and collapses from an O(N) scan (*list-certs*,
+then *read-PEM*, then *parse*, then *CRL-check*) to indexed queries; blob backends keep the
 scan path verbatim. Pending CSRs are not issued certificates and stay on the
 `csr/` list-and-parse path.
 
@@ -273,18 +293,19 @@ Design rules that keep the index honest:
 - **Blob-imported rows carry no projection** (`fingerprint_sha256` NULL). The
   CA runs an index repair pass at startup (`rebuildCertIndex`) that backfills
   projections from the stored PEMs and reconciles `state` against the CRL —
-  this is what makes a `storage migrate` from a blob backend converge. Until
+  this is what makes a `vx-cadno-ctl migrate` from a blob backend converge. Until
   repair runs, the statuses handler falls back to the PEM per projection-less
   record.
-- **A projection that predates a field counts as missing.** The projection
-  gained IP SANs after rows had been written without them, so every backend
-  writes them even when there are none: `[]` in the SQL `ip_alt_names` column,
-  and an `ip_alt_names` key in the etcd and Redis records. A populated
-  projection without them cannot say whether the certificate has IP SANs, so
-  it decodes as no projection at all and takes the PEM fallback and the
-  startup backfill above. On etcd and Redis, a revocation that rewrites such a
-  record drops the stale projection with it, which leaves the record in that
-  same state.
+- **A projection that predates a field counts as missing.**
+  - The projection gained IP SANs after rows had been written without them, so
+    every backend writes them even when there are none: `[]` in the SQL
+    `ip_alt_names` column, and an `ip_alt_names` key in the etcd and Redis
+    records.
+  - A populated projection without them cannot say whether the certificate has
+    IP SANs, so it decodes as no projection at all: the reader falls back to the
+    PEM and the startup backfill above fills it in.
+  - On etcd and Redis, a revocation that rewrites such a record drops the stale
+    projection with it, which leaves the record in that same state.
 - **A projection without `fingerprints` is still a projection.** The field
   holds fingerprints in other digests than SHA-256, and only the ones the CA
   was configured to report when it wrote the row, so its absence means "none
@@ -329,20 +350,23 @@ Rules that keep the decomposed structure coherent:
   rejection atomic cluster-wide (previously a SQL-only guarantee).
 - **Bulk rewrites are batched; prune commits are individually consistent.**
   Prunes and imports larger than one transaction (bounded well under etcd's
-  default `--max-txn-ops` of 128) are split into batches. Each *prune* batch
-  writes a head covering exactly the entries that remain after it, so a
-  concurrent verifier never sees entries and head out of sync and a crash
-  mid-prune leaves a valid, partially-pruned inventory rather than a spurious
-  tamper alarm. *Import* batches carry no head at all — the head is left for
-  `RebuildInventoryHMAC`, which a migration runs afterwards. Because a batched prune can partially complete, `PruneEntries`
-  returns every entry actually removed — accumulated across batches and
-  retries, even alongside an error — so `CleanupExpiredCerts` can always
-  finish the CRL and blob cleanup for what was deleted (see the contract in
-  `backend.go`). Prune batches run newest-first, which keeps the intermediate
-  heads cheap (each is a cached prefix fold over the untouched older entries
-  resumed across the survivor tail), and one call removes at most a bounded
-  number of batches so a huge backlog cannot blow the caller's lock budget —
-  deferred matches stay present and consistent for later runs.
+  default `--max-txn-ops` of 128) are split into batches.
+  - Each *prune* batch writes a head covering exactly the entries that remain
+    after it, so a concurrent verifier never sees entries and head out of sync
+    and a crash mid-prune leaves a valid, partially-pruned inventory rather than
+    a spurious tamper alarm.
+  - *Import* batches carry no head at all — the head is left for
+    `RebuildInventoryHMAC`, which a migration runs afterwards.
+  - Because a batched prune can partially complete, `PruneEntries` returns every
+    entry actually removed — accumulated across batches and retries, even
+    alongside an error — so `CleanupExpiredCerts` can always finish the CRL and
+    blob cleanup for what was deleted (see the contract in `backend.go`).
+  - Prune batches run newest-first, which keeps the intermediate heads cheap
+    (each is a cached prefix fold over the untouched older entries resumed
+    across the survivor tail).
+  - One call removes at most a bounded number of batches so a huge backlog
+    cannot blow the caller's lock budget — deferred matches stay present and
+    consistent for later runs.
 - **A pre-alpha inventory blob is refused.** Builds of main from before
   v1.0.0-alpha1 kept the inventory as one blob at `inventory/data`;
   v1.0.0-alpha1 converted it to entry keys on first start and left the marker
@@ -351,18 +375,19 @@ Rules that keep the decomposed structure coherent:
   with an error that sends the operator to v1.0.0-alpha1 to convert it, rather
   than read as an empty or partial inventory.
 - **Ambiguous serials are still read.** That conversion imported a blob's
-  duplicate serials verbatim — possible, since blob backends never had a
-  cluster-wide uniqueness guarantee — and gave their by-serial keys an
-  ambiguity sentinel. Nothing writes the sentinel any more, but a store
-  converted then keeps it: it keeps the serial reserved against reissue but
-  makes certificate-index writes for it explicit no-ops, since a one-to-one
-  index cannot say which bearer such a write is meant for. `Statuses` reports
-  those records with `CertStateUnknown` — driven by the sentinel itself, not a
-  live duplicate count — the statuses handler derives their real state from the
-  signed CRL, and the startup repair pass skips them (they can never converge).
-  The sentinel outlives partial prunes: a prune releases a by-serial key only
-  when the last record bearing that serial is removed, so a lone surviving
-  bearer stays reserved and unknown until the serial is fully released.
+  duplicate serials verbatim — possible, since blob backends never guaranteed
+  cluster-wide uniqueness — and gave their by-serial keys an ambiguity sentinel.
+  Nothing writes the sentinel any more, but a store converted then keeps it.
+  - It keeps the serial reserved against reissue but makes certificate-index
+    writes for it explicit no-ops, since a one-to-one index cannot say which
+    bearer such a write is meant for.
+  - `Statuses` reports those records with `CertStateUnknown` — driven by the
+    sentinel itself, not a live duplicate count — the statuses handler derives
+    their real state from the signed CRL, and the startup repair pass skips them
+    (they can never converge).
+  - The sentinel outlives partial prunes: a prune releases a by-serial key only
+    when the last record bearing that serial is removed, so a lone surviving
+    bearer stays reserved and unknown until the serial is fully released.
 - **Certificate-index writes stay off the chain.** `SetRevoked` /
   `ClearRevoked` / `SetProjection` rewrite a single entry key guarded on its
   own ModRevision (the mutable fields are not chain input), so index repair
@@ -370,7 +395,7 @@ Rules that keep the decomposed structure coherent:
 
 ### The Redis decomposition
 
-The Redis/Valkey backend implements both capabilities too (issue #139), with a
+The Redis or Valkey backend implements both capabilities too (issue #139), with a
 layout that mirrors etcd's but plays to a different strength — Lua scripts that
 execute atomically:
 
@@ -390,36 +415,43 @@ execute atomically:
 
 Rules that keep the decomposed structure coherent:
 
-- **Every mutation is one script, and a script is atomic.** Nothing else runs
-  on the server while it does, so unlike etcd — which can only compare-then-op,
-  and so needs individually-consistent batches — an append, a prune, or an
-  import batch either happens whole or not at all. There is no window in which
-  entries and head are out of sync, and no partial-completion case for callers
-  to handle.
+- **Each script is atomic.** Nothing else runs on the server while one does.
+  - An append, a prune, a delete, a record update, a direct line append or a
+    single import batch is one script, so it happens whole or not at all. Unlike
+    etcd — which can only compare-then-op, and so needs individually-consistent
+    batches — a prune is never partial, and entries and head are never out of
+    sync after an append or a prune.
+  - A whole-inventory replace or import (`putInventory`) is **not** atomic as a
+    whole: it runs a wipe script, one script per 512 records, then a finish
+    script, so it can stop partway and leave a partial inventory. It does not
+    touch the head, which `RebuildInventoryHMAC` recomputes after a migration.
 - **The one thing the server cannot do is the chain.** `chainInventoryMAC` is
   HMAC-SHA256 and the Lua sandbox has no HMAC primitive (only
   `redis.sha1hex`), so the new head is computed in Go from the head that was
   read and both are handed to the script, which aborts if the stored head has
-  moved. Note the HMAC key is itself a backend blob
-  (`<prefix>:private:hmac_key`), so it shares the instance with the entries it
-  covers: the chain detects accidental corruption, a lost or reordered write
-  and a racing writer, not an attacker who owns the Redis instance. That
-  optimistic check is the only reason anything here retries. With integrity
-  disabled there is no head and no check, so the sequence counter — which an
-  append advances and a prune only reads — is the fence that catches an
-  interleaved append instead.
-  Both are checked: without the fence, a prune could repoint a subject's index
-  at a serial its own stale snapshot chose, silently undoing a newer issuance.
+  moved.
+  - The HMAC key is itself a backend blob (`<prefix>:private:hmac_key`), so it
+    shares the instance with the entries it covers: the chain detects accidental
+    corruption, a lost or reordered write and a racing writer, not an attacker
+    who owns the Redis instance.
+  - A script that finds its guard has moved reports a conflict, and Go re-reads
+    and retries: an append when the head has moved; a prune when the head or the
+    sequence fence has; a whole-inventory replace when the fence has; a
+    certificate-index write when the stored entry has changed since it was read.
+    The last two do so whether or not integrity is enabled.
+  - With integrity disabled there is no head and no head check, so the sequence
+    counter — which an append advances and a prune only reads — is the fence
+    that catches an interleaved append instead. Both are checked: without the
+    fence, a prune could repoint a subject's index at a serial its own stale
+    snapshot chose, silently undoing a newer issuance.
 - **Appends are O(1)** — a handful of hash writes, where the blob path read and
-  rewrote the entire inventory per certificate issued. The by-serial field the
-  script refuses to overwrite makes duplicate-serial rejection atomic
-  cluster-wide, and writing the entry and the head in the same script closes
-  the Redis half of
-  [#204](https://github.com/voxpupuli/vx-cadno/issues/204): the blob path
-  computed its whole-blob HMAC from the bytes it read *before* its own append,
-  so two replicas interleaving left the stored HMAC covering a blob that never
-  existed and the next verifying read failed with
-  `ErrInventoryTampered`.
+  rewrote the entire inventory per certificate issued.
+  - The by-serial field the script refuses to overwrite makes duplicate-serial
+    rejection atomic cluster-wide.
+  - Writing the entry and the head in the same script means two replicas cannot
+    interleave and leave a stored head that does not match the entries, which
+    would fail the next verifying read with `ErrInventoryTampered`
+    ([#204](https://github.com/voxpupuli/vx-cadno/issues/204)).
 - **Bulk rewrites are bounded, not batched-for-consistency.** A prune commits
   its whole removal in one script, so `PruneEntries` here only ever reports a
   completed removal — the strongest form of a contract etcd satisfies more
@@ -444,7 +476,7 @@ Rules that keep the decomposed structure coherent:
   where decomposition pays off.
 - **etcd** implements `InventoryStore` and `CertIndex` with per-entry keys —
   see [The etcd decomposition](#the-etcd-decomposition) above.
-- **redis/valkey** implements `InventoryStore` and `CertIndex` with per-entry
+- **redis or valkey** implements `InventoryStore` and `CertIndex` with per-entry
   hash fields — see [The Redis decomposition](#the-redis-decomposition) above.
 - **The filesystem backend keeps the blob.** It does not implement the
   interface; the type assertion fails and it keeps the blob path. It is
@@ -455,7 +487,7 @@ Rules that keep the decomposed structure coherent:
   `OverlayBackend` (the `ca_cert_file`/`ca_key_file` local-override wrapper) via
   their `Unwrap()` method, so a SQL backend underneath keeps its hash-chain
   scheme rather than being downgraded to the whole-blob HMAC. Overriding only
-  the cert/key blobs never touches the inventory, so consulting the base is
+  the certificate and key blobs never touches the inventory, so consulting the base is
   always correct.
 - **OCSP is untouched**: the in-memory serial index is still built at startup
   and updated on signing.
@@ -475,14 +507,14 @@ All seven phases have landed, each as a separate change.
    `MigrateService` after the copy.
 4. **Tests.** Exercise the inventory contract against both blob and structured
    backends: latest-wins lookups, chain tamper detection (modify / insert /
-   delete), byte-identical render, and a filesystem ⇄ sqlite migration
-   round-trip that verifies integrity on both sides.
+   delete), byte-identical render, and a round-trip migration between the
+   filesystem and sqlite backends that verifies integrity on both sides.
 5. **Certificate index** (issue #137). Extend the SQL inventory table with the
-   projection/state columns, define `CertIndex`, serve `certificate_statuses`
+   projection and state columns, define `CertIndex`, serve `certificate_statuses`
    from it, and add the startup repair pass.
 6. **etcd decomposition** (issue #138). Implement `InventoryStore` and
    `CertIndex` on the etcd backend with per-entry keys.
-7. **Redis decomposition** (issue #139). The same for the Redis/Valkey backend
+7. **Redis decomposition** (issue #139). The same for the Redis or Valkey backend
    with per-entry hash fields, resolving the chain's one unavoidable
    read-compute-write optimistically because Lua cannot compute a keyed hash
    server-side.
@@ -496,8 +528,8 @@ what a control provides is worse than none, because it stops people looking; so
 the limitations below are stated as plainly as the guarantees.
 
 **The reasoning behind the original remediation item is not recorded in this
-repository.** The whole-blob HMAC arrived with the CA-key process isolation work
-as remediation item `[012]`, which references a design document
+repository.** The whole-blob HMAC is remediation item `[012]`, which references
+a design document
 (`PUPPET-CA-20260318-055744`) that is not in the repo. What follows is derived
 from the code as it stands, not from the original intent. Where the two could
 differ this section says so rather than reconstructing a rationale that would
@@ -538,18 +570,20 @@ READ on SQL, one Txn on etcd, one MULTI/EXEC on Redis). Read apart, a peer's
 append or prune committing between the two reads would compare one state's
 rows with the next state's head and report tampering that never happened.
 
-That job is newer than the rest of this section. Before it, the only periodic
-re-check was the OCSP serial-index resync tick, which reads the same way but
-runs only while `enable_ocsp` serves the responder, and then only on the shared
-backends. Filesystem and SQLite never had a tick, and once `enable_ocsp`
-defaulted to off neither did a default CA on the other four. The job exists to
-close that gap, and it is deliberately not gated on either condition.
+The job is deliberately not gated on `enable_ocsp` or on the backend being
+shared. The other periodic re-checks are both conditional. The resync tick for
+the OCSP serial index reads the same way but runs only while `enable_ocsp`
+serves the responder, and then only on the shared backends. The opt-in
+expired-certificate cleanup verifies through `PruneInventory`, and only when it
+is enabled.
 
 Between passes, what else verifies depends on the backend, and the difference
 cuts against the weaker scheme. On the default filesystem backend — also the
 only whole-blob backend — a verifying read happens when something drives one:
-both revocation entry points, the CSR-based renewal path, and the opt-in
-expired-certificate cleanup. **Auto-renewal is not one of them.** `AutoRenew` —
+both revocation entry points, clean (`DELETE certificate_status` and bulk
+clean, which revoke a stored certificate), a sign request for a subject with
+neither a CSR nor a stored certificate (the API's issued-subject check), the
+CSR-based renewal path, and the opt-in expired-certificate cleanup. **Auto-renewal is not one of them.** `AutoRenew` —
 the empty-body flow real agents use by default — takes the predecessor serial
 from the presented certificate rather than the inventory, so a fleet doing
 nothing but routine renewal drives no verifying read at all.
@@ -602,13 +636,16 @@ out-of-scope item 1.
 1. **Accidental corruption, truncation and partial writes.** A half-written
    append, a truncation after a full disk or an unclean shutdown, or bit-rot in
    the stored bytes all change the covered input and are caught with
-   overwhelming probability. This is the strongest justification for the
-   control and the one least sensitive to where the key lives: corruption does
-   not recompute a MAC. Detection is bounded by how often verification runs:
-   every `inventory_verify_interval_sec` (five minutes by default) on every
-   backend, and between passes on whatever verifying reads happen to run, which
-   on the default filesystem backend is at startup, on revocation and CSR-based
-   renewal, and on the opt-in cleanup — not on auto-renewal.
+   overwhelming probability.
+   - This is the strongest justification for the control and the one least
+     sensitive to where the key lives: corruption does not recompute a MAC.
+   - Detection is bounded by how often verification runs: every
+     `inventory_verify_interval_sec` (five minutes by default) on every backend,
+     and between passes on whatever verifying reads happen to run. On the
+     default filesystem backend those are at startup, on revocation (clean
+     included) and CSR-based renewal, on a sign request for a subject with
+     neither CSR nor certificate, and on the opt-in cleanup — not on
+     auto-renewal.
 
 2. **Tampering that reaches the inventory but not the key.** A tampered or
    mismatched backup, or an exposure path that reaches the inventory without
@@ -631,72 +668,78 @@ recorded so the control is not credited with more than it does.
    protects, behind the same permissions, so an attacker who can write the
    inventory can usually also read the key and recompute a valid MAC.
 
-   The bypass is in fact cheaper than that. `VerifyInventoryHMAC` meets an
-   **absent** `inventory_hmac` by computing a fresh value over whatever the
-   inventory currently contains. Tampering with the inventory and unlinking one
-   blob is therefore sufficient — the key need not be read at all, and no
-   restart is strictly needed. The value alone cannot tell absence from a first
-   run, so the rest of the store decides how loudly this happens: only an empty
-   inventory with no CRL stored — the state `CA.Init` verifies on its very first
-   start, before it bootstraps or seeds the CA — logs `No inventory HMAC found;
-   initializing integrity baseline` at `Info`. Anything else logs `No inventory
-   HMAC found on an established store` at `Warn`, a CA that has signed nothing
-   included, since bootstrapping writes the CRL. That makes the bypass visible,
-   not closed: an attacker who also empties the inventory and deletes the CRL
-   gets the `Info` line, and the value is re-baselined either way. The `Warn` is
-   also expected once without any tampering — on the first start after adopting
-   a cadir from OpenVox Server, after `vx-cadno-ctl import` (which writes a
-   CRL but no value), and after migrating from a store that never had a value.
+   - **An absent value.** The bypass is in fact cheaper than that.
+     `VerifyInventoryHMAC` meets an **absent** `inventory_hmac` by computing a
+     fresh value over whatever the inventory currently contains. Tampering with
+     the inventory and unlinking one blob is therefore sufficient — the key need
+     not be read at all, and no restart is strictly needed. The value alone
+     cannot tell absence from a first run, so the rest of the store decides how
+     loudly this happens: only an empty inventory with no CRL stored — the state
+     `CA.Init` verifies on its very first start, before it bootstraps or seeds
+     the CA — logs `No inventory HMAC found; initializing integrity baseline` at
+     `Info`. Anything else logs `No inventory HMAC found on an established
+     store` at `Warn`, a CA that has signed nothing included, since
+     bootstrapping writes the CRL. That makes the bypass visible, not closed: an
+     attacker who also empties the inventory and deletes the CRL gets the `Info`
+     line, and the value is re-baselined either way. The `Warn` is also expected
+     once without any tampering:
+     - on the first start after adopting a cadir from OpenVox Server;
+     - after `vx-cadno-ctl import` (which writes a CRL but no value);
+     - after `vx-cadno csr --create-key` followed by `vx-cadno import-ca-cert`
+       on a fresh store, with no server start between the two (the import writes
+       a CRL but no value);
+     - after migrating from a store that never had a value.
 
-   Which verifier gets there first matters. `verifyInventoryHMACLocked` — reached
-   from `CA.Init`, `ReadInventory`, `SubjectForSerial` and the prune path — is
-   the one that re-baselines. `compareInventoryMAC`, which `InventoryEntries`
-   uses, and so the inventory-verify job on every backend and the OCSP index
-   resync where it runs, instead logs `No inventory HMAC stored; skipping the
-   integrity check for this read` at `Warn` and writes nothing.
-   `compareInventoryMACLocked`'s comment says the divergence is deliberate,
-   because a read path that writes, from every replica at once on a timer, is
-   not worth leaving available. On a hash-chain backend an append that lands before any
-   re-baseline makes things worse for the attacker rather than better: the new
-   head chains onto the absent predecessor while verification folds over every
-   row, leaving a mismatch that no later check clears.
+     Which verifier gets there first matters. `verifyInventoryHMACLocked` — reached
+     from `CA.Init`, `ReadInventory`, `SubjectForSerial` and the prune path — is
+     the one that re-baselines. `compareInventoryMAC`, which `InventoryEntries`
+     uses, and so the inventory-verify job on every backend and the OCSP index
+     resync where it runs, instead logs `No inventory HMAC stored; skipping the
+     integrity check for this read` at `Warn` and writes nothing.
+     `compareInventoryMACLocked`'s comment says the divergence is deliberate,
+     because a read path that writes, from every replica at once on a timer, is
+     not worth leaving available. On a hash-chain backend an append that lands before any
+     re-baseline makes things worse for the attacker rather than better: the new
+     head chains onto the absent predecessor while verification folds over every
+     row, leaving a mismatch that no later check clears.
 
-   A second and quieter path reaches the same place on blob backends without
-   deleting anything: the append path does not verify before it writes.
-   `AppendInventoryRecord` reads the current blob, appends the new line and
-   stores an HMAC over the result, so if the blob had already been tampered
-   with, the next issued certificate re-blesses it. **The hash chain does not
-   launder tampering this way** — a new head is chained onto its stored
-   predecessor while verification folds over the rows themselves, so an altered
-   row keeps failing every subsequent check.
+   - **The blob append path.** A second and quieter path reaches the same place
+     on blob backends without deleting anything: the append path does not verify
+     before it writes. `AppendInventoryRecord` reads the current blob, appends
+     the new line and stores an HMAC over the result, so if the blob had already
+     been tampered with, the next issued certificate re-blesses it. **The hash
+     chain does not launder tampering this way** — a new head is chained onto
+     its stored predecessor while verification folds over the rows themselves,
+     so an altered row keeps failing every subsequent check.
 
-   A third path is a supported operator command rather than an attack.
-   `MigrateService` calls `RebuildInventoryHMAC` on the destination after the
-   copy, so `vx-cadno-ctl migrate` recomputes the integrity value over
-   whatever was copied. It verifies the source first and refuses one that does
-   not verify, so this path now needs the operator to say
-   `--allow-unverified-source`; with it, it clears a mismatch on **either**
-   scheme — it is the rebuild the opening of this section says recovery
-   requires, and it cannot tell a repair from a laundering. A source with no
-   HMAC key and no value at all is copied without the flag, with a warning, so
-   deleting both from a store that had them is still a way through. It at least
-   leaves the destination warning on its first start, unless the destination
-   already holds an HMAC key — one a `--force` target had, or one left by a
-   server start that minted it (`CA.Init` does so before it bootstraps) and then
-   failed. The rebuild then uses that key at once, and the warning `migrate`
-   prints is the only trace. It is a cutover rather
-   than an in-place repair: the destination must be a different store (a store
-   cannot be migrated onto itself), one that already holds a CA is refused
-   without `--force`, and the CA must then be served from the destination. Because it only ever reads the
-   source, the mismatched pair survives in the store you migrated away from, so
-   a cutover does not destroy the evidence — decommissioning or re-forcing into
-   that store afterwards is what does. Note that migrating into a scratch
-   destination preserves nothing: the rebuild overwrites the copied value
-   there. An operator with no second store has only one in-field move — delete
-   the stored value and let the next verifier re-baseline — and that is the same
-   path described above as the attacker's cheap bypass. It is silent and
-   irreversible, so copy the inventory and its integrity value aside first: the
-   mismatch is the only evidence that there was one.
+   - **A migration.** A third path is a supported operator command rather than
+     an attack. `MigrateService` calls `RebuildInventoryHMAC` on the destination
+     after the copy, so `vx-cadno-ctl migrate` recomputes the integrity value
+     over whatever was copied. It verifies the source first and refuses one that
+     does not verify, so this path now needs the operator to say
+     `--allow-unverified-source`; with it, it clears a mismatch on **either**
+     scheme — it is the rebuild the opening of this section says recovery
+     requires, and it cannot tell a repair from a laundering. A source with no
+     HMAC key and no value at all is copied without the flag, with a warning, so
+     deleting both from a store that had them is still a way through. It at
+     least leaves the destination warning on its first start, unless the
+     destination already holds an HMAC key — one a `--force` target had, or one
+     left by a server start that minted it (`CA.Init` does so before it
+     bootstraps) and then failed. The rebuild then uses that key at once, and
+     the warning `migrate` prints is the only trace. It is a cutover rather than
+     an in-place repair: the destination must be a different store (a store
+     cannot be migrated onto itself), one that already holds a CA is refused
+     without `--force`, and the CA must then be served from the destination.
+     Because it only ever reads the source, the mismatched pair survives in the
+     store you migrated away from, so a cutover does not destroy the evidence —
+     decommissioning or re-forcing into that store afterwards is what does.
+     Migrating into a scratch destination preserves nothing: the rebuild
+     overwrites the copied value there. An operator with no second store has
+     only one in-field move — delete the stored value and let the next verifier
+     re-baseline — and that is the same path described above as the attacker's
+     cheap bypass. It is silent and irreversible, so copy the inventory and its
+     integrity value aside first: the mismatch is the only evidence that there
+     was one.
 
    **Against an adversary with storage write access, this control should not be
    relied upon.**
@@ -706,38 +749,37 @@ recorded so the control is not credited with more than it does.
    mostly does, and the distinction decides how an operator should read a
    mismatch.
 
-   Neither lock helps. Issuance serialises on a per-subject lock
-   (`subjectLockName(subject)`), a different name per subject, and there is no
-   global inventory lock. `AppendInventoryRecord` does hold
-   `StorageService.inventoryMu` across the whole read-append-rewrite sequence, so
-   two appends inside one process cannot interleave — but `inventoryMu` is a
-   plain `sync.RWMutex` and orders nothing between processes.
-
-   What excludes a second writer is the single-instance rule, and — as
-   [storage-backends.md](../storage-backends.md) and
-   [locking.md](locking.md) both put it — that case is closed by **scope**, not
-   by mechanism: nothing makes the interleave impossible, so the rule is the
-   guarantee and the store-wide lock is what holds operators to it. On the
-   filesystem backend `AcquireInstanceLock` takes that lock and refuses a second
-   instance. The no-op branch, where it returns without locking because the
-   backend has distributed locking, is reached only by etcd, Redis, PostgreSQL
-   and MySQL — all of them hash-chain backends that advance the head atomically.
-   It cannot fire on a whole-blob backend at all. SQLite is a hash-chain backend
-   that takes the store-wide lock too, like filesystem, because its `Locker`
-   reports `ErrDistributedLockingUnsupported`.
-
-   The lock is best-effort by design, and the residual paths matter more than
-   the rule. A platform where it is unavailable
-   (`ErrSameHostLockingUnsupported`), and the two branches where the capability
-   probe fails or the backend offers no store-wide lock, each log a warning
-   naming the reason. **A cadir on a network filesystem that accepts `flock(2)`
-   logs nothing at all** — the lock is taken and reported as held while
-   excluding nothing across hosts, and no code detects the case. One that
-   rejects it (`EOPNOTSUPP`, `ENOSYS`) falls into the unavailable branch above
-   and does warn. So a clean log is not evidence that a
-   second writer was excluded; an operator has to know from their own deployment
-   whether the cadir is local. The derivation behind all this lives in
-   [locking.md](locking.md); only the conclusion belongs here.
+   - **Neither lock helps.** Issuance serialises on a per-subject lock
+     (`subjectLockName(subject)`), a different name per subject, and there is no
+     global inventory lock. `AppendInventoryRecord` does hold
+     `StorageService.inventoryMu` across the whole read-append-rewrite sequence,
+     so two appends inside one process cannot interleave — but `inventoryMu` is
+     a plain `sync.RWMutex` and orders nothing between processes.
+   - **The single-instance rule excludes a second writer.** As
+     [storage-backends.md](../storage-backends.md) and
+     [locking.md](locking.md) both put it, that case is closed by **scope**, not
+     by mechanism: nothing stops two writers from interleaving appends, so the
+     rule is the guarantee and the store-wide lock is what holds operators to
+     it. On the filesystem backend `AcquireInstanceLock` takes that lock and
+     refuses a second instance. The no-op branch, where it returns without
+     locking because the backend has distributed locking, is reached only by
+     etcd, Redis, PostgreSQL and MySQL — all of them hash-chain backends that
+     advance the head atomically. It cannot fire on a whole-blob backend at all.
+     SQLite is a hash-chain backend that takes the store-wide lock too, like
+     filesystem, because its `Locker` reports
+     `ErrDistributedLockingUnsupported`.
+   - **The lock is best-effort by design**, and the residual paths matter more
+     than the rule. A platform where it is unavailable
+     (`ErrSameHostLockingUnsupported`), and the two branches where the
+     capability probe fails or the backend offers no store-wide lock, each log a
+     warning naming the reason. **A cadir on a network filesystem that accepts
+     `flock(2)` logs nothing at all** — the lock is taken and reported as held
+     while excluding nothing across hosts, and no code detects the case. One
+     that rejects it (`EOPNOTSUPP`, `ENOSYS`) falls into the unavailable branch
+     above and does warn. So a clean log is not evidence that a second writer
+     was excluded; an operator has to know from their own deployment whether the
+     cadir is local. The derivation behind all this lives in
+     [locking.md](locking.md); only the conclusion belongs here.
 
    Where it does happen, two concurrent appenders leave an integrity value
    covering a blob that **never existed** — not one that has since changed.
@@ -755,14 +797,15 @@ recorded so the control is not credited with more than it does.
    [The certificate index](#the-certificate-index-certindex)): revocation truth
    rests on the signed CRL, not on this control.
 
-5. **The append/prune ordering gap on blob backends.** The line is durably
+5. **The append and prune ordering gap on blob backends.** The line is durably
    appended before the integrity value is updated, so a crash between the two
-   leaves them inconsistent. `PruneInventory` has the identical shape: it
-   rewrites the whole inventory and only then recomputes the value, and on the
-   default backend it is reachable through the opt-in expired-certificate
-   cleanup. Both report the failure rather than hiding it, and the code explains
-   why it does not try to make either pair atomic, but the window is real. The
-   structured backends have neither gap: rows and head move together.
+   leaves them inconsistent.
+   - `PruneInventory` has the identical shape: it rewrites the whole inventory
+     and only then recomputes the value, and on the default backend it is
+     reachable through the opt-in expired-certificate cleanup.
+   - Both report the failure rather than hiding it, and the code explains why it
+     does not try to make either pair atomic, but the window is real.
+   - The structured backends have neither gap: rows and head move together.
 
 ### What a mismatch does and does not prove
 
@@ -772,18 +815,21 @@ surfaces a refused startup does not, so the label is in the log rather than in
 the error an operator first meets.
 
 - **Whole-blob HMAC** (the filesystem backend) — a mismatch means only that the
-  stored value does not match the blob. Tampering is one cause. A torn append is
-  another, and it needs no second writer: the line is durably appended before the
-  integrity value is updated, so a crash between the two produces exactly this
-  (out-of-scope item 5), and so is an interrupted prune, which has the same
-  shape. An interleaved append from a second writer is a third, but only in the
-  configurations named in out-of-scope item 2, where the instance lock did not
-  hold. **A mismatch is not by itself evidence of tampering** — though on a
-  single-node deployment whose instance lock was in force, the benign
-  explanations narrow to the torn append, and the signal is correspondingly
-  stronger than the general case.
+  stored value does not match the blob. **A mismatch is not by itself evidence
+  of tampering.** The possible causes are:
+  - tampering;
+  - a torn append, which needs no second writer: the line is durably appended
+    before the integrity value is updated, so a crash between the two produces
+    exactly this (out-of-scope item 5);
+  - an interrupted prune, which has the same shape;
+  - an interleaved append from a second writer, but only in the configurations
+    named in out-of-scope item 2, where the instance lock did not hold.
+
+  On a single-node deployment whose instance lock was in force, the benign
+  explanations narrow to the torn append and the interrupted prune, and the
+  signal is correspondingly stronger than the general case.
 - **Hash chain** (`InventoryStore` backends) — the head advances atomically with
-  the row inside the append transaction, so neither the torn-append nor the
+  the row in the same commit, so neither the torn-append nor the
   interleaved-append cause applies, and a mismatch is a stronger signal.
 
 ### Why the mechanism meets the in-scope set
@@ -797,7 +843,7 @@ the error an operator first meets.
 - The **hash chain** exists so appends stay O(1) on structured backends while
   preserving the same detection properties, and — as a side effect that matters
   more than the performance — it removes out-of-scope item 2 by advancing the
-  head inside the append transaction.
+  head in the same commit as the row.
 - Storing **one head** rather than per-entry values is a deliberate trade: it is
   cheap and makes a forked chain impossible, at the cost of localising damage.
 
@@ -809,10 +855,8 @@ store.
 Two properties compound on one backend. The only whole-blob backend is the
 default one, and it is the only family where an append can re-bless
 already-tampered contents. **The control is weakest on the backend a deployment
-gets if it chooses nothing.** It used also to be one of the two backends with no
-periodic verification at all, SQLite being the other and the one where no
-metric moved for a mismatch; the inventory-verify job now runs on every
-backend, so detection latency no longer differs by backend, but the timer
+gets if it chooses nothing.** The inventory-verify job runs on every
+backend, so detection latency does not differ by backend, but the timer
 bounds only how late an edit is noticed, not whether an append re-blesses it
 first.
 
@@ -832,12 +876,13 @@ rather than resolved, and this document does not change the mechanism.
    [#136](https://github.com/voxpupuli/vx-cadno/issues/136). The remediation
    arrived with commit `18ff78be08ec`, which is where the author is recorded.
 2. **Compliance mapping.** The codebase cites NIST 800-53 controls at many
-   sites, but `internal/storage` cites none, so the inventory HMAC has no
-   recorded control mapping. If `[012]` was written against a specific integrity
+   sites, but the one citation in `internal/storage` (SC-3, on
+   `FilesystemBackend.CAKeyFile`) is not about the inventory HMAC, so the HMAC
+   has no recorded control mapping. If `[012]` was written against a specific integrity
    control, naming it would settle whether the current shape satisfies it.
 3. **Is the co-located key an accepted limitation or a gap to close?** Moving
    `hmac_key` outside the storage boundary — environment, a separate secret
-   store, or transit/HSM custody — closes only the key-recovery half of
+   store, or Transit or HSM custody — closes only the key-recovery half of
    out-of-scope item 1. The cheaper bypass needs no key at all, so relocating
    the key leaves it untouched; bringing item 1 fully into scope also requires
    the absent-value path to fail closed, which is question 5. Both are larger
@@ -847,55 +892,64 @@ rather than resolved, and this document does not change the mechanism.
    of the above.
 5. **The absent-integrity-blob path** cannot distinguish "never had one" from
    "had one and it is now missing", which on an established CA means a partial
-   restore, a deletion, or the absent-value bypass in out-of-scope item 1. The two verifiers
-   report it differently: `verifyInventoryHMACLocked` re-baselines, logging at
-   `Warn` unless the store looks brand new (out-of-scope item 1 has the test),
-   while `compareInventoryMAC` logs at `Warn` and writes nothing.
-   So wherever the inventory-verify job reaches the store first, which is
-   every backend once an interval has passed, a deleted integrity blob produces
-   a repeating warning worth alerting on. Before that first pass the two
-   single-node backends diverge in opposite directions: on filesystem, if an
-   issuance reaches the store before any verifying read, the append silently
-   rewrites the value and there is no record at all, not even the re-baseline
-   line; on SQLite the
-   same issuance chains onto the absent predecessor and leaves the permanent
-   mismatch described in out-of-scope item 1. That one fails the next start and
-   logs the `inventory HMAC mismatch; integrity check failed` warning with
-   `scheme=hash-chain` before it does, so a deletion surfaces there as a
-   suspected-tampering signal rather than as the absent-value notice that
-   produced it.
-6. **Some of this is pinned by a spec and some is not**, and the split is worth
-   knowing before relying on any of it. Asserted: both arms of the absent-value
-   behaviour — the re-baseline by `storage_test.go`'s "initializes HMAC baseline
-   when no HMAC file exists yet", and its `Info` or `Warn` on each branch, on
-   both schemes, by `inventory_baseline_test.go` (and across a real `CA.Init`,
-   the ordering that classification rests on, by `internal/ca`'s
-   `inventorybaseline_test.go`); the non-writing compare by
-   `sql_inventory_test.go`'s "accepts a missing stored value without writing
-   one" — the backend gate on the resync tick, the periodic path's not failing
-   closed, both halves of the ordering gap reporting their failure rather than
-   hiding it, and detection of a modified, inserted or deleted row on all three
-   `InventoryStore` implementations (SQL, etcd, redis — PostgreSQL and MySQL
-   carry no tamper spec of their own and inherit the SQLite one through the
-   shared SQL path). The by-serial half of the CRL-counter claim above is
-   asserted too. Only the prune half additionally pins the aftermath —
-   that the rewrite is durable, the head lags it, and the next read reports
-   `ErrInventoryTampered`.
+   restore, a deletion, or the absent-value bypass in out-of-scope item 1.
+   - The two verifiers report it differently: `verifyInventoryHMACLocked`
+     re-baselines, logging at `Warn` unless the store looks brand new
+     (out-of-scope item 1 has the test), while `compareInventoryMAC` logs at
+     `Warn` and writes nothing.
+   - So wherever the inventory-verify job reaches the store first, which is
+     every backend once an interval has passed, a deleted integrity blob
+     produces a repeating warning worth alerting on.
+   - Before that first pass the two single-node backends diverge in opposite
+     directions. On filesystem, if an issuance reaches the store before any
+     verifying read, the append silently rewrites the value and there is no
+     record at all, not even the re-baseline line.
+   - On SQLite the same issuance chains onto the absent predecessor and leaves
+     the permanent mismatch described in out-of-scope item 1. That one fails the
+     next start and logs the `inventory HMAC mismatch; integrity check failed`
+     warning with `scheme=hash-chain` before it does, so a deletion surfaces
+     there as a suspected-tampering signal rather than as the absent-value
+     notice that produced it.
+6. **Some of this is pinned by a spec and some is not.**
 
-   Not asserted, and load-bearing for this section's argument: **the blob/chain
-   asymmetry on either side**. The tamper suites verify immediately after
-   tampering and never append in between, which is the step the asymmetry is
-   about — so nothing pins that a blob append re-blesses, and nothing pins that a
-   chain append does not. A refactor making `AppendEntry` recompute over all rows
-   would launder tampering exactly as the blob path does and every existing spec
-   would still pass. Nor is the append half's aftermath pinned: its spec asserts
-   only that an error is returned, so rolling the line back on failure, or
-   writing the value first, would leave it green and this item's first sentence
-   false. Nor is the by-subject half of the CRL-counter claim: nothing pins
-   that `LatestSerialForSubject` verifies on a blob backend, so a refactor
-   giving it an unverified fast path would leave that paragraph half wrong.
-   The migration's source check is asserted by `migrate_source_test.go`, one
-   spec per refusal and per state it lets through. Also unasserted: the
-   level of the non-writing compare's message, and the `scheme` attribute on the
-   mismatch warning. A change to any of these would leave this section quietly
-   wrong rather than failing a build.
+   Asserted:
+   - both arms of the absent-value behaviour — the re-baseline by
+     `storage_test.go`'s "initializes HMAC baseline when no HMAC file exists
+     yet", and its `Info` or `Warn` on each branch, on both schemes, by
+     `inventory_baseline_test.go` (and across a real `CA.Init`, the ordering
+     that classification rests on, by `internal/ca`'s
+     `inventorybaseline_test.go`);
+   - the non-writing compare, by `sql_inventory_test.go`'s "accepts a missing
+     stored value without writing one";
+   - the backend gate on the resync tick;
+   - the periodic path's not failing closed;
+   - both halves of the ordering gap reporting their failure rather than hiding
+     it. Only the prune half additionally pins the aftermath — that the rewrite
+     is durable, the head lags it, and the next read reports
+     `ErrInventoryTampered`;
+   - detection of a modified, inserted or deleted row on all three
+     `InventoryStore` implementations (SQL, etcd, redis — PostgreSQL and MySQL
+     carry no tamper spec of their own and inherit the SQLite one through the
+     shared SQL path);
+   - both halves of the CRL-counter claim above: by-serial, and by-subject by
+     `ca_test.go`'s "counts an inventory that fails verification, unlike one
+     that simply lacks the subject";
+   - the migration's source check, by `migrate_source_test.go`, one spec per
+     refusal and per state it lets through.
+
+   Not asserted:
+   - **The asymmetry between blob and chain on either side**, which is
+     load-bearing for this section's argument. The tamper suites verify
+     immediately after tampering and never append in between, which is the step
+     the asymmetry is about — so nothing pins that a blob append re-blesses, and
+     nothing pins that a chain append does not. A refactor making `AppendEntry`
+     recompute over all rows would launder tampering exactly as the blob path
+     does and every existing spec would still pass.
+   - The append half's aftermath: its spec asserts only that an error is
+     returned, so rolling the line back on failure, or writing the value first,
+     would leave it green and this item's first sentence false.
+   - The level of the non-writing compare's message, and the `scheme` attribute
+     on the mismatch warning.
+
+   A change to any of these would leave this section quietly wrong rather than
+   failing a build.

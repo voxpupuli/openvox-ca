@@ -3,7 +3,8 @@
 > This is a maintainer/CI reference. If you only want to **run** the published
 > images, see [container images](../container-images.md). For the release
 > process that triggers the versioned image builds, see
-> [cutting a release](releasing.md).
+> [cutting a release](releasing.md). Back to the
+> [development documentation](README.md).
 
 The [`Container images`](../../.github/workflows/container-images.yml) workflow
 builds the two runtime images and publishes multi-arch manifests to the GitHub
@@ -32,7 +33,7 @@ moving to the next one (`static-debian14`) is a hand edit.
 | --- | --- |
 | **Push to `main`** | Builds every variant on both architectures and pushes the rolling `edge` (and `main`) tags, plus their `-distroless` and `-alpine` counterparts. `edge` always points at the latest default-branch build. |
 | **Release tag** (`git push` of a `v*` tag) | Builds every variant on both architectures and pushes the semver tags (`1.2.3`, `1.2`, and — for v1+ only — `1`), `latest`, and their `-distroless` and `-alpine` counterparts. The major-only tag is suppressed for `v0.*` because a `0.x` major carries no compatibility promise. A pre-release tag (one with a hyphen, such as `v1.0.0-rc1`) gets only its full version tag and its suffixed counterparts: `X.Y`, `X` and `latest` are withheld. |
-| **Manual** (Actions → *Container images* → *Run workflow*) | Builds everything. Pushes only if you tick the **push** input; otherwise it builds and smoke-tests without publishing. |
+| **Manual** (Actions → *Container images* → *Run workflow*) | Builds everything. Pushes only if you tick the **push** input; otherwise it builds and smoke-tests without publishing. The tags follow the ref you run it from: `main` gives `edge` and `main`, another branch gives a tag named after the branch, and a `v*` tag gives the same tags as a release tag push, `latest` included for a final release. Each has its suffixed counterparts. |
 | **Pull request** | Always builds every variant on both architectures as a validation check. Same-repo PRs also push a throwaway `pr-<n>` tag; fork PRs build only and discard the result (their token cannot write packages). The *Container images success* job aggregates the run, and `main`'s ruleset requires it, so a PR whose image build fails cannot merge. On a same-repo PR that includes publishing and signing `pr-<n>`, so a GHCR or Sigstore outage blocks it too: re-run the failed jobs once the service is back. Within a day, that is; the digests `merge` reads expire after one, so later re-run all jobs or push again. If the outage will not wait, a maintainer can instead dispatch the workflow on the PR's branch with **push** unticked: that run builds and smoke-tests every leg, skips `merge`, and reports *Container images success* on the same head commit, without publishing or signing `pr-<n>`. |
 
 Architecture builds run on native GitHub-hosted runners — `ubuntu-latest`
@@ -56,10 +57,9 @@ diverge.
 The per-architecture images are the ones worth cataloguing: each has its own
 binary and its own base package set, so the SBOM records whichever Debian or
 Alpine packages that variant carries, as well as the Go modules. The packages
-are deliberately not enumerated here: the Alpine image's runtime-stage
-`apk add` line is the authority, or for distroless the base image itself, and
-naming a subset in prose guarantees this sentence is wrong the next time one of
-them changes.
+are not enumerated here: the authority is the runtime-stage `apk add` line in
+[`Dockerfile.alpine`](../../Dockerfile.alpine), or for distroless the base
+image named in [`Dockerfile.distroless`](../../Dockerfile.distroless).
 Syft reads the image back out of the registry by digest rather than scanning a
 local rebuild, so the document describes what was actually pushed. The merged
 index carries provenance only; an SBOM of an index would just be the union of
@@ -97,15 +97,19 @@ that end to end:
   the digest that was signed, and fails if not. That does not prevent a race — it
   converts one from a silently unsigned tag into a red build.
 
-See [verifying a release](releasing.md#verifying-a-release) for the verification
-commands and what each of them proves.
+See [verifying what you downloaded](../../README.md#verifying-what-you-downloaded)
+for the verification commands, and
+[verifying a release](releasing.md#verifying-a-release) for what each artefact
+carries.
 
 ## One-time repository setup (for the repository owner)
 
 These steps must be performed once by someone with admin access to the upstream
-repository. Until then, every build that pushes (a release, a push to `main`, a
-same-repo PR, and a manual run with **push** ticked) will fail at the push step;
-fork PR builds still work, since they do not push.
+repository. If policy stops the workflow's token writing packages, every build
+that pushes (a release, a push to `main`, a same-repo PR, and a manual run with
+**push** ticked) fails at the push step until step 1 is done; fork PR builds
+still work, since they do not push. Steps 2 and 3 follow the first successful
+push, which creates the packages, and control who can pull them.
 
 **Steps 2 and 3 have to be repeated after the rename to vx-cadno.** The image
 and chart packages are named from the repository, so the first push after the
@@ -125,7 +129,7 @@ GHCR, since a private package fails only for users who are.
 
 2. **Publish a release to create the package, then set its visibility.**
    The GHCR package is created on the first successful push and is **private**
-   by default. To make the images publicly pullable: your profile/org →
+   by default. To make the images publicly pullable: your profile or organisation →
    *Packages* → `vx-cadno` → *Package settings* → *Change visibility* →
    **Public**. The package is automatically linked to this repository via the
    `org.opencontainers.image.source` label.
@@ -135,9 +139,11 @@ GHCR, since a private package fails only for users who are.
    into a *second*, separate GHCR package —
    `vx-cadno-charts/vx-cadno` — because one package cannot hold both
    container images and a chart. It is created private on its first push and
-   needs the same *Change visibility* → **Public** treatment. Unlike the image
-   package it carries no `image.source` label, so link it to this repository by
-   hand from its package settings page.
+   needs the same *Change visibility* → **Public** treatment. The chart's
+   [`Chart.yaml`](../../charts/vx-cadno/Chart.yaml) lists this repository in
+   `sources`, which Helm records as the `org.opencontainers.image.source`
+   annotation. Check that the package settings page shows the repository
+   linked, and link it by hand if it does not.
 
 4. **arm64 runners.**
    The `ubuntu-24.04-arm` runner used for arm64 is free for **public**
@@ -154,16 +160,19 @@ GHCR, since a private package fails only for users who are.
 
 6. **Require both aggregate checks on `main`.**
    Settings → Rules → Rulesets → the ruleset targeting the default branch →
-   *Require status checks to pass*: add **CI success** and **Container images
-   success**, by job name, and set each one's source to **GitHub Actions**, so
-   that no other app or token can satisfy it by posting a status of the same
-   name. The names must match `requiredCheckAggregates` in
-   `magefile.go`, which `mage dev:check` holds the workflows to, and the
-   release tag gate's list in
-   [`verify-release-tag`](../../.github/actions/verify-release-tag/action.yml),
-   which `mage test:magefile` holds to the same variable. Neither
-   workflow can see the other's jobs, so leaving one out lets a PR merge with
-   that workflow red, which is how #454 merged with its Alpine builds failing.
+   *Require status checks to pass*:
+
+   - Add **CI success** and **Container images success**, by job name.
+   - Set each one's source to **GitHub Actions**, so that no other app or token
+     can satisfy it by posting a status of the same name.
+   - The names must match `requiredCheckAggregates` in
+     [`magefile.go`](../../magefile.go), which `mage dev:check` holds the
+     workflows to, and the release tag gate's list in
+     [`verify-release-tag`](../../.github/actions/verify-release-tag/action.yml),
+     which `mage test:magefile` holds to the same variable.
+
+   Neither workflow can see the other's jobs, so leaving one out lets a PR merge
+   with that workflow red.
 
    Adding a check strands the PRs already open: their existing runs used the
    old workflow, and re-running them does not pick up the new job. Each needs

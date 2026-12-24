@@ -1,5 +1,8 @@
 # Deploying with Helm
 
+For operators deploying vx-cadno on Kubernetes; the project overview is the
+[README](../README.md).
+
 The `vx-cadno` Helm chart deploys vx-cadno on Kubernetes. It is maintained in
 this repository under [`charts/vx-cadno`](https://github.com/voxpupuli/vx-cadno/tree/main/charts/vx-cadno) and released
 in lockstep with vx-cadno: the chart's `version` and `appVersion` are always
@@ -15,20 +18,28 @@ This is the narrative guide. The exhaustive values table is the
 The chart is distributed as an **OCI artefact only** — there is no HTTP chart
 repository and no `helm repo add` step. The commands below omit `--version`, so
 Helm resolves the newest final release; add `--version X.Y.Z` to pin one (the
-chart version is the vx-cadno version):
+chart version is the vx-cadno version).
 
-```console
-$ helm install vx-cadno \
-    oci://ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno \
-    --namespace puppet --create-namespace \
-    --values my-values.yaml
-```
+The chart needs Kubernetes 1.34 or newer (`kubeVersion` in `Chart.yaml`), and
+Helm refuses to install it on an older cluster. `my-values.yaml` must also say
+how vx-cadno gets its TLS certificate, or the install is refused: see
+[TLS](#tls-the-charts-most-important-setting). To check the chart's signature
+first, see [verifying the chart](#verifying-the-chart).
 
 Inspect it before installing:
 
 ```console
 $ helm show values oci://ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno
 $ helm template vx-cadno oci://ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno \
+    --values my-values.yaml
+```
+
+Then install it:
+
+```console
+$ helm install vx-cadno \
+    oci://ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno \
+    --namespace puppet --create-namespace \
     --values my-values.yaml
 ```
 
@@ -41,18 +52,20 @@ highest version published, pre-releases included, which is usually the rolling
 development chart described below rather than the release you meant.
 
 The chart lives in a GHCR package of its own, separate from the container
-images, because one package cannot hold both:
+images:
 
 | Artefact | Reference |
 | --- | --- |
 | Container images | `ghcr.io/voxpupuli/vx-cadno` |
 | Helm chart | `ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno` |
 
-Alongside each release, every push to `main` republishes a **rolling
-development chart** at the in-development version (e.g. `0.9.0-dev`). That tag
-is mutable — each push overwrites it — and its `appVersion` resolves to the
-rolling `edge` image, so the two stay consistent. Use it to try
-unreleased changes; never pin production to it.
+Alongside the releases, a push to `main` republishes a **rolling development
+chart** while the chart version there ends in `-dev` (e.g. `0.9.0-dev`). A push
+to `main` while it holds any other version, such as between preparing a release
+and the next `-dev` bump, publishes no chart; that version is published from its
+release tag. The development tag is mutable — each publish overwrites it — and
+its `appVersion` resolves to the rolling `edge` image, so the two stay
+consistent. Use it to try unreleased changes; never pin production to it.
 
 ## Verifying the chart
 
@@ -76,10 +89,9 @@ tag, so its certificate identity ends `@refs/heads/main` and the pattern above
 will not match it. Substitute that suffix if you are deliberately verifying a
 development chart.
 
-There is no `.prov` file, so `helm verify` has nothing to check — Helm's own
-provenance mechanism is PGP and wants a long-lived keyring, which is what
-Sigstore's short-lived certificates exist to avoid. The chart carries no SBOM
-either: it declares no dependencies, so there would be nothing to catalogue. The
+There is no `.prov` file, so `helm verify` has nothing to check; use
+`cosign verify` as above. The chart carries no SBOM either: it declares no
+dependencies, so there would be nothing to catalogue. The
 software it installs is the container image, which carries its own — see
 [verifying an image](container-images.md#verifying-an-image).
 
@@ -92,12 +104,13 @@ vx-cadno has a large configuration surface, and the chart deliberately does
   `/etc/vx-cadno` by default. That is the binaries' default path, but
   `configMount` can move it, so the chart names the file anyway: with
   `--config` to vx-cadno itself, and with `VX_CADNO_CONFIG` to a subcommand run in
-  the container with `kubectl exec`. The variable is set only while vx-cadno reads that file, so
-  not under `args` or with a `--config` in `extraArgs`. To replace it, set it in
-  `env` or `extraEnv`: a value from `envFrom` loses to the chart's. Every key
-  in [configuring the server](configuration.md) is valid there, including the
-  nested `kubernetes_export` and `openbao` blocks — except a backend
-  credential, which the install refuses (see below).
+  the container with `kubectl exec`.
+  - The variable is set only while vx-cadno reads that file, so not under `args`
+    or with a `--config` in `extraArgs`. To replace it, set it in `env` or
+    `extraEnv`: a value from `envFrom` loses to the chart's.
+  - Every key in [configuring the server](configuration.md) is valid there,
+    including the nested `kubernetes_export` and `openbao` blocks — except a
+    backend credential, which the install refuses (see below).
 - **Convenience blocks** — `tls`, `ca`, `caKeyPassphrase`, `puppetServers`,
   `autosign`, `metrics`, `kubernetesExport`, `persistence` — do the Kubernetes
   half of a feature (mount the Secret, open the port, create the RBAC) *and*
@@ -108,16 +121,18 @@ vx-cadno has a large configuration surface, and the chart deliberately does
 - **`config` always wins**, with three exceptions. The two are deep-merged with
   your `config` on top — except `port`, `cadir` and `metrics_listen`, which also
   shape a Kubernetes object (the container port and Service, the volume mount,
-  the exporter's port and any ServiceMonitor). An override of one of those that
-  would move the server and leave the object behind is refused at install, with
-  the value to set named instead: a `port` other than `listen.port`, a `cadir`
-  outside `persistence.mountPath` (a directory under it is fine), or a
-  `metrics_listen` without `metrics.enabled` or on a port other than
-  `metrics.port`. These refusals, and the TLS and `serving_cert` ones below,
-  apply only where the chart can see the whole configuration:
-  `existingConfigMap`, `args`, `envFrom` and a `--config` in `extraArgs` each
-  put settings where it cannot read them, and it then skips the check rather
-  than refuse an install it cannot judge.
+  the exporter's port and any ServiceMonitor).
+  - An override of one of those that would move the server and leave the object
+    behind is refused at install, with the value to set named instead: a `port`
+    other than `listen.port`, a `cadir` outside `persistence.mountPath` (a
+    directory under it is fine), or a `metrics_listen` without
+    `metrics.enabled` or on a port other than `metrics.port`.
+  - These refusals, and the TLS and `serving_cert` ones below, apply only where
+    the chart can see the whole configuration: `existingConfigMap`, `args`,
+    `envFrom` and a `--config` in `extraArgs` each put settings where it cannot
+    read them, and it then skips the check rather than refuse an install it
+    cannot judge.
+
   This is why `verbosity` is written into the config file rather than passed as
   `--verbosity`: a flag would outrank the file unconditionally, leaving
   `config.verbosity` silently ineffective. The only argument the chart passes is
@@ -163,7 +178,9 @@ extraVolumeMounts:
 ```
 
 Environment variables take precedence over the config file, which is what makes
-this work.
+this work. A DSN alone does not select the backend: set
+`config.storage_backend` too (`postgres` for this example), or vx-cadno refuses
+to start.
 
 `sslmode=verify-full` checks that the database's certificate was issued by the
 CA in `sslrootcert` and names the host in the DSN, so mount that CA alongside.
@@ -202,7 +219,7 @@ If the Secret already holds the whole DSN, mount it as a file and point
 `sql_dsn_file` at it instead. That keeps the password out of the environment as
 well; see [keeping the database password private](storage-backends.md#keeping-the-database-password-private).
 If the DSN names an `sslrootcert`, keep the `db-ca` volume from the first
-example too.
+example too. Set `config.storage_backend` here as well.
 
 ```yaml
 config:
@@ -274,7 +291,7 @@ other ways to signal it, and use the `-alpine` image (which has `sh` but not
 `bash`) or a statically linked plugin.
 
 An explicit tag is used verbatim — the chart never appends a suffix to it — so
-the Alpine variant, which has a shell and busybox, is simply:
+the Alpine variant, which has a shell and busybox, is:
 
 ```yaml
 image:
@@ -314,7 +331,12 @@ The chart therefore refuses to render an install that would hit that, rather
 than handing you a pod that crash-loops. `helm install` with no TLS
 configuration fails immediately, naming the ways out. The usual one is to point
 `tls.existingSecret` at a `kubernetes.io/tls` Secret — cert-manager produces one
-readily:
+readily. The certificate in it must be a
+[serving certificate](configuration.md#serving-certificate) signed by the CA
+certificate vx-cadno serves to agents; agents do not trust one from an unrelated
+issuer. On a fresh install that CA does not exist yet, so either supply it with
+`ca.existingSecret` and have the same CA issue the serving certificate, or use
+`config.serving_cert` (below) and let vx-cadno issue its own:
 
 ```yaml
 tls:
@@ -326,9 +348,9 @@ The alternatives, in the same message:
 | Setting | When |
 | --- | --- |
 | `config.tls_cert` / `config.tls_key` | A certificate you mount yourself, via `extraVolumes` |
-| `config.serving_cert` | vx-cadno issues and renews its own, into a Secret or a file pair. The way out of the bootstrap deadlock when the CA key is held at a provider, and the only route that also renews it unattended. Mutually exclusive with every route that sets `tls_cert`/`tls_key` — the two rows around this one, and `tls.existingSecret` — and the chart refuses the combination at install time. A file store must live under `persistence.mountPath` and outside `config.cadir` (both refused at install), in a directory that already exists (discovered at startup, and fatal) — see [Managed certificates](#managed-certificates). The install-time refusals need a configuration the chart can see whole — see [How the chart is configured](#how-the-chart-is-configured) |
+| `config.serving_cert` | vx-cadno issues and renews its own, into a Secret or a file pair. The way out of the bootstrap deadlock when the CA key is held at a provider, and the only route that also renews it unattended. Mutually exclusive with every route that sets `tls_cert`/`tls_key` — the two rows around this one, `tls.existingSecret`, and `--tls-cert`/`--tls-key` in `extraArgs` — and the chart refuses the combination at install time. A file store must live under `persistence.mountPath` and outside `config.cadir` (both refused at install), in a directory that already exists (discovered at startup, and fatal) — see [Managed certificates](#managed-certificates). The install-time refusals need a configuration the chart can see whole — see [How the chart is configured](#how-the-chart-is-configured) |
 | `env` / `extraEnv` — `VX_CADNO_TLS_CERT` and `VX_CADNO_TLS_KEY` | The paths come from a Secret at runtime. Environment variables outrank the config file, and the chart counts them |
-| `config.no_tls_required: true` | Only behind a trusted proxy that terminates TLS, and only with every certificate route above, and `tls.existingSecret`, removed: while a certificate is still configured the listener keeps serving HTTPS and vx-cadno only warns at startup, and half a `tls_cert`/`tls_key` pair is refused. Without them the pod serves plain HTTP, and without TLS the server installs no client authentication at all: every endpoint, the admin API included, answers anything that reaches the pod's port. The proxy and a [network policy](#network-policy) are the only gate |
+| `config.no_tls_required: true` | Only behind a trusted proxy that terminates TLS, and only with every certificate route above, `tls.existingSecret`, and any `--tls-cert`/`--tls-key` in `extraArgs`, removed: while a certificate is still configured the listener keeps serving HTTPS and vx-cadno only warns at startup, and half a `tls_cert`/`tls_key` pair is refused. Without them the pod serves plain HTTP, and without TLS the server installs no client authentication at all: the admin API, signing and revocation included, answers anything that reaches the pod's port. The proxy and a [network policy](#network-policy) are the only gate |
 | `listen.host: 127.0.0.1` or `localhost` | A sidecar-only deployment. Any address in `127.0.0.0/8`, or `localhost`, and no IPv6 spelling: the server tests `net.ParseIP(host).IsLoopback()`, which rejects the bracketed `[::1]`, and it builds its listen address as `host + ":" + port`, which turns a bare `::1` into the unparseable `::1:8140` |
 
 With no certificate configured the chart switches the health probes to HTTP,
@@ -349,6 +371,7 @@ the probes assume HTTPS, and it is on you to set `httpGet.scheme` if the server
 is actually serving cleartext.
 
 **A renewed `tls.existingSecret` certificate needs a signal or a restart — nothing sends one.** (A `config.serving_cert` certificate needs neither: the reconcile loop installs it on the listener itself. See [vx-cadno's own serving certificate](configuration.md#vx-cadnos-own-serving-certificate).)
+
 vx-cadno re-reads the keypair on `SIGHUP` and serves it to new handshakes
 without dropping connections in flight (see
 [reloading configuration](configuration.md#reloading-configuration)), and the
@@ -369,13 +392,16 @@ Three ways to act, cheapest first:
   private keys, so pin its image by digest; see [the distroless
   variant](container-images.md#the-distroless-variant). On the `-alpine` image,
   `kubectl exec <pod> -- kill -HUP 1` does the same.
-- `kubectl rollout restart deployment/<release>-vx-cadno`, or
-  `<release>-openvox-ca` for a release that kept `nameOverride: openvox-ca`
-  when it moved from the old chart.
-- Let a controller restart it: `ci/postgres-ha-values.yaml` sets
+- `kubectl rollout restart deployment/<name>`, where `<name>` is
+  `<release>-vx-cadno`, or just the release name when that already contains
+  `vx-cadno` (so `deployment/vx-cadno` for the install above). A release that
+  kept `nameOverride: openvox-ca` when it moved from the old chart follows the
+  same rule with that name.
+- Let a controller restart it:
+  [`charts/vx-cadno/ci/postgres-ha-values.yaml`](https://github.com/voxpupuli/vx-cadno/blob/main/charts/vx-cadno/ci/postgres-ha-values.yaml) sets
   `reloader.stakater.com/auto: "true"` under `podAnnotations`, which has
   [Reloader](https://github.com/stakater/Reloader) watch every Secret and
-  ConfigMap the pod mounts. Note that Reloader restarts the pod; neither it nor
+  ConfigMap the pod mounts. Reloader restarts the pod; neither it nor
   the chart sends `SIGHUP`.
 
 Two further consequences follow from vx-cadno terminating its own TLS:
@@ -439,7 +465,9 @@ moves it.
 
 The filesystem and sqlite backends support exactly one running instance, so the
 chart refuses `replicaCount` above 1 with either of them, and an autoscaler
-whose `maxReplicas` is above 1. It judges the backend the server will run with —
+whose `maxReplicas` is above 1.
+
+It judges the backend the server will run with —
 `config.storage_backend`, then `VX_CADNO_STORAGE_BACKEND` in `env` or
 `extraEnv`, then `--storage-backend` in `extraArgs` — and when it cannot see
 that (an `existingConfigMap`, `args`, `envFrom`, a `--config` in `extraArgs`,
@@ -450,10 +478,18 @@ but reads as the unset default and is refused as filesystem; set
 `config.storage_backend` to match.
 
 To run more than one replica, move the state into a shared backend — see
-[storage backends](storage-backends.md) — and turn persistence off, because
-`cadir` then holds nothing durable. A release that sets the backend's settings
+[storage backends](storage-backends.md) — and turn persistence off: the
+state is then no longer in `cadir`. A release that sets the backend's settings
 but not `storage_backend` is refused at startup rather than run on that empty
-`cadir`. Worth knowing before you scale out: a revocation reaches the other
+`cadir`.
+
+**`cadir` still holds private keys from
+[server-side key generation](storage-backends.md#server-side-key-generation-and-the-uid),
+on every backend.** `POST /generate`, and the offline `vx-cadno generate`
+without `--key-out`, write them to `<cadir>/private/`. With persistence off that
+is an `emptyDir`, and the keys are lost with the pod.
+
+Before you scale out: a revocation reaches the other
 replicas within `crl_sync_interval_sec` (60s by
 default) rather than instantly, since each answers revocation checks from its own
 copy of the CRL — see
@@ -515,7 +551,7 @@ memory-backed cadir all count against the same limit from outside it, so the
 launcher claims `config.memory_budget_percent` of the ceiling (default 90%) and leaves
 the rest as headroom. **With `persistence.enabled: false` and the default
 `emptyDir.medium: Memory` the cadir tmpfs shares that headroom**, and tmpfs pages
-cannot be reclaimed without swap; on a small limit with a busy cadir, lower
+can be reclaimed only by swapping them out; on a small limit with a busy cadir, lower
 `config.memory_budget_percent` or set `GOMEMLIMIT` explicitly.
 
 If you do set it, **`GOMEMLIMIT` names the budget for the whole process tree**,
@@ -607,9 +643,9 @@ service:
   port: 443
 ```
 
-For dual stack, set both the Service policy and the listen address — a
-dual-stack Service in front of a pod listening only on `0.0.0.0` gets you an
-IPv6 address that refuses connections:
+For dual stack, set the Service policy. The default listen address, `0.0.0.0`,
+also accepts IPv6 where the host supports IPv4-mapped addresses, as Linux
+normally does; `[::]` below says the same explicitly:
 
 ```yaml
 service:
@@ -648,7 +684,7 @@ ingress:
 The annotation is controller-specific: HAProxy uses
 `ingress.kubernetes.io/ssl-passthrough`, ingress-nginx uses
 `nginx.ingress.kubernetes.io/ssl-passthrough` (and needs the controller started
-with `--enable-ssl-passthrough`). Note that `ingress.tls` is *not* how you
+with `--enable-ssl-passthrough`). `ingress.tls` is *not* how you
 serve TLS here — the serving certificate vx-cadno presents does that, from
 the `tls` Secret, from `config.tls_cert`/`config.tls_key`, or from
 `config.serving_cert` where vx-cadno issues its own. Only set it if
@@ -661,11 +697,12 @@ effect; see [Rate limit](configuration.md#rate-limit) to size them.
 
 If you deliberately terminate TLS at the edge, set `config.no_tls_required:
 true` and remove every TLS source: `tls.existingSecret`,
-`config.tls_cert`/`config.tls_key`, `config.serving_cert` and the
-`VX_CADNO_TLS_CERT`/`VX_CADNO_TLS_KEY` variables. While a certificate is still
-configured the listener keeps serving HTTPS and vx-cadno only warns, so every
-plain-HTTP request from the proxy fails; half a `tls_cert`/`tls_key` pair is
-refused. Understand what it costs: the pod serves plain HTTP with no client
+`config.tls_cert`/`config.tls_key`, `config.serving_cert`, the
+`VX_CADNO_TLS_CERT`/`VX_CADNO_TLS_KEY` variables and any
+`--tls-cert`/`--tls-key` in `extraArgs`. While a certificate
+is still configured the listener keeps serving HTTPS and vx-cadno only warns, so
+every plain-HTTP request from the proxy fails; half a `tls_cert`/`tls_key` pair
+is refused. Understand what it costs: the pod serves plain HTTP with no client
 authentication, so the admin API answers anything that reaches the pod's port.
 Restrict that with a [network policy](#network-policy).
 
@@ -693,8 +730,12 @@ installed from that channel; `gateway.tlsRoute.apiVersion` is available if your
 implementation serves it elsewhere.
 
 An **HTTPRoute** (`gateway.httpRoute`) is also available, but it makes the
-Gateway terminate TLS. Reserve it for the anonymous endpoints — CRL
-distribution, OCSP, health — where no client certificate is involved. OCSP is
+Gateway terminate TLS. Reserve it for the anonymous endpoints, where no client
+certificate is involved: CRL distribution, OCSP, health, certificate fetch
+(`GET /certificate/{subject}`), CSR submission
+(`PUT /certificate_request/{subject}`), `GET /expirations` and, with
+`allow_public_status` set, `GET /certificate_status/` (see
+[authorisation tiers](api.md#authorization-tiers)). OCSP is
 served only with `config.enable_ocsp` set; see
 [serving OCSP](configuration.md#serving-ocsp). Through an HTTPRoute every
 verifier arrives from the Gateway's address and shares one `ocsp_rate_limit`
@@ -757,9 +798,15 @@ autosign:
     - "compile-*.internal"
 ```
 
-`autosign.mode` takes the raw setting instead — `"true"` (sign everything;
-development only, and the chart warns), or a path to an executable policy
-plugin you have mounted via `extraVolumes`. The default image has no shell, so
+`autosign.mode` takes the raw `autosign_config` setting instead:
+
+- `"false"` or empty: off, the default.
+- `"true"`: sign everything; development only, and the chart warns.
+- The path to a non-executable file holding a glob allowlist, mounted via
+  `extraVolumes`.
+- The path to an executable policy plugin, mounted the same way.
+
+The default image has no shell, so
 a plugin written as a script needs the `-alpine` image (see [choosing an
 image](#choosing-an-image)); a statically linked plugin runs in either.
 
@@ -768,12 +815,15 @@ replace (see [the autosign executable's path](configuration.md#the-autosign-exec
 A ConfigMap or Secret volume of its own passes, provided the plugin file is not
 group- or world-writable: the kubelet owns the volume as root and mounts it
 read-only, and vx-cadno recognises the volume's root by the kubelet's own
-`..data` symlink (on Linux 5.8 or later). Give the file a `defaultMode` (or
+`..data` symlink (on Linux 5.8 or later).
+
+Give the file a `defaultMode` (or
 per-item `mode`) of `0555`, not `0775` or `0777`. Every directory above the
 mount point is checked too, so mount the volume somewhere root owns and
 nobody else can write. Under `persistence.mountPath`, which the default
 `fsGroup` makes group-writable, or under an `emptyDir`, it is refused, and an
 `emptyDir` shared read-write with another container gets no trust of its own.
+
 A ConfigMap update reaches vx-cadno without a restart, unless the plugin is
 mounted with `subPath`, which the kubelet never updates. On a node kernel older
 than 5.8, a `subPath` mount into a root-owned directory (not under
@@ -820,8 +870,9 @@ networkPolicy:
     - monitoring
 ```
 
-A [Jsonnet alerting mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin) ships with the project for the expiry and
-export-failure alerts. Its selector is a fixed `job="vx-cadno"`, and the
+A [Jsonnet alerting mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin) ships with the project, with alerts for
+certificate and CRL expiry, export failures, availability, revocation data and
+more. Its selector is a fixed `job="vx-cadno"`, and the
 chart leaves `metrics.serviceMonitor.jobLabel` empty so the Prometheus Operator
 derives `job` from the Service name.
 
@@ -883,7 +934,7 @@ has to cover the nodes — and then it admits every client the Service forwards,
 and narrows nothing. Filter the source at the Service instead, with
 `service.loadBalancerSourceRanges`, or use `Local`. Through a TLS-passthrough Ingress or Gateway it comes
 from the controller's pods, which `apiAccess: any` admits already and
-`namespace` does not, unless the controller runs in this namespace. The same
+`namespace` admits only when the controller runs in this namespace. The same
 holds for a Prometheus outside the cluster, with `port: metrics`.
 
 Turning egress on means you must enumerate everything **the pod** talks to. DNS
@@ -892,12 +943,15 @@ Four things about that are easy to get wrong:
 
 - **DNS goes only to the resolvers in `egress.dns.to`.** By default that is
   the pods labelled `k8s-app: kube-dns` in `kube-system`, which is what CoreDNS
-  carries on most distributions. A DNS rule with no destination admits any
-  traffic to any host on port 53, and queries straight to a resolver outside
-  the cluster. The default closes both. It does not stop data leaving as
-  queries the cluster's resolver recurses on: that needs a policy on the
-  resolver itself, such as a CoreDNS forward allowlist. If your
-  resolver is elsewhere — a node-local cache, a provider's resolver, the node's
+  carries on most distributions.
+  - A DNS rule with no destination admits any traffic to any host on port 53,
+    and queries straight to a resolver outside the cluster. The default closes
+    both.
+  - The default does not stop data leaving as queries the cluster's resolver
+    recurses on: that needs a policy on the resolver itself, such as a CoreDNS
+    forward allowlist.
+
+  If your resolver is elsewhere — a node-local cache, a provider's resolver, the node's
   own for `dnsPolicy: Default`, or DNS pods labelled differently — list it
   instead:
 
@@ -940,10 +994,11 @@ Four things about that are easy to get wrong:
   kept in one, all of which really do call it. Listing it unconditionally opens
   a hole the deployment does not use.
 - **A certificate in a Secret needs that egress; one in local files does not.**
-  The distinction is the same one the token-mount table above draws. Getting it
+  The distinction is the same one the
+  [token-mount table](#kubernetes-export) below draws. Getting it
   wrong for a managed certificate fails quietly: the reconcile pass cannot
   write, logs it per entry, and retries — so readiness stays green and the
-  certificate simply never appears. Getting it wrong for the serving
+  certificate never appears. Getting it wrong for the serving
   certificate does not fail quietly at all: vx-cadno cannot read the Secret
   holding the certificate its listener presents, so it refuses to start.
 
@@ -1044,8 +1099,10 @@ components — see [managed certificates](configuration.md#managed-certificates)
 for the entries themselves, which are server configuration rather than chart
 values.
 
-The chart's only part in it is the RBAC, and it is derived from those entries
-rather than repeated in values: one Role and RoleBinding per namespace some
+The chart's part in it is derived from those entries rather than repeated in
+values. A Secret store also makes the chart mount the ServiceAccount token (see
+[Kubernetes export](#kubernetes-export)) and print notes after the install. The
+RBAC is one Role and RoleBinding per namespace some
 entry's Secret lives in, granting `get` and `patch` narrowed by `resourceNames`
 plus an unnarrowable `create`. That is a separate Role from the export's,
 because the export needs neither `get` nor those namespaces.
@@ -1057,7 +1114,7 @@ the same grant for the same reason, so its Secret joins the list rather than
 getting a Role of its own. Two entries whose Secrets share a namespace share one
 Role. The difference is what a refusal costs: a component certificate vx-cadno
 cannot write is retried on the next pass, while the serving certificate is what
-the listener presents, so vx-cadno does not start without it.
+the listener presents, so vx-cadno needs it to start.
 
 **Those namespaces must already exist.** They come out of `config.managed_certs`
 and `config.serving_cert` rather than from a values key, so the chart has no
@@ -1094,7 +1151,9 @@ on a fresh volume. A subdirectory works too if something creates it first.
 **On an existing release this is a migration, not a settings change.** Narrowing
 `config.cadir` points vx-cadno at a directory that does not hold the CA tree,
 and nothing notices: finding no CA there, it bootstraps a new one, and every
-agent that trusts the old CA stops trusting it. With `ca.existingSecret` it
+agent that trusts the old CA stops trusting it.
+
+With `ca.existingSecret` it
 keeps its key but starts from an empty inventory and an empty CRL, so every
 certificate revoked under the old `cadir`, administrator credentials included,
 authenticates again. Either stop vx-cadno and move the tree into the new
@@ -1152,13 +1211,16 @@ section is only that:
 
 - **Substitute the chart's names into its Job.** Its example names the
   ConfigMap, the ServiceAccount and the PVC `vx-cadno` and puts `cadir` at
-  `/etc/puppetlabs/puppet/ssl/ca`; the chart renders those three as
-  `vx-cadno.fullname` — `<release>-vx-cadno`, or just `vx-cadno` when the
-  release name already contains it, and the same with `openvox-ca` in place of
-  `vx-cadno` for a release that kept `nameOverride: openvox-ca` when it moved
-  from the old chart — and takes
-  `cadir` from `persistence.mountPath`, `/var/lib/vx-cadno` by default. The cadir
-  one matters most: the Job reads the chart's own `config.yaml`, so a mount at the
+  `/etc/puppetlabs/puppet/ssl/ca`.
+  - The chart renders those three as `vx-cadno.fullname` —
+    `<release>-vx-cadno`, or just `vx-cadno` when the release name already
+    contains it, and the same with `openvox-ca` in place of `vx-cadno` for a
+    release that kept `nameOverride: openvox-ca` when it moved from the old
+    chart.
+  - It takes `cadir` from `persistence.mountPath`, `/var/lib/vx-cadno` by
+    default.
+
+  The cadir one matters most: the Job reads the chart's own `config.yaml`, so a mount at the
   example's path leaves the command looking somewhere else and quietly reproducing
   the wrong CA rather than failing.
 - **The server refuses to start between the two steps**, which under a Deployment
@@ -1181,11 +1243,12 @@ section is only that:
 - **With `ca.existingSecret` the CA certificate is mounted read-only**, so the
   import cannot write it back. That is the `--out` route in the procedure, which
   cannot be combined with `--force`, and which ends in `vx-cadno-ctl
-  reissue-crl` — an admin API call needing a client certificate whose CN is in
-  `puppetServers`, or one carrying `pp_cli_auth`. The chart does not mount one,
-  so plan that credential before you start: [create your first
-  administrator](container-images.md#create-your-first-administrator) shows how
-  to mint one, and [running alongside a live
+  reissue-crl` — an admin API call needing a client certificate signed by the CA
+  certificate whose CN is in `puppetServers`, or which carries `pp_cli_auth`
+  (unless `config.no_pp_cli_auth` is set). The chart neither mounts nor creates
+  one, so plan that credential before you start: [create your first
+  administrator](container-images.md#create-your-first-administrator) shows
+  how to mint one, and [running alongside a live
   server](operator-cli.md#running-alongside-a-live-server) what differs on
   Kubernetes.
 
@@ -1210,6 +1273,41 @@ descriptions are [publishing an upstream CRL
 chain](configuration.md#publishing-an-upstream-crl-chain) and [trusting client
 certificates from another CA](configuration.md#trusting-client-certificates-from-another-ca);
 read those for the semantics. This section is only what changes in Kubernetes.
+
+The two directions, for a vx-cadno CA certificate and a Server CA under one root:
+
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {
+  'primaryColor': '#2f6dab',
+  'primaryTextColor': '#1e1e1e',
+  'primaryBorderColor': '#7c8ba1',
+  'lineColor': '#7c8ba1',
+  'edgeLabelBackground': '#eef2f8',
+  'tertiaryColor': 'transparent',
+  'tertiaryTextColor': '#7c8ba1',
+  'tertiaryBorderColor': '#7c8ba1',
+  'clusterBkg': 'transparent',
+  'clusterBorder': '#7c8ba1',
+  'titleColor': '#7c8ba1',
+  'noteBkgColor': '#eef2f8',
+  'noteTextColor': '#1e1e1e',
+  'fontFamily': 'system-ui, sans-serif'
+}, 'themeCSS': '.node .nodeLabel{color:#ffffff!important;fill:#ffffff!important;}'}}%%
+flowchart LR
+  root["Root CA"] -->|issues| server["Server CA"]
+  root -->|"issues its CA certificate"| vx["vx-cadno"]
+  root -->|"its CRL, through crl_chain"| vx
+  vx -->|"outbound: root's CRL and its own"| agents["Agents"]
+  server -->|"inbound: its CRL, through client_ca"| vx
+  server -->|issues| clients["OpenVox Server and operators"]
+  clients -->|"authenticate"| vx
+  classDef sysA fill:#2f6dab,color:#ffffff,stroke:#7c8ba1
+  classDef sysB fill:#1d7848,color:#ffffff,stroke:#7c8ba1
+  classDef sysC fill:#7457b8,color:#ffffff,stroke:#7c8ba1
+  class vx sysA
+  class agents,clients sysB
+  class root,server sysC
+```
 
 Two chart facts apply to both:
 
@@ -1237,7 +1335,7 @@ environment encoding at all — it is a list of structures, file-only like
 Before either route, one decision that is not a chart decision at all: a CRL is
 only published if a certificate in vx-cadno's **stored bundle** signed it, so
 publishing an ancestor's CRL means adding that ancestor to the bundle — and the
-bundle is what `GET /certificate/ca` serves every agent. Make that choice with
+bundle is what `GET /certificate/ca` serves every agent. Choose that with
 [the bundle note in the operator CLI
 guide](operator-cli.md#offline-subcommands-on-the-server-binary) in front of
 you; it is the authoritative statement and it covers the case that catches
@@ -1298,7 +1396,7 @@ networkPolicy:
             protocol: TCP
 ```
 
-On a fresh store the pod stays not ready until a fetch round stores an
+On a fresh store the pod becomes ready only once a fetch round has stored an
 upstream CRL, and is ready at once on a store that already holds one (see
 [the readiness rules](configuration.md#fetching-upstream-crls) for a stored
 chain that cannot be read or decoded); the
@@ -1340,7 +1438,7 @@ the `crl-chain-refresh` job picks the change up within
 > so the whole feature becomes a silent no-op while every metric reports health.
 > `vx_cadno_crl_chain_last_read_timestamp_seconds` advances exactly as it does on
 > a healthy file, because the read genuinely does succeed — it is the *content*
-> that is frozen, and no metric distinguishes that from a file that is simply not
+> that is frozen, and no metric distinguishes that from a file that is not
 > changing yet. What eventually catches it is the consequence:
 > `VxCadnoUpstreamCRLExpiringSoon` firing where `crl_chain.file` *is*
 > configured is the `subPath` signature. By then the ancestors' CRLs are already
@@ -1395,12 +1493,14 @@ arranged around.
 Otherwise, gate the server on the file: an `initContainer` that waits for it to
 be non-empty (`test -s`, not `test -f` — an empty file is a deliberate
 "publish nothing extra"), or, for a writer that keeps running, a native sidecar
-whose `startupProbe` makes the same test. Give such a sidecar no
+whose `startupProbe` runs the same test. Give such a sidecar no
 `readinessProbe`: a sidecar's readiness feeds the pod's, so a later failure would
 take a healthy pod out of the Service. With `networkPolicy.egress` enabled,
 whatever the writer reaches must be listed in it; the policy binds the whole pod,
 and a writer it blocks leaves no file at all, which this feature reads as "no
-statement" rather than as a failure, so nothing goes red. See [network
+statement" rather than as a failure, so no failure counter moves. What shows it
+is `vx_cadno_crl_chain_last_read_timestamp_seconds` staying at 0, which the
+mixin's `VxCadnoUpstreamCRLNeverRead` alerts on. See [network
 policy](#network-policy).
 
 ### Trusting client certificates from another CA
@@ -1492,7 +1592,9 @@ CA you do not control. Enabling it warns at startup.
 
 **6. Keep the CRL current.** Refresh the Secret by whatever already delivers it;
 each entry's `crl_file` is re-read every `client_crl_refresh_interval_sec` (an
-hour by default) and vx-cadno only notices. Not every reload is applied: four
+hour by default) and vx-cadno only notices.
+
+Not every reload is applied: four
 conditions make one untrustworthy enough to refuse, and [the revocation
 section](configuration.md#revocation) lists them. What matters here is the shape
 they share — the previous set is kept, which is right for availability and
@@ -1526,14 +1628,19 @@ second `client_ca` entry, roll the fleet, then remove the old entry and roll
 again.** Both halves are `config` changes, so on a default install each `helm
 upgrade` moves the checksum annotation and rolls the pods for you. Changing
 `admin_cns` is a restart-shaped change for the same reason, and gets the same
-treatment — only domain zero's own admin allow list is reloadable through
-`SIGHUP`.
+treatment — only the admin allow list for certificates signed by the CA
+certificate can be reloaded through `SIGHUP`, not a `client_ca` entry's
+`admin_cns`.
 
 > **Confirm the pods actually rolled before you treat the old anchor as
 > untrusted.** The annotation is rendered only when `configChecksumAnnotation`
-> is true *and* `existingConfigMap` is unset, and both of those are supported
-> configurations. With either in play the `helm upgrade` that removes an entry
-> updates the ConfigMap and leaves the running pods alone — so the issuer you
+> is true *and* `existingConfigMap` is unset, and turning the first off or setting
+> the second are both supported configurations. With
+> `configChecksumAnnotation: false` the `helm upgrade` that removes an entry
+> updates the ConfigMap and leaves the running pods alone. With
+> `existingConfigMap` the chart renders no ConfigMap, so that upgrade does not
+> change the file the pods read: edit your own ConfigMap, then restart them.
+> Until then the issuer you
 > just withdrew, and every CN in its `admin_cns`, goes on authenticating
 > administrators until something else restarts them. Nothing reports this: the
 > release succeeded, and the pods are healthy on the trust configuration you
@@ -1607,8 +1714,10 @@ Several escape hatches exist for things the chart does not model:
 | `command` / `args` | Full control of the container's invocation |
 | `extraObjects` | Arbitrary manifests rendered with the release |
 
-`extraVolumes`, `initContainers`, `extraContainers`, `extraObjects` and the
-ingress and route fields are all run through `tpl`, so they can reference
+`extraVolumes`, `initContainers`, `extraContainers`, `extraObjects`, the
+ingress and route fields, and `networkPolicy.extraIngress`,
+`networkPolicy.egress.dns.to` and `networkPolicy.egress.rules` are all run
+through `tpl`, so they can reference
 `.Values` and the chart's helpers:
 
 ```yaml
@@ -1641,10 +1750,10 @@ effect. `--reset-then-reuse-values` starts from the new chart's defaults and
 reapplies your overrides on top, which is almost always what an upgrade is for.
 Pass `-f values.yaml` instead if you keep your values in a file.
 
-Worth knowing before you upgrade:
+Before you upgrade:
 
-- Some releases need a step of their own before or after the upgrade, which
-  [upgrading](upgrading.md) lists. From v1.0.0-beta1 to v1.0.0-beta2, a
+- Some releases need a step of their own before or after the upgrade. See
+  [upgrading](upgrading.md). From v1.0.0-beta1 to v1.0.0-beta2, a
   release that did not set `nameOverride` needs
   [`nameOverride: openvox-ca`](upgrading.md#helm-chart-renamed-to-vx-cadno),
   since the chart was called that, or it starts on a new, empty volume; one
@@ -1663,21 +1772,29 @@ Worth knowing before you upgrade:
   checksum a ConfigMap it did not render. vx-cadno does not re-read
   `config.yaml`, so editing your own ConfigMap leaves the running pods on the
   old config until you restart them — `kubectl rollout restart`, or an
-  annotation-based reloader watching that ConfigMap. There is one exception, and
-  it is narrower than it looks: *if your own config.yaml sets
-  `puppet_server_file`* at a path in that ConfigMap, that file is re-read on
-  `SIGHUP` (see
-  [reloading configuration](configuration.md#reloading-configuration)) — the
-  chart renders neither the file nor the setting in this mode, so it depends
-  entirely on your config. Even then a signal only withdraws CNs that came from
-  the file: one listed in `puppet_server` is frozen at startup, and a certificate
-  carrying `pp_cli_auth` is an admin regardless of the allow list.
+  annotation-based reloader watching that ConfigMap.
+  - Some files your config points at behave differently, even in that same
+    ConfigMap. An autosign allowlist named by `autosign_config`, for example, is
+    read on every CSR, so editing it takes effect without a restart.
+  - The admin allow list is narrower than it looks: *if your own config.yaml
+    sets `puppet_server_file`* at a path in that ConfigMap, that file is re-read
+    on `SIGHUP` (see
+    [reloading configuration](configuration.md#reloading-configuration)) — the
+    chart renders neither the file nor the setting in this mode, so it depends
+    entirely on your config.
+  - Even then a signal only withdraws CNs that came from the file: one listed in
+    `puppet_server` is frozen at startup, and a certificate carrying
+    `pp_cli_auth` is an admin regardless of the allow list.
 
 ## Uninstalling
+
+### Removing the release
 
 ```console
 $ helm uninstall vx-cadno --namespace puppet
 ```
+
+### Deleting the volume claim (optional)
 
 The PersistentVolumeClaim **survives** by default, because it holds the CA's
 private key. Remove it deliberately:
@@ -1688,7 +1805,9 @@ $ kubectl delete pvc vx-cadno --namespace puppet
 
 A release that kept `nameOverride: openvox-ca` when it moved from the old chart
 has its claim under that name instead: `openvox-ca` for a release installed as
-`openvox-ca`, as this guide installed it before v1.0.0-beta2.
+`openvox-ca`.
+
+### Deleting exported objects (optional)
 
 Objects created by [Kubernetes export](kubernetes-export.md) also survive —
 vx-cadno does not delete what it exported. They carry
@@ -1713,9 +1832,9 @@ $ kubectl get secret,configmap -A -l 'app.kubernetes.io/managed-by in (vx-cadno,
 
 Delete by namespace, and exclude anything `config.managed_certs` or
 `config.serving_cert` names — either
-by naming the exported objects explicitly, or by giving the export targets a
-label of your own under `kubernetesExport.targets[].metadata.labels` and
-selecting on that:
+by naming the exported objects explicitly, or by adding your own label to the
+export targets under `kubernetesExport.targets[].metadata.labels` and selecting
+on that:
 
 ```console
 $ kubectl delete secret,configmap --namespace puppet \

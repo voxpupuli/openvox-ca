@@ -1,15 +1,15 @@
 # Upgrading
 
 What changes between releases that you may need to act on, newest first. The
-release notes list every change. This page covers only the ones that need
-something from you before or after you upgrade.
+release notes list the merged pull requests, leaving out dependency updates and
+release chores. This page covers only the changes that need something from you
+before or after you upgrade.
 
 ## From v1.0.0-beta1
 
 v1.0.0-beta2 is the first release under the project's new name, vx-cadno
-([#738](https://github.com/voxpupuli/vx-cadno/issues/738)). The
-compatibility promise v1.0.0-beta1 made was withdrawn for the rename and is
-made again from v1.0.0-beta2; see [what the version number
+([#738](https://github.com/voxpupuli/vx-cadno/issues/738)). For the
+compatibility promise from v1.0.0-beta2, see [what the version number
 promises](development/releasing.md#what-the-version-number-promises). The
 Puppet-compatibility names do not change: the `/puppet-ca/v1` routes, the
 Puppet CA directory layout and file names, the `puppet-ca` etcd and Redis key
@@ -33,8 +33,8 @@ needed nothing from you. That depends on whether an agent runs on the same host:
   file. Where the package made the file a link, it is until OpenVox Server
   restarts. Make the change below now; do not wait for the upgrade.
 
-[How OpenVox Server gets its CRL](file-export.md#how-openvox-server-gets-its-crl)
-has the detail. What to do:
+For background, see [how OpenVox Server gets its
+CRL](file-export.md#how-openvox-server-gets-its-crl). What to do:
 
 - Have vx-cadno keep the file current, as [step 8 of the migration
   guide](migrating-from-puppet-server.md#step-8-keep-openvox-servers-crl-current)
@@ -87,7 +87,10 @@ changes. Stop every replica, then start beta2:
   scale the Deployment to zero first. With `persistence.enabled: false` the
   chart otherwise derives `RollingUpdate`, which overlaps the two releases.
 - With the packages, stop the service on every host before upgrading any of
-  them.
+  them. After each upgrade, check that `vx-cadno.service` is running and start
+  it if not: the rpm starts it only if openvox-ca was running. Move any
+  drop-ins you wrote for the old units before starting it (see
+  [packages](#packages-vx-cadno-replaces-openvox-ca)).
 
 The filesystem, SQLite, etcd and Redis backends are unaffected: their lock
 names do not carry the project's name.
@@ -95,35 +98,37 @@ names do not carry the project's name.
 ### Kubernetes: the managed-by label and field managers
 
 - Objects vx-cadno maintains in a cluster are labelled
-  `app.kubernetes.io/managed-by=vx-cadno` rather than `=openvox-ca`. That covers
-  the [Kubernetes export](kubernetes-export.md) targets, the Secrets of
-  [managed certificates](configuration.md#managed-certificates) and the
-  Secret of the [serving certificate](configuration.md#vx-cadnos-own-serving-certificate).
-  Export targets are relabelled at the first export after the upgrade, and the
-  Secrets at the first reconcile pass, whether or not the certificate is due
-  for renewal. Objects that nothing applies to any more, such as a target you
-  have since removed from the configuration, keep the old label. Until the
-  first pass has run, and for those leftovers, select on both values:
-  `-l 'app.kubernetes.io/managed-by in (vx-cadno,openvox-ca)'`. Before you update
-  any selector, policy or dashboard that matches the old value, check that the
-  move has finished:
-  `kubectl get secret,configmap -A -l app.kubernetes.io/managed-by=openvox-ca`
-  should list only objects nothing applies to any more. A Secret the move could
-  not reach is logged with a warning, "Could not move a managed certificate's
-  store to the names this release writes under", on every pass until it
-  succeeds.
+  `app.kubernetes.io/managed-by=vx-cadno` rather than `=openvox-ca`.
+  - That covers the [Kubernetes export](kubernetes-export.md) targets, the
+    Secrets of [managed certificates](configuration.md#managed-certificates) and
+    the Secret of the [serving
+    certificate](configuration.md#vx-cadnos-own-serving-certificate).
+  - Export targets are relabelled at the first export after the upgrade, and the
+    Secrets at the first reconcile pass, whether or not the certificate is due
+    for renewal. Objects that nothing applies to any more, such as a target you
+    have since removed from the configuration, keep the old label.
+  - Until the first pass has run, and for those leftovers, select on both
+    values: `-l 'app.kubernetes.io/managed-by in (vx-cadno,openvox-ca)'`.
+  - Before you update any selector, policy or dashboard that matches the old
+    value, check that the move has finished:
+    `kubectl get secret,configmap -A -l app.kubernetes.io/managed-by=openvox-ca`
+    should list only objects nothing applies to any more. A Secret the move
+    could not reach is logged with a warning, "Could not move a managed
+    certificate's store to the names this release writes under", on every pass
+    until it succeeds.
 - The Kubernetes export applies under the field manager `vx-cadno` by default,
   rather than `openvox-ca`. Managed certificates and the serving certificate
-  apply under `vx-cadno-managed-certs` rather than `openvox-ca-managed-certs`. A
-  Secret beta1 wrote is still recognised as its own, without
-  `adopt_existing`. After its first write under the new name, beta2 releases
-  everything the old name still owns, so a label or annotation you later
-  remove from the configuration is removed from the object as before. The
-  export does this only on the default field manager: a `field_manager` you
-  set yourself is unchanged, and nothing is released under it. If another
-  exporter still applies as `openvox-ca` to an object this one exports to
-  with the default manager, its fields are released at every export, so give
-  one of them a `field_manager` of its own.
+  apply under `vx-cadno-managed-certs` rather than `openvox-ca-managed-certs`.
+  - A Secret beta1 wrote is still recognised as its own, without
+    `adopt_existing`.
+  - After its first write under the new name, beta2 releases everything the old
+    name still owns, so a label or annotation you later remove from the
+    configuration is removed from the object as before. The export does this
+    only on the default field manager: a `field_manager` you set yourself is
+    unchanged, and nothing is released under it.
+  - If another exporter still applies as `openvox-ca` to an object this one
+    exports to with the default manager, its fields are released at every
+    export, so give one of them a `field_manager` of its own.
 
 ### Repository and signing identities
 
@@ -138,8 +143,7 @@ stay signed as they were, so keep the old identity to verify those.
 shows the new one. The [alerting mixin](#metrics-and-alerts) is vendored from
 the new path too.
 
-The Go module is renamed with it, to `github.com/voxpupuli/vx-cadno`. Its
-packages are all `internal/` or commands, so nothing imports it, but building
+The Go module is renamed with it, to `github.com/voxpupuli/vx-cadno`. Building
 from source with `go install` names the new path:
 `go install github.com/voxpupuli/vx-cadno/cmd/vx-cadno@v1.0.0-beta2`.
 
@@ -174,23 +178,26 @@ contending for port 8140.
 - **Set `nameOverride: openvox-ca` when you upgrade a release the old chart
   installed without a `nameOverride`.** The chart's name is part of every
   object name and of the Deployment's selector, and `nameOverride` keeps both
-  as they are. Without it the release gets a new Deployment, Service and
-  PersistentVolumeClaim, and vx-cadno starts on the new, empty volume: on the
-  filesystem backend, with a new CA certificate and key of its own, or with
-  `ca.existingSecret`, with its key but an empty inventory and an empty CRL,
-  so every certificate revoked before, administrator credentials included,
-  authenticates again. With `fullnameOverride` alone the names stay but the
-  selector does not, and the upgrade fails, because a Deployment's selector
-  cannot change. A release that already set `nameOverride` keeps its names
-  as long as it keeps that `nameOverride`: changing it to `openvox-ca` moves
-  the release to new names in the same way, and the chart cannot tell. It also
-  sets the pods' `app.kubernetes.io/name` label, so a selector of your own on
-  `app.kubernetes.io/name=openvox-ca` stops matching without it. One that lives
-  beside something else is easy to miss: a NetworkPolicy by your database that
-  admits vx-cadno's pods on that label lets vx-cadno start and then time out
-  reaching storage, which does not look like a rename. Search your manifests
-  for selectors on `app.kubernetes.io/name` and `app.kubernetes.io/instance`
-  that point at the release before you upgrade.
+  as they are.
+  - Without it the release gets a new Deployment, Service and
+    PersistentVolumeClaim, and vx-cadno starts on the new, empty volume: on the
+    filesystem backend, with a new CA certificate and key of its own, or with
+    `ca.existingSecret`, with its key but an empty inventory and an empty CRL,
+    so every certificate revoked before, administrator credentials included,
+    authenticates again.
+  - With `fullnameOverride` alone the names stay but the selector does not, and
+    the upgrade fails, because a Deployment's selector cannot change.
+  - A release that already set `nameOverride` keeps its names as long as it
+    keeps that `nameOverride`: changing it to `openvox-ca` moves the release to
+    new names in the same way, and the chart cannot tell.
+  - `nameOverride` also sets the pods' `app.kubernetes.io/name` label, so a
+    selector of your own on `app.kubernetes.io/name=openvox-ca` stops matching
+    without it. One that lives beside something else is easy to miss: a
+    NetworkPolicy by your database that admits vx-cadno's pods on that label
+    lets vx-cadno start and then time out reaching storage, which does not look
+    like a rename. Search your manifests for selectors on
+    `app.kubernetes.io/name` and `app.kubernetes.io/instance` that point at the
+    release before you upgrade.
 - **Do not upgrade with `--reuse-values` alone.** It keeps the release's
   `image.repository: voxpupuli/openvox-ca`, where no new image is published,
   and the old chart's mount defaults. For a release installed as `openvox-ca`
@@ -206,15 +213,17 @@ contending for port 8140.
 
   `--reset-then-reuse-values` takes the new chart's defaults and keeps every
   value you set yourself, so an `image.repository` you set to the old image is
-  kept too: change it as well, keeping any mirror prefix. The chart refuses a
+  kept too: change it as well, keeping any mirror prefix.
+
+  The chart refuses a
   repository that ends in `voxpupuli/openvox-ca`, on any registry and behind
   a cache's project prefix, while it has no `image.tag` or `image.digest`,
   since the version it would pull was never published there.
-- The chart refuses that upgrade, naming the setting, when it finds the
+- The chart also refuses an upgrade that gets `nameOverride` wrong, naming the
+  setting: when it finds the
   release's Deployment, under the name the old chart gave it, labelled
   `app.kubernetes.io/name=openvox-ca`, and `nameOverride` is unset or names
-  anything but `openvox-ca`. It reads that one Deployment with the
-  `get` permission `helm upgrade` already needs. It can look only when Helm
+  anything but `openvox-ca`. It can look only when Helm
   can reach the cluster, as `helm upgrade` can. A tool that renders the chart
   with `helm template`, as Argo CD does, sees nothing and is not stopped, so
   set it before you upgrade.
@@ -226,21 +235,23 @@ contending for port 8140.
   vx-cadno starts on that empty volume as above. The chart cannot see the old
   claim, since the Deployment it looks for is gone. Set `nameOverride:
   openvox-ca`, or point `persistence.existingClaim` at the kept claim.
-- **With Flux, the new chart name reinstalls the release.** By default
-  helm-controller uninstalls a release whose chart has changed name and then
-  installs it again under the same release name
-  ([`chartNameChangeStrategy`](https://fluxcd.io/flux/components/helm/helmreleases/#upgrade-configuration),
-  `Reinstall` unless set). The old Deployment is gone before the new chart
-  renders, so the refusal above cannot fire, and your own review of the change
-  is the only check: set `nameOverride: openvox-ca` in the HelmRelease's
-  values in the same change as its chart, or the release starts on a new,
-  empty volume as above. The uninstall stops every replica, which is the stop
-  [the SQL backends need](#postgresql-and-mysql-stop-every-replica-before-you-upgrade).
-  `chartNameChangeStrategy: InPlaceUpdate`, from helm-controller 1.6.0,
-  upgrades in place instead and gives no such stop: arrange one as you would
-  for `helm upgrade`. Change the HelmRelease's chart, not its name. The release
-  name defaults to the HelmRelease's name, after the target namespace if one is
-  set, so a renamed HelmRelease installs a second release beside the first.
+- **With Flux, the new chart name reinstalls the release.**
+  - By default helm-controller uninstalls a release whose chart has changed name
+    and then installs it again under the same release name
+    ([`chartNameChangeStrategy`](https://fluxcd.io/flux/components/helm/helmreleases/#upgrade-configuration),
+    `Reinstall` unless set).
+  - The old Deployment is gone before the new chart renders, so the refusal
+    above cannot fire, and your own review of the change is the only check: set
+    `nameOverride: openvox-ca` in the HelmRelease's values in the same change as
+    its chart, or the release starts on a new, empty volume as above.
+  - The uninstall stops every replica, which is the stop [the SQL backends
+    need](#postgresql-and-mysql-stop-every-replica-before-you-upgrade).
+    `chartNameChangeStrategy: InPlaceUpdate`, from helm-controller 1.6.0,
+    upgrades in place instead and does not stop the replicas, so arrange a stop
+    yourself as you would for `helm upgrade`.
+  - Change the HelmRelease's chart, not its name. The release name defaults to
+    the HelmRelease's name, after the target namespace if one is set, so a
+    renamed HelmRelease installs a second release beside the first.
 - `configMount` and `persistence.mountPath` now default to `/etc/vx-cadno` and
   `/var/lib/vx-cadno`. The volume is the same one, mounted in a new place, and
   the chart points `cadir` at it, so a release that leaves these to the chart
@@ -292,12 +303,15 @@ contending for port 8140.
   [the next section](#packages-symlinks-under-etcpuppetlabs) describes. OpenVox
   Server makes one. On the deb, some of them rule out `apt install`.
 - The deb and rpm are now named `vx-cadno`, and so are their units:
-  `vx-cadno.service` and `vx-cadno-first-boot.service`. Install vx-cadno over
-  openvox-ca, from the repository or a downloaded file, and it replaces
-  openvox-ca in one step: apt removes openvox-ca and keeps its configuration
-  files, and dnf removes it. Do not remove openvox-ca first. On the rpm, the
-  replacement recognises openvox-ca only while it is still installed, and
-  carries nothing over otherwise.
+  `vx-cadno.service` and `vx-cadno-first-boot.service`. First move any drop-ins
+  you wrote for openvox-ca's units (below). Then download the package from the
+  [releases page](https://github.com/voxpupuli/vx-cadno/releases) (see
+  [packages](../README.md#packages-deb-rpm)) and install it over openvox-ca: it
+  replaces openvox-ca in one step, apt removing openvox-ca and keeping its
+  configuration files, and dnf removing it. Do not remove openvox-ca first. On
+  the rpm, the replacement recognises openvox-ca only while it is still
+  installed. Otherwise the only thing it takes over is a `config.yaml` or
+  `ctl.yaml` still in `/etc/openvox-ca`, which it [moves](#configuration-directory).
 - What you had decided for openvox-ca carries over. If `openvox-ca.service`
   was enabled, `vx-cadno.service` is enabled and started, unless the install
   finds that a [symlink](#packages-symlinks-under-etcpuppetlabs) may have been
@@ -309,33 +323,36 @@ contending for port 8140.
 - `vx-cadno-first-boot.service` follows `openvox-ca-first-boot.service`. If
   you disabled that because your storage backend is not the filesystem,
   which is the only one it provisions, the new one stays disabled too, and
-  vx-cadno starts without it. On the rpm, vx-cadno reads whether
-  `openvox-ca-first-boot.service` is enabled. On the deb it cannot, since
-  removing openvox-ca has already disabled it, so it reads the backend
-  instead: from `storage_backend` in `config.yaml`, from
-  `VX_CADNO_STORAGE_BACKEND` in `/etc/default/vx-cadno`, or from a drop-in
-  that sets that variable or `OPENVOX_CA_STORAGE_BACKEND`. Anything but the
-  filesystem, or a value it cannot read, leaves the oneshot disabled. So does
-  `VX_CADNO_CONFIG` or `OPENVOX_CA_CONFIG` set in any of those places, since
-  the file it names is not the one the upgrade reads. Either way the upgrade
-  says so, and a later upgrade does not change it.
+  vx-cadno starts without it.
+  - On the rpm, vx-cadno reads whether `openvox-ca-first-boot.service` is
+    enabled.
+  - On the deb it cannot, since removing openvox-ca has already disabled it, so
+    it reads the backend instead: from `storage_backend` in `config.yaml`, from
+    `VX_CADNO_STORAGE_BACKEND` in `/etc/default/vx-cadno`, or from a drop-in
+    that sets that variable or `OPENVOX_CA_STORAGE_BACKEND`.
+  - Anything but the filesystem, or a value it cannot read, leaves the oneshot
+    disabled. So does `VX_CADNO_CONFIG` or `OPENVOX_CA_CONFIG` set in any of
+    those places, since the file it names is not the one the upgrade reads.
+
+  Either way the upgrade says so, and a later upgrade does not change it.
 - Drop-ins you wrote for `openvox-ca.service` or
   `openvox-ca-first-boot.service` are not read by vx-cadno's units. Move each
   to `vx-cadno.service.d` or `vx-cadno-first-boot.service.d` before you
-  upgrade, renaming its variables as [below](#environment-variables). One
-  still in place stops the carry-over: vx-cadno is neither enabled nor
-  started, so nothing serves until you move them and start it, and the
-  upgrade names the drop-ins. A drop-in that moves the
-  configuration file is the reason: without it vx-cadno would read the
-  default configuration, and could create a new CA beside the one you serve.
-  This covers the prefix directories systemd also reads for those units,
-  under `/etc/systemd/system` and `/run/systemd/system`:
-  `openvox-ca-.service.d` and `openvox-ca-first-.service.d`, and
-  `openvox-.service.d` when a drop-in there sets an `OPENVOX_CA_` or
-  `VX_CADNO_` variable. `openvox-.service.d` applies to OpenVox Server's
-  units too, so a drop-in there that sets neither does not stop the
-  carry-over. From there, move only the settings meant for openvox-ca, and
-  leave what OpenVox Server reads where it is.
+  upgrade, renaming its variables as [below](#environment-variables).
+  - One still in place stops the carry-over: vx-cadno is neither enabled nor
+    started, so nothing serves until you move them and start it, and the
+    upgrade names the drop-ins. A drop-in that moves the configuration file is
+    the reason: without it vx-cadno would read the default configuration, and
+    could create a new CA beside the one you serve.
+  - This covers the prefix directories systemd also reads for those units,
+    under `/etc/systemd/system` and `/run/systemd/system`:
+    `openvox-ca-.service.d` and `openvox-ca-first-.service.d`, and
+    `openvox-.service.d` when a drop-in there sets an `OPENVOX_CA_` or
+    `VX_CADNO_` variable.
+  - `openvox-.service.d` applies to OpenVox Server's units too, so a drop-in
+    there that sets neither does not stop the carry-over. From there, move only
+    the settings meant for openvox-ca, and leave what OpenVox Server reads
+    where it is.
 - A host openvox-ca provisioned keeps serving through
   `certs/openvox-ca-server.pem` and `private_keys/openvox-ca-server.pem`,
   because its `config.yaml` still names them. A new install links
@@ -457,15 +474,16 @@ missing dependency.
   `envFrom` prefix of `OPENVOX_CA_`, at install, rather than leaving the new
   pod to crash-loop on it.
 - The packages rename the variables in the environment file they write,
-  before they start the service. On the rpm, `/etc/sysconfig/openvox-ca`
-  first moves to `/etc/sysconfig/vx-cadno`, unless a file is already there,
-  in which case both are left and the upgrade says so. On the deb,
-  `/etc/default/vx-cadno` is rendered with the new names. If you had edited
-  `/etc/default/openvox-ca`, yours replaces that rendering, which is left
-  beside it as `.ucf-dist`; if you had not, it is removed. Either way, the
-  upgrade then renames every assignment left under the old prefix in the
-  file, yours and the package's own, in place. Neither package touches a
-  drop-in or any other file you wrote.
+  before they start the service.
+  - On the rpm, `/etc/sysconfig/openvox-ca` first moves to
+    `/etc/sysconfig/vx-cadno`, unless a file is already there, in which case
+    both are left and the upgrade says so.
+  - On the deb, `/etc/default/vx-cadno` is rendered with the new names. If you
+    had edited `/etc/default/openvox-ca`, yours replaces that rendering, which
+    is left beside it as `.ucf-dist`; if you had not, it is removed.
+  - Either way, the upgrade then renames every assignment left under the old
+    prefix in the file, yours and the package's own, in place. Neither package
+    touches a drop-in or any other file you wrote.
 - Kubernetes service-link variables from a Service named `openvox-ca` are not
   refused. The chart's refusal of `enableServiceLinks: true` now applies to a
   release whose Service is named `vx-cadno`, which would set
@@ -516,13 +534,14 @@ before you upgrade.
   the old path, even if the new one exists as well. Move it to
   `/etc/vx-cadno`. If you copied it rather than moved it, delete the old one.
 - The packages move both files on upgrade, before they restart the service.
-  Your `config.yaml` replaces the new default, whether you edited it or not,
-  so the host keeps the paths it was set up with. The new default is left
-  beside it as `config.yaml.dpkg-dist` or `config.yaml.rpmnew` for you to
-  compare. If a
-  `ctl.yaml` is already at the new path and differs from the old one, both
-  are left and the upgrade says so. A drop-in whose `VX_CADNO_CONFIG` names
-  the old path is not changed: point it at the new one.
+  - Your `config.yaml` replaces the new default, whether you edited it or not,
+    so the host keeps the paths it was set up with. The new default is left
+    beside it as `config.yaml.dpkg-dist` or `config.yaml.rpmnew` for you to
+    compare.
+  - If a `ctl.yaml` is already at the new path and differs from the old one,
+    both are left and the upgrade says so.
+  - A drop-in whose `VX_CADNO_CONFIG` names the old path is not changed: point
+    it at the new one.
 - In a container, mount your configuration at `/etc/vx-cadno/config.yaml`.
   The images ship a file there, which would otherwise be read in place of one
   still mounted at the old path. The Helm chart passes `--config`, and sets
@@ -553,8 +572,8 @@ before you upgrade.
   chart's ServiceMonitor, the Service's, which follows the release name. An
   upgrade does not change it. If you relied on the default and your job is
   still `openvox-ca`, set `vxCadnoSelector: 'job="openvox-ca"'`, or rename the
-  job. Miss this and no alert matches your targets except
-  `VxCadnoExporterDown`, which fires because it finds none.
+  job. Miss this and the only alert that still works is
+  `VxCadnoExporterDown`, which fires because it finds no matching target.
 
 ### Log messages and error responses
 
@@ -564,8 +583,8 @@ said openvox-ca: a replica that is not ready yet answers
 Update any log alert, saved search or probe that matches on the old text.
 
 A storage failure is no longer reported as something else
-([#830](https://github.com/voxpupuli/vx-cadno/issues/830)). If a script or a
-monitor of yours branches on these status codes, note that each is now
+([#830](https://github.com/voxpupuli/vx-cadno/issues/830)). Update any
+script or monitor that branches on these status codes. Each is now
 `503 Service Unavailable`, with the cause in the vx-cadno log:
 
 - fetching a certificate, the CA certificate, a request or a status that could
@@ -606,7 +625,7 @@ instead of `conflict`
 
 ### Outbound requests
 
-Requests vx-cadno makes, such as fetching upstream CRLs from
-[`crl_chain.urls`](configuration.md#fetching-upstream-crls), send
+When vx-cadno fetches upstream CRLs from
+[`crl_chain.urls`](configuration.md#fetching-upstream-crls), it sends
 `User-Agent: vx-cadno/<version>` rather than `openvox-ca/<version>`. Update any
 server-side rule that matches on it.

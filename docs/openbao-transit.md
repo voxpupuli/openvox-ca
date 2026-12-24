@@ -1,5 +1,8 @@
 # OpenBao Transit-engine CA key
 
+For operators who want OpenBao to hold vx-cadno's CA key. Back to the
+[README](../README.md).
+
 By default `vx-cadno` holds the CA private key itself: as a local PEM file
 (optionally encrypted at rest, see [CA key security](ca-key-security.md#ca-key-encryption-at-rest)),
 or — in the isolated-signer deployment — inside a separate, isolated `vx-cadno
@@ -8,12 +11,9 @@ or — in the isolated-signer deployment — inside a separate, isolated `vx-cad
 Setting `--ca-key-provider openbao` changes where the key itself lives: it
 never exists inside any `vx-cadno` process at all. Instead it lives in an
 [OpenBao](https://openbao.org/) **Transit secrets engine**, and `vx-cadno`
-only ever sends OpenBao a digest to sign, getting a signature back. It plugs
-into the same key-custody seam the isolated signer uses and the
-[PKCS#11/HSM plans](ca-key-security.md#planned-pkcs11--hsm-support) target;
-OpenBao is simply the first concrete backend for it.
+only ever sends OpenBao a digest to sign, getting a signature back.
 
-Every other storage backend — filesystem, etcd, redis/valkey, sqlite,
+Every other storage backend — filesystem, etcd, redis or Valkey, sqlite,
 postgres, mysql — keeps working exactly as documented in
 [storage backends](storage-backends.md). OpenBao only ever supplants **key
 custody**: the CA certificate, CSRs, issued certificates, the CRL, and the
@@ -27,7 +27,7 @@ about it needs to change.
 This integration is built against and tested with **OpenBao** specifically,
 against current OpenBao releases. It should also work against **HashiCorp
 Vault** — OpenBao is a fork of Vault and remains wire-compatible with its
-Transit engine, AppRole/Kubernetes auth methods, and Go client API — but
+Transit engine, AppRole and Kubernetes auth methods, and Go client API — but
 Vault is not part of the test matrix, so this has not been actively
 verified. Compatibility bug reports (and fixes) for Vault are welcome.
 
@@ -111,7 +111,7 @@ deployment](#let-vx-cadno-create-the-key) needs in addition.
 
 This assumes the `kubernetes` auth method is already enabled and configured
 with your cluster's API address and CA certificate; that part is generic
-OpenBao/Kubernetes setup, not specific to this integration, so see OpenBao's
+OpenBao and Kubernetes setup, not specific to this integration, so see OpenBao's
 own Kubernetes auth documentation for it.
 
 ```bash
@@ -131,27 +131,39 @@ to match the ServiceAccount name and namespace `vx-cadno` actually runs as.
 This assumes the `approle` auth method is already enabled; see OpenBao's own
 AppRole documentation for that part.
 
+**1. Create the role.**
+
 ```bash
 bao write auth/approle/role/vx-cadno \
   token_policies=vx-cadno \
   token_ttl=1h \
   token_max_ttl=4h
-
-bao read auth/approle/role/vx-cadno/role-id
-bao write -f auth/approle/role/vx-cadno/secret-id
 ```
 
-Write the `secret_id` value from that last command into the file
-`openbao.approle_secret_id_file` points at (and the `role_id` into
-`openbao.approle_role_id_file`, if you use the file form rather than the
-inline `openbao.approle_role_id`), owned by the user `vx-cadno` runs as and
-mode `0600`:
+**2. Read its `role_id`.**
+
+```bash
+bao read auth/approle/role/vx-cadno/role-id
+```
+
+Set the value as `openbao.approle_role_id`, or write it into the file
+`openbao.approle_role_id_file` points at, owned by the user `vx-cadno` runs as
+and mode `0600`.
+
+**3. Issue a `secret_id` into its file.** The file is the one
+`openbao.approle_secret_id_file` points at, owned by the user `vx-cadno` runs
+as and mode `0600`. These commands create it and issue a new `secret_id`
+straight into it:
 
 ```bash
 install -o puppet -g puppet -m 0600 /dev/null /etc/vx-cadno/openbao-secret-id
 bao write -f -field=secret_id auth/approle/role/vx-cadno/secret-id \
   > /etc/vx-cadno/openbao-secret-id
 ```
+
+To copy the value in by hand instead, run
+`bao write -f auth/approle/role/vx-cadno/secret-id` and write the `secret_id`
+value from its output into that file.
 
 `vx-cadno` re-reads this file on every login, so rotating the `secret_id`
 is just a matter of rewriting the file — no restart needed.
@@ -163,7 +175,8 @@ copied blindly.
 
 ### Point vx-cadno at the key
 
-Configure vx-cadno with `openbao.key_name: vx-cadno`. `ca_key_algo` and
+Configure vx-cadno with `openbao.key_name: vx-cadno` and the settings for your
+auth method (see [Configuration](#configuration)). `ca_key_algo` and
 `ca_key_size` apply only to a key that vx-cadno creates: a key you created keeps
 the type you gave it. At steady state the OpenBao policy stays scoped to signing
 with and reading that one key.
@@ -276,8 +289,20 @@ This file holds a bearer credential that can sign arbitrary certificates with
 the CA key, so — like the AppRole `secret_id` file and the encryption passphrase
 file — it must be owned by the user `vx-cadno` runs as and mode `0600`.
 
+To set it up, obtain a token that carries the `vx-cadno` policy (for example
+with `bao token create` against a role), write it into the file, and configure:
+
+```yaml
+ca_key_provider: openbao
+openbao:
+  addr: https://openbao.example.com:8200
+  key_name: vx-cadno
+  auth_method: token
+  token_file: /etc/vx-cadno/openbao-token
+```
+
 Simplest to set up, at the cost of needing something else to keep that
-token's underlying credential rotated/renewed at the source (a periodic
+token's underlying credential rotated or renewed at the source (a periodic
 `bao token create` against a role, a secrets-management pipeline, etc.).
 `vx-cadno` itself still renews the token's lease proactively and re-reads
 the file if it ever needs to fully re-authenticate — see
@@ -290,7 +315,7 @@ revoked.
 | Config key | Environment variable | CLI flag | Description |
 | --- | --- | --- | --- |
 | `openbao.kubernetes_mount` | `VX_CADNO_OPENBAO_KUBERNETES_MOUNT` | `--openbao-kubernetes-mount` | Kubernetes auth mount path (default `kubernetes`) |
-| `openbao.kubernetes_role` | `VX_CADNO_OPENBAO_KUBERNETES_ROLE` | `--openbao-kubernetes-role` | OpenBao Kubernetes auth role name |
+| `openbao.kubernetes_role` | `VX_CADNO_OPENBAO_KUBERNETES_ROLE` | `--openbao-kubernetes-role` | Name of the role to use with the OpenBao Kubernetes auth method |
 | `openbao.kubernetes_jwt_file` | `VX_CADNO_OPENBAO_KUBERNETES_JWT_FILE` | `--openbao-kubernetes-jwt-file` | Path to the projected ServiceAccount token (default: the standard in-cluster path) |
 
 ```yaml
@@ -302,7 +327,7 @@ openbao:
   kubernetes_role: vx-cadno
 ```
 
-No Vault/OpenBao Agent sidecar, injector, or init container is required — the
+No Vault or OpenBao Agent sidecar, injector, or init container is required — the
 pod only needs its own ServiceAccount bound to an OpenBao Kubernetes auth
 role; `vx-cadno` logs in and maintains its own token for as long as the
 process runs.
@@ -333,7 +358,7 @@ upgrade of the OpenBao client library starts reading one it does not list.
 | `BAO_TLS_SERVER_NAME` | Server name sent in TLS SNI and checked against the OpenBao certificate | Environment; no `vx-cadno` setting |
 | `BAO_HTTP_PROXY`, `BAO_PROXY_ADDR` | Proxy every request goes through; `BAO_PROXY_ADDR` takes precedence if both are set | Environment; no `vx-cadno` setting |
 | `BAO_MAX_RETRIES` | Retries after a 5xx response (default 2) | Environment; no `vx-cadno` setting |
-| `BAO_RATE_LIMIT` | Client-side request rate limit | Environment; no `vx-cadno` setting |
+| `BAO_RATE_LIMIT` | Limit on the request rate, enforced in the client | Environment; no `vx-cadno` setting |
 | `BAO_SRV_LOOKUP` | Resolves the server through DNS SRV records when `openbao.addr` has no port | Environment; no `vx-cadno` setting |
 | `BAO_DISABLE_REDIRECTS` | Stops the client following a redirect from OpenBao | Environment; no `vx-cadno` setting |
 | `BAO_NAMESPACE` | Namespace sent with every request, so the auth mount, the Transit mount and the key are all looked up inside it | Environment; no `vx-cadno` setting |
@@ -377,9 +402,13 @@ everything from it. Its CA certificate can instead be an *intermediate*, signed
 by an external root — an OpenBao PKI mount, an offline root, or any other CA —
 while its private key stays in Transit and is never exportable.
 
-Two subcommands on the `vx-cadno` binary do this. They read the server's own
-configuration, so they reach the Transit key and the configured storage backend
-exactly as the running server does.
+Two subcommands on the `vx-cadno` binary do this. They read the config file
+(`/etc/vx-cadno/config.yaml` unless `--config` says otherwise) and the
+`VX_CADNO_*` environment variables, but not the server's storage or
+key-provider flags. If the running server is configured by flags, put the same
+settings in the file or the environment first, or the commands can reach a
+different key or storage backend. Each command prints the storage backend, key
+provider and cadir it resolved, before it acts.
 
 ### 1. Create the key and request a certificate
 
@@ -433,17 +462,17 @@ certificate vx-cadno could not sign under would leave every issuance failing.
 
 The bundle must contain only certificates. One carrying a private key is
 rejected outright: the CA certificate is stored world-readable and served
-unauthenticated at `GET /certificate/ca`, so anything in that file is published.
+unauthenticated at `GET /certificate/ca`, so a key stored with it would be
+published. Only the `CERTIFICATE` blocks are stored; other blocks and PEM
+commentary are dropped.
 `bao write pki/intermediate/generate/exported ... format=pem_bundle` produces
-exactly that shape, which is why the check exists.
+a bundle that carries a private key.
 
 #### Transit will not hold the CA certificate alongside its key
 
-`transit/keys/<openbao.key_name>/set-certificate` looks like the way to record
-which certificate belongs to the key OpenBao is holding — the more so because
-its sibling `transit/keys/<openbao.key_name>/csr` does exactly what you would
-expect. It will not take a CA certificate, and the error does not explain
-itself:
+`transit/keys/<openbao.key_name>/set-certificate` will not take a CA
+certificate, so it cannot record which certificate belongs to the key OpenBao
+is holding. The error does not explain itself:
 
 ```text
 certificate in the first element is not a valid leaf certificate
@@ -485,7 +514,14 @@ removes the very thing the commands authenticate with: under
 `auth_method: kubernetes` the credential is the pod's own projected
 ServiceAccount token, and the configuration comes from the pod's mounts. Run
 them from a one-shot Job carrying the same ServiceAccount, image and mounts as
-the Deployment.
+the Deployment. In order:
+
+1. Record the version the Deployment is running, then scale it to zero.
+2. Make the `cadir` volume writable by uid 65532.
+3. Run `csr` as a Job (manifest below).
+4. Extract the request from `kubectl logs` and have the parent sign it.
+5. Run `import-ca-cert` as a second Job, with the signed chain mounted.
+6. Scale the Deployment back up.
 
 Three details are easy to get wrong. The config must land where the command
 looks for it — `/etc/vx-cadno/config.yaml`, unless you pass `--config` or set
@@ -545,7 +581,7 @@ spec:
         - { name: cadir, persistentVolumeClaim: { claimName: vx-cadno } }
 ```
 
-The images run as uid/gid 65532. The `cadir` PVC has to be writable by that
+The images run with uid and gid 65532. The `cadir` PVC has to be writable by that
 uid for the `import-ca-cert` step below, which a freshly provisioned PVC is not:
 most CSI drivers hand it over owned by `root:root`. Set
 `securityContext.fsGroup: 65532` on this Job's pod spec, and on the Deployment
@@ -568,10 +604,16 @@ untouched, and the Transit provider refuses to generate over a populated key
 slot. Rotating the CA key means provisioning a new key out of band and treating
 the result as a new CA, with every issued certificate reissued under it.
 
+If the Transit key has already been rotated in place, the same procedure binds
+the CA certificate to the latest key version: `csr` signs with that version and
+keeps the subject, and `import-ca-cert --force` carries the stored CRL's
+revocations over. Every certificate issued under the previous version stops
+verifying against the new CA certificate and must be reissued.
+
 Re-issuance needs an ordered procedure, because `--force` re-signs the stored
 CRL and every replica caches the CA certificate for its process lifetime.
 
-> **Stop vx-cadno first, on any backend.** `--force` is a read-modify-write
+> **Stop vx-cadno after step 1 and before step 2, on any backend.** `--force` is a read-modify-write
 > spanning the certificate and the CRL, and it takes the bootstrap and CRL locks
 > to keep a concurrent revocation from being lost. On `filesystem` and `sqlite`
 > this is not advice you can weigh up: those backends support one running
@@ -583,7 +625,8 @@ CRL and every replica caches the CA certificate for its process lifetime.
 > is not the place to economise. See [running a second process against a live
 > store](storage-backends.md#running-a-second-process-against-a-live-store).
 
-1. Keep a copy of the bundle you are about to replace:
+1. While vx-cadno is still running, keep a copy of the bundle you are about to
+   replace:
    `curl -sk https://<ca>/puppet-ca/v1/certificate/ca > ca-bundle.backup.pem`.
    `--force` overwrites it in storage and vx-cadno retains no copy, so this is
    the only rollback you will have. A bundle that passes every check can still
@@ -594,10 +637,16 @@ CRL and every replica caches the CA certificate for its process lifetime.
 4. Restart every replica. The CA certificate is read once at startup, so an
    unrestarted replica will keep using the old one.
 
-When `ca_cert_file` mounts the certificate read-only — a Kubernetes Secret, for
-example — storage cannot be written directly. Use `--out` to validate the bundle
-and write it to a file, load that into the Secret, restart, then run
-`vx-cadno-ctl reissue-crl` to bring the CRL under the new certificate.
+When [`ca_cert_file`](storage-backends.md#ca-certkey-as-local-files) mounts the
+certificate read-only — a Kubernetes Secret, for example — storage cannot be
+written directly. Follow steps 1 and 2, then do this instead of steps 3 and 4:
+
+1. Validate the bundle and write it to a file:
+   `vx-cadno import-ca-cert --cert-bundle signed-chain.pem --out validated-chain.pem`.
+2. Load that file into the Secret.
+3. Restart every replica.
+4. Run `vx-cadno-ctl reissue-crl` to bring the CRL under the new certificate.
+
 `--out` and `--force` are mutually exclusive for that reason: `--out` writes no
 CRL, and moving the CRL to a certificate that is not yet installed would leave
 vx-cadno serving a CRL that does not match its CA certificate.
@@ -613,18 +662,55 @@ request that hits a `403` triggers the same re-authentication immediately,
 rather than waiting for the background renewal check, so a revoked token is
 recovered from within a single retried request.
 
+How the token is kept valid, and what a failure leads to:
+
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {
+  'primaryColor': '#2f6dab',
+  'primaryTextColor': '#1e1e1e',
+  'primaryBorderColor': '#7c8ba1',
+  'lineColor': '#7c8ba1',
+  'edgeLabelBackground': '#eef2f8',
+  'tertiaryColor': 'transparent',
+  'tertiaryTextColor': '#7c8ba1',
+  'tertiaryBorderColor': '#7c8ba1',
+  'clusterBkg': 'transparent',
+  'clusterBorder': '#7c8ba1',
+  'titleColor': '#7c8ba1',
+  'noteBkgColor': '#eef2f8',
+  'noteTextColor': '#1e1e1e',
+  'fontFamily': 'system-ui, sans-serif'
+}, 'themeCSS': '.node .nodeLabel{color:#ffffff!important;fill:#ffffff!important;}'}}%%
+stateDiagram-v2
+  state "Token in use" as Valid
+  state "Logging in" as Login
+  state "Login failed" as Failed
+  [*] --> Login: startup
+  Login --> Valid: accepted
+  Valid --> Valid: renewed in the background
+  Valid --> Login: renewal fails or its window closes
+  Valid --> Login: 403 when signing, 30 s or more since last login
+  Valid --> Valid: 403 sooner than that, request fails
+  Login --> Failed: login fails after startup
+  Failed --> Login: retried in the background
+  Valid --> [*]: shutdown
+```
+
 That request-path re-authentication is rate-limited: it only logs in if the
 previous login attempt was at least 30 seconds ago. Inside that window the
 request fails with its `403` and an error saying re-authentication was
 throttled, rather than waiting. This stops a `403` that a new login cannot
 cure, such as a policy that no longer grants Transit access, from turning every
 signing attempt into a login against OpenBao and an entry in its audit log.
-Concurrent requests refused with the same token cause one login between them.
+When concurrent requests are refused with the same token, only one of them logs
+in.
 
 On shutdown, `vx-cadno` revokes the token it currently holds, if it logged in
 for it with AppRole or Kubernetes auth, so a stopped or replaced process does
 not leave that token usable for the rest of its TTL. Tokens replaced earlier by
-a re-login are not revoked; they expire with their own TTL. Revocation uses
+a re-login are not revoked; they expire with their own TTL.
+
+Revocation uses
 `auth/token/revoke-self`, and renewal uses `auth/token/renew-self`, both of
 which OpenBao's built-in `default` policy grants. If your role sets
 `token_no_default_policy`, grant `update` on both paths in the role's policy.
@@ -667,8 +753,7 @@ failure and throughput profile; plan for it:
   request rate.
 - **OCSP signs against the same backend, and it does not serialise.** The
   serialisation above is a property of *issuance*, not of every signature. The
-  OCSP responder signs outside that process-wide lock
-  ([#197](https://github.com/voxpupuli/vx-cadno/issues/197)), so concurrent
+  OCSP responder signs outside that process-wide lock, so concurrent
   OCSP requests produce concurrent Transit `sign` calls against the same
   backend that issuance uses. This applies only while
   [`enable_ocsp`](configuration.md#serving-ocsp) serves the responder, which
@@ -685,26 +770,28 @@ failure and throughput profile; plan for it:
     and if `/ocsp` is exposed to untrusted clients consider fronting it with a
     cache or a proxy-level rate limit.
 
-  `ca_signing_concurrency` is that aggregate bound
-  ([#274](https://github.com/voxpupuli/vx-cadno/issues/274)); the bullet
-  below says why you should set it explicitly here rather than take its
-  default.
+  Within one process, `ca_signing_concurrency` bounds concurrent signatures
+  across all addresses; the bullet below says why you should set it explicitly
+  here rather than take its default.
 - **A stalled backend cannot pin vx-cadno indefinitely.** Each signing round
   trip is bounded by the OpenBao client's fixed 10-second login timeout,
   roughly twice that (about 20 seconds) in the worst case where a
   re-authentication waits on a login already in progress, so a hung Transit
   backend fails that request and releases the lock rather than wedging all
   issuance forever.
-- **Set `ca_signing_concurrency` explicitly.** The bound on concurrent CA-key
-  signatures defaults to `max(4, GOMAXPROCS)`, derived from *this host's* CPU
-  count — a number with no relationship to what your Transit key can sustain,
-  especially where other consumers share it. Set it to that key's capacity. The
-  bound is per process, so N replicas permit N × the limit against one shared
-  key; size it against your replica count too. Leaving it unset here logs a
-  warning at startup naming the derived value, because a CPU-derived ceiling is
-  the wrong shape for a signer reached over the network — it is not an error,
-  but it is almost certainly not the number you want. See
+- **Set `ca_signing_concurrency` explicitly.** See
   [bounding CA-key signing](configuration.md#bounding-ca-key-signing).
+
+  - The bound on concurrent CA-key signatures defaults to `max(4, GOMAXPROCS)`,
+    derived from *this host's* CPU count — a number with no relationship to what
+    your Transit key can sustain, especially where other consumers share it. Set
+    it to that key's capacity.
+  - The bound is per process, so N replicas permit N × the limit against one
+    shared key; size it against your replica count too.
+  - Leaving it unset here logs a warning at startup naming the derived value,
+    because a CPU-derived ceiling is the wrong shape for a signer reached over
+    the network — it is not an error, but it is almost certainly not the number
+    you want.
 
   This matters most on `/ocsp`, which is unauthenticated and signs on a cache
   miss: it is the one path where a caller you did not authorise decides how many
@@ -720,47 +807,59 @@ all.
 ## Troubleshooting and monitoring
 
 - **vx-cadno won't start, logs "initial OpenBao login failed".** OpenBao is
-  unreachable, the credential is wrong/expired, or the auth role/policy
-  doesn't grant `read` on `transit/keys/<key_name>`. Check connectivity to
-  `openbao.addr`, that the `secret_id`/token/JWT file is present and current,
-  and that the bound role maps to the scoped policy above. Check the startup
+  unreachable, the credential is wrong or expired, or the auth role refuses the
+  login. Check connectivity to `openbao.addr`, and that the `secret_id`, token
+  or JWT file is present and current. Check the startup
   log for `OpenBao client setting taken from the environment` lines too:
   `BAO_AGENT_ADDR`, `BAO_NAMESPACE` and `BAO_WRAP_TTL` (or their `VAULT_*`
   spellings) can each cause this; see
   [OpenBao client environment variables](#openbao-client-environment-variables).
+- **Startup fails with `reading transit key "<name>"`.** The login succeeded,
+  but the key could not be read. Check that the role or token carries the
+  [scoped policy above](#create-a-policy-scoped-to-that-key), which grants
+  `read` on `transit/keys/<key_name>`.
 - **Startup fails with "does not match" / key-rotation errors.** The Transit
   key's public component no longer matches the stored CA certificate — see
   [Key rotation detection](#key-rotation-detection). Point at the correct
   `key_name`, or reissue the CA certificate to match by following
   [Re-issuing the CA certificate later](#re-issuing-the-ca-certificate-later).
+  If `key_name` is right and the key was rotated in place, vx-cadno uses the
+  latest version and no setting selects an earlier one, so reissue. Every
+  certificate issued under the previous version must then be reissued too.
 - **Issuance intermittently fails with `403`.** The token was revoked or hit
   its `max_ttl`; `vx-cadno` re-authenticates and retries automatically, so
   transient `403`s that recover are expected. Persistent `403`s point at a
-  policy/role problem or a `secret_id`/token that can no longer be renewed at
+  policy or role problem, or a `secret_id` or token that can no longer be renewed at
   the source. While one persists, most issuance errors say re-authentication
   was throttled: `vx-cadno` logs in again at most once every 30 seconds for
   a `403`. See [token lifecycle](#token-lifecycle).
 - **What to monitor.** Because OpenBao availability is now on vx-cadno's
-  critical path, alert on OpenBao reachability/health from the vx-cadno hosts
-  and on certificate-issuance error rates. Watch OCSP request rates too, if
-  `/ocsp` is reachable by untrusted clients: those signatures hit the same
-  backend and are not serialised, so they can crowd out issuance without
-  issuance itself looking abnormal until it starts failing. Three vx-cadno
-  metrics cover exactly this: `vx_cadno_ca_signing_in_flight` against
-  `vx_cadno_ca_signing_limit` shows how close the shared bound is to
-  saturation, and `vx_cadno_ca_signing_shed_total` rising means OCSP requests
-  are being refused at it. Sustained shedding while Transit has capacity to
-  spare means `ca_signing_concurrency` is set below what this deployment needs.
-  Watch the OpenBao side too — vx-cadno's metrics show contention for the
-  bound, not the health of the backend behind it. Alert on
-  [`vx_cadno_openbao_authenticated`](metrics.md#openbao-transit-session) at
-  `0`, as the shipped mixin's `VxCadnoOpenBaoUnauthenticated` does after five
-  minutes: the signer's most recent login failed, so the source credential can
-  no longer authenticate, and it needs operator attention before the current
-  token lease runs out. The signer's `OpenBao re-authentication failed` error
-  in the `vx-cadno` logs carries the cause. A signer that has stopped
-  answering leaves the gauge absent rather than `0`;
-  `VxCadnoSignerUnresponsive` is the alert for that.
+  critical path:
+
+  - Alert on OpenBao reachability and health from the vx-cadno hosts, and on
+    certificate-issuance error rates.
+  - Watch OCSP request rates too, if `/ocsp` is reachable by untrusted clients:
+    those signatures hit the same backend and are not serialised, so they can
+    crowd out issuance without issuance itself looking abnormal until it starts
+    failing.
+  - Three vx-cadno metrics cover exactly this: `vx_cadno_ca_signing_in_flight`
+    against `vx_cadno_ca_signing_limit` shows how close the shared bound is to
+    saturation, and `vx_cadno_ca_signing_shed_total` rising means OCSP requests
+    are being refused at it. Sustained shedding while Transit has capacity to
+    spare means `ca_signing_concurrency` is set below what this deployment
+    needs.
+  - Watch the OpenBao side too — vx-cadno's metrics show contention for the
+    bound, not the health of the backend behind it.
+  - Alert on
+    [`vx_cadno_openbao_authenticated`](metrics.md#openbao-transit-session) at
+    `0`, as `VxCadnoOpenBaoUnauthenticated` in the shipped
+    [mixin](../mixin/README.md) does after five minutes: the signer's most
+    recent login failed, so the source credential can no longer authenticate,
+    and it needs operator attention before the current token lease runs out.
+    The signer's `OpenBao re-authentication failed` error in the `vx-cadno`
+    logs carries the cause.
+  - A signer that has stopped answering leaves the gauge absent rather than
+    `0`; `VxCadnoSignerUnresponsive` is the alert for that.
 
 ## Key rotation detection
 
@@ -775,23 +874,25 @@ this in two places:
   certificate.
 - **On every certificate issuance**, signing re-verifies the signature the
   Transit key returned against the CA certificate's public key before the
-  certificate is persisted or returned. If someone rotates the key directly
-  at OpenBao (`bao write -f transit/keys/<name>/rotate`) while `vx-cadno`
-  is already running, the next issuance signs with the new key, that
-  signature no longer verifies against the trusted CA certificate, and the
-  request fails with an error instead of returning a certificate that would
-  silently fail verification later. The check adds no extra OpenBao round trip
-  — it reuses the signature from the signing request itself.
+  certificate is persisted or returned.
+
+  - If someone rotates the key directly at OpenBao
+    (`bao write -f transit/keys/<name>/rotate`) while `vx-cadno` is already
+    running, the next issuance signs with the new key, that signature no longer
+    verifies against the trusted CA certificate, and the request fails with an
+    error instead of returning a certificate that would silently fail
+    verification later.
+  - The check adds no extra OpenBao round trip — it reuses the signature from
+    the signing request itself.
 
 This works the same way whether or not key isolation (the isolated
-`vx-cadno [signer]` process) is in use — the check happens wherever the
-certificate is assembled from the Transit signature.
+`vx-cadno [signer]` process) is in use.
 
-If you do intend to rotate the Transit key, reissue the CA certificate to match
-afterwards — see [Re-issuing the CA certificate
+To rotate the CA key, provision a new key and treat the result as a new CA —
+see [Re-issuing the CA certificate
 later](#re-issuing-the-ca-certificate-later) — rather than rotating it in place
-underneath a running vx-cadno. Note that `vx-cadno-ctl import` cannot do
-this job under Transit: it requires a `--private-key` a Transit-held key can
+underneath a running vx-cadno. `vx-cadno-ctl import` cannot install
+a CA certificate under Transit: it requires a `--private-key` a Transit-held key can
 never yield, and refuses with a message naming `vx-cadno import-ca-cert`
 instead.
 
@@ -802,11 +903,15 @@ The isolated-signer deployment (the default; see the
 discussion) keeps working unchanged in OpenBao
 mode: the OpenBao client and its token live inside the isolated
 `vx-cadno [signer]` child process, exactly where a local private key lives
-today. An OpenBao token scoped to `sign`+`read` on one Transit key is still a
+today.
+
+An OpenBao token scoped to `sign`+`read` on one Transit key is still a
 credential capable of signing arbitrary certificates with the CA key, so
 it gets the same process isolation a local key would. The frontend process
 is unaffected either way — it talks to the signer the same way whether the
-signer holds a local key or an OpenBao client. The launcher withholds every
+signer holds a local key or an OpenBao client.
+
+The launcher withholds every
 `BAO_*` and `VAULT_*` variable, which the OpenBao client library reads for
 itself, from the frontend. The `VX_CADNO_OPENBAO_*` settings
 [above](#configuration) still reach it, because the frontend reads its
@@ -818,7 +923,9 @@ the one process authenticates to OpenBao and holds the resulting token
 itself.
 
 The launcher passes each child its socketpair end on **fd 3** and the read end of
-a pre-shared-key pipe on **fd 4**, so a wrapper script, systemd unit or process
-supervisor must not leave an inherited descriptor open at either number — see
-[process isolation](ca-key-security.md#process-isolation). This is unchanged by
-OpenBao mode.
+a pre-shared-key pipe on **fd 4**, replacing whatever those numbers held, so a
+descriptor that a wrapper script, systemd unit or process supervisor leaks there
+is harmless in the default topology. It matters only when you run a role process
+by hand with `VX_CADNO_ROLE` set: do not leave a descriptor open at either
+number then — see [process isolation](ca-key-security.md#process-isolation).
+This is unchanged by OpenBao mode.

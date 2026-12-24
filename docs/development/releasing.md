@@ -61,16 +61,17 @@ rule wins.
    values the shipped configuration files set: the packages' port 8141 and
    serving-credential paths (`certs/vx-cadno-server.pem`,
    `private_keys/vx-cadno-server.pem`), and the images' `serving_cert` names.
-4. **Storage and the cross-replica lock protocol.** What each backend stores and
-   where, so that a store one 1.x release wrote is one every later 1.x release
-   reads. The lock names, which named lock guards each mutation, their key
-   derivation and the order in which any two are nested change only in a major
-   release, so replicas of two 1.x releases
-   never fail to exclude one another or deadlock on one another. A release that
-   cannot be rolled out one replica at a time (because a schema migration it
-   runs at start, or another storage change, is one an older replica cannot
-   work against), or that must reach every replica before a feature is turned
-   on, says so in its release notes.
+4. **Storage and the cross-replica lock protocol.**
+   - What each backend stores and where, so that a store one 1.x release wrote
+     is one every later 1.x release reads.
+   - The lock names, which named lock guards each mutation, their key derivation
+     and the order in which any two are nested change only in a major release,
+     so replicas of two 1.x releases always exclude one another and never
+     deadlock on one another.
+   - A release that cannot be rolled out one replica at a time (because a schema
+     migration it runs at start, or another storage change, is one an older
+     replica cannot work against), or that must reach every replica before a
+     feature is turned on, says so in its release notes.
 5. **Metrics**, which are what to alert on. The name and label names of every
    `vx_cadno_*` series, the label values the shipped alerts or the
    documentation filter on, such as `reason="tampered"` and the `state` values,
@@ -86,21 +87,23 @@ rule wins.
    (`ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno`), and what `helm upgrade`
    depends on: the names of the objects it renders, the PersistentVolumeClaim
    and the Service included, and the Deployment's selector labels.
-8. **Install paths, names, identities and release artefacts.** For the images:
-   the tag scheme and image names, the paths an operator mounts or configures,
-   and the UID they run as (65532). For the packages: the systemd units
-   (`vx-cadno.service`, `vx-cadno-first-boot.service`), the binaries under
-   `/usr/bin`, the environment files (`/etc/sysconfig/vx-cadno` on EL,
-   `/etc/default/vx-cadno` on Debian), the debconf question names and
-   defaults, the `puppet` service account and the packaged CA directory,
-   `/etc/puppetlabs/puppet/ssl/ca`. For the tarballs: `vx-cadno.service` and
-   the `/usr/local/bin` path its `ExecStart` names. For every release: the
-   artefact names (tarballs, packages, `checksums.txt`, the `.spdx.json` and
-   `.cdx.json` SBOMs, `provenance.sigstore.json`), and the signing identities
-   and the SLSA v1 provenance predicate type
-   (`https://slsa.dev/provenance/v1`, which `cosign --type slsaprovenance1`
-   selects) the
-   [verification steps](../../README.md#verifying-what-you-downloaded) pin.
+8. **Install paths, names, identities and release artefacts.**
+   - For the images: the tag scheme and image names, the paths an operator
+     mounts or configures, and the UID they run as (65532).
+   - For the packages: the systemd units (`vx-cadno.service`,
+     `vx-cadno-first-boot.service`), the binaries under `/usr/bin`, the
+     environment files (`/etc/sysconfig/vx-cadno` on EL,
+     `/etc/default/vx-cadno` on Debian), the debconf question names and
+     defaults, the `puppet` service account and the packaged CA directory,
+     `/etc/puppetlabs/puppet/ssl/ca`.
+   - For the tarballs: `vx-cadno.service` and the `/usr/local/bin` path its
+     `ExecStart` names.
+   - For every release: the artefact names (tarballs, packages,
+     `checksums.txt`, the `.spdx.json` and `.cdx.json` SBOMs,
+     `provenance.sigstore.json`), and the signing identities and the SLSA v1
+     provenance predicate type (`https://slsa.dev/provenance/v1`, which
+     `cosign --type slsaprovenance1` selects) the
+     [verification steps](../../README.md#verifying-what-you-downloaded) pin.
 9. **Log fields.** Structured field names, such as `client.cn` and
    `client.domain`; the field values the documentation tells you to match on,
    such as `reason="route requires admin access"`, the three shapes of
@@ -134,28 +137,36 @@ Not covered, so free to change in a minor or patch release:
   covered.
 - **The default of a performance or capacity setting**: a cache or memory size,
   a timeout, a concurrency budget, or an interval that bounds only how fresh a
-  report or a display is. The default of `ocsp_index_sync_interval_sec` is
-  excluded too: OCSP is opt-in, and the interval bounds no revocation, only how
-  long a certificate signed on another replica reads `unknown` and how long one
-  another replica pruned after its expiry keeps its last answer. Such a default
-  moves when a better one is found, and a value you set keeps its meaning. A release that moves a
-  default a shipped mixin window is sized against says so in its release notes,
-  so that an operator who overrides the window through `_config` can resize it.
-  Every other default is covered and changes only in a major release. That includes one that grants access, accepts input
-  or relaxes a refusal (`allow_public_status`, `client_revocation_policy`,
-  `allow_subject_alt_names`, the `insecure_*` settings, rate limits that refuse
-  requests); one that sets how strong a newly generated key is (key sizes and
-  algorithms), where weakening is breaking and strengthening is not, because a
-  size you set keeps its meaning and no existing key changes, and a release
-  that strengthens one says so in its release notes; one
-  that sets how long a credential or a CRL is valid (certificate and CRL
-  validity, the OCSP response lifetime, `superseded_cert_revoke_after_sec`),
-  which is breaking in either direction; and one that bounds how long a
-  revocation, or tampering with the inventory, takes to be acted on or reported,
-  such as `crl_sync_interval_sec`, the CRL chain refresh interval,
-  `client_crl_refresh_interval_sec`, `superseded_cert_sweep_interval_sec`,
-  `file_export`'s `interval_sec` and `inventory_verify_interval_sec`, where
-  lengthening is breaking and shortening is not.
+  report or a display is.
+  - The default of `ocsp_index_sync_interval_sec` is excluded too: OCSP is
+    opt-in, and the interval bounds no revocation, only how long a certificate
+    signed on another replica reads `unknown` and how long one another replica
+    pruned after its expiry keeps its last answer.
+  - Such a default moves when a better one is found, and a value you set keeps
+    its meaning. A release that moves a default a shipped mixin window is sized
+    against says so in its release notes, so that an operator who overrides the
+    window through `_config` can resize it.
+
+  Every other default is covered and changes only in a major release. That
+  includes:
+
+  - one that grants access, accepts input or relaxes a refusal
+    (`allow_public_status`, `client_revocation_policy`,
+    `allow_subject_alt_names`, the `insecure_*` settings, rate limits that
+    refuse requests);
+  - one that sets how strong a newly generated key is (key sizes and
+    algorithms), where weakening is breaking and strengthening is not, because a
+    size you set keeps its meaning and no existing key changes, and a release
+    that strengthens one says so in its release notes;
+  - one that sets how long a credential or a CRL is valid (certificate and CRL
+    validity, the OCSP response lifetime, `superseded_cert_revoke_after_sec`),
+    which is breaking in either direction;
+  - and one that bounds how long a revocation, or tampering with the inventory,
+    takes to be acted on or reported, such as `crl_sync_interval_sec`, the
+    interval at which the CRL chain is refreshed,
+    `client_crl_refresh_interval_sec`, `superseded_cert_sweep_interval_sec`,
+    `file_export`'s `interval_sec` and `inventory_verify_interval_sec`, where
+    lengthening is breaking and shortening is not.
 
 One reservation. A fix for a security vulnerability may break the public API
 in a minor or patch release when there is no compatible way to fix it, for
@@ -209,23 +220,27 @@ the binaries inside `vx-cadno_X.Y.Z-1_amd64.deb` are byte-for-byte the ones
 inside `vx-cadno_X.Y.Z_linux_amd64.tar.gz`. What follows from that:
 
 - **No package-specific SBOM.** The variant's existing SPDX and CycloneDX pair
-  already describes the package's contents. The cost is a mapping step: a
-  consumer holding only `vx-cadno-X.Y.Z-1.x86_64.rpm` has to know that
-  `x86_64` is the `linux_amd64` variant before it can find the matching
-  `vx-cadno_X.Y.Z_linux_amd64.spdx.json`. The rpm and deb architecture
-  spellings are the ones each format uses natively — `x86_64`/`aarch64` for
-  rpm, `amd64`/`arm64` for deb — and neither is the variant name.
-- **A pre-release's package has two filenames.** nfpm writes `1.0.0-beta2` as
-  `1.0.0~beta2`, in the package's version (which is what sorts it before
-  `1.0.0` in dpkg and rpm) and in its filename. `mage build:packages` and the
-  Release workflow's package job keep that filename, because a repository
-  that ingests the packages expects nfpm's own names. GitHub renames a release
-  asset with a `~` in it, so the release job swaps the tilde for a dot before
-  it generates `checksums.txt`: the asset, its `checksums.txt` line and its
-  attestation subject are all `vx-cadno_1.0.0.beta2-1_amd64.deb`. The
-  attestation still verifies the tilde-named file from `dist/`, because it
-  matches by digest. `mage build:packages` refuses any other character GitHub
-  might rename, and the release job checks the asset names before publishing.
+  already describes the package's contents.
+  - The cost is a mapping step: a consumer holding only
+    `vx-cadno-X.Y.Z-1.x86_64.rpm` has to know that `x86_64` is the
+    `linux_amd64` variant before it can find the matching
+    `vx-cadno_X.Y.Z_linux_amd64.spdx.json`.
+  - The rpm and deb architecture spellings are the ones each format uses
+    natively — `x86_64`/`aarch64` for rpm, `amd64`/`arm64` for deb — and
+    neither is the variant name.
+- **A pre-release's package has two filenames.**
+  - nfpm writes `1.0.0-beta2` as `1.0.0~beta2`, in the package's version (which
+    is what sorts it before `1.0.0` in dpkg and rpm) and in its filename.
+    `mage build:packages` and the Release workflow's package job keep that
+    filename, because a repository that ingests the packages expects nfpm's own
+    names.
+  - GitHub renames a release asset with a `~` in it, so the release job swaps
+    the tilde for a dot before it generates `checksums.txt`: the asset, its
+    `checksums.txt` line and its attestation subject are all
+    `vx-cadno_1.0.0.beta2-1_amd64.deb`. The attestation still verifies the
+    tilde-named file from `dist/`, because it matches by digest.
+  - `mage build:packages` refuses any other character GitHub might rename, and
+    the release job checks the asset names before publishing.
 - **The packages are attested with no extra step.** They are listed in
   `checksums.txt`, and the attestation's subjects are exactly that file's
   lines, so they acquire the same SLSA provenance the tarballs have.
@@ -233,19 +248,21 @@ inside `vx-cadno_X.Y.Z_linux_amd64.tar.gz`. What follows from that:
   built from `packaging/nfpm.yaml`. The `-1` in both is its `release` field,
   which nfpm appends to the deb's version and gives the rpm as a field of its
   own. There is no epoch; setting one, or changing the release, changes every
-  filename above. Nothing in the repository checks the examples in this file:
+  filename above.
+
+  Nothing in the repository checks the example filenames in this file:
   `verifyDistVariants` reads the workflows, not this file, and even there it
   matches only globbed extensions by design — so a filename written in prose
   cannot satisfy a guard by being written down.
 - **`packageFormats` in `magefile.go` is the list of formats, and
-  `mage build:packages` builds from it.** `verifyDistVariants` holds
-  `release.yml`'s package counts and globs, and `packages.yml`'s install legs,
-  to that variable, and the packaging
-  code iterates the same variable rather than a list of its own — which is the
-  drift the `packaged` field was made a field to avoid. `verifyDistVariants`
-  cannot see the packaging code, though, so it is not what keeps the two
-  together: a change giving the packaging code a second list must not be
-  waved through on the strength of that check passing.
+  `mage build:packages` builds from it.**
+  - `verifyDistVariants` holds `release.yml`'s package counts and globs, and
+    `packages.yml`'s install legs, to that variable.
+  - The packaging code iterates the same variable rather than a list of its own
+    — which is the drift the `packaged` field was made a field to avoid.
+  - `verifyDistVariants` cannot see the packaging code, though, so it is not
+    what keeps the two together: a change giving the packaging code a second
+    list must not be waved through on the strength of that check passing.
 - **The FIPS variants are not packaged.** An operator under a FIPS obligation
   installs into a controlled estate rather than from a repository, so
   `linux_amd64_fips` and `linux_arm64_fips` ship as tarballs only. This is
@@ -273,6 +290,47 @@ commit already passed both CI and the container image builds on `main`.
 Release and Container images then run independently; the Helm chart build
 waits for the unsuffixed (distroless) image before publishing, so that a published chart can
 never name an image that does not exist.
+
+Each workflow has its own gate, so one can fail while the others publish:
+
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {
+  'primaryColor': '#2f6dab',
+  'primaryTextColor': '#1e1e1e',
+  'primaryBorderColor': '#7c8ba1',
+  'lineColor': '#7c8ba1',
+  'edgeLabelBackground': '#eef2f8',
+  'tertiaryColor': 'transparent',
+  'tertiaryTextColor': '#7c8ba1',
+  'tertiaryBorderColor': '#7c8ba1',
+  'clusterBkg': 'transparent',
+  'clusterBorder': '#7c8ba1',
+  'titleColor': '#7c8ba1',
+  'noteBkgColor': '#eef2f8',
+  'noteTextColor': '#1e1e1e',
+  'fontFamily': 'system-ui, sans-serif'
+}, 'themeCSS': '.node .nodeLabel{color:#ffffff!important;fill:#ffffff!important;}'}}%%
+flowchart TD
+  tag["Push of a v* tag"] --> gate1{"Gate"}
+  tag --> gate2{"Gate"}
+  tag --> gate3{"Gate"}
+  subgraph release["Release"]
+    gate1 --> build["Build archives and packages"] --> draft["Draft release, assets checked"] --> published["GitHub release published"]
+  end
+  subgraph images["Container images"]
+    gate2 --> push["Build and push every image"] --> sign["Attest and sign"]
+  end
+  subgraph chart["Helm chart"]
+    gate3 --> pack["Package the chart"] --> wait["Wait for the distroless image"] --> pushchart["Push, attest and sign the chart"]
+  end
+  push -.->|"image exists"| wait
+  classDef sysA fill:#2f6dab,color:#ffffff,stroke:#7c8ba1
+  classDef sysB fill:#1d7848,color:#ffffff,stroke:#7c8ba1
+  classDef sysC fill:#7457b8,color:#ffffff,stroke:#7c8ba1
+  class tag sysA
+  class published,sign,pushchart sysB
+  class gate1,gate2,gate3 sysC
+```
 
 | Workflow | File | What it does on a `v*` tag |
 | --- | --- | --- |
@@ -306,13 +364,16 @@ never name an image that does not exist.
 >   published. The fix (a dependency or toolchain bump, a reviewed
 >   `vulncheckAccepted` entry, or the stale entry's removal) lands on `main`
 >   like any other change, and the tag moves to the commit that carries it,
->   as for any tag the gate refuses.
+>   as for any tag the gate refuses. To move it, while none of the three
+>   workflows has published, delete it from `origin`
+>   (`git push origin --delete v0.9.0`) and locally (`git tag -d v0.9.0`), then
+>   tag the new commit as in [Cutting the release](#cutting-the-release).
 > - **A scan that could not run**: exit status 1 with neither of those, such
 >   as vuln.go.dev or the module proxy unreachable. Re-run that workflow's
 >   failed jobs, and the tag stays. Check that the other two workflows
 >   published too: a transient failure in one gate does not stop the others,
 >   and moving the tag now would rebuild a version that is partly out.
->   [testing.md](testing.md) has the full triage.
+>   For the full triage, see [testing.md](testing.md).
 >
 > (The artefact builds themselves are also exercised on every PR by CI's
 > per-variant *Release artefact build* jobs, the packages by its *Packages*
@@ -320,6 +381,9 @@ never name an image that does not exist.
 > container booted with systemd, and the chart by its *Helm chart* job.)
 
 ## Before you tag
+
+The versions in the commands on this page, such as `0.9.0` and `0.10.0-dev`,
+are placeholders: substitute the version you are releasing.
 
 1. **Land the version bump.** Run:
 
@@ -333,11 +397,15 @@ never name an image that does not exist.
    `version`/`appVersion` fields in
    [`charts/vx-cadno/Chart.yaml`](../../charts/vx-cadno/Chart.yaml) to
    match, pushes the branch, and opens the release PR with a preview of the
-   auto-generated release notes in its body. The PR carries the
+   auto-generated release notes in its body.
+
+   The PR carries the
    `skip-changelog` label, which keeps it out of the next release's notes
    (see [What the generated notes include](#what-the-generated-notes-include)),
    and the command refuses to start, before it creates or pushes anything, if
-   the repository has no such label. Merge that PR. The verify gate
+   the repository has no such label.
+
+   Merge that PR. The verify gate
    refuses a tag whose version does not match the constant — or the chart — at
    the tagged commit, so this must land first.
 
@@ -358,12 +426,14 @@ never name an image that does not exist.
 
    Two aggregate jobs must be green: *CI success* (`ci.yml`) and *Container
    images success* (`container-images.yml`). The verify gate refuses a tag
-   whose commit lacks a passing run of either. A later merge cancels a commit's
+   whose commit lacks a passing run of either.
+
+   A later merge cancels a commit's
    CI run on `main` if it has not finished, and replaces a Container images run
    still waiting to start, leaving the commit without one or both; so tag the
-   commit whose runs completed, normally the tip. A tag pushed before they
-   finish needs no re-tag: once both pass, re-run the tag's failed workflows,
-   and the gate reads the commit's checks afresh.
+   commit whose runs completed, normally the tip. You do not need to re-tag a
+   tag pushed before they finish: once both pass, re-run the tag's failed
+   workflows, and the gate reads the commit's checks afresh.
 
    The gate also scans the commit for vulnerabilities afresh, so check that
    no scheduled-scan tracking issue is open
@@ -382,11 +452,14 @@ never name an image that does not exist.
    **This only completes on Linux.** The two pure-Go variants
    (`CGO_ENABLED=0`) cross-compile from anywhere, but the FIPS variants are
    `cgo` builds and need a Linux C toolchain per target architecture (the
-   cross ones on Debian/Ubuntu: `gcc-aarch64-linux-gnu` /
-   `gcc-x86-64-linux-gnu`) — on macOS the FIPS builds fail up front with
+   cross ones on Debian or Ubuntu: `gcc-aarch64-linux-gnu` /
+   `gcc-x86-64-linux-gnu`).
+
+   On macOS the FIPS builds fail with
    `cgo: C compiler "x86_64-linux-gnu-gcc" not found` (and the aarch64
-   equivalent), after the pure-Go tarballs have already been written, leaving
-   `dist/` incomplete. That is expected, not a regression.
+   equivalent). The variants build concurrently, so the pure-Go tarballs are
+   still written, but the run ends in an error and leaves `dist/` incomplete,
+   with no `checksums.txt`. That is expected, not a regression.
 
    From macOS, either check the pure-Go variants only:
 
@@ -401,8 +474,13 @@ never name an image that does not exist.
 
    ```console
    $ docker run --rm -v "$PWD:/src" -w /src golang:1-bookworm \
-       sh -c 'go install github.com/magefile/mage@v1.17.2 && mage build:dist'
+       sh -c 'apt-get update && apt-get install -y gcc-aarch64-linux-gnu \
+              && go install github.com/magefile/mage@v1.17.2 && mage build:dist'
    ```
+
+   That is for an amd64 host. The build needs a cross-compiler only for the
+   other architecture's FIPS variant, so on arm64 (an Apple silicon Mac
+   included) install `gcc-x86-64-linux-gnu` instead.
 
    The FIPS variants are the ones most likely to break, precisely because
    they are the only `cgo` builds in the set and the only ones you cannot
@@ -417,12 +495,14 @@ never name an image that does not exist.
 
    From v1.0.0-beta2, check for the notes [what the version number
    promises](#what-the-version-number-promises) requires, and write any that
-   apply into the release's summary: a release that cannot be rolled out one
-   replica at a time, or must reach every replica before a feature is turned
-   on; a moved default that a shipped mixin window (a `*Window` key in
-   `mixin/config.libsonnet`) is sized against; a strengthened key-size or
-   key-algorithm default; and a break made under the security-fix
-   reservation.
+   apply into the release's summary:
+
+   - a release that cannot be rolled out one replica at a time, or must reach
+     every replica before a feature is turned on;
+   - a moved default that a shipped mixin window (a `*Window` key in
+     `mixin/config.libsonnet`) is sized against;
+   - a strengthened key-size or key-algorithm default;
+   - and a break made under the security-fix reservation.
 
 5. **Decide whether this is a pre-release.** See
    [Pre-1.0 and pre-release tags](#pre-10-and-pre-release-tags) below —
@@ -435,6 +515,8 @@ never name an image that does not exist.
 `origin/main` itself. Not the release branch's head, which is where
 `mage release:prepare` leaves your checkout: a bare `git tag` there tags a
 commit `main` never built, and the gate refuses it.
+
+**Step 1: tag, inspect and push.**
 
 ```console
 $ git fetch origin
@@ -457,11 +539,12 @@ Notes:
 - The Release workflow publishes the GitHub release only after checking that
   every name in `checksums.txt` is one of its assets. Releases here are
   immutable once published, so that is the last point at which an asset can
-  be corrected. If the check fails, the run stops with the release still a
-  draft: delete it with `gh release delete v0.9.0` (the tag stays), then fix
-  the cause. A re-run builds from the tagged commit, with that commit's
-  `release.yml` and `magefile.go`, so it fails the same way: the fix goes on
-  `main` and out in a new version and tag.
+  be corrected.
+  - If the check fails, the run stops with the release still a draft: delete it
+    with `gh release delete v0.9.0` (the tag stays), then fix the cause.
+  - A re-run builds from the tagged commit, with that commit's `release.yml`
+    and `magefile.go`, so it fails the same way: the fix goes on `main` and out
+    in a new version and tag.
 - If you have the repository's git hooks installed (`lefthook install`), the
   pre-push hook runs the version-match checks locally — both the
   `internal/version` constant and the chart's `version`/`appVersion` — and
@@ -469,7 +552,7 @@ Notes:
   checks the server-side gate would fail, minus the delete/fix/re-tag round
   trip.
 
-Then watch all three workflows:
+**Step 2: watch all three workflows.**
 
 ```console
 $ gh run list --limit 5
@@ -481,8 +564,9 @@ the three (four image builds plus two manifest merges). The chart build waits
 for the unsuffixed image before publishing, so it finishes shortly after the
 container build does.
 
-After the release is out, return `main` to a development version so builds
-from `main` stop identifying as the release:
+**Step 3: bump to a development version.** After the release is out, return
+`main` to a development version so builds from `main` stop identifying as the
+release:
 
 ```console
 $ mage release:prepare 0.10.0-dev
@@ -508,7 +592,7 @@ that produced the artefact, which is what a verifier should be checking anyway.
 | Helm chart | Registry attestation on the pushed digest | — (no dependencies, nothing to catalogue) | Yes |
 
 The reader-facing commands are in the [README](../../README.md#verifying-what-you-downloaded).
-Three things worth knowing that belong here rather than there:
+Three things belong here rather than there:
 
 - **Verify against a digest, or against a pinned identity — not a bare tag.**
   Images are built for pull requests too, and those runs mint certificates whose
@@ -526,8 +610,10 @@ Three things worth knowing that belong here rather than there:
   inside the package to verify. The `.deb` is in the same position for a
   different reason: `apt` verifies a repository's `InRelease` index rather than
   individual `.deb` files, and these packages are **release assets, not a
-  repository** — so `apt install ./vx-cadno_X-1_amd64.deb` or `dpkg -i` does no
-  signature check at all. Index verification starts applying only once these
+  repository** — so `apt install ./vx-cadno_X-1_amd64.deb` or `dpkg -i` verifies
+  no signature at all.
+
+  Index verification starts applying only once these
   packages are served from a signed apt repository, which does not exist yet —
   publishing them anywhere is
   [#257](https://github.com/voxpupuli/vx-cadno/issues/257), and signing an
@@ -585,7 +671,8 @@ excluded outright (dependency bumps dominate the merge history), and so is any
 PR labelled `skip-changelog`. `mage release:prepare` puts that label on the
 release and `-dev` bump PRs it opens, and any other PR with nothing to tell an
 operator may carry it too. The remaining PRs are grouped by label —
-`breaking`, `enhancement`/`feature`, `bug`, `documentation` — with unlabelled
+`breaking` or `backwards-incompatible`, `enhancement` or `feature`, `bug` or
+`bugfix`, `documentation` or `docs` — with unlabelled
 PRs falling through to "Other changes". Labelling PRs as they merge is what
 keeps the notes usable without hand-editing.
 
@@ -649,17 +736,32 @@ your fork. Both are throwaway.
    $ gh label create skip-changelog --repo <you>/<fork>
    ```
 
+6. Expect the image and chart packages to be private: GHCR creates each one
+   private on its first push. Once the rehearsal has pushed them, either make
+   both public, as in [one-time repository
+   setup](publishing-images.md#one-time-repository-setup-for-the-repository-owner),
+   or log `docker`, `helm` and `cosign` in to `ghcr.io` before the checks below
+   that read from it.
+
 ### The rehearsal
 
 The verify gate applies on the fork too, so the rehearsal runs the real
-process end to end — version-bump PR, merge, green CI, tag:
+process end to end — version-bump PR, merge, green CI, tag.
+
+**Step 1: open the version-bump PR.**
 
 ```console
 $ git push <fork-remote> main            # fork main must match what you'll tag
 $ VX_CADNO_RELEASE_REMOTE=<fork-remote> mage release:prepare 0.9.0-test1
-# merge the PR it opens on the fork, wait for CI on the fork's main to go
-# green (the verify gate checks for passing "CI success" and "Container
-# images success" runs), then:
+```
+
+**Step 2: merge the PR it opens on the fork**, then wait for CI on the fork's
+`main` to go green. The verify gate checks for passing *CI success* and
+*Container images success* runs.
+
+**Step 3: tag and push.**
+
+```console
 $ git fetch <fork-remote>
 $ git tag -a v0.9.0-test1 <fork-remote>/main -m "release rehearsal"
 $ git push <fork-remote> v0.9.0-test1
@@ -671,7 +773,8 @@ so there is no chance of it being confused with the real thing later — the
 hyphen also makes it a semver pre-release, so the rehearsal release is marked
 as a pre-release and the fork's `latest` container tags stay untouched.
 
-Then verify the results end to end:
+**Step 4: verify the results end to end**, once the three workflows have
+finished:
 
 ```console
 $ gh release view v0.9.0-test1 --repo <you>/<fork>
@@ -695,13 +798,15 @@ Worth checking specifically:
   $ ls -1 *.deb *.rpm
   ```
 
-- **Open one package of each format.** CI's *Packages* legs install packages
-  built by `mage build:packages` from the same commit and judge them from the
-  installed state, on every pull request and every push to `main` — but not
-  these. The release workflow builds its packages again and publishes them
-  without installing them, and unlike the tarballs, which `verify-dist-artifact`
-  unpacks and executes, they have no check of their own. So this is the only
-  look anyone takes inside the bytes that are published:
+- **Open one package of each format.**
+  - CI's *Packages* legs install packages built by `mage build:packages` from
+    the same commit and judge them from the installed state, on every pull
+    request and every push to `main` — but not these.
+  - The release workflow builds its packages again and publishes them without
+    installing them, and unlike the tarballs, which `verify-dist-artifact`
+    unpacks and executes, they have no check of their own.
+
+  So this is the only time anyone looks inside the bytes that are published:
 
   ```console
   $ dpkg-deb -c vx-cadno_*_amd64.deb
@@ -709,8 +814,9 @@ Worth checking specifically:
   ```
 
   Both binaries should be present and executable, the systemd unit should be
-  there, and the version in the filename should be the rehearsal version. Note
-  that nfpm rewrites a pre-release version for both formats — `0.9.0-test1`
+  there, and the version in the filename should be the rehearsal version.
+
+  nfpm rewrites a pre-release version for both formats — `0.9.0-test1`
   becomes `0.9.0~test1`, which sorts *before* `0.9.0` as it should — while the
   downloaded filenames read `0.9.0.test1`, because the release job swaps the
   tilde for a dot that GitHub keeps (see [packages](#packages)). Check the
@@ -727,8 +833,11 @@ Worth checking specifically:
   `-rw-r--r--` while the two binaries are `-rwxr-xr-x`.
 - The FIPS binaries are genuinely boringcrypto builds:
 
+  Unpack a FIPS tarball into a directory of its own and inspect the binary:
+
   ```console
-  $ go version -m vx-cadno | grep -E 'boringcrypto|GOEXPERIMENT'
+  $ mkdir fips && tar xzf vx-cadno_0.9.0-test1_linux_amd64_fips.tar.gz -C fips
+  $ go version -m fips/vx-cadno | grep -E 'boringcrypto|GOEXPERIMENT'
   ```
 
 - The published manifest really is multi-arch:
@@ -828,7 +937,7 @@ Worth checking specifically:
         '^https://github\.com/<you>/<fork>/\.github/workflows/helm-chart\.yml@refs/tags/v'
   ```
 
-- The chart published, and installs the image the release actually produced:
+- The chart published, and its image tag is the release version:
 
   ```console
   $ helm show chart oci://ghcr.io/<you>/<fork>-charts/vx-cadno --version 0.9.0-test1
@@ -838,29 +947,43 @@ Worth checking specifically:
 
   The chart's `version` and `appVersion` should both be `0.9.0-test1`, and the
   rendered image reference `ghcr.io/voxpupuli/vx-cadno:0.9.0-test1`.
-  Note that the chart's default `image.repository` is the upstream one — a fork
+  The chart's default `image.repository` is the upstream one — a fork
   rehearsal publishes the chart to the fork but the chart still points at the
   upstream image, which is correct: the chart's image default is not derived
   from the repository it was built in.
 
 ### Cleaning up
 
+**Step 1: delete the release, the tag and the branch.** `release:prepare` left
+your checkout on the release branch, so switch away from it first.
+
 ```console
 $ gh release delete v0.9.0-test1 --repo <you>/<fork> --yes
 $ git push <fork-remote> --delete v0.9.0-test1 release/v0.9.0-test1
 $ git tag -d v0.9.0-test1
+$ git switch main
 $ git branch -D release/v0.9.0-test1
 ```
 
-The GHCR package versions have to be deleted separately, from the package's
-*Versions* page on GitHub, or with:
+**Step 2: delete the image package versions.** The GHCR package versions have to
+be deleted separately, from the package's *Versions* page on GitHub, or by ID.
+List the IDs, with their tags:
+
+```console
+$ gh api /user/packages/container/<fork-name>/versions \
+    --jq '.[] | {id, tags: .metadata.container.tags}'
+```
+
+Then delete each one:
 
 ```console
 $ gh api --method DELETE /user/packages/container/<fork-name>/versions/<version-id>
 ```
 
-The chart lives in a package of its own, `<fork-name>-charts/vx-cadno`, which
-has to be cleaned up separately:
+**Step 3: delete the chart package versions.** The chart lives in a package of
+its own, `<fork-name>-charts/vx-cadno`, which has to be cleaned up separately.
+List its IDs the same way, with `<fork-name>-charts%2Fvx-cadno` as the package
+name:
 
 ```console
 $ gh api --method DELETE /user/packages/container/<fork-name>-charts%2Fvx-cadno/versions/<version-id>
@@ -876,18 +999,22 @@ can work around at release time. Some are tracked for a later release
 ([#256](https://github.com/voxpupuli/vx-cadno/issues/256),
 [#257](https://github.com/voxpupuli/vx-cadno/issues/257)); others are
 accepted trade-offs, recorded here so that the limitation is not a surprise
-rather than because anyone intends to fix them. (Two entries that stood here
+rather than because anyone intends to fix them.
+
+Two entries that stood here
 previously — unsigned artefacts, and tag builds restoring Go caches saved on
 `main` — are closed: the first with [signing and
 provenance](#verifying-a-release), the second by building the binaries and
-packaging the chart without restoring a Go cache. `mage dev:check` keeps the
+packaging the chart without restoring a Go cache.
+
+`mage dev:check` keeps the
 second closed: it fails if a workflow whose `push` trigger can fire on a tag
 has an `actions/setup-go` step without `cache: false`, an `actions/cache`
 step, or a BuildKit cache on `docker/build-push-action`. It reads only the
 steps written in those workflow files. A composite action or reusable
 workflow they call is not opened, and a workflow that reaches a tag by
 another trigger, such as `create`, is not selected. None of those restores a
-cache today.)
+cache today.
 
 | Gap | Impact |
 | --- | --- |

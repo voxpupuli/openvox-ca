@@ -1,13 +1,16 @@
 # Metrics & monitoring
 
+For operators who monitor vx-cadno. Back to the [README](../README.md).
+
 The vx-cadno server ships with an optional [Prometheus](https://prometheus.io/)
-exporter. When enabled it serves the standard Go runtime/process metrics and
+exporter. When enabled it serves the standard Go runtime and process metrics and
 HTTP request metrics expected of a Go web service, plus series of its own
 describing the **CA certificate**, its **CRL**, and every known (non-deleted)
-**leaf certificate** — including issue/expiry timestamps and issuance status.
+**leaf certificate** — including issue and expiry timestamps and issuance status.
 
-A ready-to-import [Jsonnet alerting mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin) is included; see
-[Alerting](#alerting) for what it covers.
+An [alerting mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin) written
+in Jsonnet, which you can import as-is, is included; see [Alerting](#alerting)
+for what it covers.
 
 ## Enabling the exporter
 
@@ -51,6 +54,11 @@ scrape_configs:
 
 The `job_name` is referenced by the alerting mixin's selector (default
 `job="vx-cadno"`).
+
+A target such as `vx-cadno.internal:9140` is not reachable while the exporter
+listens on loopback, as in the examples above. To scrape it from another host,
+set the listen address to one Prometheus can reach (`:9140` listens on every
+interface) and restrict access as the security note above describes.
 
 ## Metric reference
 
@@ -108,9 +116,10 @@ time. Nothing else reports that state soon: readiness does not consult the
 signer, and a signature it does not answer fails only after two minutes.
 `VxCadnoSignerUnresponsive` pages once the signer's process has had no
 `go_*` series for five minutes. It matches the two by `instance`, so it relies
-on each replica being its own target, as the chart's ServiceMonitor makes it
-unless `relabelings` collapse them. A signer that exits instead takes the
-frontend down with it, through the launcher.
+on each replica being its own target, as the
+[Helm chart's](helm-chart.md#monitoring) ServiceMonitor makes it unless
+`metrics.serviceMonitor.relabelings` collapse them. A signer that exits instead
+takes the frontend down with it, through the launcher.
 
 Aggregate by what the series measures:
 
@@ -120,7 +129,7 @@ Aggregate by what the series measures:
   `memory_reserve_launcher` and `memory_reserve_signer` are sized against; see
   the [memory budget](configuration.md#memory-budget).
 - **`process_network_receive_bytes_total` and
-  `process_network_transmit_bytes_total`:** read from `/proc/<pid>/net/dev`,
+  `process_network_transmit_bytes_total`:** read from `/proc/<pid>/net/netstat`,
   which describes the network namespace, not the process. All three roles
   report the same counters, so use `max by (pod)`, not `sum`, or the traffic is
   counted three times.
@@ -196,8 +205,8 @@ everything else, including `vx_cadno_ca_ready`, the three
 `vx_cadno_collector_*` series themselves.
 
 A rule that combines a held series with a live one sees mixed freshness during
-an outage, which is why the lists above go series by series. Two consequences
-are worth knowing:
+an outage, which is why the lists above go series by series. There are
+two consequences:
 
 - `vx_cadno_crl_number` is held while `vx_cadno_crl_cached_number` is live,
   so the two can appear to disagree during an outage. The stored number only
@@ -266,49 +275,56 @@ revocation it briefly trails `vx_cadno_crl_number`. A gap that persists is a
 replica still admitting certificates the rest of the fleet has revoked — see
 [watching revocation propagate](#watching-revocation-propagate) below for the
 query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
-> **What the failure counter does and does not see.** It counts a CRL that could
-> not be re-signed or written, *or read*, on any of the eight paths that write
-> one (revoke by subject, revoke by serial, CRL reissue, background refresh,
+
+> **What `vx_cadno_crl_update_failures_total` does and does not see.** It
+> counts a CRL that could not be re-signed or written, *or read*, on any of the
+> eight paths that write one (revoke by subject, revoke by serial, CRL reissue, background refresh,
 > expired-cert cleanup, the superseded-certificate sweep, the `crl_chain.file`
 > refresh, and the [`crl_chain.urls`](configuration.md#fetching-upstream-crls)
-> merge). The read half is `readStoredCRL`'s doing: it increments before
-> returning, on every path that re-signs — the `crl_chain.file` refresh reaches
-> it through its reissue, and counts its own earlier read of the stored chain in
-> its error arm — which is what makes this counter cover all eight rather than
-> only the one that noticed. The merge also counts a CA bundle it could not read
-> and a published chain it could not decode, since either stops the CRL being
-> amended and neither is a fetched URL's fault. On the revoke paths alone it
-> also counts a malformed serial, an inventory entry a clean could not add, or an
-> inventory read that failed while resolving the subject's serial — which on the
-> filesystem backend includes an **integrity MAC that no longer
-> verifies**, since both revoke paths verify there, so a tamper signal can
-> surface here too, under a CRL name (see the [inventory integrity threat
-> model](development/inventory-store.md#inventory-integrity-threat-model-and-rationale)).
-> Alert on `vx_cadno_inventory_verify_failures_total{reason="tampered"}`
-> ([inventory verification](#inventory-verification)) for that, not on this.
-> That last one includes a revocation whose wait for the per-subject lock spent
-> the 60-second budget behind another goroutine *in this process* on the
-> single-node backends, which reach the read with the deadline already gone; see
-> [revocation cost](api.md#certificate-status). So a queued revocation is a
-> benign cause of this alert on filesystem and SQLite, once a second failure
-> lands within its window (see [storage-retry alerts](#storage-retry-alerts)). A
-> wait for another *process* on the host is refused at acquisition instead and
-> never reaches the read, so it does not move this counter — see the uncounted
-> list below. The revoke path is the shared revoke-by-serial code, so it also
-> covers `DELETE /certificate_status` (`puppet cert clean`) and the best-effort
+> merge).
+>
+> A failed read of the stored CRL is counted on every path that reads it in
+> order to re-sign it, so the counter covers all eight rather than only the one
+> that noticed. The `crl_chain.file` refresh also counts a failure of its own
+> earlier read of the stored chain. The merge also counts a CA bundle it could
+> not read and a published chain it could not decode, since either stops the CRL
+> being amended and neither is a fetched URL's fault.
+>
+> On the revoke paths alone it also counts a malformed serial, an inventory entry
+> a clean could not add, or an inventory read that failed while resolving the
+> subject's serial:
+>
+> - On the filesystem backend that includes an **integrity MAC that no longer
+>   verifies**, since both revoke paths verify there, so a tamper signal can
+>   surface here too, under a CRL name (see the [inventory integrity threat
+>   model](development/inventory-store.md#inventory-integrity-threat-model-and-rationale)).
+>   Alert on `vx_cadno_inventory_verify_failures_total{reason="tampered"}`
+>   ([inventory verification](#inventory-verification)) for that, not on this.
+> - A failed inventory read includes a revocation whose wait for the per-subject
+>   lock spent the 60-second budget behind another goroutine *in this process* on
+>   the single-node backends, which reach the read with the deadline already
+>   gone; see [revocation cost](api.md#certificate-status). So a queued
+>   revocation is a benign cause of this alert on filesystem and SQLite, once a
+>   second failure lands within its window (see
+>   [storage-retry alerts](#storage-retry-alerts)). A wait for another *process*
+>   on the host is refused at acquisition instead and never reaches the read, so
+>   it does not move this counter — see the uncounted list below.
+>
+> The revoke path is the shared revoke-by-serial code, so it also covers
+> `DELETE /certificate_status` (`puppet cert clean`) and the best-effort
 > revocation of a superseded certificate on renewal, which on a busy fleet is
 > the likeliest source of a rising count. That last one is counted on
 > [`vx_cadno_supersede_failures_total`](#delayed-supersession) too, every arm
 > of it, and `VxCadnoSupersedeFailing` fires on one. To find the
 > certificate, grep for `Renew:` /
 > `AutoRenew:` / `RenewStored:` / `ReconcileManaged: failed to retire replaced
-> certificate`. All four warnings name
-> the serial,
-> and the certificate they left valid is one revoking by subject cannot reach:
-> the replacement is what makes it a renewal, so `revoke --certname` would
-> retire that instead. That is specific to a failure on the *immediate* path —
-> nothing recorded the predecessor, so nothing but its serial addresses it.
-> Where
+> certificate`.
+>
+> All four warnings name the serial, and the certificate they left
+> valid is one revoking by subject cannot reach: the replacement is what makes
+> it a renewal, so `revoke --certname` would retire that instead. That is
+> specific to a failure on the *immediate* path — nothing recorded the
+> predecessor, so nothing but its serial addresses it. Where
 > [`superseded_cert_revoke_after_sec`](configuration.md#delayed-supersession)
 > grants a window, which is the default, a predecessor is on the pending list
 > and revoking the subject does retire it. Retire an unrecorded one with
@@ -317,65 +333,73 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 > `Clean failed` instead and keeps the certificate, so cleaning the subject again
 > retires it.
 >
-> It also counts a write path that could not take the CRL lock at all, on the
-> six writers that go through `withCRLLockCounted` or its background twin
-> `withCRLLockYielding` — revoke by subject (which is what a clean does), revoke
-> by serial and reissue through the first, refresh, cleanup and the
-> `crl_chain.urls` merge through the second. The closure never runs in that case, so nothing beneath it could count
-> anything. Refresh, cleanup and the merge are background jobs: they stand aside
-> while any foreground CRL work is waiting for the lock (a revocation, a clean
-> or a reissue) and give up after 15 seconds rather than 60. So a run of
-> foreground CRL work lasting a whole 15 seconds counts here too, as a refresh,
-> cleanup or merge step that did not happen, and vx-cadno logs it as
-> `waiting to acquire lock "crl" behind a priority caller` (see
-> [locking](development/locking.md#revocations-go-before-background-work)).
-> A wait that a shutdown ends is not counted: the process is stopping, and the
-> pass did not fail.
-> The `crl_chain.file` refresh is a background job on the same terms, and
-> counts a lock it could not take on this same counter itself rather than
-> through the helper (a failure there is not the file's
-> fault, so it does not touch `vx_cadno_crl_chain_refresh_failures_total`). The
-> revoke step inside `GenerateWithOptions`, the retire step inside
-> `Renew`, `AutoRenew`, `RenewStored` and `ReconcileManaged` — whether it
-> revokes inline or defers to the superseded sweep — the sweep itself
-> (`ReconcileSuperseded`),
-> `ReconcileManaged`'s immediate revoke of a certificate whose store write
-> failed after signing, and `ImportCA`, are not counted on that arm at all.
-> Of those, the retire step, the sweep and `ReconcileManaged`'s revoke of a
-> certificate it could not store are counted on
+> The counter also counts a write path that could not take the CRL lock at all,
+> on six writers: revoke by subject (which is what a clean does), revoke by
+> serial, CRL reissue, background refresh, expired-cert cleanup and the
+> `crl_chain.urls` merge.
+>
+> - Refresh, cleanup and the merge are background jobs: they stand aside while
+>   any foreground CRL work is waiting for the lock (a revocation, a clean or a
+>   reissue) and give up after 15 seconds rather than 60. So a run of foreground
+>   CRL work lasting a whole 15 seconds counts here too, as a refresh, cleanup or
+>   merge step that did not happen, and vx-cadno logs it as
+>   `waiting to acquire lock "crl" behind a priority caller` (see
+>   [locking](development/locking.md#revocations-go-before-background-work)).
+>   A wait that a shutdown ends is not counted: the process is stopping, and the
+>   pass did not fail.
+> - The `crl_chain.file` refresh is a background job on the same terms, and
+>   counts a lock it could not take on this same counter (a failure there is not
+>   the file's fault, so it does not touch
+>   `vx_cadno_crl_chain_refresh_failures_total`).
+>
+> A lock that could not be taken is not counted on this counter for any of
+> these:
+>
+> - the revoke step inside a server-side key generation;
+> - the retire step inside a renewal or a managed reissue, whether it revokes
+>   inline or defers to the superseded sweep;
+> - the superseded-certificate sweep itself;
+> - the immediate revoke of a managed certificate whose store write failed after
+>   signing;
+> - CA certificate import.
+>
+> Of those, the retire step, the sweep and the revoke of a managed certificate
+> that could not be stored are counted on
 > [`vx_cadno_supersede_failures_total`](#delayed-supersession) instead.
 >
 > The line between the two is whether the revocation is one an operator asked
 > for. A renewal that cannot take the lock to retire its predecessor has still
 > done what the caller asked, whereas `vx-cadno-ctl revoke --serial` or a clean
-> failing on the lock has not. The enumeration above is
-> every writer, with nothing falling into an unnamed remainder.
+> failing on the lock has not.
+>
+> The enumeration above is every writer, with nothing falling into an unnamed
+> remainder.
 >
 > Two of those writers are managed certificates', and they move only on a
 > deployment that configures `managed_certs` or `serving_cert` — vx-cadno's
 > own serving certificate is a managed certificate to this mechanism, and moves
-> them the same way. They are named regardless, because the enumeration claims
-> completeness and a claim that is true only of the paths a particular
-> deployment reaches is a claim the next change will read as false.
+> them the same way.
 >
-> The read half of that is `readStoredCRL`'s doing: it increments before
-> returning, on every path that calls it.
+> Uncounted, and logged only:
 >
-> Uncounted, and logged only: a revocation refused at the **subject** lock,
-> which `Revoke` takes outside the CRL lock and which therefore fails ahead of
-> any CRL work (this is the `503` a spent lock budget produces on PostgreSQL,
-> MySQL, etcd and Redis; the single-node backends take the subject lock and fail
-> at the CRL lock beneath it, which *is* counted, by the rule above — *unless*
-> another process on the same host was holding it, the one case where they too
-> refuse at acquisition), a revocation whose subject or serial was simply **not
-> present** in the inventory — a read that *failed* is counted, per above (on
-> `PUT /certificate_status` those two are told apart by the status code: no
-> inventory entry answers `404`, a failed inventory read answers `503`. The
-> by-serial route also answers `404` for a serial no entry carries, but a
-> failed *inventory* read there is a `503`; an unreadable stored *certificate*
-> on that route is a `409` and is likewise uncounted — see its
-> [response table](api.md#revocation-by-serial)), and a
-> malformed serial met by the cleanup job.
+> - A revocation refused at the **subject** lock, which is taken outside the CRL
+>   lock and therefore fails ahead of any CRL work. This is the `503` a spent
+>   lock budget produces on PostgreSQL, MySQL, etcd and Redis. The single-node
+>   backends grant the subject and CRL locks even with the deadline gone and fail
+>   on the first storage read of the revocation, which *is* counted, by the rule
+>   above — *unless* another process on the same host was holding a lock, the one
+>   case where they too refuse at acquisition.
+> - A revocation whose subject or serial was **not present** in the
+>   inventory — a read that *failed* is counted, per above. On
+>   `PUT /certificate_status` the status code does not separate the two by
+>   itself: a subject with no inventory entry answers `404` when it has no CSR
+>   either, `409` when it has a pending CSR and `503` when the CSR cannot be
+>   read, while a failed inventory read answers `503`. The by-serial route
+>   answers `404` for a serial no entry carries, but a failed *inventory* read
+>   there is a `503`; an unreadable stored *certificate* on that route is a `409`
+>   and is likewise uncounted — see its
+>   [response table](api.md#revocation-by-serial).
+> - A malformed serial met by the cleanup job.
 >
 > A CRL the *exporter* cannot read is a different matter, and is invisible here
 > — as it is to `vx_cadno_collector_scrape_success`: the exporter drops the
@@ -398,8 +422,10 @@ is normally the CA certificate's own CRL and not always: a hand-assembled blob
 can lead with an ancestor's, and vx-cadno then answers revocation from the CA
 certificate's own block found later in the chain (see
 [storage internals](development/storage-internals.md)) while these series still
-describe block 0. Startup warns loudly in that state, and every write path
-refuses it, so it is a condition to fix rather than to monitor. When a CRL chain has been
+describe block 0. Startup warns loudly in that state, and the paths that re-sign
+the CRL refuse it, so it is a condition to fix rather than to monitor:
+re-importing the CRL chain, which the warning recommends, puts the CA
+certificate's own CRL first. When a CRL chain has been
 imported, the ancestor CRLs that follow it are not covered: vx-cadno cannot
 re-sign them, so their expiry is not something a re-sign can fix and not
 something these series track. The series below cover those instead.
@@ -422,11 +448,11 @@ imported one included.
 | Metric | Description |
 | --- | --- |
 | `vx_cadno_crl_chain_next_update_timestamp_seconds` | NextUpdate of each **upstream** CRL in the stored blob — every block not signed by the CA certificate — labelled by `issuer`. Deliberately a separate series from the unlabelled CRL metrics above: an expiring upstream CRL is fixed at the parent CA, not here, so it has its own alert and runbook. Where two CRLs share an issuer name, it reports the one that lapses first. |
-| `vx_cadno_crl_chain_this_update_timestamp_seconds` | ThisUpdate of the same upstream CRL, under the same `issuer` label, so that `next_update - this_update` is that CRL's lifetime. `VxCadnoUpstreamCRLExpiringSoon` warns once less than a fraction of that lifetime remains (a tenth by default, `upstreamCRLExpiryWarningFraction`), rather than at a flat threshold, which would fire permanently on short-lived upstream CRLs. Below a 140-day lifetime this gives less notice than a flat 14 days would, three days on a 30-day CRL at the default, so set the mixin's `upstreamCRLExpiryWarningSeconds` floor if that is too little. An upstream that re-signs only inside a short overlap before NextUpdate, such as Active Directory Certificate Services at its default overlap (a tenth of the publication period, at most 12 hours), leaves under a tenth of its CRL's life at each re-sign, and the warning fires before every one; the [mixin README](../mixin/README.md#configurable-thresholds) gives the remedy. |
+| `vx_cadno_crl_chain_this_update_timestamp_seconds` | ThisUpdate of the same upstream CRL, under the same `issuer` label, so that `next_update - this_update` is that CRL's lifetime. `VxCadnoUpstreamCRLExpiringSoon` warns once less than a fraction of that lifetime remains (a tenth by default, `upstreamCRLExpiryWarningFraction`), rather than at a flat threshold, which would fire permanently on short-lived upstream CRLs. Below a 140-day lifetime this warns with less lead time than a flat 14 days would, three days on a 30-day CRL at the default, so set the mixin's `upstreamCRLExpiryWarningSeconds` floor if that is too little. An upstream that re-signs only inside a short overlap before NextUpdate, such as Active Directory Certificate Services at its default overlap (a tenth of the publication period, at most 12 hours), leaves under a tenth of its CRL's life at each re-sign, and the warning fires before every one; see the [mixin README](../mixin/README.md#configurable-thresholds) for the remedy. |
 | `vx_cadno_crl_chain_last_read_timestamp_seconds` | When `crl_chain.file` was last read successfully, or `0` if it never has been. Exported **only where `crl_chain.file` is configured**, so `absent()` means the feature is off and `== 0` means it is on but the file has never been opened — a wrong path, or a mount that never landed. That case moves no counter and would otherwise look healthy; `VxCadnoUpstreamCRLNeverRead` alerts on it. It does **not** detect a `subPath` mount: that reads successfully forever, so this advances exactly as it does on a healthy file. See [the `subPath` note](configuration.md#publishing-an-upstream-crl-chain) for what does. |
 | `vx_cadno_crl_chain_refresh_failures_total` | Counter of failed `crl_chain.file` reads — unreadable, unparseable, not ending on a PEM block boundary, or too large. Counted where the file is read, so it moves on every CRL amendment as well as on each refresh pass; the visible symptom is that **revocation fails** until the file is fixed, as well as ancestor CRLs ageing. A failure of the refresh pass for some *other* reason — a lock it could not take, storage it could not read — deliberately moves `vx_cadno_crl_update_failures_total` instead, so this counter's runbook stays "check the file". The chain already published is left in place either way. Zero and static without `crl_chain.file`. Resets to `0` on process restart. |
 | `vx_cadno_crl_chain_discarded_total` | Counter of discards: one per CRL dropped from `crl_chain.file`, each time the file is evaluated, because no certificate in the stored CA bundle signed it, or because it is a delta CRL or carries an issuing distribution point and so is not its issuer's full list. The file is evaluated on every CRL amendment as well as on each refresh pass, so with a static bad file the value tracks revocation rate rather than the number of bad CRLs — alert on `increase(...) > 0`, not on the value. **Alert on this** — the shipped mixin does. It is the only signal that the published chain is *smaller* than the file says: a discarded CRL has no series of its own to go missing from. With `crl_chain.urls` it counts once per fetch round per entry instead, and the entry also counts as a fetch failure. The remedy is to complete the CA bundle, or, for a delta or IDP-scoped CRL, to point the source at its issuer's full CRL — the `WARN` line says which; a CRL passed over for being *stale* is counted separately, below. Zero and static without `crl_chain.file` or `crl_chain.urls`. Resets to `0` on process restart. |
-| `vx_cadno_crl_chain_removed_total` | Counter of ancestors `crl_chain.file` has stopped listing while their CRL was published. The removal is honoured — the file is authoritative — but it cannot be undone here, because vx-cadno cannot re-sign another CA's list, and the ancestor's own `..._next_update_timestamp_seconds` series simply stops existing, which no alert can fire on. A deliberate removal increments this on the pass that applies it; a `cat` glob that matched one file fewer increments it identically, which is why it is worth alerting on. It also counts a second cause with the same outcome: a published ancestor whose certificate has left the stored CA bundle, so nothing signs its CRL any more and it can no longer be published. Its remedy is to re-import the bundle with that certificate — not to touch the file — and the log line names which cause fired. An incomplete bundle can therefore move this counter and `..._discarded_total` together: discarded for the copy the file carries, removed for the copy already published. Counted once per *ancestor* on both arms, not once per CRL: the first deduplicates by signing certificate, the second by issuer distinguished name, since there is no signer left to key on. Two published CRLs from one ancestor removed together therefore count once. Once per *removal*, too, rather than per evaluation: a rewriting pass reads the file twice — once to decide a rewrite is needed, once to build what it publishes — and only the pass that publishes counts, so one lost ancestor adds exactly 1. That is the difference between this counter and `..._discarded_total` / `..._regressed_total`, which describe what the file currently holds and so re-count on every evaluation while the condition stands. With `crl_chain.urls`, it counts ancestors dropped by an authoritative fetch round — every entry yielding its issuer's full CRL from the CA bundle, every entry fetched over `https://` or `file:///`, none serving the CA certificate's own CRL, no two naming the same ancestor — because no entry served them. Zero and static without `crl_chain.file` or `crl_chain.urls`. Resets to `0` on process restart. |
+| `vx_cadno_crl_chain_removed_total` | Counter of ancestors `crl_chain.file` has stopped listing while their CRL was published. The removal is honoured — the file is authoritative — but it cannot be undone here, because vx-cadno cannot re-sign another CA's list, and the ancestor's own `..._next_update_timestamp_seconds` series stops existing, which no alert can fire on. A deliberate removal increments this on the pass that applies it; a `cat` glob that matched one file fewer increments it identically, which is why it is worth alerting on. It also counts a second cause with the same outcome: a published ancestor whose certificate has left the stored CA bundle, so nothing signs its CRL any more and it can no longer be published. Its remedy is to re-import the bundle with that certificate — not to touch the file — and the log line names which cause fired. An incomplete bundle can therefore move this counter and `..._discarded_total` together: discarded for the copy the file carries, removed for the copy already published. Counted once per *ancestor* on both arms, not once per CRL: the first deduplicates by signing certificate, the second by issuer distinguished name, since there is no signer left to key on. Two published CRLs from one ancestor removed together therefore count once. Once per *removal*, too, rather than per evaluation: a rewriting pass reads the file twice — once to decide a rewrite is needed, once to build what it publishes — and only the pass that publishes counts, so one lost ancestor adds exactly 1. That is the difference between this counter and `..._discarded_total` / `..._regressed_total`, which describe what the file currently holds and so re-count on every evaluation while the condition stands. With `crl_chain.urls`, it counts ancestors dropped by an authoritative fetch round — every entry yielding its issuer's full CRL from the CA bundle, every entry fetched over `https://` or `file:///`, none serving the CA certificate's own CRL, no two naming the same ancestor — because no entry served them. Zero and static without `crl_chain.file` or `crl_chain.urls`. Resets to `0` on process restart. |
 | `vx_cadno_crl_chain_regressed_total` | Counter of CRLs in `crl_chain.file` passed over because the published chain already carried a newer one from the same ancestor. The published CRL is kept, so revocation is unaffected — this is not a failure, and deliberately does not block CRL amendment the way an unreadable file does. A rising value means the file is stale, rolled back or being replayed; the remedy is whatever refreshes the file, **not** the CA bundle, which must already be complete or the CRL would have failed its signature check. With `crl_chain.urls` it counts an entry serving an older CRL than the one published, once per fetch round; the entry also counts as a fetch failure. With several vx-cadno replicas and mirror entries, a short burst just after an upstream republishes — a mirror lagging the CRL another replica already published, re-counted by the fetch job's backoff retries until the mirror catches up — is harmless; a rise that persists is not. Counted per CRL per evaluation, like the discard counter, so alert on `increase(...) > 0`. Zero and static without `crl_chain.file` or `crl_chain.urls`. Resets to `0` on process restart. |
 | `vx_cadno_crl_chain_fetch_last_success_timestamp_seconds` | When each [`crl_chain.urls`](configuration.md#fetching-upstream-crls) entry last yielded a usable, current CRL — verified against the CA bundle, unexpired, and newer than or equal to the one published — labelled by `url`, or `0` if it never has. Exported for **every configured entry from startup**, so `== 0` means never fetched and absence means the entry is not configured. A transfer that succeeded but delivered nothing usable does not advance it, nor does a round refused for making the published upstream chain larger than 4 MiB, nor one whose merge failed on the lock or storage (counted in `vx_cadno_crl_update_failures_total` instead). `time() - ...` is the age of what that entry last delivered; the shipped mixin alerts on it (`VxCadnoUpstreamCRLFetchStale`, after `crlChainFetchStaleSeconds`, 3h), because the expiry warning can stay quiet for days after fetching stops. Keep that threshold at least twice `crl_chain.refresh_interval_sec`, or a single failed round fires it; a healthy entry fires only once the interval exceeds the threshold plus the rule's 15-minute `for:` (see [the mixin's thresholds](../mixin/README.md#configurable-thresholds)). Resets to `0` on process restart. |
 | `vx_cadno_crl_chain_fetch_failures_total` | Counter of fetch rounds in which a `crl_chain.urls` entry did not yield a usable, current CRL, labelled by `url`: a connection, TLS or HTTP failure, a response that is not exactly one CRL, one over 4 MiB as received or a CRL over 4 MiB as PEM, a CRL no certificate in the CA bundle signed, a delta or IDP-scoped CRL, one older than the CRL already published, or an expired one; or, in a round whose CRLs together would make the published upstream chain larger than 4 MiB, every entry that would otherwise have succeeded — so every entry failing at once, each fetching cleanly, points at that cap. A response with a `200` that holds anything else counts. An entry serving the CA certificate's own CRL counts too; a mirror that lags another entry for the same ancestor counts only if it is older than the published CRL. The `WARN` log line names the reason. A failing entry never blocks revocation or shrinks the published chain — only an authoritative round can remove an ancestor, counted by `vx_cadno_crl_chain_removed_total` — and a merge that fails for a reason that is not the entry's — a lock, storage — moves `vx_cadno_crl_update_failures_total` instead. The mixin's `VxCadnoUpstreamCRLFetchFailing` fires on `crlChainFetchFailureThreshold` (2) of these in `crlChainFetchWindow` (3h); under a fault that never clears the job's backoff is capped at `crl_chain.refresh_interval_sec`, so that window must be at least `(threshold + 1) x refresh_interval_sec`. Resets to `0` on process restart. |
@@ -490,7 +516,7 @@ deployment's signer, and the two answers look different:
 
 `vx_cadno_ca_signing_limit` is worth an alert of its own where an operator
 intends signing to be bounded, because `0` is a legitimate configured value and
-is indistinguishable at a glance from a bound that is simply working:
+is indistinguishable at a glance from a bound that is working:
 
 ```promql
 vx_cadno_ca_signing_limit == 0
@@ -516,9 +542,11 @@ credential, not the token in hand: a token revoked out of band reads `1` until
 the first `403` prompts a login.
 
 At `0` the signer cannot get a new token, so issuance, CRL re-signing and OCSP
-fail once the one in hand expires. It keeps renewing that token meanwhile, and
-retries the login every five seconds from its background loop, which also takes
-over the retry after a login a `403` prompted has failed, so the series returns
+fail once the one in hand expires. The signer retries the login every five
+seconds from its background loop, which also takes over the retry after a login
+a `403` prompted has failed. After such a `403` failure it also keeps renewing
+the token in hand meanwhile; when the background loop is re-authenticating
+because renewal itself ended, nothing renews that token. The series returns
 to `1` by itself once a login can succeed, with or without further requests.
 `VxCadnoOpenBaoUnauthenticated` pages once it has read `0` for five minutes.
 
@@ -582,7 +610,7 @@ local issuance defers its removals, so pruned serials linger an interval or two.
 `vx_cadno_ocsp_index_sync_failures_total` has a shipped alert
 (`VxCadnoOCSPIndexSyncFailing`), which needs several failed passes rather than
 one — see [storage-retry alerts](#storage-retry-alerts). The fleet-relative
-gauge comparison above has none, and has to be added by hand if you want it.
+gauge comparison above has none, and has to be added by hand.
 
 ### Inventory verification
 
@@ -616,8 +644,9 @@ mismatch, and `Inventory verification failed` for a failed read.
 A burst of destructive operations is a compromised administrator credential or
 an operational mistake. `VxCadnoDestructiveOperationsHigh` warns when more
 than 25 subjects are revoked or cleaned across the replicas of one vx-cadno
-deployment in five minutes; a shorter burst stays under that, so see its
-`_config` keys in the mixin's README if one matters to you. vx-cadno also logs
+deployment in five minutes; a shorter burst stays under that, so if one matters
+to you see `destructiveOpsWindow` and `destructiveOpsThreshold` in the
+[mixin README](../mixin/README.md#configurable-thresholds). vx-cadno also logs
 `High rate of destructive operations detected` when one client passes 5
 operations in a minute on one replica, with `client.cn`, `client.domain` and
 `operation`. That record says who; the counter is what to alert on, since a
@@ -644,8 +673,9 @@ Always present, and live on any deployment that renews certificates, since
 defaults to 24 hours. Where it is set to `0`, and for a managed certificate
 whose effective `revoke_after` is `0`, nothing is recorded: the renewal or
 reissue revokes its predecessor inside the call. Where that is true of every
-path — the setting is `0` and no `managed_certs` entry sets a non-zero
-`revoke_after` of its own — the gauge sits at zero. The counter still counts
+path — the setting is `0`, and every `managed_certs` entry and `serving_cert`
+either inherits it or sets `revoke_after` to `0` — the gauge sits at zero. The
+counter still counts
 a revocation there that fails, whatever stopped it, the CRL lock included — the
 certificate stays a valid credential and nothing will try again — so
 `VxCadnoSupersedeFailing` fires on that single failure. A failure that
@@ -665,7 +695,7 @@ supersession status`, or `Revoke: could not read pending supersessions`.
 
 | Metric | Description |
 | --- | --- |
-| `vx_cadno_supersede_pending` | Certificates a renewal has replaced that are still inside their overlap window and not yet revoked. Read from storage, so identical on every replica. **Absent, not zero**, when the list could not be read — zero is what a drained list reports, so an unreadable one must not report it too. |
+| `vx_cadno_supersede_pending` | Certificates on the pending-supersession list: replaced by a renewal or a managed certificate's reissue and not yet revoked, including any past their overlap window that still await the sweep or a retry. Read from storage, so identical on every replica. **Absent, not zero**, when the list could not be read — zero is what a drained list reports, so an unreadable one must not report it too. |
 | `vx_cadno_supersede_failures_total` | Counter of failures to retire a certificate a renewal or a managed certificate's reissue replaced, immediately or after its window. Per-process, and resets to `0` on process restart. |
 
 `vx_cadno_supersede_pending` is the live measure of the exposure the window
@@ -687,7 +717,9 @@ sweep is not completing — check the failure counter.
 > that renewal but is left for the sweep to count, so one corrupt blob cannot
 > become a counter storm on a busy deployment; a sweep pass that could not take
 > the CRL lock or write the list back; a predecessor a subject revocation could
-> not retire; and each pass that left an entry unrevoked or discarded one whose
+> not retire; a subject revocation that could not write the pruned list back
+> (the sweep re-checks those entries); and each pass that left an entry
+> unrevoked or discarded one whose
 > serial it could never revoke. A pass counts once however many entries it
 > failed on, so this is a count of bad passes rather than of lost certificates.
 > The sweep stands aside for foreground CRL work as the refresh and cleanup do,
@@ -699,8 +731,9 @@ sweep is not completing — check the failure counter.
 >
 > The cases differ in what you have to do about them, and the log line is what
 > tells them apart. `Could not revoke superseded certificates` retries on the
-> next pass by itself. `failed to retire replaced certificate` and `Discarding`
-> are both gone for good — nothing will rediscover them, and the certificate
+> next pass by itself. `failed to retire replaced certificate`, `Discarding` and
+> `A managed certificate could not be stored and could not then be revoked` are
+> each gone for good — nothing will rediscover them, and the certificate
 > stays valid for its full remaining life. Retire those by serial with
 > `vx-cadno-ctl revoke --serial <hex>`; see
 > [revocation by serial](api.md#revocation-by-serial). Revoking by subject does
@@ -761,9 +794,14 @@ trip per 100 keys. A stored certificate is read only for a subject the index has
 no usable row for. The filesystem backend
 has no index and reads every certificate on every scrape, which local disk
 makes cheap; on a remote backend a read per certificate costs a round trip each,
-and on a large fleet that pushed the gather past its 10-second budget. Either
+and on a large fleet that can push the gather past its 10-second budget. Either
 way the `state` comes from the CRL. The values and labels are the same on both
-paths, except briefly around a write. A renewal whose certificate is stored and
+paths, except briefly around a write and after a managed certificate's failed
+store write. In that second case vx-cadno revokes the new certificate and
+restores the predecessor, but the newest index row still names the new one, so
+the indexed backends report its serial and validity while the filesystem
+backend reports the predecessor, until a later issuance for the subject is
+stored. A renewal whose certificate is stored and
 whose row is not yet written is reported under its predecessor's serial until
 the row lands, as `certificate_statuses` reports it, and a certificate cleaned
 while a gather runs can appear in that one scrape.
@@ -822,14 +860,15 @@ Each qualifier is load-bearing; without it the rule is wrong:
   configured entry, healthy ones included, once the hold runs out, in an outage
   `VxCadnoScrapeFailing` is already paging for.
 - `state!="revoked"`, because a failed store write does not leave the new
-  certificate in place: vx-cadno revokes what it has just issued and restores
-  the predecessor. On a first issuance there is no predecessor, so the subject
-  is left holding one revoked certificate — and a revoked certificate still
-  emits its leaf series, which would silence the rule for precisely the RBAC
-  refusal and unadoptable-Secret failures its description tells you to go and
-  check. An ordinary revoke-then-reissue is unaffected:
-  `max without (serial, state)` collapses every serial for the subject, so a
-  signed certificate beside a revoked predecessor still satisfies the entry.
+  certificate in place:
+  - vx-cadno revokes what it has just issued and restores the predecessor.
+  - On a first issuance there is no predecessor, so the subject is left holding
+    one revoked certificate, which still emits its leaf series. That would
+    silence the rule for precisely the store failures its description tells you
+    to check: an RBAC refusal, an unadoptable Secret or a missing directory.
+  - An ordinary revoke-then-reissue is unaffected:
+    `max without (serial, state)` collapses every serial for the subject, so a
+    signed certificate beside a revoked predecessor still satisfies the entry.
 
 `max without (serial, state)` rather than `on (subject)`: it collapses the
 leaf series' per-certificate labels while keeping every target label the
@@ -864,7 +903,9 @@ to a day while the entry was still broken. A withheld pass leaves the gauge at
 so for those the gauge clears as soon as a pass succeeds. The backoff exists
 because every failed write revokes the serial it had just signed: without it a
 refused store cost one revoked serial per interval, and each stays on the CRL
-until its certificate's `NotAfter` — five years for an entry with no `ttl`.
+until its certificate's `NotAfter`. For an entry with no `ttl` that is
+`leaf_validity_days` ahead, or five years where that is unset, and never past
+the CA certificate's own expiry.
 
 ```promql
 vx_cadno_managed_certificate_reconcile_failing == 1
@@ -880,8 +921,8 @@ series cannot see: a reconcile loop that never runs at all.
 
 Unlike that rule it is not qualified on `vx_cadno_collector_scrape_success`,
 deliberately. Every pass takes its subject's lock in vx-cadno's own storage,
-so an outage of that storage that outlasts the dwell fails every entry and fires
-this once per entry, vx-cadno's own serving certificate included, beside
+so an outage of that storage that outlasts the `for` duration fails every entry
+and fires this once per entry, vx-cadno's own serving certificate included, beside
 `VxCadnoScrapeFailing`. That is true — no entry can renew while it lasts — but
 the cause is then vx-cadno's storage, not each entry's store.
 
@@ -897,8 +938,9 @@ gauge, and the reconcile loop runs immediately at startup.
 
 **Displacement is not a gap here, though it reads like one.** When a managed
 issuance replaces a certificate vx-cadno already held for that name, the
-*subject's* expiry series continues uninterrupted: the leaf series are built by
-walking the stored certificates per subject, and the new certificate is at that
+*subject's* expiry series continues uninterrupted: the leaf series are built per
+subject, from the certificate index where the backend has one and from the
+stored certificates otherwise, and the new certificate is at that
 subject with an inventory row like any other. What stops being exported is the
 *displaced* certificate's own series — and that is the wanted behaviour, not a
 loss. An expiry alert for a certificate an operator deliberately replaced is
@@ -1061,44 +1103,56 @@ CRL signed by the CA certificate is stored. See
 ## Alerting
 
 See the [`mixin/`](https://github.com/voxpupuli/vx-cadno/tree/main/mixin) directory for the Jsonnet monitoring mixin and
-instructions for rendering or importing it. It alerts on exporter availability,
-subjects revoked or cleaned in bulk (`vx_cadno_destructive_operations_total`),
-a clean that failed (`vx_cadno_clean_failures_total`), an
-OpenBao signer that cannot log in (`vx_cadno_openbao_authenticated`), a
-signer that has stopped answering (its `go_*` series gone while its process is
-present),
-CA certificate, CRL and leaf expiry, pending requests, CRL update failures
-(`vx_cadno_crl_update_failures_total`), a replica whose CRL has fallen behind
-the stored one (`vx_cadno_crl_cached_number`,
-`vx_cadno_crl_sync_failures_total`), a replica that cannot reload its OCSP
-serial index (`vx_cadno_ocsp_index_sync_failures_total`, while `enable_ocsp`
-serves the responder), an inventory that fails its integrity check or cannot
-be read to check it (`vx_cadno_inventory_verify_failures_total`), a
-certificate a renewal or managed reissue replaced that could not be retired,
-immediately or after its window (`vx_cadno_supersede_failures_total`), the
-[upstream CRL
-chain](#upstream-crl-chain) (an ancestor nearing or past its `NextUpdate`, and
-the four ways the chain goes wrong — `crl_chain.file` unreadable, a CRL
-discarded, one rolled back, one removed — plus a file that has never been read
-at all, and for `crl_chain.urls` an entry failing, never fetched, or gone stale:
-`VxCadnoUpstreamCRLFetchFailing`, `VxCadnoUpstreamCRLNeverFetched` and
-`VxCadnoUpstreamCRLFetchStale`),
-[client trust domains](#client-trust-domains) whose revocation material has gone
-unusable or stale (`VxCadnoClientCRLUnusable`, `VxCadnoClientCRLRefusals` and
-`VxCadnoClientCRLStale`, and only where `client_ca` is configured), and
-Kubernetes export failures, file export targets that have gone stale
-(`VxCadnoFileExportStale`), and managed certificates that were never issued
-or whose reissue keeps failing
-(`vx_cadno_managed_certificate_reconcile_failing`) — all with configurable
-thresholds. It does **not**
-alert on the fleet-relative `vx_cadno_ocsp_index_serials` comparison — that one
-is left to the operator, since it needs a `by (job)` aggregation to avoid
-fanning in across unrelated deployments and the condition it catches is not
-fail-open.
+instructions for rendering or importing it. All its thresholds are
+configurable. It alerts on:
+
+- exporter availability;
+- subjects revoked or cleaned in bulk
+  (`vx_cadno_destructive_operations_total`), and a clean that
+  failed (`vx_cadno_clean_failures_total`);
+- an OpenBao signer that cannot log in (`vx_cadno_openbao_authenticated`), and a
+  signer that has stopped answering (its `go_*` series gone while its process is
+  present);
+- CA certificate, CRL and leaf expiry, and pending requests;
+- CRL update failures (`vx_cadno_crl_update_failures_total`), and a replica
+  whose CRL has fallen behind the stored one (`vx_cadno_crl_cached_number`,
+  `vx_cadno_crl_sync_failures_total`);
+- a replica that cannot reload its OCSP serial index
+  (`vx_cadno_ocsp_index_sync_failures_total`, while `enable_ocsp` serves the
+  responder);
+- an inventory that fails its integrity check or cannot be read to check it
+  (`vx_cadno_inventory_verify_failures_total`);
+- a certificate a renewal or managed reissue replaced that could not be retired,
+  immediately or after its window (`vx_cadno_supersede_failures_total`);
+- the [upstream CRL chain](#upstream-crl-chain):
+  - an ancestor nearing or past its `NextUpdate`;
+  - the four ways the chain goes wrong — `crl_chain.file` unreadable, a CRL
+    discarded, one rolled back, one removed — plus a file that has never been
+    read at all;
+  - for `crl_chain.urls`, an entry failing, never fetched, or gone stale:
+    `VxCadnoUpstreamCRLFetchFailing`, `VxCadnoUpstreamCRLNeverFetched` and
+    `VxCadnoUpstreamCRLFetchStale`;
+- [client trust domains](#client-trust-domains) whose revocation material has
+  gone unusable or stale (`VxCadnoClientCRLUnusable`,
+  `VxCadnoClientCRLRefusals` and `VxCadnoClientCRLStale`, and only where
+  `client_ca` is configured);
+- Kubernetes export failures, and file export targets that have gone stale
+  (`VxCadnoFileExportStale`);
+- managed certificates that were never issued or whose reissue keeps failing
+  (`vx_cadno_managed_certificate_reconcile_failing`).
+
+It does **not** alert on the fleet-relative `vx_cadno_ocsp_index_serials`
+comparison — that one is left to the operator, since it needs a `by (job)`
+aggregation to avoid fanning in across unrelated deployments and the condition
+it catches is not fail-open.
 
 ### Storage-retry alerts
 
-Three of those rules watch background jobs that retry on their own:
+This section covers three of those rules, which watch background jobs that
+retry on their own (`VxCadnoInventoryUnreadable`, under
+[inventory verification](#inventory-verification), and
+`VxCadnoUpstreamCRLFetchFailing`, under
+[upstream CRL chain](#upstream-crl-chain), also count against a threshold):
 `VxCadnoCRLSyncFailing` (`vx_cadno_crl_sync_failures_total`),
 `VxCadnoOCSPIndexSyncFailing` (`vx_cadno_ocsp_index_sync_failures_total`)
 and `VxCadnoCRLUpdateFailing` (`vx_cadno_crl_update_failures_total`). A
@@ -1121,9 +1175,11 @@ cannot be read, or whose lock cannot be taken, counts at least once an hour. It
 signs and writes only when the CRL is due for re-signing (a third of its
 validity, about every 20 days at the defaults), so a CRL that reads but cannot
 be signed or written — a full disk, a signer that is down — counts only when
-vx-cadno tries to amend it. With `disable_crl_refresh` set there is no refresh
-pass at all, so every CRL fault counts only that way, and a quiet deployment can
-go unreported until something is revoked. Each window holds at least one
+vx-cadno tries to amend it. With `disable_crl_refresh` set there is no CRL
+refresh pass. Unless `crl_chain.file` or `crl_chain.urls` is configured, whose
+jobs also take the lock and read the stored CRL on each pass, every CRL fault
+then counts only on an amendment, and a quiet deployment can go unreported until
+something is revoked. Each window holds at least one
 interval more than its threshold. **Lengthening one of those intervals without
 widening the matching window leaves its alert unable to fire at all** — see the
 knob table in the
