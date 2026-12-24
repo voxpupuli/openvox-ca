@@ -1,0 +1,44 @@
+packaging/scripts/first-boot
+  s_11d7d570898890::t_6994d9d462f440 699,703-709,711
+  s_11d7d570898890::t_76bf2bd3a5e233 710
+docs/systemd.md
+  s_11d7d570898890::t_6994d9d462f440 540
+magefile_test.go
+  s_11d7d570898890::t_da29e2fefbcc0f 10461-10465
+README.md
+  s_11d7d570898890::t_6994d9d462f440 34-35,42-48,133-135
+  s_11d7d570898890::t_39cd1c88f47e5a 136
+docs/storage-backends.md
+  s_11d7d570898890::t_6994d9d462f440 454-458,464-469,475-482,488-493
+  s_11d7d570898890::t_089d53ec9acbee 494
+docs/helm-chart.md
+  s_11d7d570898890::t_6994d9d462f440 432-434,441-443,525-530
+  s_11d7d570898890::t_e73cee5512b519 531
+docs/development/inventory-store.md
+  s_11d7d570898890::t_6994d9d462f440 357-368
+docs/openbao-transit.md
+  s_11d7d570898890::t_6994d9d462f440 396-402
+docs/development/releasing.md
+  s_11d7d570898890::t_6994d9d462f440 541-544
+docs/migrating-from-puppet-server.md
+  s_11d7d570898890::t_6994d9d462f440 549-550,561-568
+  s_11d7d570898890::t_7769695e72c693 569
+docs/development/locking.md
+  s_11d7d570898890::t_6994d9d462f440 15-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "88a1adcfd2d60e00fd77d124e82ae3ab13a5dc2a",
+  "prompts": {},
+  "sessions": {
+    "s_11d7d570898890": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c0872492-42bb-44b2-b19d-1061e11af190",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
