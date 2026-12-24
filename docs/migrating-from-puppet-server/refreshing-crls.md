@@ -69,12 +69,12 @@ transactional, and to refresh one CRL it rewrites all of this:
 Before you start, stop vx-cadno and prepare the two configuration files.
 
 `scratch.yaml` must describe a **filesystem** backend whose `cadir` is the same
-directory the middle step passes to `--cadir`. `migrate` resolves its destination
+directory step 2 passes to `--cadir`. `migrate` resolves its destination
 from that file; `import` resolves its own from the flag.
 
 If the two disagree,
-all three commands exit 0 and print success while the middle step writes
-somewhere the third never reads — the same silent no-op described above,
+every command exits 0 and prints success while step 2 writes
+somewhere step 4 never reads — the same silent no-op described above,
 reintroduced inside the workaround for it.
 
 Use a **fresh, empty** scratch directory
@@ -161,7 +161,10 @@ vx-cadno-ctl import --cadir "$SCRATCH" \
 # CA certificate, so a reused backup directory fails this leg *after* the import
 # above has run, and reusing it with --force would overwrite the previous backup
 # with the state you are about to replace.
-BACKUP=$(mktemp -d)   # write this path into backup.yaml as cadir:
+#
+# It holds the CA key, so mktemp makes it readable by you alone. It is not in
+# /tmp because a reboot can empty that.
+BACKUP=$(mktemp -d "$HOME/vx-cadno-backup.XXXXXX")   # write this path into backup.yaml as cadir:
 vx-cadno-ctl migrate --source-config live.yaml --dest-config backup.yaml
 ```
 
@@ -176,6 +179,16 @@ vx-cadno-ctl migrate --source-config scratch.yaml --dest-config live.yaml --forc
 ```bash
 # The scratch copy holds a copy of the CA key.
 rm -rf "$SCRATCH"
+```
+
+**6. Start vx-cadno, check it, then remove the backup.**
+
+Keep `$BACKUP` until vx-cadno has started and serves the refreshed chain. To go
+back before then, stop vx-cadno and run step 4 with `backup.yaml` as the source.
+Once you no longer need it, delete it, because it also holds a copy of the CA key:
+
+```bash
+rm -rf "$BACKUP"
 ```
 
 On the **filesystem** backend `import` does write where vx-cadno reads, so

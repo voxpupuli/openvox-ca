@@ -107,7 +107,10 @@ operation: renewal re-reads the CRL from storage rather than trusting the copy
 the mTLS layer holds, so on a replica that has not yet synced a revoked
 certificate gets past the middleware and is refused here instead —
 `403 access denied` either way.
-That is deliberate, and it is why revoking cannot be outrun by renewing.
+That is deliberate: it stops a certificate renewing its way out of a revocation
+its replica has not synced yet. If the CRL cannot be read from storage, renewal
+falls back to the replica's own copy, so there it can still get through (see
+[renewal eligibility](../api.md#renewal-eligibility)).
 
 With a `client_ca` entry the middleware trusts a second issuer for
 authentication, but renewal stays scoped to the CA certificate's own namespace:
@@ -248,9 +251,11 @@ for admin access.
 Mint one offline instead. `$NEW_CADIR` is the directory chosen in
 [step 4](../migrating-from-puppet-server.md#step-4-point-vx-cadno-at-the-ca-directory)
 or [step 5](../migrating-from-puppet-server.md#step-5-importing-into-a-separate-directory-instead)
-of the migration:
+of the migration. The first command creates the directory for the key, if
+vx-cadno's first start has not created it already:
 
 ```bash
+sudo -u puppet mkdir -p -m 0700 "$NEW_CADIR/private"
 sudo -u puppet vx-cadno generate --cadir "$NEW_CADIR" --certname admin-cli \
   --ttl 8760h --pp-cli-auth \
   --key-out "$NEW_CADIR/private/admin-cli_key.pem" > admin-cli.crt

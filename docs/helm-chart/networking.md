@@ -110,7 +110,9 @@ served only with `config.enable_ocsp` set; see
 verifier arrives from the Gateway's address and shares one `ocsp_rate_limit`
 budget on each vx-cadno replica it reaches, 300 a minute by default, so size
 it for the whole fleet behind the Gateway, or
-set it to `0` and limit at the Gateway; see
+set it to `0` and limit at the Gateway. Agents submitting CSRs share one
+`csr_rate_limit` budget in the same way, 60 a minute by default, so a fleet
+enrolling at once is refused past the 60th request; see
 [rate limit](../configuration.md#rate-limit):
 
 ```yaml

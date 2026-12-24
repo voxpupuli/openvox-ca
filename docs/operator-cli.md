@@ -1,6 +1,6 @@
 # Operator CLI (`vx-cadno-ctl`)
 
-The command reference for operators of vx-cadno; the [README](../README.md) is the way to the rest of the documentation.
+For operators running `vx-cadno-ctl`, and the offline subcommands of `vx-cadno`. Back to the [README](../README.md).
 
 `vx-cadno-ctl` is modelled on `puppetserver ca`, with the differences listed in [the CLI command mapping](migrating-from-puppet-server/differences.md#cli-command-mapping), and communicates with a running `vx-cadno` server over HTTP(S). The `setup`, `import` and `migrate` subcommands operate directly on storage and need no running server.
 
@@ -38,11 +38,11 @@ and the serial against the CRL. None of that is influenced by a flag on the
 client. So `--insecure` widens what *you* will talk to; it does not widen what
 the server will accept from you.
 
-This matters because the `WARNING:` line says
-`vulnerable to MITM` and an operator part-way through a key ceremony may
-reasonably decline on those grounds — see [The first credential on a new
-CA](#the-first-credential-on-a-new-ca), where it is the flag that unblocks the
-one route available.
+It does give up something: any listener that answers on that address is taken for
+vx-cadno, and what it reports, such as a request being signed, may be false.
+Prefer `--ca-cert` with a `--server-url` that names the server as its certificate
+does, as [the first credential on a new CA](#the-first-credential-on-a-new-ca)
+shows.
 
 `--client-cert` and `--client-key` must be supplied together; giving only one is
 an error.
@@ -1117,10 +1117,12 @@ vx-cadno generate --certname openvox-admin --ttl 8760h --pp-cli-auth \
 
 # 2. Start the server. It indexes the new serial as it comes up.
 
-# 3. Sign the waiting request, using the credential from step 1.
+# 3. Sign the waiting request, using the credential from step 1. Use a name on
+#    the serving certificate, and the new CA certificate.
 vx-cadno-ctl sign --certname agent01.example.com \
-  --client-cert openvox-admin.crt --client-key openvox-admin_key.pem \
-  --insecure
+  --server-url https://puppet.example.com:8140 \
+  --ca-cert /etc/puppetlabs/puppet/ssl/ca/ca_crt.pem \
+  --client-cert openvox-admin.crt --client-key openvox-admin_key.pem
 ```
 
 Minting **before** the first start, rather than after, is also what keeps step 1
@@ -1129,20 +1131,20 @@ in the case that needs no coordination: no server is running, so none of
 the server is already up, read that section first — the answer depends on your
 storage backend.
 
-**Step 3 needs `--insecure`, and that is less alarming than it sounds.** The
-serving certificate names vx-cadno's public hostname; you are connecting to
-`localhost`, the default `--server-url`, so the name check fails. `--insecure`
-turns off verification of the *server* only. The credential you just minted is
-still verified in full at the other end — chain, extended key usage and
-revocation — so this weakens what you will talk to, not what vx-cadno will
-accept from you.
+**Step 3 names the server rather than using the default `--server-url`.** The
+serving certificate carries vx-cadno's public hostname, so the default,
+`https://localhost:8140`, fails the name check unless `localhost` is on the
+certificate too. If the public name does not resolve to this host yet, add it to
+`/etc/hosts`. The `--ca-cert` path is where the filesystem backend keeps the CA
+certificate; on another backend, give a file you have copied it to.
 
-If you would rather not pass it at all, the alternative is to reach the server
-by a name on its certificate, arranging resolution locally and passing
-`--server-url https://puppet.example.com:8140` with
-`--ca-cert /etc/puppetlabs/puppet/ssl/ca/ca_crt.pem` (the new CA certificate). That is the same trust decision
-made in a different place, not a stronger one; the flag is not the thing to
-avoid here.
+`--insecure` is the fallback, with the default `--server-url` and
+`--ca-cert=""`. It turns off verification of the *server* only: the credential
+you just minted is still verified in full at the other end, by chain, extended
+key usage and revocation, and its key is never sent. What you lose is knowing who
+answered. Any process listening on that port is accepted, and it can report a
+request as signed when nothing was. If you use it, check afterwards that the
+agent receives a certificate signed by the new CA certificate.
 
 ### `rebuild-inventory-hmac`: re-asserting inventory integrity
 
@@ -1153,7 +1155,11 @@ What a server already running does depends on the backend:
   or by serial, fails for **every** subject, and credentials cannot be retired
   while the cause is investigated.
 - SQL backends (SQLite included), etcd and Redis: those lookups do not check the
-  value, so the server still revokes by name, without that check.
+  value, so the server still revokes by name, without that check. If an
+  inventory entry has been altered, that can revoke the wrong certificate and
+  leave the one you meant valid. Until you know the cause, take the serial from
+  the certificate itself and revoke with `--serial <hex> --force` (`--force`
+  because `--serial` alone refuses a certificate still in use).
 
 This is the supported way out.
 

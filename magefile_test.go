@@ -10451,7 +10451,17 @@ var _ = Describe("first-boot's provisioning steps", func() {
 				// would send the operator to a command that cannot reach the
 				// store.
 				Expect(r.output).NotTo(ContainSubstring("vx-cadno-ctl setup"))
-				Expect(r.output).To(ContainSubstring("docs/systemd.md"))
+				Expect(r.output).To(ContainSubstring("systemctl enable --now vx-cadno\n"))
+				// Nothing can sign the serving certificate until the store
+				// holds a CA, so the message has to say how to get one.
+				Expect(r.output).To(ContainSubstring("temporary start"))
+				// The section it sends the operator to must exist.
+				named := regexp.MustCompile(`"([^"]+)" in\s+/usr/share/doc/vx-cadno/docs/systemd\.md`).
+					FindStringSubmatch(r.output)
+				Expect(named).NotTo(BeNil(), "the refusal names no section of docs/systemd.md: %s", r.output)
+				page, err := os.ReadFile("docs/systemd.md")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(string(page)).To(MatchRegexp(`(?m)^#+ ` + regexp.QuoteMeta(named[1]) + `$`))
 				// And it stopped before creating a CA of its own, which is the
 				// whole point of refusing.
 				Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())

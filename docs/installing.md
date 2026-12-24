@@ -67,7 +67,16 @@ $ cosign verify ghcr.io/voxpupuli/vx-cadno-charts/vx-cadno:${VERSION} \
 
 Download the package for your architecture from the
 [releases page](https://github.com/voxpupuli/vx-cadno/releases), and
-[verify it](#verifying-what-you-downloaded). Then install it:
+[verify it](#verifying-what-you-downloaded).
+
+**If this host runs OpenVox Server or Puppet Server, or already holds a CA
+certificate and key, follow the
+[migration guide](migrating-from-puppet-server.md) instead.** Starting vx-cadno
+while the other server's CA is still enabled can put two programs on one CA
+directory, and on EL nothing stops the `systemctl enable --now` below from doing
+that.
+
+Otherwise, install it:
 
 ```console
 $ sudo apt install ./vx-cadno_<version>-1_amd64.deb   # Debian, Ubuntu: installs and starts

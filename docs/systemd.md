@@ -430,6 +430,7 @@ VX_CADNO_PUPPET_SERVER=ca.example.com
 `VX_CADNO_PUPPET_SERVER` is the admin allow-list, so this host's own certificate — the one provisioning just minted or adopted — can sign, revoke and clean through the API without further setup. `VX_CADNO_CERTNAME` is the first tier of the name provisioning resolves, so a later re-provision mints under the same name even if the host's name has changed since.
 
 **It is written once per host, and never again.** A step on the oneshot writes it on the first run that links the serving credential (step 5 above), then records at `/var/lib/vx-cadno/environment-recorded` that it has done so. From then on it writes nothing: not on later boots, not on a re-mint or CA rebuild, and not after you delete the file. Edit it and the edit stands; delete it and that stays deleted too, so the admin list goes back to `puppet_server` in `config.yaml` and the name to `puppet.conf` and then the host's own name.
+
 To have provisioning write a fresh one:
 
 1. Delete the file, `/etc/sysconfig/vx-cadno`.
@@ -489,7 +490,7 @@ So does an image build: with no running systemd, or inside a chroot, the questio
 
 It is not a dpkg conffile — `dpkg-query -W -f='${Conffiles}' vx-cadno` lists only `/etc/vx-cadno/config.yaml` — so the two are never managed twice.
 
-To change the name, run `dpkg-reconfigure vx-cadno`. As on EL, the new name takes effect at the next provisioning, which means removing the old certificate and the serving-credential links (see the re-mint steps under [the environment file on EL](#the-environment-file-on-el)). `dpkg-reconfigure` also restarts vx-cadno, and that `ucf` replaces a file you have not edited without asking, so the new `VX_CADNO_PUPPET_SERVER` applies at once while vx-cadno still serves the old name's certificate, which is then no longer an admin: follow it with the re-mint straight away.
+To change the name, run `dpkg-reconfigure vx-cadno`. As on EL, the new name takes effect at the next provisioning, which means removing the old certificate and the serving-credential links (see the re-mint steps under [the environment file on EL](#the-environment-file-on-el)). `ucf` replaces a file you have not edited without asking, and `dpkg-reconfigure` then restarts vx-cadno. So the new `VX_CADNO_PUPPET_SERVER` applies at once, while vx-cadno still serves the old name's certificate, which is no longer an admin. Follow it with the re-mint straight away.
 
 **It leaves out what you have already chosen, more cautiously than EL.** The rendering omits `VX_CADNO_PUPPET_SERVER` when `config.yaml` mentions `puppet_server` or `puppet_server_file` anywhere outside a comment, or cannot be read, as on EL, and when any drop-in for `vx-cadno.service` — its own directory, a prefix directory such as `vx-.service.d`, or `service.d`, under `/etc`, `/run` or `/usr/lib` — mentions `VX_CADNO_PUPPET_SERVER`, `VX_CADNO_PUPPET_SERVER_FILE` or `VX_CADNO_CONFIG` anywhere outside a comment.
 
@@ -541,11 +542,14 @@ That is also why provisioning is ordered before the service rather than beside i
 
 Because `vx-cadno-first-boot.service` is `RequiredBy=vx-cadno.service`, that refusal stops the service as well. Moving a packaged install to another backend therefore means provisioning it yourself. `vx-cadno-ctl setup` cannot do it: it requires `--cadir` and writes only to that local directory, whatever `storage_backend` says.
 
-1. Disable the oneshot, which also stops `vx-cadno`. Leaving it enabled blocks the service at the next boot.
+1. Stop vx-cadno and disable the oneshot. Leaving it enabled blocks the service at the next boot.
 
    ```console
+   $ sudo systemctl stop vx-cadno
    $ sudo systemctl disable --now vx-cadno-first-boot
    ```
+
+   Stop vx-cadno explicitly: disabling the oneshot removes the link between the two units, so it cannot be relied on to stop vx-cadno, which would go on running on the old configuration.
 
 2. Set `storage_backend` and its settings in `/etc/vx-cadno/config.yaml`. For a new CA, set `hostname` too if you want it in the CA certificate's name (`Puppet CA: <hostname>`, default `puppet`); it cannot be changed afterwards.
 
@@ -553,7 +557,12 @@ Because `vx-cadno-first-boot.service` is `RequiredBy=vx-cadno.service`, that ref
 
 4. Provide the serving certificate. A certificate that provisioning linked stays valid only under the CA that issued it. To issue one, follow [issuing one](configuration.md#issuing-one), running its commands as `puppet` (`sudo -u puppet`); its temporary start bootstraps the CA if the store is still empty. Then point `tls_cert` and `tls_key` at the results, or place them at the paths the shipped configuration names, `certs/vx-cadno-server.pem` and `private_keys/vx-cadno-server.pem`.
 
-5. Start the service:
+5. If provisioning never ran on this host, which is usual on EL, set up the administrator and the CLI yourself, because the oneshot is what would have done both:
+
+   - Set `puppet_server` in `/etc/vx-cadno/config.yaml` to the certname of the certificate from step 4, which makes it a vx-cadno administrator.
+   - Write `/etc/vx-cadno/ctl.yaml` as [the CLI's configuration](#the-clis-configuration-ctlyaml) shows, with `client_cert` and `client_key` naming that certificate and its key, and `ca_cert` naming a file that holds the CA certificate. The file export described below can keep one at `certs/ca.pem`.
+
+6. Start the service:
 
    ```console
    $ sudo systemctl enable --now vx-cadno

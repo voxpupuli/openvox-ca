@@ -22,8 +22,8 @@ section is only that:
   ConfigMap, the ServiceAccount and the PVC `vx-cadno` and puts `cadir` at
   `/etc/puppetlabs/puppet/ssl/ca`.
   - The chart renders those three as `vx-cadno.fullname` —
-    `<release>-vx-cadno`, or just `vx-cadno` when the release name already
-    contains it, and the same with `openvox-ca` in place of `vx-cadno` for a
+    `<release>-vx-cadno`, or just the release name when that already contains
+    `vx-cadno`, and the same with `openvox-ca` in place of `vx-cadno` for a
     release that kept `nameOverride: openvox-ca` when it moved from the old
     chart.
   - It takes `cadir` from `persistence.mountPath`, `/var/lib/vx-cadno` by

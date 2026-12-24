@@ -69,17 +69,20 @@ in an empty directory. They work with `podman` in place of `docker` too.
 1. Start it:
 
    ```bash
-   docker run -d --rm --name vx-cadno-demo -p 127.0.0.1:8140:8140 \
+   docker run -d --name vx-cadno-demo -p 127.0.0.1:8140:8140 \
      ghcr.io/voxpupuli/vx-cadno:edge \
      --cadir=/etc/puppetlabs/puppet/ssl/ca --autosign-config=true
    ```
 
-2. Fetch the CA certificate. This retries until vx-cadno has created it:
+2. Fetch the CA certificate. This retries for about two minutes while vx-cadno
+   creates it, and needs curl 7.71 or newer:
 
    ```bash
-   curl -fsSk --retry 60 --retry-delay 1 --retry-all-errors \
+   curl -fsSk --retry 120 --retry-delay 1 --retry-all-errors \
      https://localhost:8140/puppet-ca/v1/certificate/ca -o ca.pem
    ```
+
+   If it fails, `docker logs vx-cadno-demo` shows why.
 
 3. Request a certificate as an agent would, and collect it:
 
@@ -91,10 +94,10 @@ in an empty directory. They work with `podman` in place of `docker` too.
    curl -fsS --cacert ca.pem https://localhost:8140/puppet-ca/v1/certificate/agent.example.com
    ```
 
-4. Stop it, which deletes the container and its data:
+4. Remove the container and its data:
 
    ```bash
-   docker stop vx-cadno-demo
+   docker rm -f vx-cadno-demo
    ```
 
 Next, [install it](docs/installing.md) and

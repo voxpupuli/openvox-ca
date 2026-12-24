@@ -34,11 +34,39 @@ Without TLS the admin API is unauthenticated, even on loopback: any local
 process can sign, revoke and clean certificates, and the server logs a warning
 saying so at every start.
 
+### Submitting, listing and signing a request
+
+An agent submits its own certificate request on its first run, or with `puppet
+ssl bootstrap`. Without one to hand, OpenSSL and `curl` can stand in for it.
+With the local demo above still running, from another terminal:
+
+#### Submit a request
+
+```bash
+openssl req -new -newkey rsa:2048 -nodes -subj /CN=agent.example.com \
+  -keyout tmp/agent.example.com_key.pem -out tmp/agent.example.com_csr.pem
+curl -fsS -X PUT -H 'Content-Type: text/plain' --data-binary @tmp/agent.example.com_csr.pem \
+  http://127.0.0.1:8140/puppet-ca/v1/certificate_request/agent.example.com
+```
+
+#### List and sign it
+
+```bash
+./bin/vx-cadno-ctl list --server-url http://127.0.0.1:8140
+./bin/vx-cadno-ctl sign --server-url http://127.0.0.1:8140 --certname agent.example.com
+./bin/vx-cadno-ctl list --server-url http://127.0.0.1:8140 --all
+```
+
+Every `vx-cadno-ctl` command here needs `--server-url`, because it defaults to
+`https://localhost:8140` and the demo speaks plain HTTP. `list` prints each
+name, quoted, beside its state: `"agent.example.com"  requested` before the
+`sign` and `"agent.example.com"  signed` after it.
+
 ### HTTPS with mTLS
 
 #### 1. Issue a serving certificate
 
-Start the local demo above once, so that it creates the CA certificate and key.
+The local demo above created the CA certificate and key on its first start.
 Stop it with Ctrl-C, then run:
 
 ```bash
@@ -82,34 +110,6 @@ The flag, environment-variable, and config-file reference is in
 [configuring the server](configuration.md). OpenBao settings are in
 [OpenBao Transit-engine CA key](openbao-transit.md#configuration), and
 storage-backend settings in [storage backends](storage-backends.md).
-
-### Submitting, listing and signing a request
-
-An agent submits its own certificate request on its first run, or with `puppet
-ssl bootstrap`. Without one to hand, OpenSSL and `curl` can stand in for it.
-Against the local demo above:
-
-#### Submit a request
-
-```bash
-openssl req -new -newkey rsa:2048 -nodes -subj /CN=agent.example.com \
-  -keyout tmp/agent.example.com_key.pem -out tmp/agent.example.com_csr.pem
-curl -fsS -X PUT -H 'Content-Type: text/plain' --data-binary @tmp/agent.example.com_csr.pem \
-  http://127.0.0.1:8140/puppet-ca/v1/certificate_request/agent.example.com
-```
-
-#### List and sign it
-
-```bash
-./bin/vx-cadno-ctl list --server-url http://127.0.0.1:8140
-./bin/vx-cadno-ctl sign --server-url http://127.0.0.1:8140 --certname agent.example.com
-./bin/vx-cadno-ctl list --server-url http://127.0.0.1:8140 --all
-```
-
-Every `vx-cadno-ctl` command here needs `--server-url`, because it defaults to
-`https://localhost:8140` and the demo speaks plain HTTP. `list` prints each
-name, quoted, beside its state: `"agent.example.com"  requested` before the
-`sign` and `"agent.example.com"  signed` after it.
 
 #### Against the HTTPS server
 
@@ -172,8 +172,13 @@ have certificates from OpenVox Server or Puppet Server, follow the
    sudo vx-cadno-ctl sign --certname agent.example.com
    ```
 
-   In a container, [create an administrator](container-images.md#create-your-first-administrator)
-   first.
+   Anywhere else you need an administrator certificate first:
+
+   - in a container, [create an administrator](container-images.md#create-your-first-administrator);
+   - from a release tarball or a source build, mint [the first
+     credential](operator-cli.md#the-first-credential-on-a-new-ca);
+   - with Helm, name the administrators as [admin
+     access](helm-chart/certificates.md#admin-access) describes.
 
 4. Run the command from step 2 again. It ends with `Completed SSL
    initialization`.

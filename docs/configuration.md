@@ -30,6 +30,24 @@ vx-cadno creates the CA certificate and key in `cadir` if there are none, and
 issues and renews its own serving certificate. The packages and container images
 ship a working configuration already. Everything else has a default.
 
+The user vx-cadno runs as must be able to create files in the directory that
+holds `cert` and `key`, and the directory must already exist. Under the shipped
+systemd unit that takes two things, because the unit makes only the CA directory
+writable:
+
+- a directory the `puppet` user can write to;
+- a drop-in that names it, here
+  `/etc/systemd/system/vx-cadno.service.d/serving-cert.conf`, followed by
+  `systemctl daemon-reload`:
+
+  ```ini
+  [Service]
+  ReadWritePaths=/etc/puppetlabs/puppet/ssl
+  ReadOnlyPaths=-/etc/puppetlabs/puppet/ssl/private_keys
+  ```
+
+  The second line keeps the agent's private keys read-only.
+
 ## Flags
 
 | Flag | Default | Description |

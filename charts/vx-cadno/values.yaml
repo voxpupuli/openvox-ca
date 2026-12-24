@@ -212,8 +212,9 @@ extraConfigFiles: {}
 
 # Listen address and port for the Puppet CA API.
 #
-# host defaults to 0.0.0.0 (IPv4). For a dual-stack Service, set it to "[::]"
-# so the pod accepts both families on one socket — see service.ipFamilyPolicy.
+# host defaults to 0.0.0.0, which also accepts IPv6 where the host supports
+# IPv4-mapped addresses, as Linux normally does. For a dual-stack Service,
+# "[::]" says the same explicitly; see service.ipFamilyPolicy.
 listen:
   host: 0.0.0.0
   port: 8140
@@ -314,8 +315,11 @@ caKeyPassphrase:
 # all of vx-cadno's state — including the CA private key — here; losing it
 # loses the CA key and every record of what it issued.
 #
-# With an external backend (postgres, mysql, etcd, redis) the directory holds
-# nothing durable, so set enabled: false to use an emptyDir instead.
+# With an external backend (postgres, mysql, etcd, redis) that state is not in
+# the directory, so set enabled: false to use an emptyDir instead. The exception
+# is private keys from server-side generation (POST /generate, and an offline
+# `vx-cadno generate` without --key-out): every backend keeps those in
+# <cadir>/private/, and an emptyDir loses them with the pod.
 persistence:
   enabled: true
   mountPath: /var/lib/vx-cadno
@@ -348,8 +352,8 @@ metrics:
   # port to the pod and Service.
   enabled: false
 
-  # Address the exporter binds to. "0.0.0.0" listens on IPv4; use "[::]" to
-  # match a dual-stack Service.
+  # Address the exporter binds to. As with listen.host, "0.0.0.0" normally
+  # accepts IPv6 too, and "[::]" says so explicitly.
   host: 0.0.0.0
   port: 9140
 
@@ -768,8 +772,8 @@ service:
 
   # Dual stack. ipFamilyPolicy is SingleStack, PreferDualStack, or
   # RequireDualStack; ipFamilies pins the families and their order, e.g.
-  # [IPv6, IPv4] for an IPv6-primary Service. Remember to set listen.host to
-  # "[::]" so the pod actually accepts both families.
+  # [IPv6, IPv4] for an IPv6-primary Service. The default listen.host accepts
+  # both families on a normal Linux host.
   ipFamilyPolicy: ""
   ipFamilies: []
 

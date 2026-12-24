@@ -182,9 +182,15 @@ Server](storage-backends.md#sharing-the-cadir-with-openvox-server).
 ## Step 5: Importing into a separate directory instead
 
 If you would rather vx-cadno had a directory of its own, import the CA
-material into a new one and copy the rest across as it is:
+material into a new one and copy the rest across as it is.
+
+**Stop OpenVox Server first, and leave it stopped until step 6 restarts it with
+its CA disabled.** Anything it signs or revokes after the copy is missing from
+the new directory: a revoked certificate would be accepted again.
 
 ```bash
+systemctl stop puppetserver
+
 NEW_CADIR=/etc/vx-cadno/ssl
 
 # Already there if you installed a package. If it is missing, import creates it
@@ -595,13 +601,13 @@ force under OpenVox Server.
 **Hand the directory back:**
 
 ```bash
-# Keep a copy of the inventory as vx-cadno leaves it, outside the cadir, for
-# the check before any return to vx-cadno (see below)
-cp "$NEW_CADIR/inventory.txt" /root/inventory-at-handback.txt
-
 # Stop vx-cadno, and keep it stopped: the unit is enabled, and would start
 # again at the next boot on the directory OpenVox Server now holds
 systemctl disable --now vx-cadno
+
+# Keep a copy of the inventory as vx-cadno leaves it, outside the cadir, for
+# the check before any return to vx-cadno (see below)
+cp "$NEW_CADIR/inventory.txt" /root/inventory-at-handback.txt
 
 # Re-enable the built-in CA in OpenVox Server (or Puppet Server)
 CA_CFG=/etc/puppetlabs/puppetserver/services.d/ca.cfg

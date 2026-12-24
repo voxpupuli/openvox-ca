@@ -201,11 +201,10 @@ untouched, and the Transit provider refuses to generate over a populated key
 slot. Rotating the CA key means provisioning a new key out of band and treating
 the result as a new CA, with every issued certificate reissued under it.
 
-If the Transit key has already been rotated in place, the same procedure binds
-the CA certificate to the latest key version: `csr` signs with that version and
-keeps the subject, and `import-ca-cert --force` carries the stored CRL's
-revocations over. Every certificate issued under the previous version stops
-verifying against the new CA certificate and must be reissued.
+If the Transit key has already been rotated in place, follow [After the Transit
+key was rotated in place](#after-the-transit-key-was-rotated-in-place) instead.
+vx-cadno does not start with a key that does not match its CA certificate, so
+the steps here that need it running cannot be followed.
 
 Re-issuance needs an ordered procedure, because `--force` re-signs the stored
 CRL and every replica caches the CA certificate for its process lifetime.
@@ -223,11 +222,21 @@ CRL and every replica caches the CA certificate for its process lifetime.
 > store](../storage-backends.md#running-a-second-process-against-a-live-store).
 
 1. While vx-cadno is still running, keep a copy of the bundle you are about to
-   replace:
-   `curl -sk https://<ca>/puppet-ca/v1/certificate/ca > ca-bundle.backup.pem`.
-   `--force` overwrites it in storage and vx-cadno retains no copy, so this is
-   the only rollback you will have. A bundle that passes every check can still
-   be the wrong one — wrong parent, wrong validity — and rolling back is then
+   replace, and check that it is the current CA certificate before going on:
+
+   ```console
+   $ curl -fsS --cacert /etc/puppetlabs/puppet/ssl/certs/ca.pem \
+       -o ca-bundle.backup.pem \
+       https://vx-cadno.example.com:8140/puppet-ca/v1/certificate/ca
+   $ openssl x509 -in ca-bundle.backup.pem -noout -subject -enddate
+   ```
+
+   The port is 8141 on a `.deb` or `.rpm` install. `--cacert` takes any copy of
+   the current CA certificate, such as the one every agent keeps at that path.
+
+   `--force` overwrites the bundle in storage and vx-cadno retains no copy, so
+   this is the only rollback you will have. A bundle that passes every check can
+   still be the wrong one (wrong parent, wrong validity), and rolling back is then
    `import-ca-cert --cert-bundle ca-bundle.backup.pem --force` plus a restart.
 2. `vx-cadno csr --out ca-request.pem`, and have the parent sign it.
 3. `vx-cadno import-ca-cert --cert-bundle signed-chain.pem --force`.
@@ -247,3 +256,37 @@ written directly. Follow steps 1 and 2, then do this instead of steps 3 and 4:
 `--out` and `--force` are mutually exclusive for that reason: `--out` writes no
 CRL, and moving the CRL to a certificate that is not yet installed would leave
 vx-cadno serving a CRL that does not match its CA certificate.
+
+### After the Transit key was rotated in place
+
+vx-cadno signs with the latest version of the Transit key, and refuses to start
+when that version does not match the CA certificate. These steps bind a new CA
+certificate to the latest version, with the same subject and the stored
+revocations carried over.
+
+**Every certificate issued under the previous version stops verifying** against
+the new CA certificate and must be reissued. There is no rollback to the old CA
+certificate either, because vx-cadno no longer signs with the key it binds.
+
+1. Stop every replica, including any still running from before the rotation.
+2. Run `vx-cadno csr --out ca-request.pem`, and have the parent sign it.
+3. Install the signed chain:
+   - **If vx-cadno can write its CA certificate,** run
+     `vx-cadno import-ca-cert --cert-bundle signed-chain.pem --force`.
+   - **If `ca_cert_file` is mounted read-only,** do not use `--out` followed by
+     `vx-cadno-ctl reissue-crl`. That works only while the key is unchanged:
+     here the stored CRL was signed by the previous version, so `reissue-crl`
+     refuses it, and so does every revocation. Import onto a writable copy
+     instead, which re-signs the stored CRL as well:
+
+     1. Copy the current `ca_cert_file` to a writable path.
+     2. Copy the configuration file, and set `ca_cert_file` in the copy to that
+        path. Change nothing else, so that the command reaches the same store
+        and the same Transit key.
+     3. Run `vx-cadno import-ca-cert --config <the copied configuration>
+        --cert-bundle signed-chain.pem --force`.
+     4. Load the certificate copy, which now holds the new chain, into the
+        Secret.
+4. Start every replica.
+5. Reissue the certificates, starting with an administrator's: see [the first
+   credential on a new CA](../operator-cli.md#the-first-credential-on-a-new-ca).

@@ -7,7 +7,8 @@ replicaCount: 2
 image:
   digest: sha256:78f5a0976317ad607b0cf1e51a38a480ae2b5e5a4b1ca5f2c6d749d15cb3faa7
 
-# The CA state lives in PostgreSQL, so cadir holds nothing durable.
+# The CA state lives in PostgreSQL. Only private keys from server-side
+# generation would be kept in cadir, and this deployment generates none.
 persistence:
   enabled: false
 emptyDir:
