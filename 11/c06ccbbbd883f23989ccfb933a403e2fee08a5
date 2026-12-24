@@ -1,0 +1,28 @@
+charts/vx-cadno/README.md
+  s_91933c98d641c8::t_56a94acc7f2b95 13-14,23-34,38,40,43-45
+  s_91933c98d641c8::t_590c9699abf7b5 46
+README.md
+  s_91933c98d641c8::t_56a94acc7f2b95 72,77-78,81,85-86,97,100
+docs/systemd.md
+  s_91933c98d641c8::t_56a94acc7f2b95 433
+docs/api.md
+  s_91933c98d641c8::t_56a94acc7f2b95 39,167,400
+docs/operator-cli.md
+  s_91933c98d641c8::t_56a94acc7f2b95 3,41-45,1120-1121,1123-1125,1134-1147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "11c06ccbbbd883f23989ccfb933a403e2fee08a5",
+  "prompts": {},
+  "sessions": {
+    "s_91933c98d641c8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c59a879-1a0c-4121-a458-47c1ad5ec15d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
