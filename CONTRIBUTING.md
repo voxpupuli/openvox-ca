@@ -88,21 +88,22 @@ The build needs the Go modules in [`go.mod`](go.mod), and the Go release its
 `go` directive names. Fetch both on a connected machine with the same operating
 system and architecture, then carry them over:
 
-1. On the connected machine, fill a module cache beside a fresh checkout. If its
-   Go is older than `go.mod` asks for, this also fetches the right toolchain
-   into the same directory:
+1. On the connected machine, fill a module cache beside a fresh checkout. The
+   last command adds the Go toolchain `go.mod` names, which Go otherwise fetches
+   only if its own version is older:
 
    ```bash
    git clone https://github.com/voxpupuli/vx-cadno.git
    cd vx-cadno
-   GOMODCACHE="$PWD/../vx-cadno-modules" go mod download
+   export GOMODCACHE="$PWD/../vx-cadno-modules"
+   go mod download
+   go mod download "golang.org/toolchain@v0.0.1-go$(go list -m -f '{{.GoVersion}}').$(go env GOOS)-$(go env GOARCH)"
    ```
 
 2. Copy `vx-cadno/` and `vx-cadno-modules/` to the offline machine, side by
    side. The cache takes about 1.5 GB. That machine needs Go installed, 1.21 or
    newer. If it is older than `go.mod` asks for, leave `GOTOOLCHAIN` at its
-   default, `auto`, and check that step 1 fetched the toolchain: there is a
-   `vx-cadno-modules/golang.org/toolchain@…` directory if it did.
+   default, `auto`, so that it uses the toolchain from step 1.
 3. On the offline machine, build from the copied cache:
 
    ```bash

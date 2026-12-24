@@ -119,10 +119,10 @@ from a package](systemd.md#installing-from-a-package).
 
 ## Release tarballs
 
-Each release publishes four tarballs (`linux_amd64` and `linux_arm64`, each in a standard and a
-FIPS (`_fips`) build), plus a `.deb` and an `.rpm` for each of the two non-FIPS architectures, an
-SBOM pair per tarball, `checksums.txt`, and a signed provenance
-bundle (see [verifying what you downloaded](#verifying-what-you-downloaded)). Every archive
+Each release publishes a tarball per architecture, in a standard and a FIPS (`_fips`) build, with
+SBOMs for each; `.deb` and `.rpm` packages of the standard builds; `checksums.txt`, which names
+every file; and a signed provenance bundle (see [verifying what you
+downloaded](#verifying-what-you-downloaded)). Every archive
 contains both binaries (`vx-cadno`, `vx-cadno-ctl`) and the systemd unit
 `vx-cadno.service`.
 

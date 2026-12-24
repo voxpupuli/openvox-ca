@@ -22,8 +22,8 @@ serving_cert:
   names: [vx-cadno.example.com]   # the name agents use for ca_server
   store:
     files:
-      cert: /etc/puppetlabs/puppet/ssl/serving_crt.pem
-      key: /etc/puppetlabs/puppet/ssl/serving_key.pem
+      cert: /etc/vx-cadno/tls/serving_crt.pem
+      key: /etc/vx-cadno/tls/serving_key.pem
 ```
 
 vx-cadno creates the CA certificate and key in `cadir` if there are none, and
@@ -35,18 +35,20 @@ holds `cert` and `key`, and the directory must already exist. Under the shipped
 systemd unit that takes two things, because the unit makes only the CA directory
 writable:
 
-- a directory the `puppet` user can write to;
+- a directory the `puppet` user can write to, here made with
+  `install -d -o puppet -g puppet -m 0755 /etc/vx-cadno/tls`;
 - a drop-in that names it, here
   `/etc/systemd/system/vx-cadno.service.d/serving-cert.conf`, followed by
   `systemctl daemon-reload`:
 
   ```ini
   [Service]
-  ReadWritePaths=/etc/puppetlabs/puppet/ssl
-  ReadOnlyPaths=-/etc/puppetlabs/puppet/ssl/private_keys
+  ReadWritePaths=-/etc/vx-cadno/tls
   ```
 
-  The second line keeps the agent's private keys read-only.
+Use a directory of vx-cadno's own, as here. Opening
+`/etc/puppetlabs/puppet/ssl` instead would let vx-cadno write the files this
+host's agent trusts; see [file export under systemd](file-export.md#under-systemd).
 
 ## Flags
 

@@ -142,7 +142,8 @@ written separately.
 
   This matters more than an import-only path sounds like it should: on the
   backends with distributed locking nothing stops `import-ca-cert` running
-  while replicas are serving (the [documented procedure](../openbao-transit.md)
+  while replicas are serving (the [documented
+  procedure](../openbao-transit/external-root.md#re-issuing-the-ca-certificate-later)
   says to stop vx-cadno first, but only filesystem and SQLite enforce it), and
   a future path acquiring `crl` before `bootstrap` would deadlock against a
   live import rather than fail.

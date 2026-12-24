@@ -342,10 +342,11 @@ permissions](configuration.md#file-permissions).
 does not create that directory: the server creates it at its first start (see
 step 4), and that is the start below. If the cadir has no `private/`, the
 command refuses before it issues anything, with `the directory for … does not
-exist`. Create it first, as the cadir's owner and closed to everyone else:
+exist`. Create it first, as the cadir's owner and closed to everyone else. After
+an import (step 5) it is already there, and this changes nothing:
 
 ```bash
-sudo -u puppet mkdir -m 0700 "$NEW_CADIR/private"
+sudo -u puppet mkdir -p -m 0700 "$NEW_CADIR/private"
 ```
 
 Then run **one** of the two `generate` commands. The plain one:
@@ -598,17 +599,33 @@ revocation](configuration.md#delayed-supersession) still pending in
 pending ones with `vx-cadno-ctl revoke --serial <hex>` now if they must be in
 force under OpenVox Server.
 
-**Hand the directory back:**
+**Stop vx-cadno:**
 
 ```bash
-# Stop vx-cadno, and keep it stopped: the unit is enabled, and would start
-# again at the next boot on the directory OpenVox Server now holds
+# Keep it stopped, too: the unit is enabled, and would start again at the next
+# boot on the directory OpenVox Server now holds
 systemctl disable --now vx-cadno
 
 # Keep a copy of the inventory as vx-cadno leaves it, outside the cadir, for
 # the check before any return to vx-cadno (see below)
 cp "$NEW_CADIR/inventory.txt" /root/inventory-at-handback.txt
+```
 
+**After an import into a separate directory (step 5), hand that directory over
+before going on.** The original has none of the certificates vx-cadno issued or
+revoked since, so an OpenVox Server started on it would accept a revoked
+certificate again. Point OpenVox Server's `cadir` at the directory, or copy it
+back over the original.
+
+If the import used `--encrypt-ca-key`, the directory's key is encrypted and
+OpenVox Server cannot sign with it. Before pointing OpenVox Server at the
+directory, replace its `ca_key.pem` with the original plaintext key (from
+`$CA_DIR`, or `ca/` in the backup from step 1); when copying back, copy everything but
+the key, so the original's stays in place.
+
+**Start OpenVox Server's CA:**
+
+```bash
 # Re-enable the built-in CA in OpenVox Server (or Puppet Server)
 CA_CFG=/etc/puppetlabs/puppetserver/services.d/ca.cfg
 [ -f "$CA_CFG" ] || CA_CFG=/etc/puppetlabs/puppetserver/bootstrap.cfg
@@ -635,15 +652,6 @@ OpenVox Server finds the certificates vx-cadno issued and revoked, and can
 list, revoke and clean them. That holds while vx-cadno has run as OpenVox
 Server's user and kept the CA key as a plain file in the directory; see
 [Sharing the cadir with OpenVox Server](storage-backends.md#sharing-the-cadir-with-openvox-server).
-
-After an import into a separate directory (step 5), point OpenVox Server's
-`cadir` at it or copy it back over the original.
-
-If the import used `--encrypt-ca-key`, the directory's key is encrypted and
-OpenVox Server cannot sign with it. Before pointing OpenVox Server at the
-directory, replace its `ca_key.pem` with the original plaintext key (from
-`$CA_DIR`, or `ca/` in the backup from step 1); when copying back, copy everything but
-the key, so the original's stays in place.
 
 **Going back to vx-cadno.** To return afterwards, stop OpenVox Server's CA and,
 if it signed anything in the meantime, run [`vx-cadno

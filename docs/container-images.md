@@ -246,11 +246,14 @@ $ docker run -d --name vx-cadno -p 8140:8140 \
 
 Before running that, the volume must hold `tls.crt` and `tls.key`, readable by
 uid 65532, which must also own the volume's top directory so that vx-cadno can
-write its state. The image has no shell, so copy them in with another one, here
-from the current directory:
+write its state. The image has no shell, so copy them in with the `-alpine`
+one, here from the current directory. The container that does this can read
+every key in the volume, so do not substitute an image you trust less:
 
 ```console
-$ docker run --rm -v vx-cadno-ssl:/ssl -v "$PWD":/src:ro alpine sh -c \
+$ docker run --rm --user 0 --entrypoint sh \
+    -v vx-cadno-ssl:/ssl -v "$PWD":/src:ro \
+    ghcr.io/voxpupuli/vx-cadno:latest-alpine -c \
     'umask 077 && cp /src/tls.crt /src/tls.key /ssl/ && chmod 0600 /ssl/tls.key &&
      chown 65532:65532 /ssl /ssl/tls.crt /ssl/tls.key'
 ```
