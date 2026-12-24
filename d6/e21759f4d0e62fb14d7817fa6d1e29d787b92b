@@ -1,0 +1,63 @@
+docs/metrics.md
+  s_91933c98d641c8::t_56a94acc7f2b95 810-811
+docs/development/publishing-images.md
+  s_91933c98d641c8::t_56a94acc7f2b95 175-177
+docs/development/releasing/rehearsal.md
+  s_91933c98d641c8::t_56a94acc7f2b95 98
+.dockerignore
+  s_91933c98d641c8::t_56a94acc7f2b95 21
+.github/workflows/container-images.yml
+  s_91933c98d641c8::t_56a94acc7f2b95 80,245,520
+docs/upgrading.md
+  s_91933c98d641c8::t_56a94acc7f2b95 11-12
+docs/file-export.md
+  s_91933c98d641c8::t_56a94acc7f2b95 171-173,180-181,185-186
+docs/openbao-transit.md
+  s_91933c98d641c8::t_56a94acc7f2b95 346-347
+Dockerfile.alpine
+  s_91933c98d641c8::t_56a94acc7f2b95 33
+.github/workflows/ci.yml
+  s_91933c98d641c8::t_56a94acc7f2b95 140
+docker/puppet/Dockerfile.client
+  s_91933c98d641c8::t_56a94acc7f2b95 27
+docs/development/design-notes.md
+  s_91933c98d641c8::t_56a94acc7f2b95 51-67
+docs/development/releasing.md
+  s_91933c98d641c8::t_56a94acc7f2b95 4-8,122-123,570
+Dockerfile.distroless
+  s_91933c98d641c8::t_56a94acc7f2b95 33
+docs/development/testing.md
+  s_91933c98d641c8::t_56a94acc7f2b95 279
+magefile.go
+  s_91933c98d641c8::t_56a94acc7f2b95 10225
+docs/helm-chart.md
+  s_91933c98d641c8::t_56a94acc7f2b95 149-150
+test/fixture-commands-test.sh
+  s_91933c98d641c8::t_56a94acc7f2b95 29,249
+docs/container-images.md
+  s_91933c98d641c8::t_56a94acc7f2b95 315-316
+test/Dockerfile.run
+  s_91933c98d641c8::t_56a94acc7f2b95 66,80
+docker/puppet/Dockerfile
+  s_91933c98d641c8::t_56a94acc7f2b95 37
+test/fixture-commands.sh
+  s_91933c98d641c8::t_56a94acc7f2b95 49
+docs/development/locking/tiers.md
+  s_91933c98d641c8::t_56a94acc7f2b95 455
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d6e21759f4d0e62fb14d7817fa6d1e29d787b92b",
+  "prompts": {},
+  "sessions": {
+    "s_91933c98d641c8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c59a879-1a0c-4121-a458-47c1ad5ec15d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
