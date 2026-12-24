@@ -1,0 +1,39 @@
+docs/getting-started.md
+  s_dca6512b80cf18::t_a5fb781d65d524 37-64,69,175-181
+docs/openbao-transit/external-root.md
+  s_dca6512b80cf18::t_a5fb781d65d524 204-207,225-239,259-292
+docs/operator-cli.md
+  s_dca6512b80cf18::t_a5fb781d65d524 1156-1158
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 1159-1160
+docs/migrating-from-puppet-server/refreshing-crls.md
+  s_dca6512b80cf18::t_a5fb781d65d524 72,76-77,164-167,184-191
+  s_dca6512b80cf18::t_18916cdb007588 192-193
+docs/migrating-from-puppet-server/differences.md
+  s_dca6512b80cf18::t_a5fb781d65d524 110-113,254-255,258
+docs/installing.md
+  s_dca6512b80cf18::t_a5fb781d65d524 70-79
+docs/migrating-from-puppet-server.md
+  s_dca6512b80cf18::t_a5fb781d65d524 185-189,192-193,608-610
+  s_dca6512b80cf18::t_a6235c69af995a 611
+docs/systemd.md
+  s_dca6512b80cf18::t_a5fb781d65d524 544,547,551-552,559-564
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 492
+docs/configuration.md
+  s_dca6512b80cf18::t_a5fb781d65d524 33-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e9632aac5037fcae077b4710a313fff37f1324f7",
+  "prompts": {},
+  "sessions": {
+    "s_dca6512b80cf18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "27b802a7-b75e-4446-8569-27b42a92f9e1",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
