@@ -1,0 +1,20 @@
+docs/systemd.md
+  s_8b6571fad0c0e7::t_58953513585c6a 17,361,491
+  s_8b6571fad0c0e7::t_48d9b1b6bd6662 216,323
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "54e7bd6c2e7bb827ce8098856ce294af88036372",
+  "prompts": {},
+  "sessions": {
+    "s_8b6571fad0c0e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36cf1ecd-b284-4740-b6ee-347224d7e912",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
