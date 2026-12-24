@@ -1,0 +1,80 @@
+internal/ca/initreentrancy_test.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 253
+magefile.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 795,822,843,1830,1833,1931-1932,5675,9733,9903
+internal/ca/init.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 86
+internal/ca/cleanup.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 60
+internal/ca/renewrace_test.go
+  s_dca6512b80cf18::t_66c321c251ff90 62,400
+internal/api/trustdomain_test.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 205
+internal/audit/audit_test.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 37,115
+mixin/tests.yaml
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 10
+internal/ca/supersede.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 321
+internal/ca/ocsp.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 478
+internal/api/auth_test.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 817
+internal/ca/lockorder_test.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 256,538,542,565-566,646,664
+cmd/vx-cadno-ctl/generate_test.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 148
+docs/development/locking/tiers.md
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 468-469
+cmd/vx-cadno/csr_test.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 191
+internal/storage/sql.go
+  s_dca6512b80cf18::t_66c321c251ff90 1380-1381
+internal/storage/filelock_helper_test.go
+  s_dca6512b80cf18::t_66c321c251ff90 158
+internal/metrics/collector_test.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 322
+internal/ca/managedcert_internal_test.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 391,417
+internal/ca/managedcert.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 395
+internal/api/api_test.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 2897
+internal/storage/filelock.go
+  s_dca6512b80cf18::t_38366b06130f7f 141
+docs/development/inventory-store/integrity.md
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 220-229
+cmd/vx-cadno/publicdefaults_test.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 32,41,83
+cmd/vx-cadno/mixinwindows_test.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 64
+docs/storage-backends/sql.md
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 79,122
+AGENTS.md
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 316-318,338
+docs/development/releasing/versioning.md
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 102-103
+.github/workflows/release.yml
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 169
+magefile_test.go
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 3090
+internal/ca/crlyield.go
+  s_dca6512b80cf18::t_66c321c251ff90 225
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bde1ae4ffea8adc5b84e1c0b006f1ea46111f635",
+  "prompts": {},
+  "sessions": {
+    "s_dca6512b80cf18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "27b802a7-b75e-4446-8569-27b42a92f9e1",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
