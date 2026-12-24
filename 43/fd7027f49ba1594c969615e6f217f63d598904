@@ -1,0 +1,24 @@
+packaging/scripts/first-boot
+  s_11d7d570898890::t_6994d9d462f440 699,703-709,711
+  s_11d7d570898890::t_76bf2bd3a5e233 710
+docs/systemd.md
+  s_11d7d570898890::t_6994d9d462f440 540
+magefile_test.go
+  s_11d7d570898890::t_da29e2fefbcc0f 10461-10465
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "43fd7027f49ba1594c969615e6f217f63d598904",
+  "prompts": {},
+  "sessions": {
+    "s_11d7d570898890": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c0872492-42bb-44b2-b19d-1061e11af190",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
