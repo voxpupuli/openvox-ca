@@ -1,0 +1,22 @@
+magefile_test.go
+  s_ab519c4200d25b::t_4c83df25f1cb47 31
+  s_ab519c4200d25b::t_36b46f73d97009 13301-13343
+internal/ca/issuanceseam_test.go
+  s_ab519c4200d25b::t_36b46f73d97009 193-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9d448d523e1adb381fca9acb561c824c4440e73d",
+  "prompts": {},
+  "sessions": {
+    "s_ab519c4200d25b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ebdb84f4-1707-47d2-8fef-81a740e746c2",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
