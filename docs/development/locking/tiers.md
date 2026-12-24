@@ -442,8 +442,9 @@ be served leaves nothing behind for the agent's next submission to be refused
 as a duplicate of. Duplicates are refused before the queue. The cap is per process, so N replicas run up to N × 8.
 
 `c.mu` is held across the signing call itself **on the issuance paths**. Every
-one of them (`Sign`, `SignWithTTL`, `SaveRequest`'s autosign, `Renew`,
-`AutoRenew`, `RenewStored`, `Generate`, `ReconcileManaged`) calls
+one of them (`Sign`, `SignWithTTL`, `SignMultiple`, `SignAll`, `SaveRequest`'s
+autosign, `Renew`, `AutoRenew`, `RenewStored`, `Generate`,
+`GenerateWithOptions`, `ReconcileManaged`, `ReconcileManagedCert`) reaches
 `issueLeafLocked` with `c.mu` held — `ImportCertificate` holds `c.mu` too but
 signs nothing, so it is not on that list — and `x509.CreateCertificate` runs
 inside it — so with an external key provider (`ca_key_provider: openbao`, or
@@ -457,16 +458,17 @@ of [Rules for new or changed code](../locking.md#rules-for-new-or-changed-code)
 (keep expensive work outside the lock): the signature is inside the lock
 because the cache update it guards must be atomic with the issuance.
 
-Those eight are entry points, and most reach the seam through another. What is
-*automated* is narrower: issuanceseam_test.go pins that `issueLeafLocked` has
+Those are the entry points, and most reach the seam through another.
+issuanceseam_test.go derives them from the call graph and fails if this list
+differs. It also pins that `issueLeafLocked` has
 exactly four **direct** callers — `signWithDuration`, `GenerateWithOptions`,
 `reissueLeafLocked` and `issueManagedUnderSubjectLock` — and that
 `reissueLeafLocked`, through which `Renew`, `AutoRenew` and `RenewStored` reach
 it, has exactly those three, each with the reason it may carry a certificate's
-authorisation extensions forward. The list above would stay true-looking if,
-say, `SignWithTTL` stopped routing through `signWithDuration`, and nothing
-would fail: no spec checks that list, so a wrong entry in it, such as
-`ImportCertificate`, fails nothing.
+authorisation extensions forward. The derivation follows method calls inside
+the package, exported ones only where they are made on the caller's own
+receiver, so a path that reaches the seam through a stored function value would
+not be seen.
 
 **The OCSP responder is not in that set, and the difference is worth stating
 because it used to be.** `AnswerOCSP` reads what it needs under `c.mu.RLock` —
