@@ -1,0 +1,36 @@
+docs/storage-backends.md
+  s_8b6571fad0c0e7::t_a4dd49219420f1 216,220
+README.md
+  s_8b6571fad0c0e7::t_a4dd49219420f1 11-12,21
+docs/helm-chart.md
+  s_8b6571fad0c0e7::t_a4dd49219420f1 78
+docs/getting-started.md
+  s_8b6571fad0c0e7::t_a4dd49219420f1 29,71-72
+docs/systemd.md
+  s_8b6571fad0c0e7::t_a4dd49219420f1 484,550
+docs/development/locking/known-gaps.md
+  s_8b6571fad0c0e7::t_a4dd49219420f1 215-216
+docs/development/storage-internals.md
+  s_8b6571fad0c0e7::t_a4dd49219420f1 207,358-359
+docs/installing.md
+  s_8b6571fad0c0e7::t_a4dd49219420f1 113-114,170,199,214,227-228,230,255,268
+  s_8b6571fad0c0e7::t_0fc01cbbc57e12 106
+docs/operator-cli.md
+  s_8b6571fad0c0e7::t_a4dd49219420f1 593
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ca56d786d6d80c92e04461763e6defecc6cde9ec",
+  "prompts": {},
+  "sessions": {
+    "s_8b6571fad0c0e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36cf1ecd-b284-4740-b6ee-347224d7e912",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
