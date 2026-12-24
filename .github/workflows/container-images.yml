@@ -254,7 +254,17 @@ jobs:
           set -euo pipefail
           if [ "$PUSH" = true ]; then
             ref="$PUSHED"
-            docker pull -q "$ref" > /dev/null
+            # GHCR has reported an image missing less than a second after
+            # accepting it, so keep trying for a minute (#855).
+            deadline=$((SECONDS + 60))
+            until docker pull -q "$ref" > /dev/null; do
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::the image just pushed could not be pulled back within a minute: $ref"
+                exit 1
+              fi
+              echo "retrying in 5 seconds"
+              sleep 5
+            done
           else
             ref="$LOADED"
           fi
