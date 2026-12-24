@@ -1411,6 +1411,18 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- end -}}
 
 {{/*
+  TLSRoute has required hostnames since v1alpha3, while the chart's default is
+  an empty list, so enabling the route alone renders one the API server
+  refuses. v1alpha2 is the only version that takes a route without them, so it
+  alone is let through, and any other is held to the stricter rule.
+*/}}
+{{- if .Values.gateway.tlsRoute.enabled -}}
+{{- if and (not .Values.gateway.tlsRoute.hostnames) (ne .Values.gateway.tlsRoute.apiVersion "gateway.networking.k8s.io/v1alpha2") -}}
+{{- fail (printf "gateway.tlsRoute.enabled is true, but gateway.tlsRoute.hostnames is empty, and a TLSRoute in %s needs at least one. Set gateway.tlsRoute.hostnames to the names agents connect to." .Values.gateway.tlsRoute.apiVersion) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
   Binding the export Role to the namespace's default ServiceAccount would
   hand create/patch on every Secret in the namespace to every pod in it.
 */}}

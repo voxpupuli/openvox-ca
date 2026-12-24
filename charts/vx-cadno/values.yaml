@@ -844,17 +844,21 @@ ingress:
 gateway:
   # TLSRoute passes the TLS connection through to the pod, preserving client
   # certificates. This is the Gateway API equivalent of ssl-passthrough and the
-  # right choice for vx-cadno. Requires the Gateway API experimental
-  # channel, and a Gateway listener with tls.mode: Passthrough.
+  # right choice for vx-cadno. Requires a Gateway listener with
+  # tls.mode: Passthrough.
   tlsRoute:
     enabled: false
-    apiVersion: gateway.networking.k8s.io/v1alpha2
+    # Gateway API 1.5.0 and later serve TLSRoute as v1, in both channels. For
+    # 1.4 and earlier, which have it only in the experimental channel, set
+    # gateway.networking.k8s.io/v1alpha2.
+    apiVersion: gateway.networking.k8s.io/v1
     annotations: {}
     labels: {}
     parentRefs: []
     # - name: external
     #   namespace: gateway-system
     #   sectionName: tls-passthrough
+    # Required, except with apiVersion gateway.networking.k8s.io/v1alpha2.
     hostnames: []
     # - ca.example.com
     backendPort: https
