@@ -1866,6 +1866,13 @@ type lefthookConfig struct {
 			Script   string `yaml:"script"`
 			Runner   string `yaml:"runner"`
 			UseStdin bool   `yaml:"use_stdin"`
+			Group    struct {
+				Parallel bool `yaml:"parallel"`
+				Jobs     []struct {
+					Name string `yaml:"name"`
+					Run  string `yaml:"run"`
+				} `yaml:"jobs"`
+			} `yaml:"group"`
 		} `yaml:"jobs"`
 	} `yaml:"pre-push"`
 }
@@ -1909,6 +1916,26 @@ var _ = Describe("the pre-push hook wiring", func() {
 		}
 	})
 
+	// Each test command is matched as the end of its job, straight after the
+	// strip: that keeps its exit status the job's, and git's environment out of
+	// the tests.
+	It("runs the race suite and the magefile suite, side by side", func() {
+		runs := map[string]string{}
+		for _, job := range cfg.PrePush.Jobs {
+			if job.Name != "go-test" {
+				continue
+			}
+			Expect(job.Group.Parallel).To(BeTrue())
+			for _, suite := range job.Group.Jobs {
+				runs[suite.Name] = strings.TrimSpace(suite.Run)
+			}
+		}
+		const strip = "\n. .lefthook/lib/strip-git-env.sh\n"
+		Expect(runs).To(HaveLen(2))
+		Expect(runs).To(HaveKeyWithValue("race suite", HaveSuffix(strip+"go test -race ./...")))
+		Expect(runs).To(HaveKeyWithValue("magefile suite", HaveSuffix(strip+"go test -tags mage .")))
+	})
+
 	// A floor, not the literal: raising min_version is fine, but anything
 	// below 1.10.0 lets a lefthook without ordered jobs run, and that one
 	// ignores the jobs list, so neither gate would run at all.
@@ -1923,6 +1950,27 @@ var _ = Describe("the pre-push hook wiring", func() {
 		}
 		Expect(v[0] > 1 || (v[0] == 1 && v[1] >= 10)).To(BeTrue(),
 			"min_version %q is below 1.10.0, the first lefthook with ordered jobs", cfg.MinVersion)
+	})
+})
+
+// Both test jobs source .lefthook/lib/strip-git-env.sh. Only a hook leaks these
+// variables naturally, so the spec plants them.
+var _ = Describe("the pre-push tests' environment strip", func() {
+	It("removes the variables that point git at the repository being pushed", func() {
+		planted := []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"}
+		cmd := exec.Command("sh", "-c", ". .lefthook/lib/strip-git-env.sh && env")
+		cmd.Env = fixtureEnv()
+		for _, k := range planted {
+			cmd.Env = append(cmd.Env, k+"=/should/not/survive")
+		}
+		out, err := cmd.CombinedOutput()
+		Expect(err).NotTo(HaveOccurred(), string(out))
+		// Git does not count the author's name as local to a repository, so it
+		// stays: this shows the environment was printed at all.
+		Expect(string(out)).To(ContainSubstring("GIT_AUTHOR_NAME=test"))
+		for _, k := range planted {
+			Expect(string(out)).NotTo(ContainSubstring(k + "="))
+		}
 	})
 })
 
