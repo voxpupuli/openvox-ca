@@ -204,7 +204,7 @@ hashes. Each append, prune, delete, record update or line append is one
 server-side Lua script — atomic by construction, so an append either applies
 whole or not at all, and duplicate serials are rejected cluster-wide. A
 whole-inventory replace or import (`Put` of the `inventory` key) is several
-scripts — a wipe, one per 512 records, then a finish — so it is not atomic as a
+scripts (a wipe, one per 512 records, then a finish), so it is not atomic as a
 whole. A script's atomicity is the primary's: unlike etcd's
 consensus-backed writes above, Redis replication under Sentinel is
 asynchronous, so a failover can still lose an entry the primary had
@@ -355,8 +355,8 @@ mechanism differs:
     name (`bootstrap`, `crl`, `sql-schema-migrate`, `hmac-key`; the
     authoritative list is `reservedLockOrdinals`) takes a namespaced base plus
     its hand-assigned ordinal, with bit 63 clear.
-  - Every other name — each `subject:<name>` lock, and the `capability-probe`
-    lock that `SupportsDistributedLocking` takes — takes the leading 64 bits of
+  - Every other name (each `subject:<name>` lock, and the `capability-probe`
+    lock that `SupportsDistributedLocking` takes) takes the leading 64 bits of
     SHA-256 over the domain-separated name with bit 63 set. The two halves
     cannot meet, so no subject name can reach a singleton's key; see rule 11 of
     [locking](locking.md#rules-for-new-or-changed-code) for why.

@@ -103,16 +103,15 @@ rather than 8140, which Server binds itself.
 **A host already enrolled against another CA has one choice to make first.** If
 this machine holds an agent certificate signed elsewhere, provisioning stops
 rather than serve it from a CA that did not issue it, and asks which CA this
-service should serve — see [installing from a
-package](systemd.md#installing-from-a-package).
+service should serve.
 
 For what provisioning does and what an uninstall leaves behind, see [installing
 from a package](systemd.md#installing-from-a-package).
 
 ## Release tarballs
 
-Each release publishes four tarballs — `linux_amd64` and `linux_arm64`, each in a standard and a
-FIPS (`_fips`) build — plus a `.deb` and an `.rpm` for each of the two non-FIPS architectures, an
+Each release publishes four tarballs (`linux_amd64` and `linux_arm64`, each in a standard and a
+FIPS (`_fips`) build), plus a `.deb` and an `.rpm` for each of the two non-FIPS architectures, an
 SBOM pair per tarball, `checksums.txt`, and a signed provenance
 bundle (see [verifying what you downloaded](#verifying-what-you-downloaded)). Every archive
 contains both binaries (`vx-cadno`, `vx-cadno-ctl`) and the systemd unit
@@ -168,7 +167,7 @@ Full build instructions (including the FIPS build) are in
 where it came from: every tarball, package, container image and chart published
 from a release tag carries a [SLSA v1.0](https://slsa.dev/spec/v1.0/provenance) build
 provenance attestation, signed through [Sigstore](https://www.sigstore.dev/) with a
-short-lived certificate — there is no long-lived signing key to trust or rotate.
+short-lived certificate, so there is no long-lived signing key to trust or rotate.
 
 ### Checksums for a package
 
@@ -197,7 +196,7 @@ $ gh attestation verify vx-cadno_${VERSION}_linux_amd64.tar.gz \
 ```
 
 All three flags matter, and they do different jobs. `--repo` on its own accepts any
-attestation this repository produced — and the container image workflow signs
+attestation this repository produced. The container image workflow signs
 pull-request builds too, so repository-scoped verification is weaker than it
 looks. `--signer-workflow` pins *which* workflow signed; it has no ref
 component, so it does not on its own separate a release from a pull request.
@@ -212,7 +211,7 @@ identity. See [upgrading](upgrading.md#repository-and-signing-identities).
 ### Tarballs and packages offline with cosign
 
 The provenance bundle is also published as a release asset, so verification needs
-nothing but `cosign` and `curl` — no GitHub API call, and it works air-gapped.
+nothing but `cosign` and `curl`. It makes no GitHub API call and works air-gapped.
 It is a Sigstore-format bundle, so it wants cosign v3 or newer (on cosign v2.4
 and later, add `--new-bundle-format`; earlier v2 releases cannot read it):
 
@@ -225,10 +224,10 @@ $ cosign verify-blob-attestation vx-cadno_${VERSION}_linux_amd64.tar.gz \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-The bundle covers every file listed in `checksums.txt` — each tarball, each SBOM and
-each `.deb`/`.rpm` — so the same bundle verifies any of them. **Neither the `.deb` nor the
+The bundle covers every file listed in `checksums.txt` (each tarball, each SBOM and
+each `.deb`/`.rpm`), so the same bundle verifies any of them. **Neither the `.deb` nor the
 `.rpm` carries a signature that `apt`, `dpkg` or `dnf` checks when you install it from a
-downloaded file** — `apt` verifies a repository index, and a release asset is not a
+downloaded file**: `apt` verifies a repository index, and a release asset is not a
 repository. So for packages the bundle is the only provenance check available: verify it
 before installing either format.
 
@@ -253,7 +252,7 @@ than from `go.mod`, so they record what actually linked.
 Container images carry the equivalent pair as registry attestations, catalogued from
 the image so the base-layer packages are included too. These are attached to each
 **per-architecture** image rather than to the multi-arch index, because that is where
-they differ — so resolve a child digest first; a tag resolves to the index, which
+they differ. Resolve a child digest first; a tag resolves to the index, which
 carries provenance only:
 
 ```console
@@ -266,7 +265,7 @@ $ gh attestation verify oci://ghcr.io/voxpupuli/vx-cadno@${digest} \
     --predicate-type https://spdx.dev/Document/v2.3
 ```
 
-Select the child by architecture rather than by position — the order the index
+Select the child by architecture rather than by position. The order the index
 lists them in is not meaningful, so `index … 0` would verify whichever image
 happened to sort first. Substitute `arm64` for the other architecture, and
 `--predicate-type https://cyclonedx.org/bom` for the CycloneDX document.

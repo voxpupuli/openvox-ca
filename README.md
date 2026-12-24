@@ -8,8 +8,8 @@ rather than run it, see
 [OpenVox Server](https://voxpupuli.org/openvox/) (and its upstream, Puppet
 Server), written in Go. It issues and revokes the X.509 certificates that
 OpenVox and Puppet agents and servers use to authenticate to each other. It
-speaks the same HTTP API that OpenVox and Puppet agents — and the
-`puppetserver ca` / `puppet ssl` tooling — already use, and reads and writes a
+speaks the HTTP API that OpenVox and Puppet agents, `puppetserver ca` and
+`puppet ssl` already use, and reads and writes a
 certificate store compatible with the existing Puppet CA directory layout, so
 it can start on OpenVox Server's own CA directory as it stands. Agents keep
 their certificates; whether they need `ca_server` changed depends on where
@@ -18,7 +18,7 @@ configuration](docs/migrating-from-puppet-server/differences.md#agent-configurat
 
 Run it instead of OpenVox Server's built-in (Clojure) CA when you want a small,
 self-contained process that scales out across replicas, keeps its key in
-OpenBao, exports to Kubernetes, or exposes Prometheus metrics — while remaining
+OpenBao, exports to Kubernetes, or exposes Prometheus metrics, while remaining
 wire-compatible with your existing Puppet or OpenVox fleet.
 
 > [!NOTE]

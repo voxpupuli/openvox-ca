@@ -590,7 +590,7 @@ file is stored world-readable and served to every agent.
 > That is the price of Puppet's default `certificate_revocation = chain`, not
 > something to design around: under it a shorter bundle does not check less, it
 > stops agents connecting. With OpenSSL 3.6.3 on a `root → intermediate →
-> leaf` PKI, it fails twice over — path building ends at a non-self-signed
+> leaf` PKI, it fails twice over: path building ends at a non-self-signed
 > anchor only with `PARTIAL_CHAIN`, which Puppet does not set, and with that
 > forced, `-crl_check_all` then demands a CRL for the anchor itself:
 >

@@ -75,7 +75,7 @@ Alongside the releases, a push to `main` republishes a **rolling development
 chart** while the chart version there ends in `-dev` (e.g. `0.9.0-dev`). A push
 to `main` while it holds any other version, such as between preparing a release
 and the next `-dev` bump, publishes no chart; that version is published from its
-release tag. The development tag is mutable — each publish overwrites it — and
+release tag. The development tag is mutable (each publish overwrites it), and
 its `appVersion` resolves to the rolling `edge` image, so the two stay
 consistent. Use it to try unreleased changes; never pin production to it.
 

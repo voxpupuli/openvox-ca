@@ -26,7 +26,7 @@ it instead.
 
 On first run vx-cadno bootstraps a new CA under `--cadir` and begins serving
 plain HTTP on port 8140. vx-cadno refuses plain HTTP on a non-loopback
-address unless `--no-tls-required` is set — only do that behind a trusted
+address unless `--no-tls-required` is set. Only do that behind a trusted
 TLS-terminating proxy or in test environments. For anything reachable from the
 network, serve HTTPS as below.
 
@@ -68,8 +68,8 @@ or to do this under systemd, see
 `--puppet-server` names the certificates that may administer vx-cadno. Here it
 is the serving certificate itself.
 
-When TLS is configured — `--tls-cert` and `--tls-key`, their environment
-equivalents, or `serving_cert` — the server:
+When TLS is configured (`--tls-cert` and `--tls-key`, their environment
+equivalents, or `serving_cert`), vx-cadno:
 
 1. Presents those certs to connecting clients
 2. Requests (but does not require) a client certificate from every connection,

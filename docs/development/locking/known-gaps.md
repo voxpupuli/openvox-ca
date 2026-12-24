@@ -212,8 +212,8 @@ state when the document was last updated and is not guaranteed exhaustive.
   changed.
 
   Before #197, `c.mu` capped CA-key use at **one signature in flight
-  process-wide**: every `CAKey` signature made while serving — in
-  `issueLeafLocked`, `signCRLLocked` and the OCSP responder — held it (`Init`'s
+  process-wide**: every `CAKey` signature made while serving (in
+  `issueLeafLocked`, `signCRLLocked` and the OCSP responder) held it (`Init`'s
   startup CRL signing runs under `c.mu` too). Signing outside the lock removes
   that bound for OCSP, and nothing replaces it. `/ocsp` is unauthenticated by
   design (`tierPublic` in [auth.go](../../../internal/api/auth.go)), the package's

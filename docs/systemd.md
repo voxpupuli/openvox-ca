@@ -481,7 +481,7 @@ The deb's counterpart of [the environment file on EL](#the-environment-file-on-e
 $ echo 'vx-cadno vx-cadno/ca-name string ca.example.com' | sudo debconf-set-selections
 ```
 
-A non-interactive install keeps the default where there is one, which includes a `certname` from `puppet.conf` that is a short name or a `localhost` form. With no default — no `certname`, and `hostname -f` not fully qualified — it records no name, and provisioning falls back to its own chain, as on EL.
+A non-interactive install keeps the default where there is one, which includes a `certname` from `puppet.conf` that is a short name or a `localhost` form. With no default (no `certname`, and `hostname -f` not fully qualified), it records no name, and provisioning falls back to its own chain, as on EL.
 
 So does an image build: with no running systemd, or inside a chroot, the question gets no default at all, because the name it would find is the builder's and every machine booted from the image would mint under it. Each instance then resolves its own name at first boot. Unlike EL, where `record-environment` writes that name into the environment file, nothing on Debian records it: `/etc/default/vx-cadno` is rendered only at configure time, from the answer, so **an empty answer — an image build's included — writes no admin line**, and the instance's own certificate becomes a vx-cadno administrator only once `puppet_server` in `config.yaml` names it or `dpkg-reconfigure vx-cadno` is run on the instance. Preseed the question to give an image one name, and one admin, on purpose.
 
@@ -549,7 +549,7 @@ Because `vx-cadno-first-boot.service` is `RequiredBy=vx-cadno.service`, that ref
 
 2. Set `storage_backend` and its settings in `/etc/vx-cadno/config.yaml`. For a new CA, set `hostname` too if you want it in the CA certificate's name (`Puppet CA: <hostname>`, default `puppet`); it cannot be changed afterwards.
 
-3. Decide which CA the new store holds. vx-cadno bootstraps a new one on its first start against an empty store. To keep an existing one — including one provisioning has already created in `cadir`, as installing on Debian does — [copy it into the store](storage-backends/migrating.md#migrating-between-backends) with `vx-cadno-ctl migrate` before that start.
+3. Decide which CA the new store holds. vx-cadno bootstraps a new one on its first start against an empty store. To keep an existing one, [copy it into the store](storage-backends/migrating.md#migrating-between-backends) with `vx-cadno-ctl migrate` before that start. That includes one provisioning has already created in `cadir`, as installing on Debian does.
 
 4. Provide the serving certificate. A certificate that provisioning linked stays valid only under the CA that issued it. To issue one, follow [issuing one](configuration.md#issuing-one), running its commands as `puppet` (`sudo -u puppet`); its temporary start bootstraps the CA if the store is still empty. Then point `tls_cert` and `tls_key` at the results, or place them at the paths the shipped configuration names, `certs/vx-cadno-server.pem` and `private_keys/vx-cadno-server.pem`.
 

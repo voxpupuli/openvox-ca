@@ -213,11 +213,11 @@ that has hung. A command with a time limit fails when that runs out;
 
 The damage is not limited to the stale caches above. On `filesystem`, the
 same-host lock excludes another process one lock *name* at a time, and appending
-to the inventory takes no cluster-wide lock of its own — only a mutex inside
+to the inventory takes no cluster-wide lock of its own; only a mutex inside
 each process serialises it. Two processes issuing for **different** subjects
 therefore hold different `subject:<name>` locks, and can still interleave an
 append with its integrity update, leaving an integrity value covering an
-inventory that never existed — which the *next* start rejects, and which a
+inventory that never existed. The *next* start rejects it, and a
 running server's [inventory verification](configuration.md#inventory-verification)
 reports within `inventory_verify_interval_sec` as `reason="tampered"`, paging
 `VxCadnoInventoryTampered`. On this backend that page may mean this rather than
