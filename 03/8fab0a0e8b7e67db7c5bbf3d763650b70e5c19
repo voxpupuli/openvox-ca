@@ -1,0 +1,87 @@
+README.md
+  s_91933c98d641c8::t_7ad9eb3205aaa3 72,77-78,81,85-86,97,100
+  s_91933c98d641c8::t_56a94acc7f2b95 72,77-78,81,85-86,97,100
+charts/vx-cadno/README.md
+  s_91933c98d641c8::t_439093bf19bc20 13-14,23-34,38,40,43-46,136,162
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 136,162
+  s_91933c98d641c8::t_56a94acc7f2b95 13-14,23-34,38,40,43-45
+  s_91933c98d641c8::t_590c9699abf7b5 46
+charts/vx-cadno/ci/postgres-ha-values.yaml
+  s_91933c98d641c8::t_21436404d0f973 10-11
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 10-11
+charts/vx-cadno/values.yaml
+  s_91933c98d641c8::t_8b287adaec4002 215-217,318-322,355-356,775-776
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 215-217,318-322,355-356,775-776
+docs/api.md
+  s_91933c98d641c8::t_d6b346b74040a1 39,167,400
+  s_91933c98d641c8::t_56a94acc7f2b95 39,167,400
+docs/configuration.md
+  s_91933c98d641c8::t_e6babacd8ee487 33-50
+  s_dca6512b80cf18::t_a5fb781d65d524 33-50
+docs/getting-started.md
+  s_91933c98d641c8::t_94894216efe45c 37-64,69,175-181
+  s_dca6512b80cf18::t_a5fb781d65d524 37-64,69,175-181
+docs/helm-chart/networking.md
+  s_91933c98d641c8::t_6d0f61096fa7b0 113-115
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 113-115
+docs/helm-chart/trust.md
+  s_91933c98d641c8::t_cb473955f8a376 25-26
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 25-26
+docs/installing.md
+  s_91933c98d641c8::t_908cec0a4b31f7 70-79
+  s_dca6512b80cf18::t_a5fb781d65d524 70-79
+docs/migrating-from-puppet-server.md
+  s_91933c98d641c8::t_b5d98cfbb60434 185-189,192-193,608-611
+  s_dca6512b80cf18::t_a5fb781d65d524 185-189,192-193,608-610
+  s_dca6512b80cf18::t_a6235c69af995a 611
+docs/migrating-from-puppet-server/differences.md
+  s_91933c98d641c8::t_96ff18022e83b9 110-113,254-255,258
+  s_dca6512b80cf18::t_a5fb781d65d524 110-113,254-255,258
+docs/migrating-from-puppet-server/refreshing-crls.md
+  s_91933c98d641c8::t_5a170db5c20f68 72,76-77,164-167,184-193
+  s_dca6512b80cf18::t_a5fb781d65d524 72,76-77,164-167,184-191
+  s_dca6512b80cf18::t_18916cdb007588 192-193
+docs/openbao-transit/external-root.md
+  s_91933c98d641c8::t_9742b3465045a3 204-207,225-239,259-292
+  s_dca6512b80cf18::t_a5fb781d65d524 204-207,225-239,259-292
+docs/operator-cli.md
+  s_91933c98d641c8::t_fce44d4ef9dae9 3,41-45,1120-1121,1123-1125,1134-1147,1158-1162
+  s_dca6512b80cf18::t_a5fb781d65d524 1158-1160
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 1161-1162
+  s_91933c98d641c8::t_56a94acc7f2b95 3,41-45,1120-1121,1123-1125,1134-1147
+docs/systemd.md
+  s_91933c98d641c8::t_84c4b580442775 433,493,545,548,552-553,560-565
+  s_dca6512b80cf18::t_a5fb781d65d524 545,548,552-553,560-565
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 493
+  s_91933c98d641c8::t_56a94acc7f2b95 433
+magefile_test.go
+  s_91933c98d641c8::t_e3f121553b768d 10454-10464
+  s_91933c98d641c8::t_ffd19092a9f4a6 10454-10464
+packaging/scripts/first-boot
+  s_91933c98d641c8::t_2e08b2c969a56f 707-708,710-716,718-719
+  s_91933c98d641c8::t_56a94acc7f2b95 707-708,710-716,718-719
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "038fab0a0e8b7e67db7c5bbf3d763650b70e5c19",
+  "prompts": {},
+  "sessions": {
+    "s_91933c98d641c8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c59a879-1a0c-4121-a458-47c1ad5ec15d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    },
+    "s_dca6512b80cf18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "27b802a7-b75e-4446-8569-27b42a92f9e1",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

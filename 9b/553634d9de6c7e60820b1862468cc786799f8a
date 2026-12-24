@@ -1,0 +1,22 @@
+magefile_test.go
+  s_91933c98d641c8::t_a316c713b0dbcf 13248-13303
+magefile.go
+  s_91933c98d641c8::t_07719386c3a883 10701
+  s_91933c98d641c8::t_a316c713b0dbcf 10685-10700,10702-10711,10729,10733
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9b553634d9de6c7e60820b1862468cc786799f8a",
+  "prompts": {},
+  "sessions": {
+    "s_91933c98d641c8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c59a879-1a0c-4121-a458-47c1ad5ec15d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

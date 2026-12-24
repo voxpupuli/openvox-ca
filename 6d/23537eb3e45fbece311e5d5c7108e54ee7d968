@@ -1,0 +1,211 @@
+.dockerignore
+  s_91933c98d641c8::t_3fef5a9ae5d1de 21
+  s_91933c98d641c8::t_56a94acc7f2b95 21
+.github/workflows/ci.yml
+  s_91933c98d641c8::t_94655063fc6a0c 140
+  s_91933c98d641c8::t_56a94acc7f2b95 140
+.github/workflows/container-images.yml
+  s_91933c98d641c8::t_bad31d7a2966f3 80,245,520
+  s_91933c98d641c8::t_56a94acc7f2b95 80,245,520
+.github/workflows/release.yml
+  s_91933c98d641c8::t_c991b36cf003a5 169
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 169
+AGENTS.md
+  s_91933c98d641c8::t_38fee3e24a3a44 316-318,338
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 316-318,338
+Dockerfile.alpine
+  s_91933c98d641c8::t_8073fc1f40a7fc 33
+  s_91933c98d641c8::t_56a94acc7f2b95 33
+Dockerfile.distroless
+  s_91933c98d641c8::t_57e753135f5b2f 33
+  s_91933c98d641c8::t_56a94acc7f2b95 33
+cmd/vx-cadno-ctl/generate_test.go
+  s_91933c98d641c8::t_38f4906f3ff46a 148
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 148
+cmd/vx-cadno/csr_test.go
+  s_91933c98d641c8::t_7b5c7e85950fcd 191
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 191
+cmd/vx-cadno/envbinding_test.go
+  s_91933c98d641c8::t_1bcce352b58d88 237-240,242-243,251
+  s_91933c98d641c8::t_56a94acc7f2b95 237-240,242-243,251
+cmd/vx-cadno/mixinwindows_test.go
+  s_91933c98d641c8::t_3308295551016e 64
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 64
+cmd/vx-cadno/publicdefaults_test.go
+  s_91933c98d641c8::t_138bd91a85cc7f 32,41,83
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 32,41,83
+docker/puppet/Dockerfile
+  s_91933c98d641c8::t_cd7c1d5258ab29 37
+  s_91933c98d641c8::t_56a94acc7f2b95 37
+docker/puppet/Dockerfile.client
+  s_91933c98d641c8::t_6b5170aa3dd6b7 27
+  s_91933c98d641c8::t_56a94acc7f2b95 27
+docs/container-images.md
+  s_91933c98d641c8::t_122f0136e6c5db 315-316
+  s_91933c98d641c8::t_56a94acc7f2b95 315-316
+docs/development/design-notes.md
+  s_91933c98d641c8::t_841e212d0d2554 51-67
+  s_91933c98d641c8::t_56a94acc7f2b95 51-67
+docs/development/inventory-store/integrity.md
+  s_91933c98d641c8::t_4dc33851883160 220-229
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 220-229
+docs/development/locking/tiers.md
+  s_91933c98d641c8::t_cd62337715cace 455,468-469
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 468-469
+  s_91933c98d641c8::t_56a94acc7f2b95 455
+docs/development/publishing-images.md
+  s_91933c98d641c8::t_a7644c3de632af 175-177
+  s_91933c98d641c8::t_56a94acc7f2b95 175-177
+docs/development/releasing.md
+  s_91933c98d641c8::t_ea9137bf3df1f7 4-8,122-123,570
+  s_91933c98d641c8::t_56a94acc7f2b95 4-8,122-123,570
+docs/development/releasing/rehearsal.md
+  s_91933c98d641c8::t_9896edd3f33e80 98
+  s_91933c98d641c8::t_56a94acc7f2b95 98
+docs/development/releasing/versioning.md
+  s_91933c98d641c8::t_6fab94978f48af 102-103
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 102-103
+docs/development/testing.md
+  s_91933c98d641c8::t_a6ca8356a354ee 279
+  s_91933c98d641c8::t_56a94acc7f2b95 279
+docs/file-export.md
+  s_91933c98d641c8::t_089417676b9268 171-173,180-181,185-186
+  s_91933c98d641c8::t_56a94acc7f2b95 171-173,180-181,185-186
+docs/helm-chart.md
+  s_91933c98d641c8::t_64636452319931 149-150
+  s_91933c98d641c8::t_56a94acc7f2b95 149-150
+docs/metrics.md
+  s_91933c98d641c8::t_95cd3e0606628a 810-811
+  s_91933c98d641c8::t_56a94acc7f2b95 810-811
+docs/openbao-transit.md
+  s_91933c98d641c8::t_984140cc466a5d 346-347
+  s_91933c98d641c8::t_56a94acc7f2b95 346-347
+docs/storage-backends/sql.md
+  s_91933c98d641c8::t_90a1d43f2eb931 79,122
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 79,122
+docs/upgrading.md
+  s_91933c98d641c8::t_d867c5f74ce19f 11-12
+  s_91933c98d641c8::t_56a94acc7f2b95 11-12
+internal/api/api_test.go
+  s_91933c98d641c8::t_256ad50d6cef9f 2897
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 2897
+internal/api/auth_test.go
+  s_91933c98d641c8::t_9e47f8de328353 817
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 817
+internal/api/trustdomain_test.go
+  s_91933c98d641c8::t_4b447f7c5a8b13 205
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 205
+internal/audit/audit_test.go
+  s_91933c98d641c8::t_00f8842e183b3c 37,115
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 37,115
+internal/ca/cleanup.go
+  s_91933c98d641c8::t_bdbcd720347f25 60
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 60
+internal/ca/crlyield.go
+  s_91933c98d641c8::t_9dcffa860aef2e 80,225
+  s_dca6512b80cf18::t_66c321c251ff90 225
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 80
+internal/ca/init.go
+  s_91933c98d641c8::t_b263f167d69a06 86
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 86
+internal/ca/initreentrancy_test.go
+  s_91933c98d641c8::t_e591d4010e8137 253
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 253
+internal/ca/lockorder_test.go
+  s_91933c98d641c8::t_0c5c38171782d4 256,538,542,565-566,646,664
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 256,538,542,565-566,646,664
+  s_91933c98d641c8::t_a316c713b0dbcf 547,559
+internal/ca/managedcert.go
+  s_91933c98d641c8::t_71beda9178576c 395
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 395
+internal/ca/managedcert_internal_test.go
+  s_91933c98d641c8::t_b3c9555d36e0ed 391,417
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 391,417
+internal/ca/ocsp.go
+  s_91933c98d641c8::t_d48b14392fef94 478
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 478
+internal/ca/renewrace_test.go
+  s_91933c98d641c8::t_0eaa9e097dc5d3 62,400
+  s_dca6512b80cf18::t_66c321c251ff90 62,400
+internal/ca/supersede.go
+  s_91933c98d641c8::t_1c3113748223f9 321
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 321
+internal/metrics/collector_test.go
+  s_91933c98d641c8::t_221c70054b6104 322
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 322
+internal/storage/filelock.go
+  s_91933c98d641c8::t_138dbe75e64d31 141
+  s_dca6512b80cf18::t_38366b06130f7f 141
+internal/storage/filelock_helper_test.go
+  s_91933c98d641c8::t_2b103b0f96cf93 158
+  s_dca6512b80cf18::t_66c321c251ff90 158
+internal/storage/sql.go
+  s_91933c98d641c8::t_4ad4e40cb8f5ee 1380-1381
+  s_dca6512b80cf18::t_66c321c251ff90 1380-1381
+magefile.go
+  s_91933c98d641c8::t_33ffe7300501f2 795,822,843,1830,1833,1931-1932,5675,9733,9903,10225
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 795,822,843,1830,1833,1931-1932,5675,9733,9903
+  s_91933c98d641c8::t_56a94acc7f2b95 10225
+magefile_test.go
+  s_91933c98d641c8::t_6b5288ae1efeb3 3090
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 3090
+  s_91933c98d641c8::t_ffd19092a9f4a6 10454-10464
+mixin/tests.yaml
+  s_91933c98d641c8::t_aa322b87e5d387 10
+  s_dca6512b80cf18::t_b7e26bcb3d1e2e 10
+test/Dockerfile.run
+  s_91933c98d641c8::t_f88d4df24ea96c 66,80
+  s_91933c98d641c8::t_56a94acc7f2b95 66,80
+test/fixture-commands-test.sh
+  s_91933c98d641c8::t_f83199cceb6877 29,249
+  s_91933c98d641c8::t_56a94acc7f2b95 29,249
+test/fixture-commands.sh
+  s_91933c98d641c8::t_fcdb9b6f1b122b 49
+  s_91933c98d641c8::t_56a94acc7f2b95 49
+packaging/scripts/first-boot
+  s_91933c98d641c8::t_56a94acc7f2b95 707-708,710-716,718-719
+charts/vx-cadno/README.md
+  s_91933c98d641c8::t_56a94acc7f2b95 13-14,23-34,38,40,43-45
+  s_91933c98d641c8::t_590c9699abf7b5 46
+  s_91933c98d641c8::t_a316c713b0dbcf 133
+README.md
+  s_91933c98d641c8::t_56a94acc7f2b95 72,77-78,81,85-86,97,100
+docs/systemd.md
+  s_91933c98d641c8::t_56a94acc7f2b95 433
+docs/api.md
+  s_91933c98d641c8::t_56a94acc7f2b95 39,167,400
+docs/operator-cli.md
+  s_91933c98d641c8::t_56a94acc7f2b95 3,41-45,1120-1121,1123-1125,1134-1147
+cmd/vx-cadno/background_jobs.go
+  s_91933c98d641c8::t_a316c713b0dbcf 32-33
+internal/storage/storage.go
+  s_91933c98d641c8::t_a316c713b0dbcf 70
+internal/ca/ca_test.go
+  s_91933c98d641c8::t_a316c713b0dbcf 865
+internal/storage/migrate.go
+  s_91933c98d641c8::t_a316c713b0dbcf 129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6d23537eb3e45fbece311e5d5c7108e54ee7d968",
+  "prompts": {},
+  "sessions": {
+    "s_91933c98d641c8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c59a879-1a0c-4121-a458-47c1ad5ec15d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    },
+    "s_dca6512b80cf18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "27b802a7-b75e-4446-8569-27b42a92f9e1",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
