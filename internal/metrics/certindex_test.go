@@ -74,6 +74,8 @@ var _ = Describe("Collector over a certificate index", func() {
 
 		counter = &certReadCounter{Backend: be}
 		myCA = ca.New(storage.NewWithBackend(counter, dir), ca.AutosignConfig{Mode: "off"}, "puppet.test")
+		// ECDSA for speed, as in collector_test.go.
+		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
 		Expect(myCA.Init(ctx)).To(Succeed())
 		_, indexed, err := myCA.Storage.CertStatuses(ctx, "")
 		Expect(err).NotTo(HaveOccurred())

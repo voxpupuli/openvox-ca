@@ -198,6 +198,9 @@ var _ = Describe("Collector", func() {
 		ctx = context.Background()
 		store = storage.New(GinkgoT().TempDir())
 		myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
+		// ECDSA because the default, RSA 4096, took a second or more per spec,
+		// and nothing the collector reports depends on the CA key's algorithm.
+		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
 		Expect(myCA.Init(ctx)).To(Succeed())
 	})
 
