@@ -190,8 +190,9 @@ var _ = Describe("The issuance seam", func() {
 		}
 
 		Expect(keysOf(documented)).To(Equal(keysOf(entryPoints)),
-			"%s says which exported methods sign with c.mu held, and the code disagrees. Correct the list, "+
-				"unless the call graph changed by mistake.", guide)
+			"%s lists the exported methods that reach issueLeafLocked, and the code disagrees. Correct the "+
+				"list, unless the call graph changed by mistake. The guide also says each one holds c.mu when "+
+				"it gets there, which this spec does not check: confirm it before adding a method.", guide)
 	})
 })
 

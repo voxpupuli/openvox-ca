@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/user"
@@ -13297,7 +13298,49 @@ var _ = Describe("unformattedGoFiles", func() {
 		write("broken.go", "package\n")
 
 		_, err := unformattedGoFiles(dir)
-		Expect(err).To(HaveOccurred())
+		Expect(err).To(MatchError(ContainSubstring(`running "gofmt -l`)))
+	})
+})
+
+var _ = Describe("the chart's links into the documentation", func() {
+	// A fail message sends an operator to the page with the remedy, and nothing
+	// in the chart changes when that page moves.
+	It("name a page that exists and a section on it", func() {
+		link := regexp.MustCompile(`https://github\.com/voxpupuli/vx-cadno/blob/main/([\w./-]+\.md)(?:#([\w-]+))?`)
+		heading := regexp.MustCompile(`(?m)^#{1,6} +(.+?) *$`)
+		notInSlug := regexp.MustCompile(`[^\p{L}\p{N}_ -]`)
+
+		templates := 0
+		Expect(filepath.WalkDir("charts/vx-cadno", func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			for _, m := range link.FindAllStringSubmatch(string(data), -1) {
+				if strings.Contains(path, "/templates/") {
+					templates++
+				}
+				page, err := os.ReadFile(m[1])
+				Expect(err).NotTo(HaveOccurred(), "%s links to %s", path, m[0])
+				if m[2] == "" {
+					continue
+				}
+				anchors := []string{}
+				for _, h := range heading.FindAllStringSubmatch(string(page), -1) {
+					slug := notInSlug.ReplaceAllString(strings.ToLower(h[1]), "")
+					anchors = append(anchors, strings.ReplaceAll(slug, " ", "-"))
+				}
+				if !strings.Contains(string(page), `<a id="`+m[2]+`"></a>`) {
+					Expect(anchors).To(ContainElement(m[2]), "%s links to %s", path, m[0])
+				}
+			}
+			return nil
+		})).To(Succeed())
+		// A pattern that stopped matching would pass this vacuously.
+		Expect(templates).To(BeNumerically(">", 0))
 	})
 })
 
