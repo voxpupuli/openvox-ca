@@ -15,10 +15,10 @@
 
 set -eu
 
-# The two paths this script hands to `puppet`. Overridable from the
+# The ssl tree and the configuration file. Overridable from the
 # environment for the same reason SYSTEMD_RUNTIME below is: without it the
-# ownership and permission branch is unreachable outside a container, and the
-# hardening it applies -- --no-dereference, the symlink refusal, mode 0640 on a
+# ownership and permission branches are unreachable outside a container, and the
+# hardening they apply -- --no-dereference, the symlink refusal, mode 0640 on a
 # file that can hold credentials -- would go untested. Nothing in the packages
 # sets either. VX_CADNO_CONFIG is also the variable the server reads its
 # configuration file from, so whatever sets it -- a drop-in, or a root shell
@@ -27,13 +27,11 @@ set -eu
 SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
 CONFIG="${VX_CADNO_CONFIG:-/etc/vx-cadno/config.yaml}"
 
-# The account the ssl-root check below compares owners against. Overridable for
-# the same reason and with the same caveat as the two above: a spec runs as an
-# ordinary user and cannot create files owned by `puppet`, so without it the
-# branch that decides whether the ssl root is ours to take is reachable only in
-# a container. It changes what the check COMPARES, never what is chowned --
-# the chown below names puppet:puppet literally.
-SSL_OWNER="${VX_CADNO_SSL_OWNER:-puppet}"
+# Where this package's own scripts are. ssl-dirs, run from there below, reads
+# VX_CADNO_SSL_OWNER as well: the account its ssl-root check compares owners
+# against, so that a spec, which cannot create files owned by `puppet`, can
+# reach that branch. It changes what the check COMPARES, never what is chowned.
+LIBEXECDIR="${VX_CADNO_LIBEXECDIR:-/usr/libexec/vx-cadno}"
 
 # Records that this package has enabled the provisioning oneshot at least once.
 # See the enable block at the foot of this file for why the alternative --
@@ -65,8 +63,10 @@ SYSTEMD_RUNTIME="${VX_CADNO_SYSTEMD_RUNTIME:-/run/systemd/system}"
 # with nothing anywhere saying why. Not fatal, because a maintainer script
 # that exits non-zero leaves the package half-configured, which is a worse
 # state to hand an operator than a working install with a loud warning.
+# printf, because dash's echo turns a backslash and an n in what it is given into
+# a new line, so a value from outside could forge a second line of output.
 warn() {
-	echo "vx-cadno: WARNING: $*" >&2
+	printf 'vx-cadno: WARNING: %s\n' "$*" >&2
 }
 
 # dpkg passes "configure" on install and upgrade; rpm passes the number of
@@ -95,7 +95,7 @@ SYSCONFIG_FILE="${VX_CADNO_SYSCONFIG_FILE:-/etc/sysconfig/vx-cadno}"
 DROPIN_ROOT="${VX_CADNO_DROPIN_ROOT:-/etc/systemd/system}"
 VENDOR_UNIT_ROOT="${VX_CADNO_VENDOR_UNIT_ROOT:-/usr/lib/systemd/system}"
 # Where a host that has not merged /usr keeps packaged units, and OpenVox
-# Server 6+'s own CA directory: both only looked at for a takeover, below.
+# Server's own CA directory: both only looked at for a takeover, below.
 LEGACY_UNIT_ROOT="${VX_CADNO_LEGACY_UNIT_ROOT:-/lib/systemd/system}"
 SERVER_CADIR="${VX_CADNO_SERVER_CADIR:-/etc/puppetlabs/puppetserver/ca}"
 debconf=no
@@ -150,73 +150,6 @@ else
 			--comment "OpenVox certificate service" \
 			puppet || warn "could not create the \`puppet\` account."
 	fi
-fi
-
-# The two directories the package ships under the ssl tree are handed to
-# `puppet` here, because at the moment dpkg unpacks them the account may not
-# exist yet -- it is created above, in this script. (The rpm creates it earlier,
-# in its preinstall, and declares the CA directory puppet-owned in the package
-# itself; see packaging/nfpm.yaml. On the rpm this is a fallback.)
-#
-# --no-dereference: this runs as root over directories `puppet` may be able to
-# write, and a symlink planted at one of these paths would otherwise have chown
-# follow it and change the owner of whatever it points at.
-#
-# Not recursive: an existing tree may hold an agent's or a server's files, and
-# this package is not entitled to reassign those.
-if [ -d "$SSLDIR" ]; then
-	# The CA directory, always. It is the one path the service writes, and the
-	# only thing in it is the CA's own.
-	ssl_dirs="$SSLDIR/ca"
-
-	# The ssl root, only when everything already in it is `puppet`'s.
-	#
-	# Owning a directory is owning the right to rename what is in it, and
-	# rename(2) within one parent checks write permission on the PARENT only.
-	# So `puppet` owning $SSLDIR can move a root-owned certs/ aside, create its
-	# own, and plant certs/ca.pem -- the trust anchor a root-running agent
-	# verifies against -- without ever being able to write inside the original.
-	# That was demonstrated, not inferred: as `puppet`, writing certs/ca.pem is
-	# refused, and `mv certs certs.old && mkdir certs` then succeeds. Leaving
-	# certs/ itself alone protects nothing while its parent changes hands.
-	#
-	# Hence the test: anything in the ssl root that `puppet` does not already
-	# own belongs to something else -- on the host that matters, an agent that
-	# runs as root -- and the root is left as it is. The cases that pass:
-	#
-	#   a fresh host       nothing there but ca/, so nothing to protect
-	#   this CA's own host first-boot runs as `puppet`, so all it made is ours;
-	#                      this is also what restores the root after an rpm
-	#                      upgrade, which re-applies the packaged root:root
-	#   OpenVox Server     its postinst already gave the whole tree to `puppet`
-	#
-	# Where it is left alone, provisioning stops at ensure_ssl_tree's
-	# writability check and names the chown to run -- the operator's decision,
-	# taken knowing what it grants, and not a package's to take as root.
-	#
-	# A find that fails -- the account does not exist because the block above
-	# could not create it, say -- counts as "not ours". The check fails closed:
-	# an unanswered question is not a yes.
-	if foreign=$(find "$SSLDIR" -mindepth 1 -maxdepth 1 ! -name ca ! -user "$SSL_OWNER" -print 2>/dev/null); then
-		if [ -z "$foreign" ]; then
-			ssl_dirs="$SSLDIR $ssl_dirs"
-		else
-			warn "leaving $SSLDIR as it is: it holds entries that \`puppet\` does not own" \
-				"($(printf '%s\n' "$foreign" | head -n 3 | tr '\n' ' ' | sed 's/ $//')), so something else -- most" \
-				"likely openvox-agent -- uses it. Owning it would let \`puppet\` replace certs/ca.pem." \
-				"Provisioning will stop and say what to do if it needs to write there."
-		fi
-	else
-		warn "could not check who owns the entries in $SSLDIR, so leaving it as it is." \
-			"Provisioning will stop and say what to do if it needs to write there."
-	fi
-
-	# shellcheck disable=SC2086 # deliberately word-split: the list is built
-	# from literals above, never from operator input.
-	chown --no-dereference puppet:puppet $ssl_dirs || warn \
-		"could not give $ssl_dirs to puppet:puppet. The service and provisioning both run as" \
-		"\`puppet\` and will not be able to write there; fix the ownership and run" \
-		"'systemctl restart vx-cadno-first-boot'."
 fi
 
 # -- The package this one replaces -------------------------------------------
@@ -329,6 +262,30 @@ configure)
 	fi
 	;;
 esac
+
+# -- The ssl tree ------------------------------------------------------------
+
+# The directories the units need, which the packages do not ship: ssl-dirs says
+# why. Before anything below starts the service, and after the account exists.
+# On the rpm it runs again from the posttrans, once rpm has erased the package
+# this one replaces, which is after this script.
+#
+# ssl_link_lost is its exit status 3: a symlink is, or may be, still missing.
+# Only the deb acts on it, where this replaces openvox-ca, whose removal may have
+# deleted one. The rpm has not erased openvox-ca yet, and has the preinstall's
+# copies for when it does. ssl-dirs says why no other case needs it.
+format=rpm
+if [ "${1:-configure}" = configure ]; then
+	format=deb
+fi
+ssl_link_lost=no
+"$LIBEXECDIR/ssl-dirs" "$format" "$replacing" || {
+	if [ $? -eq 3 ]; then
+		ssl_link_lost=yes
+	else
+		warn "could not check $SSLDIR and $SSLDIR/ca."
+	fi
+}
 
 # Drop-ins an operator wrote for openvox-ca's units, which vx-cadno's units do
 # not read. One of them can move the configuration file, and with it the
@@ -895,6 +852,62 @@ elif [ ! -e "$ENABLED_MARKER" ]; then
 	fi
 fi
 
+# -- Taking over from another CA ---------------------------------------------
+
+# On both formats, a first install may land on a host that already has a CA --
+# in the default or configured CA directory, or in OpenVox Server's own --
+# or that has OpenVox Server installed. Starting there could make this a
+# second writer to a CA directory that is Server's, and live, and the
+# filesystem backend permits exactly one (docs/systemd.md, "One instance per
+# CA directory"). So neither format starts vx-cadno there, enables it, since an
+# enabled unit starts at the next boot just the same, or suggests either
+# before OpenVox Server's CA has been disabled (vx-cadno#837). Each block below
+# decides whether this is a first install.
+
+# OpenVox Server's own directory first: ssl/ca is usually a symlink to it, and
+# its real name is the one that says whose it is.
+existing_ca_dir() {
+	for dir in "$SERVER_CADIR" "$SSLDIR/ca" "$(sed -n "s/^cadir:[[:space:]]*['\"]\{0,1\}\([^'\"#[:space:]]*\).*/\1/p" "$CONFIG" 2>/dev/null | tail -n 1)"; do
+		if [ -n "$dir" ] && [ -e "$dir/ca_crt.pem" ]; then
+			printf '%s\n' "$dir"
+			return 0
+		fi
+	done
+	return 1
+}
+
+# Installed, not only running: Server stopped for a backup is still Server.
+# On-disk, so it works without a running systemd too.
+server_installed() {
+	for root in "$DROPIN_ROOT" "$SYSTEMD_RUNTIME" "$VENDOR_UNIT_ROOT" "$LEGACY_UNIT_ROOT"; do
+		[ -e "$root/puppetserver.service" ] && return 0
+	done
+	return 1
+}
+
+# takeover_reason prints why this host is one where vx-cadno would be taking
+# over, and fails if it is not.
+takeover_reason() {
+	if dir=$(existing_ca_dir); then
+		printf '%s\n' "$dir already holds a CA from before this install"
+	elif server_installed; then
+		printf '%s\n' "OpenVox Server (puppetserver.service) is installed"
+	elif [ -d "$SYSTEMD_RUNTIME" ] && systemctl is-active --quiet puppetserver.service 2>/dev/null; then
+		printf '%s\n' "OpenVox Server (puppetserver.service) is running"
+	else
+		return 1
+	fi
+}
+
+takeover_warning() {
+	warn "vx-cadno was installed but neither enabled nor started: $1." \
+		"If OpenVox Server's CA is involved, disable it first, as" \
+		"/usr/share/doc/vx-cadno/docs/migrating-from-puppet-server.md describes," \
+		"or the two would both write to one CA directory. If this is a CA directory that" \
+		"an earlier install of vx-cadno or $OLD_PACKAGE left, nothing else is needed. Then run" \
+		"'systemctl enable --now vx-cadno'."
+}
+
 # -- EL: presets, and what to do next ----------------------------------------
 
 # rpm's first install only: `1` is the only argument that means it, because
@@ -907,9 +920,11 @@ fi
 # nothing else, and a CA key pair is created by an explicit act. A site or
 # image whose own preset enables vx-cadno.service gets that, which is what
 # presets are for. On-disk work like the enable above, so it is not behind the
-# runtime check either. vx-cadno-first-boot.service is deliberately left out:
-# under the default policy a preset would disable it, undoing the enable above,
-# and then the first start would provision nothing.
+# runtime check either. On a takeover (above) there is no preset, and the
+# operator gets the deb's warning instead. vx-cadno-first-boot.service is
+# deliberately left out of the preset: under the default policy a preset would
+# disable it, undoing the enable above, and then the first start would
+# provision nothing.
 #
 # Except when this install replaces openvox-ca. Then the operator has already
 # decided, for openvox-ca.service, and vx-cadno.service takes that decision
@@ -935,6 +950,10 @@ elif [ "${1:-}" = 1 ] && [ "$replacing" = yes ]; then
 			"vx-cadno-first-boot vx-cadno'."
 	fi
 	printf '%s\n' "vx-cadno has replaced $OLD_PACKAGE: see /usr/share/doc/vx-cadno/docs/upgrading.md." || :
+elif [ "${1:-}" = 1 ] && takeover=$(takeover_reason); then
+	# No preset either, for the reason takeover_reason gives: a site's own
+	# could enable the unit. It stays as rpm installed it, disabled.
+	takeover_warning "$takeover"
 elif [ "${1:-}" = 1 ]; then
 	systemctl preset vx-cadno.service >/dev/null 2>&1 || warn \
 		"could not apply the systemd preset for vx-cadno.service. It is left as it was," \
@@ -975,46 +994,24 @@ fi
 # upgrade, as dh_installsystemd does, so the new binary is the one serving; a
 # disabled unit that is not running is left alone by it.
 #
-# Except on a takeover: a first install onto a host that already has a CA --
-# in the default or configured CA directory, or in OpenVox Server 6+'s own --
-# or that has OpenVox Server installed. Starting there could make this a
-# second writer to a CA directory that is Server's, and live, and the
-# filesystem backend permits exactly one (docs/systemd.md, "One instance per
-# CA directory"). So the unit is neither started nor enabled, and the operator
-# is told what to do first. Not enabled either, because an enabled unit starts
-# at the next boot just the same; update-state records it as disabled, so a
-# later upgrade does not enable it behind their back.
+# Except on a takeover (see takeover_reason): the unit is neither started nor
+# enabled. update-state records it as disabled, so a later upgrade does not
+# enable it behind the operator's back.
 #
 # "First install" is dpkg's empty $2, so an upgrade, or a reinstall after
 # `apt remove`, finds this package's own CA and is not a takeover. A reinstall
 # after a purge that kept the CA's data is: dpkg has forgotten the package, and
 # nothing on disk says whose the CA is. Failing closed there costs the operator
-# one `systemctl enable --now`, which the warning names.
-existing_ca_dir() {
-	for dir in "$SSLDIR/ca" "$SERVER_CADIR" "$(sed -n "s/^cadir:[[:space:]]*['\"]\{0,1\}\([^'\"#[:space:]]*\).*/\1/p" "$CONFIG" 2>/dev/null | tail -n 1)"; do
-		if [ -n "$dir" ] && [ -e "$dir/ca_crt.pem" ]; then
-			printf '%s\n' "$dir"
-			return 0
-		fi
-	done
-	return 1
-}
-
-# Installed, not only running: Server stopped for a backup is still Server.
-# On-disk, so it works without a running systemd too.
-server_installed() {
-	for root in "$DROPIN_ROOT" "$SYSTEMD_RUNTIME" "$VENDOR_UNIT_ROOT" "$LEGACY_UNIT_ROOT"; do
-		[ -e "$root/puppetserver.service" ] && return 0
-	done
-	return 1
-}
-
+# one `systemctl enable --now`, which the warning names. (rpm cannot tell a
+# reinstall from a first install either, so its takeovers include that one.)
+#
 # Nor is replacing openvox-ca: the CA directory is the one it served, and
 # whether to enable and start was decided for openvox-ca.service, so that
 # decision carries over. dpkg has stopped openvox-ca by now, so "enabled" is
 # all that is left to go by; deb-systemd-helper keeps that record until
 # openvox-ca is purged. Drop-ins written for openvox-ca's units decline it
-# instead, for the reason given where they are found.
+# instead, for the reason given where they are found, and so does a symlink
+# that openvox-ca's removal deleted (see ssl_link_lost).
 if [ "${1:-}" = configure ]; then
 	takeover=
 	declined=
@@ -1024,15 +1021,13 @@ if [ "${1:-}" = configure ]; then
 		elif command -v deb-systemd-helper >/dev/null 2>&1 &&
 			! deb-systemd-helper --quiet was-enabled "$OLD_UNIT"; then
 			declined="$OLD_UNIT was not enabled"
+		elif [ "$ssl_link_lost" = yes ] && [ -z "$first_boot_declined" ]; then
+			# Only where provisioning would run: on another storage backend
+			# there is no CA directory for a symlink to have led to.
+			declined="ssl link"
 		fi
 	elif [ -z "${2:-}" ]; then
-		if dir=$(existing_ca_dir); then
-			takeover="$dir already holds a CA from before this install"
-		elif server_installed; then
-			takeover="OpenVox Server (puppetserver.service) is installed"
-		elif [ -d "$SYSTEMD_RUNTIME" ] && systemctl is-active --quiet puppetserver.service 2>/dev/null; then
-			takeover="OpenVox Server (puppetserver.service) is running"
-		fi
+		takeover=$(takeover_reason) || takeover=
 	fi
 
 	if command -v deb-systemd-helper >/dev/null 2>&1; then
@@ -1050,14 +1045,14 @@ if [ "${1:-}" = configure ]; then
 	fi
 
 	if [ -n "$takeover" ]; then
-		warn "vx-cadno was installed but neither enabled nor started: $takeover." \
-			"If OpenVox Server's CA is involved, disable it first, as" \
-			"/usr/share/doc/vx-cadno/docs/migrating-from-puppet-server.md describes," \
-			"or the two would both write to one CA directory. If this is a CA directory that" \
-			"an earlier purge of vx-cadno or $OLD_PACKAGE kept, nothing else is needed. Then run" \
-			"'systemctl enable --now vx-cadno'."
+		takeover_warning "$takeover"
 	elif [ "$declined" = dropins ]; then
 		old_dropins_warning
+	elif [ "$declined" = "ssl link" ]; then
+		warn "vx-cadno has replaced $OLD_PACKAGE but is neither enabled nor started, because a" \
+			"symlink under /etc/puppetlabs may have to be put back first, as the warning above" \
+			"says. Without it vx-cadno would create a new CA certificate and key beside the" \
+			"ones it led to. Then run 'systemctl enable --now vx-cadno'."
 	elif [ -n "$declined" ]; then
 		warn "vx-cadno has replaced $OLD_PACKAGE but is neither enabled nor started:" \
 			"$declined. Run 'systemctl enable --now vx-cadno' when you want it serving."

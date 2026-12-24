@@ -2326,7 +2326,7 @@ var packagedScriptRE = regexp.MustCompile(`packaging/scripts/[A-Za-z0-9_.-]+`)
 // failure, and it happened on this branch within a commit: a preinstall was
 // added to nfpm.yaml, and nothing would have said that the job did not lint
 // it. So the list is held to nfpm.yaml -- every `scripts:` value, top-level,
-// per format under `overrides:` and under `deb:`, and every content `src:`
+// per format under `overrides:`, `deb:` and `rpm:`, and every content `src:`
 // under packaging/scripts/ (first-boot ships as a file, not as a scriptlet).
 // `deb: scripts:` holds the debconf templates too, which are not shell; they
 // live outside packaging/scripts/ and so are not counted.
@@ -2386,6 +2386,10 @@ func verifyShellcheckCoverageIn(ci, nfpmSrc []byte) error {
 		Deb struct {
 			Scripts map[string]string `yaml:"scripts"`
 		} `yaml:"deb"`
+		// And the rpm's, for the same reason: its %posttrans.
+		RPM struct {
+			Scripts map[string]string `yaml:"scripts"`
+		} `yaml:"rpm"`
 		Contents []struct {
 			Src string `yaml:"src"`
 		} `yaml:"contents"`
@@ -2408,6 +2412,9 @@ func verifyShellcheckCoverageIn(ci, nfpmSrc []byte) error {
 		}
 	}
 	for _, path := range pkg.Deb.Scripts {
+		add(path)
+	}
+	for _, path := range pkg.RPM.Scripts {
 		add(path)
 	}
 	for _, c := range pkg.Contents {

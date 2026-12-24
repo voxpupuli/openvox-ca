@@ -342,6 +342,9 @@ cadir: $SSLDIR/ca. Then start both units again:
 	CADIR="$SSLDIR/ca"
 fi
 
+# OpenVox Server's own CA directory, which it makes $SSLDIR/ca a symlink to.
+SERVER_CADIR="${VX_CADNO_SERVER_CADIR:-/etc/puppetlabs/puppetserver/ca}"
+
 # The package's own binaries, by absolute path rather than through PATH. An
 # operator who tried the release tarball before installing the package has
 # /usr/local/bin/vx-cadno ahead of /usr/bin on the default systemd PATH, and
@@ -538,9 +541,10 @@ is_localhost_name() {
 
 # -- Steps -------------------------------------------------------------------
 
-# 1. The ssl tree. The package ships $SSLDIR and $SSLDIR/ca already, because
-#    systemd cannot bind-mount a ReadWritePaths= that does not exist; these are
-#    the per-name subdirectories underneath, in the layout puppet uses.
+# 1. The ssl tree. Installing the package made $SSLDIR and $SSLDIR/ca already
+#    (packaging/scripts/ssl-dirs), because systemd cannot bind-mount a
+#    ReadWritePaths= that does not exist; these are the per-name subdirectories
+#    underneath, in the layout puppet uses.
 ensure_ssl_tree() {
 	# Puppet's own modes: 0755 on the public directories, 0750 on
 	# private_keys, where nothing but the owner and its group may read.
@@ -707,6 +711,39 @@ and supply the credential the configuration names -- $SERVING_CERT
 and $SERVING_KEY -- or point tls_cert and tls_key at your own."
 }
 
+# server_ca_elsewhere succeeds when this host has OpenVox Server's CA in its
+# own directory and provisioning would use a different one, in the default
+# place. That is not a host with two CAs on purpose; it is one whose symlink
+# from $SSLDIR/ca has been lost, which removing or upgrading openvox-ca
+# v1.0.0-beta1 did (vx-cadno#823). A cadir the operator has set to anywhere
+# else is their decision, and is not questioned.
+server_ca_elsewhere() {
+	[ "${CADIR%/}" = "$SSLDIR/ca" ] || return 1
+	[ -f "$SERVER_CADIR/ca_crt.pem" ] || return 1
+	here=$(cd -P -- "$CADIR" 2>/dev/null && pwd -P) || return 0
+	there=$(cd -P -- "$SERVER_CADIR" 2>/dev/null && pwd -P) || return 0
+	[ "$here" != "$there" ]
+}
+
+# relink_steps prints how to put that symlink back. The same steps whether
+# $CADIR is missing, empty or holds a CA made there since: mv moves aside
+# whatever it is, and nothing is deleted.
+relink_steps() {
+	cat <<STEPS
+    systemctl stop vx-cadno
+    mv $SSLDIR/ca $SSLDIR/ca.aside      # if it exists
+    ln -s $SERVER_CADIR $SSLDIR/ca
+    chown -h puppet:puppet $SSLDIR/ca
+    systemctl restart vx-cadno-first-boot vx-cadno
+
+  If OpenVox Server is running, stop it before the mv, and start it again after the chown.
+
+  Before the last command, disable OpenVox Server's own CA service if you have not, as
+  /usr/share/doc/vx-cadno/docs/migrating-from-puppet-server.md describes: the two must not both
+  write to one CA directory.
+STEPS
+}
+
 # 2. The CA itself, unless one is already there. ca_crt.pem is the filesystem
 #    backend's name for the CA certificate, so its presence is what "there is
 #    already a CA here" means.
@@ -715,6 +752,25 @@ ensure_ca() {
 	if [ -f "$CADIR/ca_crt.pem" ]; then
 		info "a CA certificate already exists in $CADIR; leaving it alone"
 		return 0
+	fi
+
+	# Before anything is created. A CA certificate and key made here would leave
+	# the host with two, and OpenVox Server takes the ones in $SSLDIR/ca the
+	# next time it starts, whichever the agents trust.
+	if server_ca_elsewhere; then
+		fail "OpenVox Server's CA certificate and key are in $SERVER_CADIR, but $CADIR
+is not a symlink to that directory, as 'puppetserver ca setup' makes it. Refusing to create
+another CA certificate and key in $CADIR: agents trust the ones OpenVox Server has, and
+OpenVox Server itself would start using the new ones.
+
+  To take over OpenVox Server's CA, put the symlink back:
+
+$(relink_steps)
+
+  To run a separate CA on this host on purpose, set cadir in $CONFIG to a directory of its own.
+  If nothing uses the one in $SERVER_CADIR any more, move that directory aside instead.
+
+Nothing has been created or changed."
 	fi
 
 	info "creating the CA certificate and key in $CADIR as \"$NAME\""
@@ -797,6 +853,28 @@ ensure_node_certificate() {
 		# tls_key straight at it. Nothing downstream would notice: the server
 		# starts, and every client that verifies rejects the handshake.
 		if ! ca_issued_this_credential "$cert"; then
+			# With OpenVox Server's CA on this host and another in the default
+			# place, there is nothing to choose between: the second one is what
+			# an earlier version of this script made after the symlink was
+			# lost. "Use the separate CA" would be advice to abandon the CA the
+			# agents trust.
+			if server_ca_elsewhere; then
+				fail "found an existing credential for \"$NAME\" ($cert), but the CA in $CADIR has no
+record of issuing it, so vx-cadno cannot serve it.
+
+OpenVox Server's CA certificate and key are in $SERVER_CADIR, and $CADIR is a
+separate directory where 'puppetserver ca setup' makes a symlink to it. So OpenVox Server's is
+almost certainly the original, and the CA in $CADIR one that was created there after
+the symlink was lost. Put the symlink back:
+
+$(relink_steps)
+
+  If anything has been issued from the CA in $CADIR since, those certificates have to be issued
+  again: keep the directory you moved aside until you have checked.
+
+Nothing has been linked, and the existing credential is untouched."
+			fi
+
 			# Whether to tell the operator to delete the CA in $CADIR depends on
 			# whether THIS run created it, for the reason write_unresolved_marker
 			# is gated on the same variable: on a takeover, or a CA moved in by

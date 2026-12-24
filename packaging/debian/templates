@@ -33,6 +33,9 @@ Description: Delete the CA key, certificate and issuance records?
  and certificate, and the record of every certificate issued and revoked under
  them, including any issued before vx-cadno took the directory over.
  .
+ If /etc/puppetlabs/puppet/ssl/ca is a symbolic link, as OpenVox Server makes
+ it, the link and the directory it points at are both kept, whatever you answer.
+ .
  Every certificate signed by that CA key stops being verifiable, and this
  cannot be undone. The rest of /etc/puppetlabs/puppet/ssl, which may belong to
  openvox-agent or OpenVox Server, is left alone.

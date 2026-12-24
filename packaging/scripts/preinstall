@@ -1,43 +1,109 @@
 #!/bin/sh
 #
-# rpm-only preinstall: create the `puppet` account before the payload is
-# unpacked, so the CA directory the rpm declares puppet-owned is unpacked with
-# that owner rather than handed over afterwards.
+# Shared preinstall for the deb and the rpm. It does two things before the
+# payload is unpacked, and is best effort at both: it never fails, because a
+# non-zero preinst aborts the whole install, a far worse outcome than either
+# of the ones below.
+
+set -u
+
+# Overridable for a spec, as in packaging/scripts/postinstall.
+SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
+STATEDIR="${VX_CADNO_STATEDIR:-/var/lib/vx-cadno}"
+OLD_BINARY="${VX_CADNO_OLD_BINARY:-/usr/bin/openvox-ca}"
+
+# printf, because dash's echo expands backslash escapes, and the text of a
+# symlink `puppet` made may hold them.
+warn() {
+	printf 'vx-cadno: WARNING: %s\n' "$*" >&2
+}
+
+# dpkg passes install or upgrade, and abort-upgrade when it is putting an old
+# version back; rpm passes 1 on install and 2 on upgrade.
+case "${1:-}" in
+install | upgrade | 1 | 2) ;;
+*) exit 0 ;;
+esac
+
+# -- Symlinks an older package would delete ----------------------------------
+
+# openvox-ca v1.0.0-beta1, which this package replaces, lists
+# /etc/puppetlabs/puppet/ssl and ssl/ca as its own directories. Where one of
+# them is really a symlink -- OpenVox Server makes ssl/ca one, and an operator
+# may have made another -- erasing openvox-ca deletes it (vx-cadno#823). So
+# keep a copy of each here, for ssl-dirs to put back: from the postinstall on
+# the deb, and from the posttrans on the rpm. The two directories above are
+# included because dpkg records the parents of every path as well.
 #
-# Why the rpm needs this and the deb does not. rpm re-applies a packaged
-# directory's owner and mode on EVERY install and upgrade. With the CA
-# directory packaged root-owned, each `dnf update` made it root:root at unpack
-# and left it so until %post chowned it back -- and the running CA, which an
-# upgrade deliberately does not stop, runs as `puppet` and could not write its
-# own cadir in that window. dpkg leaves an existing directory's owner alone on
-# upgrade, so the deb has no such window and keeps the postinstall chown alone.
-# Both were measured against real rpm and dpkg rather than inferred.
+# With apt this comes too late, because apt removes openvox-ca before it runs
+# this script. ssl-dirs says what it can do then.
 #
-# The account has to exist before unpack for the declared owner to resolve:
-# rpm looks the name up as it writes the directory, and falls back to root,
-# with a warning, for a name it does not know.
+# cp -P copies the link itself, so nothing here reads what it points at.
+PUPPETDIR=${SSLDIR%/*}
+SAVED="$STATEDIR/saved-links"
+
+# A copy already here is from an install that did not finish: ssl-dirs discards
+# them once every link is back. Where nothing is at the path now, that copy is
+# the only record of a link still to be put back, so it stays. Anything there
+# makes it out of date.
+save() {
+	if [ ! -L "$2" ]; then
+		[ ! -e "$2" ] || rm -f -- "$SAVED/$1" 2>/dev/null
+		return 0
+	fi
+	# Removed first: cp would follow an old copy that names a directory.
+	{ mkdir -p -- "$SAVED" && rm -f -- "$SAVED/$1" && cp -RPp -- "$2" "$SAVED/$1"; } 2>/dev/null && return 0
+	all_saved=no
+	# Non-printing characters shown as `?`: `puppet` can choose the text.
+	target=$(readlink "$2")
+	warn "could not keep a copy of the symlink $2. If installing this package deletes it, put it" \
+		"back yourself: it points at $(printf '%s' "$target" | tr -c '[:print:]' '?')."
+}
+
+all_saved=yes
+save puppetlabs "${PUPPETDIR%/*}"
+save puppet "$PUPPETDIR"
+save ssl "$SSLDIR"
+save ca "$SSLDIR/ca"
+
+# Tell ssl-dirs when the copies are every link there was, so that it can take a
+# path that is missing and has no copy to have been a directory. True only if
+# this ran before openvox-ca's removal did, and its binary shows that: dpkg -i
+# removes it after this script, and apt before (measured on trixie). Which of
+# the two it was cannot be told from the copies themselves, because a link that
+# another package also lists survives the removal and is copied either way.
 #
-# Best effort, and it never fails. A non-zero %pre aborts the whole install,
-# which is a far worse outcome than the one this prevents -- and nfpm cannot
-# declare Requires(pre), so the tools below are not guaranteed to be present
-# yet in a transaction that installs them alongside this package. If this
-# cannot create the account, rpm unpacks the directory as root exactly as it
-# did before this script existed, and the postinstall creates the account and
-# chowns it. So the worst case is the previous behaviour, not a new failure.
+# Without the binary, a note from an install that did not finish still holds.
+#
+# printf, not `:`. A redirection that fails on `:` exits the shell, in dash and
+# in bash as sh, and a preinst that exits non-zero aborts the install.
+if [ -e "$OLD_BINARY" ]; then
+	{ [ "$all_saved" = yes ] && mkdir -p -- "$SAVED" && printf '' >"$SAVED/complete"; } 2>/dev/null ||
+		rm -f -- "$SAVED/complete" 2>/dev/null
+fi
+rmdir -- "$SAVED" 2>/dev/null
+
+# -- The service account (rpm) -----------------------------------------------
+
+# The configuration file is packaged root:puppet, and rpm looks the name up as
+# it writes the file, falling back to root, with a warning, for one it does
+# not know. So the account has to exist before the unpack. The postinstall
+# sets the same ownership, on both formats, so this saves a first install the
+# warning and the moment in between; dpkg needs neither.
+#
+# nfpm cannot declare Requires(pre), so the tools below are not guaranteed to
+# be present yet in a transaction that installs them alongside this package.
+# If this cannot create the account the postinstall does.
 #
 # groupadd/useradd rather than systemd-sysusers: the sysusers declaration is in
 # the payload, which is not on disk yet. The arguments match
 # packaging/sysusers/vx-cadno.conf and the postinstall's own fallback, and
 # magefile_test.go asserts all three create the same account.
+case "$1" in
+1 | 2) ;;
+*) exit 0 ;;
+esac
 
-set -u
-
-warn() {
-	echo "vx-cadno: WARNING: $*" >&2
-}
-
-# rpm passes 1 on install and 2 on upgrade; both want the account to exist,
-# and both branches below leave an existing one alone.
 if ! getent group puppet >/dev/null 2>&1; then
 	groupadd --system puppet || warn "could not create the \`puppet\` group before unpacking;" \
 		"the postinstall will try again."

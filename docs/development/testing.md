@@ -545,7 +545,8 @@ remove, purge and the environment file) must behave as
 [docs/systemd.md](../systemd.md#installing-from-a-package) describes, and
 replacing an openvox-ca v1.0.0-beta1 install as
 [docs/upgrading.md](../upgrading.md#packages-vx-cadno-replaces-openvox-ca)
-does.
+does. Symlinks under `/etc/puppetlabs`, OpenVox Server's own at `ssl/ca` among
+them, must come through every one of those operations.
 `test/packages/install-verify.sh` holds every assertion and says why each one
 is there.
 

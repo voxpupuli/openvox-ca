@@ -7,8 +7,9 @@
 # openvox-agent and openvox-server, and both hold or own the CA's private key
 # and its issued certificates. A package that deleted either would take an
 # estate's trust root with it on an `apt remove`, and might take another
-# product's account while it was there. The one exception is a deb purge whose
-# operator answers yes to removing the CA's data -- see the foot of this file.
+# product's account while it was there. There are two exceptions: ssl/ca and
+# then ssl, on any removal, if they are empty; and the CA's data, on a deb purge
+# whose operator answers yes to removing it. Both are below.
 
 set -eu
 
@@ -24,6 +25,7 @@ CONFMODULE="${VX_CADNO_CONFMODULE:-/usr/share/debconf/confmodule}"
 SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
 DEFAULT_FILE="${VX_CADNO_DEFAULT_FILE:-/etc/default/vx-cadno}"
 ETCDIR="${VX_CADNO_ETCDIR:-/etc/vx-cadno}"
+STATEDIR="${VX_CADNO_STATEDIR:-/var/lib/vx-cadno}"
 
 # Loaded before anything with an effect: the confmodule re-executes this script
 # under debconf's frontend. Only on a deb purge, and only while debconf is
@@ -41,6 +43,26 @@ fi
 if [ -d "$SYSTEMD_RUNTIME" ]; then
 	systemctl daemon-reload >/dev/null 2>&1 || :
 fi
+
+# -- Directories left empty ----------------------------------------------------
+
+# The package lists neither of these (see packaging/scripts/ssl-dirs), so no
+# package manager removes them. rmdir removes only an empty directory, and
+# fails on a symlink, so what goes is a directory nobody used. An empty ssl/ca
+# is worth removing rather than leaving: an OpenVox Server installed later
+# would take it for its CA directory.
+case "${1:-}" in
+remove | 0)
+	rmdir -- "$SSLDIR/ca" 2>/dev/null || :
+	rmdir -- "$SSLDIR" 2>/dev/null || :
+	# The preinstall's note that its copies were every link there was, if an
+	# install that did not finish left it. It is about the openvox-ca that
+	# install replaced, and would be wrong of one put back since. The copies
+	# themselves stay: they are still the only record of where a link pointed.
+	rm -f -- "$STATEDIR/saved-links/complete" || :
+	rmdir -- "$STATEDIR/saved-links" 2>/dev/null || :
+	;;
+esac
 
 # -- Debian: purge -------------------------------------------------------------
 
@@ -80,14 +102,26 @@ delete_link() {
 }
 
 remove_ca_data() {
-	# rm -rf does not follow a symlink, so a `ca` that has been replaced by
-	# one is removed as a link and its target left alone.
-	rm -rf -- "$SSLDIR/ca" || warn "could not remove $SSLDIR/ca."
-
-	delete_link "$SSLDIR/certs" ca.pem "../ca/ca_crt.pem"
-	delete_link "$SSLDIR" crl.pem "ca/ca_crl.pem"
-	# The serving-credential aliases name this host's node certificate, which
-	# the CA just removed issued; the certificate itself stays, like the rest
+	# A `ca` that is a symlink is not this package's: OpenVox Server makes it
+	# one to its own CA directory, and deleting the link has OpenVox Server
+	# make itself a new CA certificate and key (vx-cadno#823). So the link,
+	# the directory it points at and the two aliases that go through it all
+	# stay. rm -rf does not follow a symlink either, should `ca` become one
+	# after the test.
+	if [ -L "$SSLDIR/ca" ]; then
+		# Non-printing characters shown as `?`: `puppet` can choose the text.
+		target=$(readlink "$SSLDIR/ca") || :
+		target=$(printf '%s' "$target" | tr -c '[:print:]' '?')
+		warn "$SSLDIR/ca is a symlink to $target, so neither the link nor the CA key," \
+			"certificate and issuance records in that directory have been deleted. If they are" \
+			"not in use, by OpenVox Server or anything else, delete them yourself."
+	else
+		rm -rf -- "$SSLDIR/ca" || warn "could not remove $SSLDIR/ca."
+		delete_link "$SSLDIR/certs" ca.pem "../ca/ca_crt.pem"
+		delete_link "$SSLDIR" crl.pem "ca/ca_crl.pem"
+	fi
+	# The serving-credential aliases name this host's node certificate, and
+	# only vx-cadno serves by them; the certificate itself stays, like the rest
 	# of certs/. Provisioning's link is a bare "<name>.pem" beside it. Under
 	# either name: a host openvox-ca's package provisioned keeps that
 	# package's names (see first-boot's OLD_SERVING_NAME), and so does its
@@ -99,8 +133,10 @@ remove_ca_data() {
 	rm -f -- "$SSLDIR/vx-cadno-certname-unresolved" "$SSLDIR/openvox-ca-certname-unresolved"
 }
 
+# printf, because dash's echo expands backslash escapes, and the text of a
+# symlink `puppet` made may hold them.
 warn() {
-	echo "vx-cadno: WARNING: $*" >&2
+	printf 'vx-cadno: WARNING: %s\n' "$*" >&2
 }
 
 # A deb removal masks the service, as dh_installsystemd's postrm does: its unit

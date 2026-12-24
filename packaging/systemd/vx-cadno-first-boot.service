@@ -2,7 +2,8 @@
 #
 # A unit rather than a maintainer script, for three reasons. It runs under the
 # service's hardening directives rather than as unconfined root -- the
-# deliberate differences are ReadWritePaths= below, which is wider, and the
+# deliberate differences are ReadWritePaths= below, which is wider;
+# BindPaths=, which extends it to what a symlinked ssl/ca points at; and the
 # ExecStartPost=+ steps, which run as root outside the sandbox:
 # write-ctl-config on both formats, and on EL record-environment as well (see
 # there; the deb's drop-in leaves it out). It can run
@@ -76,6 +77,18 @@ Group=puppet
 # /etc/puppetlabs/puppet/ssl/ca, because the long-running service never writes
 # outside it.
 ReadWritePaths=/etc/puppetlabs/puppet/ssl
+
+# And what ssl/ca points at when it is a symlink: OpenVox Server makes it one
+# to its own CA directory, outside the ssl tree, and taking that CA over writes
+# there. ReadWritePaths= cannot say it. systemd drops a path that lies inside
+# another it has the same access to before it resolves any symlink, so
+# ReadWritePaths=.../ssl/ca beside the line above changes nothing, and
+# provisioning failed on a read-only file system (measured on systemd 252 and
+# 257). A bind mount of the path on to itself is resolved and is writable,
+# wherever the link points. The "-" because re-provisioning starts by deleting
+# the CA directory, and a missing path without one fails the unit before the
+# script can run.
+BindPaths=-/etc/puppetlabs/puppet/ssl/ca
 
 # The same figure as vx-cadno.service, kept equal so the two cannot drift,
 # though not for the same reason. This unit provisions the filesystem backend

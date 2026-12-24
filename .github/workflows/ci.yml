@@ -266,8 +266,10 @@ jobs:
             packaging/scripts/record-environment \
             packaging/scripts/write-ctl-config \
             packaging/scripts/debian-config \
+            packaging/scripts/ssl-dirs \
             packaging/scripts/preinstall \
             packaging/scripts/postinstall \
+            packaging/scripts/posttrans \
             packaging/scripts/preremove \
             packaging/scripts/postremove
       - name: Run shellcheck over the package install-and-verify harness

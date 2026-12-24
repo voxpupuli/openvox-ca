@@ -268,11 +268,13 @@ if [[ $FORMAT == deb ]]; then
     install_upgrade() { pm "$APT install /pkgs/upgrade.deb </dev/null"; }
     remove_pkg() { pm "$APT remove vx-cadno </dev/null"; }
     purge_pkg() { pm "$APT purge vx-cadno </dev/null"; }
+    replaced_install() { pm "$APT install /pkgs/replaced.deb </dev/null"; }
     file_version() { in_c "dpkg-deb -f $1 Version"; }
 else
     install_first() { pm 'dnf install -y /pkgs/first.rpm'; }
     install_upgrade() { pm 'dnf install -y /pkgs/upgrade.rpm'; }
     remove_pkg() { pm 'dnf remove -y vx-cadno'; }
+    replaced_install() { pm 'dnf install -y /pkgs/replaced.rpm'; }
     file_version() { in_c "rpm -qp --qf '%{VERSION}-%{RELEASE}' $1"; }
 fi
 
@@ -284,6 +286,15 @@ judge() {
         pass "$1"
     else
         fail "$1 (exit $status)" "$(printf '%s\n' "$LOG" | tail -n 60 | sed 's/^/#   /')"
+    fi
+}
+
+unsaid() {
+    if grep -qF -- "$2" <<<"$LOG"; then
+        fail "$1" "$(printf '#   expected the output not to contain: %s\n' "$2"
+            printf '%s\n' "$LOG" | tail -n 40 | sed 's/^/#   /')"
+    else
+        pass "$1"
     fi
 }
 
@@ -340,6 +351,8 @@ payload() {
             'rpm -qf /etc/vx-cadno | grep -q "^vx-cadno-" &&
              rpm -qf /usr/libexec/vx-cadno | grep -q "^vx-cadno-"'
     fi
+    # The packages make this one rather than ship it, so the mode is
+    # packaging/scripts/ssl-dirs's.
     check "the CA directory is 0770 puppet:puppet" \
         "test \"\$(stat -c '%a %U:%G' $SSL/ca)\" = '770 puppet:puppet'"
     check "the migration guide the takeover warning names is installed" \
@@ -483,6 +496,157 @@ exports_crl() {
          for i in \$(seq 20); do
              openssl crl -in $SSL/crl.pem -noout -text | grep -qi \"Serial Number: 0*\$serial\" && exit 0; sleep 1
          done; false"
+}
+
+# -- Symlinks under /etc/puppetlabs ------------------------------------------
+
+# OpenVox Server keeps its CA here and makes ssl/ca a symlink to it.
+SERVER_CA=/etc/puppetlabs/puppetserver/ca
+
+# place_linked_ca puts OpenVox Server's CA and its symlink on the host as its
+# own package and `puppetserver ca setup` leave them. 0750 rather than the 0770
+# the packages use for the directory they make, so a package that applied its
+# own mode through the symlink shows.
+place_linked_ca() {
+    place_ca "$SERVER_CA"
+    check "$SSL/ca is OpenVox Server's symlink to it" \
+        "chmod 0750 $SERVER_CA && mkdir -p $SSL && ln -s $SERVER_CA $SSL/ca &&
+         chown -h puppet:puppet $SSL $SSL/ca &&
+         sha256sum $SERVER_CA/ca_crt.pem $SERVER_CA/ca_key.pem >/root/ca.sha256"
+}
+
+# still_linked WHEN asserts that the symlink, the directory it points at and
+# the CA in it are as place_linked_ca left them (vx-cadno#823, #837).
+still_linked() {
+    check "OpenVox Server's symlink and CA directory are untouched $1" \
+        "ls -ld $SSL/ca $SERVER_CA
+         test \"\$(readlink $SSL/ca)\" = $SERVER_CA &&
+         test \"\$(stat -c '%U:%G' $SSL/ca)\" = puppet:puppet &&
+         test \"\$(stat -c '%a %U:%G' $SERVER_CA)\" = '750 puppet:puppet' &&
+         sha256sum -c --quiet /root/ca.sha256"
+}
+
+# linked_scenario LIST takes one host from an install beside OpenVox Server
+# through every package operation, on either format. LIST is the command that
+# lists the installed package's files. Each step that failed did so silently,
+# with the package manager reporting success.
+linked_scenario() {
+    start linked ca.example.test
+    if [[ $FORMAT == deb ]]; then
+        check "no policy-rc.d forbids starts on this host" 'rm -f /usr/sbin/policy-rc.d'
+    fi
+    place_linked_ca
+    install_first
+    judge "installing beside OpenVox Server's CA succeeds"
+    said "and says it is neither enabled nor started, naming OpenVox Server's directory" \
+        "neither enabled nor started: $SERVER_CA already holds a CA"
+    said "and names the migration guide" \
+        "/usr/share/doc/vx-cadno/docs/migrating-from-puppet-server.md"
+    unsaid "and does not suggest starting it straight away" "vx-cadno is installed but not running"
+    check "and neither enables nor starts it" \
+        'test "$(systemctl is-enabled vx-cadno.service)" != enabled && ! systemctl is-active --quiet vx-cadno.service'
+    still_linked "after an install"
+    # The helper is there to show that the listing worked: one that failed, or
+    # was empty, has nothing under /etc/puppetlabs either.
+    check "the package lists nothing under /etc/puppetlabs" \
+        "files=\$($1) || { echo \"could not list the package: \$files\"; exit 1; }
+         printf '%s\n' \"\$files\" | grep -qx /usr/libexec/vx-cadno/ssl-dirs ||
+             { echo 'the listing lacks /usr/libexec/vx-cadno/ssl-dirs'; exit 1; }
+         ! printf '%s\n' \"\$files\" | grep /etc/puppetlabs"
+
+    install_upgrade
+    judge "upgrading it succeeds"
+    still_linked "after an upgrade"
+
+    # Provisioning writes the node certificate through the symlink, outside the
+    # tree ReadWritePaths= grants it.
+    check "systemctl enable --now takes the CA over through the symlink" 'systemctl enable --now vx-cadno.service'
+    serves ca.example.test
+    still_linked "after taking it over"
+
+    remove_pkg
+    judge "removing the package succeeds"
+    still_linked "after a removal"
+    install_upgrade
+    judge "reinstalling it succeeds"
+    still_linked "after a reinstall"
+
+    # The state beta1's removal left on hosts that have already upgraded to a
+    # development build, or been left with it by hand: an empty directory that
+    # OpenVox Server would create a new CA in.
+    remove_pkg
+    judge "removing the package again succeeds"
+    check "$SSL/ca is an empty directory in place of the symlink" \
+        "rm $SSL/ca && install -d -o puppet -g puppet -m 0770 $SSL/ca"
+    install_upgrade
+    judge "installing where the symlink has been lost succeeds"
+    said "and says it has put the symlink back" "$SSL/ca is now a symlink to it"
+    still_linked "after the repair"
+
+    check "the symlink is lost again, with the package installed" \
+        "systemctl stop vx-cadno.service vx-cadno-first-boot.service &&
+         rm $SSL/ca && install -d -o puppet -g puppet -m 0770 $SSL/ca"
+    check "provisioning refuses to create a second CA there" \
+        "! systemctl start vx-cadno.service && test ! -e $SSL/ca/ca_crt.pem"
+    check "and says how to put the symlink back" \
+        "journalctl --no-pager -o cat -u vx-cadno-first-boot | grep -F 'ln -s $SERVER_CA $SSL/ca'"
+    check "following it serves OpenVox Server's CA" \
+        "mv $SSL/ca $SSL/ca.aside && ln -s $SERVER_CA $SSL/ca && chown -h puppet:puppet $SSL/ca &&
+         systemctl restart vx-cadno-first-boot.service vx-cadno.service"
+    serves ca.example.test
+    still_linked "after the recovery"
+}
+
+# replace_linked_scenario NAME INSTALL replaces openvox-ca v1.0.0-beta1, which
+# lists the symlink as its own directory, while it serves OpenVox Server's CA
+# through it: the upgrade that lost the symlink. INSTALL is the command that
+# installs /pkgs/first over it.
+replace_linked_scenario() {
+    start "$1" ca.example.test
+    if [[ $FORMAT == deb ]]; then
+        check "no policy-rc.d forbids starts on this host" 'rm -f /usr/sbin/policy-rc.d'
+    fi
+    place_linked_ca
+    replaced_install
+    judge "openvox-ca v1.0.0-beta1 installs beside OpenVox Server's CA"
+    # beta1's oneshot cannot write through the symlink, so taking a CA over
+    # needed a drop-in. Removed again before the swap, which would otherwise
+    # decline to start vx-cadno over it.
+    check "and serves it through the symlink, given write access to the directory" \
+        "chmod 0750 $SERVER_CA &&
+         mkdir -p /run/systemd/system/openvox-ca-first-boot.service.d &&
+         printf '[Service]\nReadWritePaths=$SERVER_CA\n' >/run/systemd/system/openvox-ca-first-boot.service.d/ca.conf &&
+         systemctl daemon-reload && systemctl enable --now openvox-ca.service &&
+         rm -r /run/systemd/system/openvox-ca-first-boot.service.d && systemctl daemon-reload"
+    still_linked "before the swap"
+    pm "$2"
+    judge "installing vx-cadno over it succeeds"
+    still_linked "after the swap"
+    unit_state enabled active
+    serves ca.example.test
+    check "nothing is left of the copy the preinstall took" 'test ! -e /var/lib/vx-cadno/saved-links'
+    if [[ $FORMAT == deb ]]; then
+        pm "$APT purge openvox-ca </dev/null"
+        judge "purging openvox-ca afterwards succeeds"
+        still_linked "after purging openvox-ca"
+    fi
+}
+
+# linked_root_scenario NAME INSTALL is the same swap where the operator has made
+# the whole ssl directory a symlink. Nothing on the host but the preinstall's
+# copy says where it pointed.
+linked_root_scenario() {
+    start "$1" ca.example.test
+    check "$SSL is a symlink to an agent's files elsewhere" \
+        "mkdir -p /srv/ssl/certs /etc/puppetlabs/puppet && echo agent >/srv/ssl/certs/agent.pem &&
+         ln -s /srv/ssl $SSL"
+    replaced_install
+    judge "openvox-ca v1.0.0-beta1 installs"
+    pm "$2"
+    judge "installing vx-cadno over it succeeds"
+    check "the symlink still points there, and the files are intact" \
+        "ls -ld $SSL; test \"\$(readlink $SSL)\" = /srv/ssl && grep -qx agent $SSL/certs/agent.pem"
+    check "and the CA directory is there for the units" "test -d $SSL/ca"
 }
 
 # -- Debian ------------------------------------------------------------------
@@ -707,6 +871,91 @@ deb_scenarios() {
         "systemctl restart vx-cadno-first-boot.service vx-cadno.service &&
          test ! -L $SSL/certs/vx-cadno-server.pem"
     serves ca.example.test
+
+    linked_scenario 'dpkg -L vx-cadno'
+    check "purge_ca_data is preseeded true" 'echo "vx-cadno vx-cadno/purge_ca_data boolean true" | debconf-set-selections'
+    purge_pkg
+    judge "apt purge with purge_ca_data preseeded true succeeds"
+    still_linked "after a purge told to delete the CA"
+
+    # apt removes openvox-ca before vx-cadno's preinst runs; dpkg -i after it.
+    replace_linked_scenario replace-linked "$APT install /pkgs/first.deb </dev/null"
+    replace_linked_scenario replace-linked-dpkg "DEBIAN_FRONTEND=noninteractive dpkg -i /pkgs/first.deb </dev/null"
+    linked_root_scenario linked-root "DEBIAN_FRONTEND=noninteractive dpkg -i /pkgs/first.deb </dev/null"
+    # Unpacked and no further, which is where a missing dependency or a lost
+    # connection leaves it, with openvox-ca and the symlink gone. Then run again.
+    linked_root_scenario linked-root-retried "export DEBIAN_FRONTEND=noninteractive
+        dpkg --unpack /pkgs/first.deb </dev/null && test ! -e $SSL && test ! -L $SSL &&
+        dpkg -i /pkgs/first.deb </dev/null"
+
+    moved_cadir_scenario
+    lost_link_scenario lost-link "an agent's CA alias goes through it" \
+        "ln -s ../ca/ca_crt.pem $SSL/certs/ca.pem"
+    lost_link_scenario lost-link-agent "an agent has its own CA certificate and CRL" \
+        "echo agent >$SSL/certs/ca.pem && echo agent >$SSL/crl.pem &&
+         ln -s ca.example.test.pem $SSL/certs/openvox-ca-server.pem"
+}
+
+# moved_cadir_scenario replaces openvox-ca where drop-ins keep the CA outside the
+# ssl tree, once the operator has moved them as docs/upgrading.md says to, and an
+# agent has its own files where provisioning's links were. ssl/ca was an empty
+# directory, which apt has deleted, and none of that is a lost symlink.
+moved_cadir_scenario() {
+    start moved-cadir ca.example.test
+    check "no policy-rc.d forbids starts on this host" 'rm -f /usr/sbin/policy-rc.d'
+    check "/etc/puppetlabs exists" 'mkdir -p /etc/puppetlabs'
+    place_ca /srv/ca
+    check "openvox-ca's drop-ins keep the CA there" \
+        "chown -R puppet:puppet /srv/ca && sha256sum /srv/ca/ca_crt.pem /srv/ca/ca_key.pem >/root/ca.sha256 &&
+         cd /etc/systemd/system && for unit in openvox-ca openvox-ca-first-boot; do
+             mkdir -p \$unit.service.d &&
+             printf '[Service]\nEnvironment=OPENVOX_CA_CADIR=/srv/ca\nReadWritePaths=/srv/ca\n' >\$unit.service.d/ca.conf || exit 1
+         done"
+    replaced_install
+    judge "openvox-ca v1.0.0-beta1 installs"
+    check "and serves that CA, with $SSL/ca an empty directory" \
+        "systemctl is-active openvox-ca.service && test -d $SSL/ca && test -z \"\$(ls -A $SSL/ca)\""
+    check "the drop-ins move to vx-cadno's units, and an agent has its own CA certificate and CRL" \
+        "cd /etc/systemd/system && for unit in ca ca-first-boot; do
+             mv openvox-\$unit.service.d vx-cadno\${unit#ca}.service.d &&
+             sed -i s/OPENVOX_CA_/VX_CADNO_/ vx-cadno\${unit#ca}.service.d/ca.conf || exit 1
+         done
+         cp --remove-destination /srv/ca/ca_crt.pem $SSL/certs/ca.pem &&
+         cp --remove-destination /srv/ca/ca_crl.pem $SSL/crl.pem"
+    install_first
+    judge "installing vx-cadno over it with apt succeeds"
+    unsaid "and reports no lost symlink" "likely a symlink"
+    unit_state enabled active
+    check "$SSL/ca is there again, empty" "test -d $SSL/ca && test -z \"\$(ls -A $SSL/ca)\""
+    ca_unchanged "across the swap"
+    check "and vx-cadno serves verifiably from it" \
+        "curl -fsS --resolve ca.example.test:8141:127.0.0.1 --cacert /srv/ca/ca_crt.pem \
+            https://ca.example.test:8141/puppet-ca/v1/certificate/ca >/dev/null"
+}
+
+# lost_link_scenario NAME DESCRIPTION SETUP: with apt, and a symlink to somewhere
+# nothing on the host names, there is nothing to put back. What must not happen
+# is an empty directory in its place with vx-cadno creating a new CA in it. SETUP
+# leaves what is there to show that ssl/ca held a CA.
+lost_link_scenario() {
+    start "$1" ca.example.test
+    check "no policy-rc.d forbids starts on this host" 'rm -f /usr/sbin/policy-rc.d'
+    check "/etc/puppetlabs exists" 'mkdir -p /etc/puppetlabs'
+    place_ca /srv/ca
+    check "$SSL/ca is the operator's symlink to it, and $2" \
+        "chown -R puppet:puppet /srv/ca && mkdir -p $SSL/certs && ln -s /srv/ca $SSL/ca &&
+         $3 && chown -Rh puppet:puppet $SSL"
+    replaced_install
+    judge "openvox-ca v1.0.0-beta1 installs"
+    check "it is enabled" 'systemctl enable openvox-ca.service'
+    install_first
+    judge "installing vx-cadno over it with apt succeeds"
+    said "and says the symlink was most likely deleted" "likely a symlink that removing openvox-ca deleted"
+    said "and that vx-cadno waits for it" "neither enabled nor started, because a symlink"
+    check "and neither enables nor starts it" \
+        'test "$(systemctl is-enabled vx-cadno.service)" != enabled && ! systemctl is-active --quiet vx-cadno.service'
+    check "and creates no directory and no CA in its place" "test ! -e $SSL/ca && test ! -L $SSL/ca"
+    check "and the CA it pointed at is intact" 'test -f /srv/ca/ca_key.pem'
 }
 
 # swapped asserts what replacing openvox-ca must carry over on either format:
@@ -827,6 +1076,7 @@ rpm_scenarios() {
     check "the placed CA certificate is kept to verify against" "cp $SSL/ca/ca_crt.pem /root/placed-ca.pem"
     install_first
     judge "installing onto a pre-placed CA succeeds"
+    said "and names the CA it found" "$SSL/ca already holds a CA"
     unit_state disabled inactive
     ca_unchanged "after install"
     check "systemctl enable --now adopts it" 'systemctl enable --now vx-cadno.service'
@@ -864,6 +1114,10 @@ rpm_scenarios() {
     check "the record that it was decided moved too, and /var/lib/openvox-ca went with openvox-ca" \
         'test -e /var/lib/vx-cadno/environment-recorded && test ! -e /var/lib/openvox-ca'
     environment ca.example.test /etc/sysconfig/vx-cadno
+
+    linked_scenario 'rpm -ql vx-cadno'
+    replace_linked_scenario replace-linked 'dnf install -y /pkgs/first.rpm'
+    linked_root_scenario linked-root 'dnf install -y /pkgs/first.rpm'
 }
 
 started=$SECONDS

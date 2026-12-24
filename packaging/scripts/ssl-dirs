@@ -1,0 +1,400 @@
+#!/bin/sh
+#
+# Makes sure the two directories vx-cadno needs under /etc/puppetlabs exist,
+# and gives them to `puppet`. Installed as /usr/libexec/vx-cadno/ssl-dirs and
+# run as root by the postinstall on both formats, and by the rpm's posttrans:
+#
+#   ssl-dirs deb [yes|no]    the deb's postinst; yes if this replaces openvox-ca
+#   ssl-dirs rpm             the rpm's %post, before an older package is erased
+#   ssl-dirs rpm-erased      the rpm's %posttrans, after it
+#
+# Neither directory is in the packages (vx-cadno#823). They were, and a
+# package manager treats every path in a package's file list as that package's
+# to remove. OpenVox Server makes ssl/ca a symlink to its own CA directory, so
+# removing this package deleted OpenVox Server's link, upgrading replaced it
+# with an empty directory, and OpenVox Server creates a new CA certificate and
+# key when it starts and finds one there. An operator's own symlink at the ssl
+# root, or above it, went the same way. rpm also applied the packaged mode to
+# whatever the link pointed at (vx-cadno#837). All of that was measured with
+# dpkg, rpm and OpenVox Server 9.3.0, not inferred. So nothing below
+# /etc/puppetlabs may go back into packaging/nfpm.yaml.
+#
+# What this script holds to instead:
+#
+#   - it creates a directory only where there is nothing;
+#   - a symlink is somebody else's: it is never removed or given another
+#     owner, and neither is the directory it points at;
+#   - it never changes the mode of a directory it finds.
+#
+# A script of its own because two scriptlets need it, and both run while this
+# package's files are on disk. The postremove does not, so it cannot use it.
+#
+# It reports failures and exits 0: the scriptlets that call it must not fail an
+# install over this, and both units say what is missing when they start. Except
+# that it exits 3 when a symlink has been, or may have been, deleted and is not
+# back, or OpenVox Server's could not be made. Started like that, vx-cadno could
+# create a new CA certificate and key beside the one the symlink led to, so where
+# the deb has replaced openvox-ca the postinstall does not start it. Nothing else
+# acts on the 3: a first install beside a CA starts nothing anyway, provisioning
+# itself refuses to create a CA beside OpenVox Server's, and the rpm's postinstall
+# runs before openvox-ca's removal has deleted anything. By its posttrans
+# vx-cadno may be serving, and is left to.
+
+set -u
+
+# A directory made on the way to these two, such as /etc/puppetlabs/puppet,
+# gets the ordinary mode whatever umask the package manager was run under.
+umask 022
+
+# Overridable for a spec, as the postinstall's are, and inherited from it.
+SSLDIR="${VX_CADNO_SSLDIR:-/etc/puppetlabs/puppet/ssl}"
+SSL_OWNER="${VX_CADNO_SSL_OWNER:-puppet}"
+SERVER_CADIR="${VX_CADNO_SERVER_CADIR:-/etc/puppetlabs/puppetserver/ca}"
+STATEDIR="${VX_CADNO_STATEDIR:-/var/lib/vx-cadno}"
+CONFIG="${VX_CADNO_CONFIG:-/etc/vx-cadno/config.yaml}"
+DEFAULT_FILE="${VX_CADNO_DEFAULT_FILE:-/etc/default/vx-cadno}"
+OLD_DEFAULT_FILE="${VX_CADNO_OLD_DEFAULT_FILE:-/etc/default/openvox-ca}"
+DROPIN_ROOT="${VX_CADNO_DROPIN_ROOT:-/etc/systemd/system}"
+SYSTEMD_RUNTIME="${VX_CADNO_SYSTEMD_RUNTIME:-/run/systemd/system}"
+
+CA="$SSLDIR/ca"
+PUPPETDIR=${SSLDIR%/*}
+ROOTDIR=${PUPPETDIR%/*}
+SAVED="$STATEDIR/saved-links"
+
+# printf, because dash's echo expands backslash escapes.
+warn() {
+	printf 'vx-cadno: WARNING: %s\n' "$*" >&2
+}
+
+say() {
+	printf 'vx-cadno: %s\n' "$*" >&2
+}
+
+# absent succeeds when nothing at all is at $1, not even a dangling symlink.
+absent() {
+	[ ! -e "$1" ] && [ ! -L "$1" ]
+}
+
+# label gives a path this script has just made the SELinux label the policy
+# has for it, as rpm did while it created these directories itself.
+label() {
+	if command -v restorecon >/dev/null 2>&1; then
+		restorecon "$1" >/dev/null 2>&1 || :
+	fi
+}
+
+discard_copies() {
+	rm -f -- "$SAVED/puppetlabs" "$SAVED/puppet" "$SAVED/ssl" "$SAVED/ca" "$SAVED/complete" 2>/dev/null
+	rmdir -- "$SAVED" 2>/dev/null
+}
+
+stage=${1:-deb}
+replacing=${2:-no}
+
+# Whether openvox-ca is being replaced matters below only for what its removal
+# may already have deleted, and rpm has not removed it by its %post.
+if [ "$stage" != deb ]; then
+	replacing=no
+fi
+
+# The postinstall did all of this already, and on most hosts the erase that
+# followed took nothing. Carrying on would only repeat its warnings.
+if [ "$stage" = rpm-erased ] && [ -d "$SSLDIR" ] && ! absent "$CA"; then
+	discard_copies
+	exit 0
+fi
+
+# -- Symlinks an older package's removal deleted -----------------------------
+
+# The preinstall copied every symlink on the way to the CA directory into
+# $SAVED, under these names. An older package that still lists the paths --
+# openvox-ca v1.0.0-beta1 -- has deleted them by now, or will before the
+# posttrans. Put back only where nothing has taken the path since, and from
+# the top down, since each lies inside the one before.
+#
+# Made again with ln -sn rather than copied back. `puppet` may be able to write
+# in the directory, and cp would follow a symlink to a directory planted there
+# after the test and make the link inside it. ln fails instead.
+#
+# The directory a link was in may have gone as well: once the link was, it may
+# have been empty. mkdir -p brings back the ones above ssl; ssl itself is made
+# below, with its own mode, before the CA directory's link is put back.
+#
+# apt removes openvox-ca before it runs this package's preinst, so there is
+# normally no copy of a link that removal deleted. There may still be copies: of
+# links that outlived it, or from an install that did not finish. So a copy says
+# nothing about the links that have none; the preinstall's `complete` note does.
+# The rest of this script does what it can for a host without it.
+restore() {
+	{ [ -L "$SAVED/$1" ] && absent "$2"; } || return 0
+	if mkdir -p -- "${2%/*}" && ln -sn -- "$(readlink "$SAVED/$1")" "$2"; then
+		label "$2"
+		# The owner the link had, which the copy kept. ls rather than stat, whose
+		# options differ between systems, or chown --reference, which follows
+		# the copy.
+		# shellcheck disable=SC2012 # one name, and only the owner is read
+		owner=$(ls -nd -- "$SAVED/$1" | { read -r _ _ uid gid _ && printf '%s:%s' "$uid" "$gid"; })
+		if [ -z "$owner" ] || ! chown --no-dereference "$owner" "$2"; then
+			warn "could not give the symlink $2 the owner it had."
+		fi
+		say "put back the symlink $2, which removing the previous package had deleted."
+	else
+		restore_failed=yes
+		warn "could not put back the symlink $2, which removing the previous package deleted." \
+			"A copy of it is at $SAVED/$1."
+	fi
+}
+
+restore_failed=no
+lost=no
+restore puppetlabs "$ROOTDIR"
+restore puppet "$PUPPETDIR"
+restore ssl "$SSLDIR"
+
+# One of them is missing and could not be put back. Making an ordinary
+# directory there would hide that.
+if [ "$restore_failed" = yes ]; then
+	exit 3
+fi
+
+# -- The ssl root ------------------------------------------------------------
+
+# 0771 lets an agent's group traverse the ssl root without listing it. The
+# mode is given to mkdir, so the umask does not narrow it and it is never
+# briefly anything else.
+if absent "$SSLDIR"; then
+	if mkdir -p -- "$PUPPETDIR" && mkdir -m 0771 -- "$SSLDIR"; then
+		label "$SSLDIR"
+	else
+		warn "could not create $SSLDIR. Provisioning and the service both need it."
+		exit 0
+	fi
+	# Gone although openvox-ca had listed it: dpkg removes it if it was an
+	# empty directory, and equally if it, or a directory above it, was a
+	# symlink with nothing of openvox-ca's left inside. There is no telling
+	# which from here, unless the preinstall noted that it copied every link
+	# there was: then this one was a directory.
+	if [ "$replacing" = yes ] && [ ! -f "$SAVED/complete" ]; then
+		lost=yes
+		warn "$SSLDIR was gone once openvox-ca had been removed, so this install has created it," \
+			"empty. If it was an empty directory before, nothing needs doing. If it, or" \
+			"$PUPPETDIR, was a symlink, removing openvox-ca deleted the link but not what it" \
+			"pointed at: put the link back in place of the new directory before an agent or" \
+			"OpenVox Server next runs. See /usr/share/doc/vx-cadno/docs/upgrading.md."
+	fi
+elif [ ! -d "$SSLDIR" ]; then
+	warn "$SSLDIR is not a directory, or is a symlink to one that is missing, so this install has" \
+		"left it as it is. Provisioning and the service both need it."
+	exit 0
+fi
+
+# -- The CA directory --------------------------------------------------------
+
+restore ca "$CA"
+
+# Read before the copies go: whether they were every link there was.
+complete=no
+if [ -f "$SAVED/complete" ]; then
+	complete=yes
+fi
+
+# The copies are done with once the older package has gone: here on the deb,
+# and in the posttrans on the rpm, whose postinstall runs before the erase.
+if [ "$restore_failed" = yes ]; then
+	exit 3
+elif [ "$stage" != rpm ]; then
+	discard_copies
+fi
+
+# link_server_ca makes ssl/ca the symlink OpenVox Server's own `puppetserver
+# ca setup` makes it, with the owner it gives it. $1 is what was there before.
+link_server_ca() {
+	# -n: `puppet` may be able to write here, and a symlink to a directory
+	# planted at $CA in the meantime must fail this, not have it make the link
+	# inside that directory.
+	if ln -sn -- "$SERVER_CADIR" "$CA"; then
+		label "$CA"
+		chown --no-dereference puppet:puppet "$CA" || warn "could not give the symlink $CA to puppet:puppet."
+		say "$CA was $1, and OpenVox Server's CA certificate and key are in $SERVER_CADIR," \
+			"so $CA is now a symlink to it, as 'puppetserver ca setup' makes it. A directory there" \
+			"would have OpenVox Server create a new CA certificate and key in it."
+	else
+		lost=yes
+		warn "could not make $CA a symlink to $SERVER_CADIR, where OpenVox Server's CA certificate" \
+			"and key are. Do that yourself, with 'ln -s $SERVER_CADIR $CA', before starting" \
+			"vx-cadno."
+	fi
+}
+
+# setting_in prints every value the files after $1 give the variable named $1,
+# whose prefix is left out, in a drop-in or an environment file alike.
+setting_in() {
+	name=$1
+	shift
+	sed -n -e '/^[[:space:]]*[#;]/d' \
+		-e "s/.*OPENVOX_CA_$name=['\"]\{0,1\}\([^'\"[:space:]]*\).*/\1/p" \
+		-e "s/.*VX_CADNO_$name=['\"]\{0,1\}\([^'\"[:space:]]*\).*/\1/p" -- "$@" 2>/dev/null
+}
+
+# oneshot_setting prints what the environment of the provisioning oneshot sets
+# that variable to, or nothing. The oneshot's rather than the service's, because
+# it is the one that creates a CA. Under either package's name, because the
+# operator is told to move openvox-ca's drop-ins before the upgrade, and the
+# postinstall carries an edited environment file over after this has run.
+# Drop-ins first and files last, and the last value wins, because systemd lets
+# an EnvironmentFile= outrank an Environment=.
+#
+# openvox-ca's environment file alone where there is one, because the postinstall
+# puts it in place of vx-cadno's if it was edited. If it was not, it is removed,
+# and leaving vx-cadno's out errs on cadir_elsewhere's safe side.
+oneshot_setting() {
+	file=$DEFAULT_FILE
+	if [ -e "$OLD_DEFAULT_FILE" ]; then
+		file=$OLD_DEFAULT_FILE
+	fi
+	{
+		for unit in openvox- openvox-ca- openvox-ca-first- openvox-ca-first-boot \
+			vx- vx-cadno- vx-cadno-first- vx-cadno-first-boot; do
+			setting_in "$1" "$SYSTEMD_RUNTIME/$unit.service.d"/*.conf "$DROPIN_ROOT/$unit.service.d"/*.conf
+		done
+		setting_in "$1" "$file"
+	} | tail -n 1
+}
+
+# cadir_elsewhere succeeds when provisioning is configured to keep the CA
+# somewhere other than ssl/ca, looking where first-boot does: at the
+# environment, then at the configuration file, which the environment may name
+# and which the postinstall has moved to vx-cadno's directory by now. A setting
+# made in a way this does not read counts as the default. That is the safe side:
+# vx-cadno is left stopped, with a warning, where the other would let it create
+# a second CA.
+cadir_elsewhere() {
+	dir=$(oneshot_setting CADIR)
+	if [ -z "$dir" ]; then
+		file=$(oneshot_setting CONFIG)
+		dir=$(sed -n "s/^cadir:[[:space:]]*['\"]\{0,1\}\([^'\"#[:space:]]*\).*/\1/p" "${file:-$CONFIG}" 2>/dev/null | tail -n 1)
+	fi
+	[ -n "$dir" ] && [ "${dir%/}" != "$CA" ]
+}
+
+# ca_link_lost succeeds when openvox-ca, which has just been removed, had a CA
+# in ssl/ca. With ssl/ca gone, that means it was a symlink: removing the package
+# never deleted a directory with anything in it.
+#
+# Any of the links provisioning makes shows that there was one. certs/ca.pem and
+# crl.pem name a file in ssl/ca, but where an agent runs on the host it has put
+# files of its own in their place. The link to the serving certificate says
+# only that provisioning finished, so it counts unless the CA was kept elsewhere.
+ca_link_lost() {
+	[ "$replacing" = yes ] && [ "$complete" = no ] || return 1
+	for alias in certs/ca.pem crl.pem; do
+		if [ -L "$SSLDIR/$alias" ] && [ ! -e "$SSLDIR/$alias" ]; then
+			case "$(readlink "$SSLDIR/$alias")" in
+			../ca/* | ca/*) return 0 ;;
+			esac
+		fi
+	done
+	[ -L "$SSLDIR/certs/openvox-ca-server.pem" ] && ! cadir_elsewhere
+}
+
+if [ -L "$CA" ]; then
+	: # Somebody else's, wherever it points.
+elif [ -e "$SERVER_CADIR/ca_crt.pem" ]; then
+	# rmdir refuses a directory with anything in it, so a CA directory in use
+	# stays exactly as it is.
+	if absent "$CA"; then
+		link_server_ca "missing"
+	elif rmdir -- "$CA" 2>/dev/null; then
+		link_server_ca "an empty directory"
+	fi
+elif absent "$CA"; then
+	if ca_link_lost; then
+		lost=yes
+		warn "$CA is missing, and openvox-ca kept a CA certificate and key there, so it was most" \
+			"likely a symlink that removing openvox-ca deleted. What it pointed at is untouched." \
+			"Nothing has been created in its place: put the symlink back before you start" \
+			"vx-cadno. If you removed $CA on purpose, create it empty instead, with" \
+			"'install -d -o puppet -g puppet -m 0770 $CA'."
+	elif mkdir -m 0770 -- "$CA"; then
+		label "$CA"
+	else
+		warn "could not create $CA. Provisioning and the service both need it."
+	fi
+fi
+
+# -- Who owns them -----------------------------------------------------------
+
+# Given to `puppet` here rather than when they are made, because a directory
+# may have been there already: the account is created in the postinstall, or
+# in the rpm's preinstall.
+#
+# --no-dereference: this runs as root over directories `puppet` may be able to
+# write, and a symlink planted at one of these paths would otherwise have chown
+# follow it and change the owner of whatever it points at.
+#
+# Not recursive: an existing tree may hold an agent's or a server's files, and
+# this package is not entitled to reassign those.
+
+# The CA directory, unless it is a symlink. It is the one path the service
+# writes, and the only thing in it is the CA's own.
+set --
+if [ -d "$CA" ] && [ ! -L "$CA" ]; then
+	set -- "$CA"
+fi
+
+# The ssl root, only when everything already in it is `puppet`'s, and never
+# when it is a symlink.
+#
+# Owning a directory is owning the right to rename what is in it, and
+# rename(2) within one parent checks write permission on the PARENT only.
+# So `puppet` owning $SSLDIR can move a root-owned certs/ aside, create its
+# own, and plant certs/ca.pem -- the trust anchor a root-running agent
+# verifies against -- without ever being able to write inside the original.
+# That was demonstrated, not inferred: as `puppet`, writing certs/ca.pem is
+# refused, and `mv certs certs.old && mkdir certs` then succeeds. Leaving
+# certs/ itself alone protects nothing while its parent changes hands.
+#
+# Hence the test: anything in the ssl root that `puppet` does not already
+# own belongs to something else -- on the host that matters, an agent that
+# runs as root -- and the root is left as it is. The cases that pass:
+#
+#   a fresh host       nothing there but ca/, so nothing to protect
+#   this CA's own host first-boot runs as `puppet`, so all it made is ours
+#   OpenVox Server     its postinst already gave the whole tree to `puppet`
+#
+# Where it is left alone, provisioning stops at ensure_ssl_tree's
+# writability check and names the chown to run -- the operator's decision,
+# taken knowing what it grants, and not a package's to take as root.
+#
+# A find that fails -- the account does not exist because the postinstall
+# could not create it, say -- counts as "not ours". The check fails closed:
+# an unanswered question is not a yes.
+if [ -L "$SSLDIR" ]; then
+	:
+elif foreign=$(find "$SSLDIR" -mindepth 1 -maxdepth 1 ! -name ca ! -user "$SSL_OWNER" -print 2>/dev/null); then
+	if [ -z "$foreign" ]; then
+		set -- "$SSLDIR" "$@"
+	else
+		# Non-printing characters shown as `?`: `puppet` can choose the names.
+		warn "leaving $SSLDIR as it is: it holds entries that \`puppet\` does not own" \
+			"($(printf '%s\n' "$foreign" | head -n 3 | tr '\n' ' ' | tr -c '[:print:]' '?' | sed 's/ $//')), so something else -- most" \
+			"likely openvox-agent -- uses it. Owning it would let \`puppet\` replace certs/ca.pem." \
+			"Provisioning will stop and say what to do if it needs to write there."
+	fi
+else
+	warn "could not check who owns the entries in $SSLDIR, so leaving it as it is." \
+		"Provisioning will stop and say what to do if it needs to write there."
+fi
+
+if [ $# -gt 0 ]; then
+	chown --no-dereference puppet:puppet "$@" || warn \
+		"could not give $* to puppet:puppet. The service and provisioning both run as" \
+		"\`puppet\` and will not be able to write there; fix the ownership and run" \
+		"'systemctl restart vx-cadno-first-boot'."
+fi
+
+if [ "$lost" = yes ]; then
+	exit 3
+fi
+exit 0

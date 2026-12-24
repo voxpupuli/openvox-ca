@@ -143,7 +143,8 @@ change under `packaging/scripts/`:
 shellcheck -s sh packaging/scripts/first-boot packaging/scripts/record-environment \
   packaging/scripts/write-ctl-config packaging/scripts/debian-config \
   packaging/scripts/preinstall packaging/scripts/postinstall \
-  packaging/scripts/preremove packaging/scripts/postremove
+  packaging/scripts/preremove packaging/scripts/postremove \
+  packaging/scripts/posttrans packaging/scripts/ssl-dirs
 ```
 
 A new maintainer script has to be added to the `shellcheck` job in

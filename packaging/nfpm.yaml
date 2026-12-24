@@ -2,9 +2,8 @@
 #
 # ONE configuration for both formats, with per-format entries for the things
 # that genuinely differ: the dependency naming, where the same tools have
-# different package names on Debian and on EL; the CA directory's packaged
-# owner, because rpm re-applies a directory's owner on every upgrade and dpkg
-# does not (see the ssl-tree entries below); and where install-time values
+# different package names on Debian and on EL; the rpm's posttrans, which dpkg
+# has no equivalent of and does not need; and where install-time values
 # live -- debconf, ucf and /etc/default on the deb (vx-cadno#251), a file
 # recorded at first boot in /etc/sysconfig on the rpm (vx-cadno#252). It is
 # not parameterised by format anywhere else, and it should not become so.
@@ -95,13 +94,14 @@ contents:
     file_info:
       mode: 0644
 
-  # The two directories this package creates, declared so that the package
-  # owns them. rpm removes a directory on erase only if a package owns it, and
-  # nfpm declares none implicitly, so without these `dnf remove` left both
-  # behind, empty and owned by nothing (vx-cadno#640). dpkg records the
+  # The two directories that are this package's alone, declared so that the
+  # package owns them. rpm removes a directory on erase only if a package owns
+  # it, and nfpm declares none implicitly, so without these `dnf remove` left
+  # both behind, empty and owned by nothing (vx-cadno#640). dpkg records the
   # parents of every file it unpacks and prunes them when they empty, so the
   # deb did not need them; they are shared anyway, so both formats declare the
-  # same thing and only the ssl tree below differs by format.
+  # same thing. The ssl tree is not this package's alone and is not declared:
+  # see ssl-dirs below.
   #
   # 0755 root:root, which is what rpm created implicitly before: rpm re-applies
   # a packaged directory's owner and mode on every upgrade, so declaring
@@ -191,48 +191,17 @@ contents:
       owner: root
       group: puppet
 
-  # The ssl tree ships as directories so systemd has something to bind-mount:
-  # ReadWritePaths= fails the unit outright when its path does not exist, and
-  # both units name a path under here.
-  #
-  # The ssl root is packaged root-owned on both formats, and stays that way
-  # unless the postinstall finds nothing in it that `puppet` does not already
-  # own. On a host where an agent keeps its files there, owning the root would
-  # let `puppet` rename the agent's certs/ aside and supply its own
-  # certs/ca.pem -- see the postinstall.
-  - dst: /etc/puppetlabs/puppet/ssl
-    type: dir
+  # Makes the two directories the units need under /etc/puppetlabs. They are
+  # NOT entries here, and nothing under /etc/puppetlabs may be. dpkg and rpm
+  # each treat a path in a package's file list as that package's to remove,
+  # and will delete a symlink they find there. OpenVox Server makes ssl/ca a
+  # symlink to its own CA directory, so packaging that path had removals and
+  # upgrades of this package delete OpenVox Server's link (vx-cadno#823), and
+  # had rpm change the mode of the directory behind it (vx-cadno#837).
+  - src: packaging/scripts/ssl-dirs
+    dst: /usr/libexec/vx-cadno/ssl-dirs
     file_info:
-      mode: 0771
-
-  # The CA directory differs by format, and only in its owner.
-  #
-  # rpm re-applies a packaged directory's owner and mode on every install AND
-  # upgrade. Packaged root-owned, the cadir became root:root at each upgrade's
-  # unpack and stayed so until %post -- while the running CA, which an upgrade
-  # does not stop, runs as `puppet` and could not write its own store. So the
-  # rpm declares it puppet-owned, and its preinstall creates the account before
-  # unpack so the name resolves.
-  #
-  # dpkg leaves an existing directory's owner alone on upgrade, so the deb has
-  # no such window; it keeps the directory root-owned in the archive and the
-  # postinstall chowns it once, after creating the account. Declaring `puppet`
-  # there would gain nothing and would depend on how dpkg resolves an owner
-  # name the archive carries, which this package has no need to rely on.
-  #
-  # Both behaviours were measured against real rpm and dpkg, not inferred.
-  - dst: /etc/puppetlabs/puppet/ssl/ca
-    type: dir
-    packager: deb
-    file_info:
-      mode: 0770
-  - dst: /etc/puppetlabs/puppet/ssl/ca
-    type: dir
-    packager: rpm
-    file_info:
-      mode: 0770
-      owner: puppet
-      group: puppet
+      mode: 0755
 
   # LICENSE, README and docs/, with the repository's own layout preserved, so a
   # link between two documents still resolves once installed.
@@ -249,7 +218,14 @@ deb:
     templates: packaging/debian/templates
     config: packaging/scripts/debian-config
 
+# rpm only, and under rpm: because that is where nfpm reads it: runs once the
+# package this one replaced has been erased, which is after the postinstall.
+rpm:
+  scripts:
+    posttrans: packaging/scripts/posttrans
+
 scripts:
+  preinstall: packaging/scripts/preinstall
   postinstall: packaging/scripts/postinstall
   preremove: packaging/scripts/preremove
   postremove: packaging/scripts/postremove
@@ -299,11 +275,6 @@ overrides:
       - openvox-ca < 1.0.0~beta2
     provides:
       - openvox-ca = ${PKG_RPM_VERSION}
-    # Creates the `puppet` account before unpack, so the CA directory above
-    # resolves to its declared owner. rpm-only for the reason given there; see
-    # the script for why it never fails the install.
-    scripts:
-      preinstall: packaging/scripts/preinstall
     depends:
       - systemd
       # The same fallback's tools; on rpm distributions they are here.
