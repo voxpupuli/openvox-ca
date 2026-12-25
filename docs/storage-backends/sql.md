@@ -12,14 +12,14 @@ SQL backends additionally maintain a certificate index (as do
 /certificate_statuses` (`puppetserver ca list`)
 is answered from indexed columns instead of reading and parsing every stored
 certificate, which matters for large fleets. The index is a rebuildable
-projection of the stored certificates and the CRL — after migrating from
-another backend it is backfilled automatically on the next server start.
+projection of the stored certificates and the CRL. After migrating from another
+backend it is backfilled automatically on the next server start.
 
 ## SQLite backend
 
-Stores all of vx-cadno's state in one SQLite database file — a convenient,
-dependency-free alternative to the filesystem backend (one file to back up
-instead of a directory tree). `sqlite` and `sqlite3` are accepted as aliases. It
+Stores all of vx-cadno's state in one SQLite database file. It is a
+dependency-free alternative to the filesystem backend, with one file to back up
+instead of a directory tree. `sqlite` and `sqlite3` are accepted as aliases. It
 is single-node, not a clustering option.
 
 ```yaml
@@ -39,12 +39,15 @@ than failing under contention.
 
 A `file:` DSN is read as a URI, so its `%HH` escapes are decoded: `file:ca%20b.db`
 names a database called `ca b.db`, and a path containing a literal `%` has to be
-written `%25`. A DSN that cannot be read is refused at startup rather than left
-unprotected — vx-cadno has to know which file the driver will open in order to
-create it safely and to check its permissions later. There are two such
-refusals, so you can search for whichever you see: `reading sqlite dsn ...` when
-the DSN is not a URI at all, and `reading the database path out of sqlite dsn
-...` when it is but its escapes cannot be decoded.
+written `%25`.
+
+A DSN that cannot be read is refused at startup rather than left unprotected.
+vx-cadno has to know which file the driver will open in order to create it
+safely and to check its permissions later. There are two such refusals:
+
+- `reading sqlite dsn ...` when the DSN is not a URI at all;
+- `reading the database path out of sqlite dsn ...` when it is but its escapes
+  cannot be decoded.
 
 `mode=memory` is honoured only in the `file:` form, which is the only place
 SQLite honours it. On a bare path (`/srv/vx-cadno/ca.db?mode=memory`) the
@@ -56,17 +59,17 @@ other database.
 --sql-dsn         file:/etc/puppetlabs/puppet/ssl/ca/ca.db
 ```
 
-**Operational notes.** The database file *is* the whole store — back it up (with
+**Operational notes.** The database file *is* the whole store. Back it up (with
 its WAL sidecar) the way you would a cadir tree. The CA private key lives in the
 database by default; enable `encrypt_ca_key` or pin it to a local file with
 `ca_key_file`.
 
 Because the key is in there, `vx-cadno` creates the database without any
-access for users outside its owner and group, and the sidecars SQLite maintains
-beside it (`-wal`, `-shm`, `-journal`) inherit that: SQLite takes their mode from
-the database when it creates them. The sidecars matter as much as the database —
-a committed page sits in the WAL until a checkpoint moves it, so which file holds
-the key at a given moment is a matter of checkpoint timing.
+access for users outside its owner and group. The sidecars SQLite maintains
+beside it (`-wal`, `-shm`, `-journal`) inherit that, because SQLite takes their
+mode from the database when it creates them. The sidecars matter as much as the
+database. A committed page sits in the WAL until a checkpoint moves it, so which
+file holds the key at a given moment is a matter of checkpoint timing.
 
 Your umask still applies and can narrow it further: `0022` gives `0640`, `0077`
 gives `0600`. What it cannot do is widen it, so the database is never created
@@ -75,10 +78,10 @@ world-readable however the process is launched.
 <a id="sqlite-group-access"></a>
 
 Group access is deliberately allowed, so that a store owned by a Unix group is
-reachable by that group without vx-cadno widening anything afterwards — which
-it will not do, since it never changes the mode of an existing file in place. If
-you do not want it, set a umask: `0077` gives `0600` and nothing in the server
-objects. The shipped systemd unit already does; see
+reachable by that group without vx-cadno widening anything afterwards. It will
+not do that, since it never changes the mode of an existing file in place. If you
+do not want group access, set a umask: `0077` gives `0600` and nothing in
+vx-cadno objects. The shipped systemd unit already does; see
 [systemd](../systemd.md#hardening).
 
 That group bit is not what makes a Kubernetes `fsGroup` volume work: the
@@ -86,26 +89,36 @@ kubelet ORs group access in at every mount whatever the file was created as, so
 there the creation mode is irrelevant.
 
 It is what lets a platform that assigns the pod a fresh uid per start, such as
-OpenShift, reach a SQLite database and its locks that a previous uid created,
-provided the uids share a group, the umask keeps group write, and the directory
-holding the database is group-writable too (SQLite creates its sidecars there,
-and `vx-cadno` creates the lock directory there). The same
-restart has to reacquire the same-host locks, so those are created
+OpenShift, reach a SQLite database and its locks that a previous uid created.
+That works provided:
+
+- the uids share a group;
+- the umask keeps group write;
+- the directory holding the database is group-writable too (SQLite creates its
+  sidecars there, and `vx-cadno` creates the lock directory there).
+
+The same restart has to reacquire the same-host locks, so those are created
 group-accessible too: the files in `.<database>.locks/` at `0660` and the
 directory at `0770`, narrowed by the umask the same way. The directory needs
 group write because each subject's lock is a file of its own, created the first
-time anything takes that subject's lock, such as a CSR submission. Under the usual `0022` the database comes out
-`0640` and the locks `0640` in a `0750` directory, which a second uid can
-neither write nor create in, so on such a platform run `vx-cadno` under a
-umask of `0002` or `0007` from the first start.
+time anything takes that subject's lock, such as a CSR submission.
+
+Under the usual `0022` the database comes out `0640` and the locks `0640` in a
+`0750` directory, which a second uid can neither write nor create in. On such a
+platform, therefore, run `vx-cadno` under a umask of `0002` or `0007` from the
+first start.
 
 That covers the database and its locks, and nothing else. Every private key
 `vx-cadno` writes as a file is created `0600` whatever the umask, in
-directories without group write, so a second uid can neither read one an earlier
-uid wrote nor add its own. On such a platform that rules out a CA key kept in a
-file through `ca_key_file`, server-side key generation (`/generate`, which
-writes into `<cadir>/private/` on every backend), and the filesystem backend
-altogether. Keep the CA key in the database, or run with a stable uid.
+directories without group write. A second uid can therefore neither read one an
+earlier uid wrote nor add its own. On such a platform that rules out:
+
+- a CA key kept in a file through `ca_key_file`;
+- server-side key generation (`/generate`, which writes into `<cadir>/private/`
+  on every backend);
+- the filesystem backend altogether.
+
+Keep the CA key in the database, or run with a stable uid.
 See [server-side key generation and the
 uid](server-side-keys.md#server-side-key-generation-and-the-uid).
 
@@ -113,15 +126,16 @@ Group read on the lock files has a cost of its own. `flock(2)` needs no write
 access, so any member of the group can hold an existing lock, which can stop
 vx-cadno starting or stall signing and revocation. That is true under `0022`
 as well, which leaves the lock files `0640`; only a umask that removes group
-read, such as `0077`, prevents it. Under the `0002` or `0007` this topology
-needs, the group can also write the store-instance lock's record of who holds
-it, so when vx-cadno refuses to start because another instance holds the
-store, the error says the process it names may not be the real holder: check it
-before stopping it.
+read, such as `0077`, prevents it.
+
+Under the `0002` or `0007` this topology needs, the group can also write the
+store-instance lock's record of who holds it. So when vx-cadno refuses to start
+because another instance holds the store, the error says the process it names
+may not be the real holder: check it before stopping it.
 
 **`vx-cadno` never changes the mode of an existing file in place.** Not the
 database, not the sidecars, not the directory holding them. A store whose
-permissions are wrong is yours to fix, and the server tells you rather than
+permissions are wrong is yours to fix, and vx-cadno tells you rather than
 quietly narrowing it.
 
 What it does instead is refuse to start when key material is readable by every
@@ -143,24 +157,23 @@ o-rwx` **and** deciding whether to rotate the CA key.
 
 Group access is reported at `Info`, listing the files, and does not stop
 vx-cadno. On this backend it is the mode the store is created with, so a
-correct deployment has it whether or not Kubernetes is involved. Where that
-group has members other than the vx-cadno user it is worth acting on, but that
-is not something vx-cadno can tell from the inside, which is why it does not
-shout.
+correct deployment has it whether or not Kubernetes is involved. Act on it where
+that group has members other than the vx-cadno user. vx-cadno cannot tell that
+from the inside, which is why it reports it only at that level.
 
 The check runs before the CA key, certificate and CRL are initialised and before
-any child process is forked, so a refusal happens before a key is written into a
-store that would have been refused, and reaches you on the terminal even under
-`--daemon`.
+any child process is forked. A refusal therefore happens before a key is written
+into a store that would have been refused, and reaches you on the terminal even
+under `--daemon`.
 
 Setting `insecure_allow_world_readable_keys` downgrades the refusal to a loud
 warning. It exists so a world-readable store cannot lock you out of the service
-you need running in order to fix it, and it is named for what it is.
+you need running in order to fix it.
 
 A DSN that is a symlink is resolved and works, including one planted before the
-database exists — in that case the database is created at the link's target, not
-at the link. Everything derived from the DSN — the sidecar names, and the
-`.<database>.locks/` directory — comes from the resolved path, so two processes
+database exists. In that case the database is created at the link's target, not
+at the link. Everything derived from the DSN (the sidecar names and the
+`.<database>.locks/` directory) comes from the resolved path, so two processes
 reaching one database by different spellings still lock against each other.
 
 Because creation follows the link, the directory holding the DSN path must not
@@ -169,8 +182,8 @@ the database is created. That is the same precondition the sidecars need, for
 the same reason.
 
 The directory holding the database is yours, and `vx-cadno` never changes its
-mode. Anything that copies the database — a backup, a volume snapshot, a restored
-tarball — has to preserve the modes, sidecars included.
+mode. Anything that copies the database (a backup, a volume snapshot, a restored
+tarball) has to preserve the modes, sidecars included.
 
 `vx-cadno-ctl setup` and `import` work on the local filesystem only: bootstrap
 or import against a scratch filesystem cadir, then copy it into the database
@@ -179,8 +192,8 @@ backends](migrating.md#migrating-between-backends)). A SQLite-backed `vx-cadno` 
 a fresh database finds no CA in it and bootstraps a new one.
 
 Alongside the database, `vx-cadno` keeps a hidden `.<database>.locks/`
-directory — `.ca.db.locks/` for the DSN above — holding the lock files that stop
-a second process on the host writing behind a running server's back, and the
+directory (`.ca.db.locks/` for the DSN above). It holds the lock files that stop
+a second process on the host writing behind a running vx-cadno's back, and the
 store-wide lock that refuses a second instance outright. They are empty but for
 that last one, which records its holder; see the note under [the filesystem
 backend](../storage-backends.md#filesystem-backend-default).
@@ -217,13 +230,13 @@ TLS is driven either by the DSN's `sslmode` and `sslrootcert` parameters or by
 the `sql_tls_*_file` options. In the DSN, use `sslmode=verify-full`: it encrypts
 the connection, checks the server's certificate against `sslrootcert`, and
 checks that the certificate names the host in the DSN. `sslmode=require`
-encrypts the connection but does not verify the server's certificate at all,
-and `verify-ca` checks the certificate without checking the host name; with
+encrypts the connection but does not verify the server's certificate at all.
+`verify-ca` checks the certificate without checking the host name. With
 `sslrootcert` present, `require` behaves as `verify-ca`. See
 PostgreSQL's [SSL mode table](https://www.postgresql.org/docs/current/libpq-ssl.html#LIBPQ-SSL-SSLMODE-STATEMENTS).
 
 The `sql_tls_*_file` options stand in for the DSN's `sslrootcert`, `sslcert`
-and `sslkey`, and `sslmode` means the same with either:
+and `sslkey`, and `sslmode` means the same with either.
 `sql_tls_ca_file` with `sslmode=require` checks the certificate chain but not
 the host name, exactly as `sslrootcert` with `sslmode=require` does. Without
 `sql_tls_ca_file`, `verify-ca` and `verify-full` check the server against the
@@ -303,8 +316,8 @@ with separate databases. `GET_LOCK` names are scoped to the server instance
 rather than to a schema, so both deployments take the same lock names and
 serialise against each other. (Multiple replicas of *one* deployment sharing a
 database is the supported arrangement and is exactly what those locks are for.)
-PostgreSQL advisory locks are database-scoped, so the equivalent there is not to
-share a *database* with another application that uses `pg_advisory_lock`.
+PostgreSQL advisory locks are database-scoped. There, do not share a *database*
+with another application that uses `pg_advisory_lock`.
 
 ## Database rights for schema migrations
 
@@ -349,14 +362,14 @@ gives up, so the budgets are ordered, innermost first:
 
 The rows are not added up: each binds only when the step it bounds has
 stopped, so each needs to outlast only the row above it. If you raise
-`sql_migration_timeout_sec`, the frontend's wait rises with it, and you need
-to raise `TimeoutStartSec` by the same amount in a drop-in. Otherwise systemd
+`sql_migration_timeout_sec`, the frontend's wait rises with it. Raise
+`TimeoutStartSec` by the same amount in a drop-in. Otherwise systemd
 kills vx-cadno before either can report.
 
 Lowering it shortens the frontend's wait as well, but not below 180 seconds.
 A healthy replica on a cold start against a shared store can wait out two of
-another replica's locks, a minute each, before it generates the CA key, and
-the floor keeps a low migration budget from cutting that start off. The
+another replica's locks, a minute each, before it generates the CA key. The
+floor keeps a low migration budget from cutting that start off. The
 filesystem backend refuses the setting, as it refuses every `sql_` key; it
 runs no migration and no backfill, and its wait stays at 660 seconds.
 
@@ -366,19 +379,23 @@ any of these. That window has to cover a migration too, so raise its
 release that adds a migration on a large inventory. A migration cut off
 part-way is retried from the start on the next one.
 
-Two steps inside the signer's initialisation have no ceiling of their own. One
-is generating the CA key on a first start, when the key is a local one (RSA-4096
-by default). The other is the index backfill on the first start after [migrating between
-backends](migrating.md#migrating-between-backends), or after adding a digest to
-[`status_fingerprint_algorithms`](../configuration.md#status-fingerprints), which
-reads and writes every stored certificate. The backfill runs on every backend
-with a certificate index, SQL, [etcd](etcd.md#etcd-backend) and [Redis](redis.md#redis--valkey-backend)
-(the filesystem backend has none), and has to finish inside the frontend's
-wait. On a fleet large enough that it might not, raise
-`sql_migration_timeout_sec` (and `TimeoutStartSec`) for that start. Despite its
-name the setting is accepted on etcd and Redis for this reason: there it bounds
-no migration, and only sizes the frontend's wait. The rows the backfill has
-written are kept, so a backfill that is cut off continues on the next start.
+Two steps inside the signer's initialisation have no ceiling of their own:
+
+- generating the CA key on a first start, when the key is a local one (RSA-4096
+  by default);
+- the index backfill, which reads and writes every stored certificate. It runs
+  on the first start after [migrating between
+  backends](migrating.md#migrating-between-backends), or after adding a digest to
+  [`status_fingerprint_algorithms`](../configuration.md#status-fingerprints).
+
+The backfill runs on every backend with a certificate index: SQL,
+[etcd](etcd.md#etcd-backend) and [Redis](redis.md#redis--valkey-backend) (the
+filesystem backend has none). It has to finish inside the frontend's wait. On a
+fleet large enough that it might not, raise `sql_migration_timeout_sec` (and
+`TimeoutStartSec`) for that start. Despite its name, the setting is accepted on
+etcd and Redis for this reason: there it bounds no migration, and only sizes the
+frontend's wait. The rows the backfill has written are kept, so a backfill that
+is cut off continues on the next start.
 
 ## Keeping the database password private
 
@@ -436,23 +453,22 @@ SQLite ignores them.
 the effective value is logged at startup. The distributed locks are
 session-scoped (PostgreSQL advisory locks and MySQL `GET_LOCK` both bind to
 their connection), so each lock held occupies a connection for its lifetime
-while the work under it needs another. A `migrate` run nests three deep — the
+while the work under it needs another. A `migrate` run nests three deep: the
 bootstrap lock, the migration lock inside it, and the migration's own
-statements. A smaller pool would not merely be slow, it would deadlock, so the
-floor is not negotiable. Leave the setting at 0 unless you have measured a
-reason to cap it.
+statements. A smaller pool would deadlock, so the floor is not negotiable. Leave
+the setting at 0 unless you have measured a reason to cap it.
 
-That floor covers `migrate`; it does not size a busy server. The requests that
-retire a certificate — `Revoke`, `Clean`, and the renewal paths when they retire
-the certificate they replaced — take `subject:<name>` and then, inside it, the
-cluster-wide `crl` lock, so each one in flight wants three connections at once:
-one per held lock, plus one for its own reads and writes. A plain sign or CSR
-submission takes only `subject:<name>` and wants two.
+That floor covers `migrate`; it does not size a busy replica. The requests that
+retire a certificate are `Revoke`, `Clean`, and the renewal paths when they
+retire the certificate they replaced. They take `subject:<name>` and then,
+inside it, the cluster-wide `crl` lock. Each one in flight therefore wants three
+connections at once: one per held lock, plus one for its own reads and writes. A
+plain sign or CSR submission takes only `subject:<name>` and wants two.
 
-The cost shows up when revocations overlap — several admin clients or an orchestration tool issuing
-`PUT`/`DELETE /certificate_status/{subject}` for *distinct* subjects at once.
-They queue one at a time on the single `crl` lock, and each one holds its own
-`subject:<name>` connection for the whole of that wait. Size the
-pool for the retirements you expect to overlap rather than for a single request.
-`PUT /clean` is not that case: it processes its certnames
+The cost shows up when revocations overlap, such as when several admin clients or an
+orchestration tool issue `PUT`/`DELETE /certificate_status/{subject}` for
+*distinct* subjects at once. They queue one at a time on the single `crl` lock,
+and each one holds its own `subject:<name>` connection for the whole of that
+wait. Size the pool for the retirements you expect to overlap rather than for a
+single request. `PUT /clean` is not that case: it processes its certnames
 sequentially, so a bulk clean holds one subject lock at a time.

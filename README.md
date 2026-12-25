@@ -9,9 +9,9 @@ rather than run it, see
 Server), written in Go. It issues and revokes the X.509 certificates that
 OpenVox and Puppet agents and servers use to authenticate to each other. It
 speaks the HTTP API that OpenVox and Puppet agents, `puppetserver ca` and
-`puppet ssl` already use, and reads and writes a
-certificate store compatible with the existing Puppet CA directory layout, so
-it can start on OpenVox Server's own CA directory as it stands. Agents keep
+`puppet ssl` already use. It reads and writes a certificate store compatible
+with the existing Puppet CA directory layout, so it can start on OpenVox
+Server's own CA directory as it stands. Agents keep
 their certificates; whether they need `ca_server` changed depends on where
 vx-cadno runs (see [agent
 configuration](docs/migrating-from-puppet-server/differences.md#agent-configuration)).

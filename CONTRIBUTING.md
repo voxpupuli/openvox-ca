@@ -15,22 +15,21 @@ guide is the human-friendly entry point; where the two overlap, AGENTS.md wins.
   `GOTOOLCHAIN=auto` an older Go from 1.21 onwards fetches that toolchain
   itself; one before 1.21, or a distribution package that sets
   `GOTOOLCHAIN=local`, fails to build instead
-- git (any supported version — the magefile suite's fixtures isolate themselves
+- git, any supported version. The magefile suite's fixtures isolate themselves
   from your own git config by redirecting `HOME` as well as setting
-  `GIT_CONFIG_GLOBAL`, so they do not depend on the 2.32+ variables alone)
+  `GIT_CONFIG_GLOBAL`, so they do not depend on the 2.32+ variables alone
 - [jq](https://jqlang.org/), which the magefile suite (`mage test:magefile`,
   and the pre-push hook that runs it) uses to stand in for `gh api --jq`
 - [Mage](https://magefile.org/), the build tool this repo uses instead of Make:
   `go install github.com/magefile/mage@latest` (or run targets with
   `go run mage.go <Target>`)
 - A C compiler (gcc or clang; `build-essential` on Debian/Ubuntu, the Xcode
-  Command Line Tools on macOS), because `mage test:unit` and the Go backend
-  suites (`mage test:backendsPostgres`, `test:backendsMySQL`,
-  `test:backendsEtcd` and `test:backendsRedisGo`) run under the race detector,
-  which needs cgo — see
-  [Testing](docs/development/testing.md). Present by default on most systems; a
-  slim container image may not have one. The product build is unaffected — it
-  is still `CGO_ENABLED=0`.
+  Command Line Tools on macOS). `mage test:unit` and the Go backend suites
+  (`mage test:backendsPostgres`, `test:backendsMySQL`, `test:backendsEtcd` and
+  `test:backendsRedisGo`) run under the race detector, which needs cgo (see
+  [Testing](docs/development/testing.md)). A compiler is present by default on
+  most systems; a slim container image may not have one. The product build is
+  unaffected and is still `CGO_ENABLED=0`.
 - Docker with the Compose plugin, or Podman with
   [podman-compose](https://github.com/containers/podman-compose) 1.6.0 or later,
   for the integration and stack tests. Where your distribution packages an older
@@ -68,7 +67,7 @@ mage build:packages
 
 `build:unit` takes the prefix because the unit is one template rendered per
 channel: tarballs get `/usr/local/bin`, packages get `/usr/bin`.
-`build:packages` builds no binaries — it reads the tarballs `build:dist` or
+`build:packages` builds no binaries. It reads the tarballs `build:dist` or
 `build:distVariant` left in `dist/` and writes the packages beside them. It
 checks every packaged variant's tarball before writing anything, so a missing
 one fails the run with nothing written and names all of them at once.
@@ -135,9 +134,9 @@ mage dev:vulncheckSince "$(git merge-base origin/main HEAD)"
 mage test:integCompose
 ```
 
-The full set of suites — unit, compose integration, the OpenVox stack test, load
-tests, and the per-backend integration suites — is documented in
-[development/testing.md](docs/development/testing.md).
+[development/testing.md](docs/development/testing.md) documents the full set of
+suites: unit, compose integration, the OpenVox stack test, load tests, and the
+per-backend integration suites.
 
 The vulnerability scan fails on any reachable advisory that `vulncheckAccepted`
 in `magefile.go` does not accept for that scan. On a pull request it fails only
@@ -160,12 +159,15 @@ npm ci --prefix .github/markdownlint --ignore-scripts
 ```
 
 markdownlint checks each page on its own. The magefile suite
-(`mage test:magefile`) checks what crosses pages: that a link to a heading on
-another page still lands on one, that the cosign and `gh attestation`
-identities the pages pin still name this repository's signing workflows, that
-releasing.md's tag step matches the one `mage release:prepare` gives, and
-that no page names the project's old name more often than it is allowed to. Run
-it after renaming a heading or touching any of those.
+(`mage test:magefile`) checks what crosses pages:
+
+- a link to a heading on another page still lands on one;
+- the cosign and `gh attestation` identities the pages pin still name this
+  repository's signing workflows;
+- releasing.md's tag step matches the one `mage release:prepare` gives;
+- no page names the project's old name more often than it is allowed to.
+
+Run it after renaming a heading or touching any of those.
 
 The packages' maintainer scripts are linted with
 [ShellCheck](https://github.com/koalaman/shellcheck) **v0.11.0**, the version
@@ -189,22 +191,21 @@ fails until both name it.
 
 See [`AGENTS.md`](AGENTS.md) for the details. The essentials:
 
-- **Tests use [Ginkgo](https://onsi.github.io/ginkgo/) v2 + [Gomega](https://onsi.github.io/gomega/)** — no plain `testing.T` tests (beyond the one suite bootstrap per package) and no other assertion library. The one legacy exception is `internal/signer/openbao`'s older `testing.T` tests, which [#713](https://github.com/voxpupuli/vx-cadno/issues/713) will convert; they are not a precedent.
-- **Compatibility contracts must not be renamed.** vx-cadno is a drop-in for the Puppet CA, so the `/puppet-ca/v1` route prefix is deliberately preserved. Its own published names, such as the `puppet-ca` storage key prefix, the `VX_CADNO_` / `VX_CADNO_CTL_` environment prefixes, the `vx_cadno_` metric namespace and the `/etc/vx-cadno` config-file location, are contracts too and are not renamed either. The one sanctioned exception is the project rename in progress before v1.0.0-beta2 ([#738](https://github.com/voxpupuli/vx-cadno/issues/738)), which [AGENTS.md](AGENTS.md#compatibility-contracts-do-not-rename) describes; the Puppet-compatibility names stay. Those are only the names: from v1.0.0-beta2, anything [the public-API declaration](docs/development/releasing/versioning.md#what-the-version-number-promises) covers needs a major release to break, except as its security-fix reservation allows. The declaration covers what the documentation tells an operator to depend on, not only what its list names.
-- **Non-test code logs through `log/slog`** — no other logging library, and no in-tree `slog.Handler`. slog's handlers escape control characters, which is what the CodeQL `go/log-injection` exclusion depends on; the lint rule that backs this is a denylist, so it will not stop you reaching for an unlisted one.
+- **Tests use [Ginkgo](https://onsi.github.io/ginkgo/) v2 + [Gomega](https://onsi.github.io/gomega/).** Use no plain `testing.T` tests (beyond the one suite bootstrap per package) and no other assertion library. The one legacy exception is `internal/signer/openbao`'s older `testing.T` tests, which [#713](https://github.com/voxpupuli/vx-cadno/issues/713) will convert; they are not a precedent.
+- **Compatibility contracts must not be renamed.** vx-cadno is a drop-in for the Puppet CA, so the `/puppet-ca/v1` route prefix is deliberately preserved. Its own published names are contracts too and are not renamed either. They include the `puppet-ca` storage key prefix, the `VX_CADNO_` / `VX_CADNO_CTL_` environment prefixes, the `vx_cadno_` metric namespace and the `/etc/vx-cadno` config-file location. The one sanctioned exception is the project rename in progress before v1.0.0-beta2 ([#738](https://github.com/voxpupuli/vx-cadno/issues/738)), which [AGENTS.md](AGENTS.md#compatibility-contracts-do-not-rename) describes; the Puppet-compatibility names stay. Those are only the names: from v1.0.0-beta2, anything [the public-API declaration](docs/development/releasing/versioning.md#what-the-version-number-promises) covers needs a major release to break, except as its security-fix reservation allows. The declaration covers what the documentation tells an operator to depend on, not only what its list names.
+- **Non-test code logs through `log/slog`.** Use no other logging library, and no in-tree `slog.Handler`. slog's handlers escape control characters, which is what the CodeQL `go/log-injection` exclusion depends on. The lint rule that backs this is a denylist, so it will not stop you reaching for an unlisted one.
 - **Route test artifacts to `.test-output/`** (gitignored), except `mage test:unit`'s `coverage.out`, which CI reads from the repository root.
 - **British English** in prose (docs, comments, commit messages, PR text); code identifiers follow the surrounding codebase.
 
 ## Submitting changes
 
 - Branch off `main`; open pull requests against `main`. A change that builds
-  on another unmerged branch may instead be stacked — branch off that branch
-  and target it — in which case say so in the PR description and note that it
-  cannot merge until its base does. CI and CodeQL run on pull requests
-  whatever their base, so a stacked PR is exercised before it merges into its
-  base — but only pull requests targeting `main` are gated by the repository
-  ruleset, so on a stacked one read the results rather than relying on a
-  merge block.
+  on another unmerged branch may instead be stacked: branch off that branch
+  and target it. Say so in the PR description and note that it cannot merge
+  until its base does. CI and CodeQL run on pull requests whatever their base,
+  so a stacked PR is exercised before it merges into its base. Only pull
+  requests targeting `main` are gated by the repository ruleset, however, so on
+  a stacked one read the results rather than relying on a merge block.
 - The ruleset requires two status checks, both aggregates: *CI success* (the jobs in
   `ci.yml`) and *Container images success* (the image builds in
   `container-images.yml`, which `ci.yml` cannot see). `mage dev:check` keeps
@@ -232,14 +233,14 @@ See [`AGENTS.md`](AGENTS.md) for the details. The essentials:
   somebody else's attribution, and copying it credits your work to them. A file
   written by more than one person carries each of them, with `Vox Pupuli and
   contributors` last; a build constraint goes above the header, not below it.
-  Only Go files carry it — YAML, workflows and shell scripts do not.
+  Only Go files carry it; YAML, workflows and shell scripts do not.
 - Keep commits focused: imperative subject ≤ 72 characters, with a body that
   explains *why*. Stage files by name and review `git diff --staged` before
   committing.
 - Every commit in your pull request must carry a signature GitHub verifies
-  (GPG, SSH or S/MIME). `main`'s ruleset requires one on every commit, and
-  merging with a merge commit lands each of your commits on `main` as it is,
-  so one unsigned commit blocks that merge however green the checks are.
+  (GPG, SSH or S/MIME). `main`'s ruleset requires one on every commit. Merging
+  with a merge commit lands each of your commits on `main` as it is, so one
+  unsigned commit blocks that merge however green the checks are.
   Set signing up with GitHub's [Signing commits](https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits)
   guide, and add the key to your GitHub account as a *signing* key: an SSH key
   added for authentication alone does not count. The pull request's commit
@@ -256,21 +257,25 @@ See [`AGENTS.md`](AGENTS.md) for the details. The essentials:
   `markdownlint-cli2` and, for a change to `packaging/scripts/`, `shellcheck`
   pass.
 - `lefthook install` (lefthook 1.10.0 or later) adds git hooks that cover
-  *part* of the above: pre-commit runs gofmt and golangci-lint, and pre-push
-  runs `go test -race ./...`, the
-  build-tagged `go test -tags mage .`, a refusal of any `v*` tag whose
-  version does not match the tree, and a refusal of any commit being pushed
-  that carries no signature. That last one checks only that a signature is
-  there, not that GitHub will verify it, which needs the key on your GitHub
-  account; and on a new branch it skips commits a remote-tracking branch
-  already holds. The two refusals run first, and either one stops the push before
-  the tests start. An untidy `go.mod`, a drifted chart pin or a
-  markdownlint violation is not among them — those stay with `mage dev:check`,
-  `markdownlint-cli2` and CI. Each hook check that drives a tool stands aside
-  with a SKIP when that tool is absent from `PATH`; the two refusals always
-  run. On Linux the test run additionally needs a
-  C compiler, since `-race` requires cgo there, and fails rather than skipping
-  without one; macOS builds `-race` without cgo.
+  *part* of the above:
+  - pre-commit runs gofmt and golangci-lint.
+  - pre-push runs `go test -race ./...` and the build-tagged
+    `go test -tags mage .`.
+  - pre-push refuses any `v*` tag whose version does not match the tree.
+  - pre-push refuses any commit being pushed that carries no signature. This
+    checks only that a signature is there, not that GitHub will verify it, which needs
+    the key on your GitHub account. On a new branch it skips commits a
+    remote-tracking branch already holds.
+
+  The two refusals run first, and either one stops the push before the tests
+  start. An untidy `go.mod`, a drifted chart pin or a markdownlint violation is
+  not among the hook checks: those stay with `mage dev:check`,
+  `markdownlint-cli2` and CI.
+
+  Each hook check that drives a tool stands aside with a SKIP when that tool is
+  absent from `PATH`; the two refusals always run. On Linux the test run
+  additionally needs a C compiler, since `-race` requires cgo there, and fails
+  rather than skipping without one; macOS builds `-race` without cgo.
 - The pre-push run is a *different environment* from a bare `mage test:magefile`:
   git exports `GIT_DIR` and friends to the hooks it runs, which is a hazard for
   any test that shells out to git. See the testing conventions in

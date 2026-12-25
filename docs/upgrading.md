@@ -48,7 +48,7 @@ CRL](file-export.md#how-openvox-server-gets-its-crl). What to do:
   revokes a throwaway certificate and confirms that OpenVox Server refuses it.
 - **On beta1, that drop-in needs one more path.** Where
   `/etc/puppetlabs/puppet/ssl/ca` is a symbolic link, as `puppetserver ca setup`
-  makes it, the drop-in beta1's file export page gave makes the real CA
+  makes it, the drop-in from beta1's file export page makes the real CA
   directory read-only. openvox-ca then starts, but every signing and revocation
   fails. Until you upgrade, put the target in `/etc/openvox-ca/config.yaml`,
   and use this drop-in instead of the one in step 8:
@@ -194,7 +194,7 @@ without a word. Check your configuration file, environment and flags for them
 before you upgrade.
 
 - **Only one of `tls_cert` and `tls_key`.** v1.0.0-beta1 ignored the one that
-  was set and served plain HTTP, with no client authentication, wherever
+  was set and served plain HTTP, with no client authentication. It did so wherever
   plain HTTP was allowed: on a loopback address, or with `no_tls_required`.
   Set [both, or neither](configuration.md#serving-certificate). The Helm chart
   refuses the same at install, unless your values hide the settings from it,
@@ -205,8 +205,8 @@ before you upgrade.
   refuses a `metrics.host` or `listen.host` without its brackets at install. An
   out-of-range `port` never served, but is now refused before a first start
   creates a CA rather than after.
-- **A negative number** in any setting that takes a whole number, except `-1`
-  where it is [how the setting spells "use the
+- **A negative number** in any setting that takes a whole number. The exception
+  is `-1` where it is [how the setting spells "use the
   default"](configuration.md#config-file). v1.0.0-beta1 read a negative as the
   default, so `crl_validity_days: -5` ran with a 30-day CRL. Remove the setting
   to keep running as you were. Do not replace the value with `0` in
@@ -300,7 +300,7 @@ and still valid. Cleaning the subject again finishes the job. `PUT /clean` lists
 such a subject under `clean-errors` rather than `cleaned`
 ([#843](https://github.com/voxpupuli/vx-cadno/issues/843)). The warnings
 `Clean: revoke failed`, `Clean: delete cert failed` and
-`Clean: delete CSR failed` are gone: look for `Clean failed`, or
+`Clean: delete CSR failed` are gone. Look for `Clean failed`, or
 `Bulk clean failed` for `PUT /clean`, with the cause in the `error` attribute.
 
 `PUT /clean` lists a subject it could not look up under `clean-errors` rather
@@ -312,9 +312,9 @@ certificate; they could answer `409`, or take it as absent and go ahead.
 `404` and `409` keep their other meanings; see [when storage
 fails](api.md#when-storage-fails).
 
-A request refused for a weak key, for a CSR that cannot be parsed or because the
-CA certificate has expired still gets a `409`, whose body now gives the reason
-instead of `conflict`
+A request can be refused for a weak key, for a CSR that cannot be parsed or
+because the CA certificate has expired. Such a refusal is still a `409`, but
+the body now gives the reason instead of `conflict`
 ([#839](https://github.com/voxpupuli/vx-cadno/issues/839)).
 
 ### Outbound requests

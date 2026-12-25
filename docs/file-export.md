@@ -2,21 +2,21 @@
 
 For operators who need the CA certificate and CRL as files on a host. Part of the [vx-cadno documentation](../README.md#documentation).
 
-vx-cadno can keep local copies of its **CA certificate** and **CRL** current
-on disk, for a consumer on the same host that reads them from a file: an
+vx-cadno can keep local copies of its CA certificate and CRL current on disk,
+for a consumer on the same host that reads them from a file. Examples are an
 OpenVox Server compiler's `localcacert` and `hostcrl`, a trust bundle for
-client-certificate checks held by a reverse proxy, or anything else that wants
-a PEM file rather than an HTTP request.
+client-certificate checks held by a reverse proxy, or anything else that wants a
+PEM file rather than an HTTP request.
 
-- Any number of targets, each a file holding **one** material: the CA
-  certificate or the CRL.
+- Any number of targets, each a file holding one material: the CA certificate or
+  the CRL.
 - Each target can hold the stored chain verbatim (the default), the CA
   certificate alone or the CA certificate's own CRL alone, or (for the
   certificate) the root alone.
-- Every target is compared with storage on an interval (**every minute** by
-  default, configurable up to five minutes) and rewritten only when it differs.
+- Every target is compared with storage on an interval (every minute by default,
+  configurable up to five minutes) and rewritten only when it differs.
 
-The feature is **disabled by default**; it activates only when at least one
+The feature is disabled by default; it activates only when at least one
 target is configured.
 
 ## When you need it
@@ -57,7 +57,7 @@ runs on:
 The second row is not new with vx-cadno: the built-in CA never updated another
 host either.
 
-The packages' own links do not change this. On the **filesystem** backend the
+The packages' own links do not change this. On the filesystem backend the
 packages link `/etc/puppetlabs/puppet/ssl/crl.pem` and
 `/etc/puppetlabs/puppet/ssl/certs/ca.pem` into the CA directory, where nothing is
 there already:
@@ -82,14 +82,14 @@ Export it as well if no agent runs there.
 An export and an agent can share a path. Both write what vx-cadno serves, so
 neither undoes the other's work.
 
-With **SQLite, PostgreSQL, MySQL, etcd or Redis** the CA certificate and CRL
+With SQLite, PostgreSQL, MySQL, etcd or Redis the CA certificate and CRL
 live in the store, with no such files. Without this feature, the only way to
 get a current CA certificate and CRL onto disk is to fetch them over the [HTTP
 API](api.md) on a schedule of your own.
 
 ## Configuration
 
-File export is **YAML-file only**: a list of targets has no flag or
+File export is YAML-file only: a list of targets has no flag or
 environment-variable spelling. Add a `file_export` block to the config file:
 
 ```yaml
@@ -125,11 +125,11 @@ under `--daemon`, so a mistake is refused where you can see it. Besides the
 checks the table implies, a configuration is refused when:
 
 - two targets name the same file (after cleaning the path);
-- a target is inside `cadir`, or is one of vx-cadno's own files (`ca_cert_file`,
-  `ca_key_file`, `crl_chain.file`, `tls_cert`, `tls_key`, a `client_ca` anchor or
-  CRL, the config file itself, and the rest of the set the
+- a target is inside `cadir`, or is one of vx-cadno's own files. Those are
+  `ca_cert_file`, `ca_key_file`, `crl_chain.file`, `tls_cert`, `tls_key`, a
+  `client_ca` anchor or CRL, the config file itself, and the rest of the set the
   [managed-certificate path check](configuration.md#managed-certificates)
-  reserves);
+  reserves;
 - a target is a file a managed certificate or vx-cadno's
   [serving certificate](configuration.md#vx-cadnos-own-serving-certificate)
   writes. Two writers on one file would undo each other on every pass.
@@ -147,7 +147,7 @@ reload it.
 Every running instance syncs its own configured files. That includes every
 replica on a shared backend, because each host needs its own copy. Only the
 process that serves HTTP runs the export. By default vx-cadno runs as separate
-processes (see [process isolation](ca-key-security.md#process-isolation)): the
+processes (see [process isolation](ca-key-security.md#process-isolation)). The
 export runs in the frontend, which serves HTTP, never in the signer, which holds
 the CA key. No lock is taken. Two instances on one host writing the same path
 converge, since each write atomically renames the same content into place.
@@ -157,7 +157,7 @@ compares the selected material with the file:
 
 - **A regular file that already holds it** is left alone. It is not rewritten,
   and its mode, owner and timestamps stay whatever you made them.
-- **A missing file, or one that differs,** is replaced: the new content goes to
+- **A missing file, or one that differs,** is replaced. The new content goes to
   a temporary file beside it, created with mode `0644`, flushed to disk, and
   renamed over the path. A reader sees the old file or the new one, never a
   partial one. The replacement is a new file, so a mode or owner you set by hand
@@ -196,10 +196,10 @@ written.
 
 A write that the kernel does not return from (a network filesystem that has
 stopped answering, for example) blocks the export until it does, and holds up
-shutdown with it. The alert below reports the first, because nothing is
-confirmed current while it lasts. The second ends when the launcher kills the
-serving process, after the drain budget plus 3 seconds (28 seconds by default),
-or at the service manager's stop timeout if that comes first or under
+shutdown with it. The alert below reports the blocked export, because nothing is
+confirmed current while it lasts. The held-up shutdown ends when the launcher
+kills the serving process, after the drain budget plus 3 seconds (28 seconds by
+default), or at the service manager's stop timeout if that comes first or under
 `--single-process`.
 
 ### Under systemd
@@ -245,29 +245,31 @@ The drop-in lifts systemd's read-only mount and nothing more. The shipped unit
 runs as `User=puppet`, so each target's directory must also let that user
 create files in it, as a [managed certificate's `files`
 store](configuration.md#managed-certificates) does. A write needs both the
-drop-in and that permission, and fails if either is missing. On a host where
-openvox-agent created `/etc/puppetlabs/puppet/ssl` and `certs/` as root, making
-them writable by `puppet` hands that account the agent's own trust anchor,
-which is a decision to take knowingly (see [why `puppet` and not a private
+drop-in and that permission, and fails if either is missing.
+
+On a host where openvox-agent created `/etc/puppetlabs/puppet/ssl` and `certs/`
+as root, making them writable by `puppet` hands that account the agent's own
+trust anchor. Take that decision knowingly (see [why `puppet` and not a private
 account](systemd.md#why-puppet-and-not-a-private-account)). A directory of
 vx-cadno's own avoids the question.
 
-`ReadWritePaths=` lifts the read-only mount for the whole tree below each path,
-so granting `/etc/puppetlabs/puppet/ssl` alone would leave only file
+`ReadWritePaths=` lifts the read-only mount for the whole tree below each path.
+Granting `/etc/puppetlabs/puppet/ssl` alone would therefore leave only file
 permissions between vx-cadno's user and everything else in it, the host's own
 agent key included. The `ReadOnlyPaths=` line puts `private_keys/` back under
 the read-only mount: systemd applies the deeper path, whichever order the two
-lines are in (systemd 257). If a
-[`serving_cert`](configuration.md#vx-cadnos-own-serving-certificate) or managed
-certificate `files` store writes under `private_keys/` or `certs/`, leave that
-directory out of the line, or the store cannot be written. For `serving_cert`,
-vx-cadno then refuses to start. Where your consumer allows it, a directory that holds
-nothing else is simpler still.
+lines are in (systemd 257).
+
+If a [`serving_cert`](configuration.md#vx-cadnos-own-serving-certificate) or
+managed certificate `files` store writes under `private_keys/` or `certs/`,
+leave that directory out of the line, or the store cannot be written. For
+`serving_cert`, vx-cadno then refuses to start. Where your consumer allows it, a
+directory that holds nothing else is simpler still.
 
 ### Under Kubernetes
 
 The chart runs vx-cadno with `readOnlyRootFilesystem: true`, so a target's
-directory must be a writable volume: add it with `extraVolumes` and
+directory must be a writable volume. Add it with `extraVolumes` and
 `extraVolumeMounts`, as a managed certificate's `files` store needs (see
 [deploying with Helm](helm-chart.md)). Mount the same volume in whichever
 container reads the file. Inside a cluster the
@@ -301,8 +303,8 @@ at least two attempts.
 - **Each host is its own case.** A replica that cannot write its files says so
   on its own `instance` label; the others are unaffected.
 - **A hand edit is undone** on the next sync, and so is a copy restored from a
-  backup that differs from storage. That is the point: the export makes the
-  file match storage, and storage is the source of truth.
+  backup that differs from storage. The export makes the file match storage, and
+  storage is the source of truth.
 - **Removing a target from the configuration leaves its file in place.** The
   export never deletes. Remove the file yourself if nothing should read it, or
   it will go stale without anything reporting it.

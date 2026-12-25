@@ -4,13 +4,13 @@ For operators whose OpenBao-held CA key needs a certificate from a parent CA. Ba
 
 By default vx-cadno generates a self-signed root CA certificate and issues
 everything from it. Its CA certificate can instead be an *intermediate*, signed
-by an external root — an OpenBao PKI mount, an offline root, or any other CA —
+by an external root (an OpenBao PKI mount, an offline root, or any other CA),
 while its private key stays in Transit and is never exportable.
 
 Two subcommands on the `vx-cadno` binary do this. They read the config file
 (`/etc/vx-cadno/config.yaml` unless `--config` says otherwise) and the
-`VX_CADNO_*` environment variables, but not the server's storage or
-key-provider flags. If the running server is configured by flags, put the same
+`VX_CADNO_*` environment variables, but not vx-cadno's storage or
+key-provider flags. If the running vx-cadno is configured by flags, put the same
 settings in the file or the environment first, or the commands can reach a
 different key or storage backend. Each command prints the storage backend, key
 provider and cadir it resolved, before it acts.
@@ -27,9 +27,9 @@ Certificate signing request written to ca-request.pem
 ```
 
 `--create-key` creates `transit/keys/<openbao.key_name>` when it does not exist.
-Omit it if you provisioned the key out of band, which is the recommended path —
-see [Provisioning the Transit key](../openbao-transit.md#provisioning-the-transit-key). It never
-replaces a key that already exists.
+It never replaces a key that already exists. Omit it if you provisioned the key
+out of band, which is the recommended path (see
+[Provisioning the Transit key](../openbao-transit.md#provisioning-the-transit-key)).
 
 The request carries the same subject vx-cadno would otherwise self-sign, built
 from `hostname` and any `ca_subject_*` settings. If a CA certificate already
@@ -50,7 +50,7 @@ $ cat signed.pem root.pem > signed-chain.pem
 ```
 
 The bundle must be **nearest first**: the CA certificate itself, then each
-issuer, ending with the self-signed root. A partial chain is rejected — without
+issuer, ending with the self-signed root. A partial chain is rejected. Without
 the root nothing can verify the root's CRL, which is what agents need for
 full-chain revocation checking.
 
@@ -62,7 +62,7 @@ Imported CA certificate "Puppet CA: puppet.example.com" (2 certificates in chain
 ```
 
 The key material never leaves Transit. Instead the command proves the
-certificate binds the key Transit holds, refusing the import otherwise — a
+certificate binds the key Transit holds, refusing the import otherwise. A
 certificate vx-cadno could not sign under would leave every issuance failing.
 
 The bundle must contain only certificates. One carrying a private key is
@@ -90,9 +90,9 @@ have the file.
 
 ## The server will not start between steps 1 and 3
 
-This is by design and is worth expecting. After `csr --create-key` the key
+This is by design. After `csr --create-key` the key
 exists but storage has no CA certificate, and `Init` refuses to bootstrap over
-that state: doing so would replace the key your parent CA is in the middle of
+that state. Doing so would replace the key your parent CA is in the middle of
 signing, and the chain that came back could then never be imported. The
 Deployment will crash-loop with
 
@@ -103,11 +103,11 @@ a CA key already exists at the configured key provider but the CA certificate is
 until `import-ca-cert` completes. Run the two steps together, or scale the
 Deployment to zero while you do.
 
-This applies to every `ca_key_provider`, not only Transit — with the default
+This applies to every `ca_key_provider`, not only Transit. With the default
 `file` provider the message names storage instead.
 
 **Running the two commands in Kubernetes.** Scaling the Deployment to zero
-removes the very thing the commands authenticate with: under
+removes the very thing the commands authenticate with. Under
 `auth_method: kubernetes` the credential is the pod's own projected
 ServiceAccount token, and the configuration comes from the pod's mounts. Run
 them from a one-shot Job carrying the same ServiceAccount, image and mounts as
@@ -121,7 +121,7 @@ the Deployment. In order:
 6. Scale the Deployment back up.
 
 Three details are easy to get wrong. The config must land where the command
-looks for it — `/etc/vx-cadno/config.yaml`, unless you pass `--config` or set
+looks for it: `/etc/vx-cadno/config.yaml`, unless you pass `--config` or set
 `VX_CADNO_CONFIG`. Setting `args:` replaces the image's `CMD`, so any `--cadir`
 it supplied is gone and the config file (or a flag) has to provide it. And the
 request has to outlive the pod, so write it somewhere that survives: a
@@ -194,9 +194,9 @@ just as well; the Job is only the most direct way to get them.
 
 ## Re-issuing the CA certificate later
 
-The procedure below re-issues the CA certificate: a new certificate, under a new
-parent or a longer validity, **bound to the same key**. It does not rotate the
-key. Neither `csr` nor `csr --create-key` can: both return the existing key
+The procedure below re-issues the CA certificate, for example under a new
+parent or with a longer validity. The new certificate is **bound to the same
+key**. The procedure does not rotate the key. Neither `csr` nor `csr --create-key` can: both return the existing key
 untouched, and the Transit provider refuses to generate over a populated key
 slot. Rotating the CA key means provisioning a new key out of band and treating
 the result as a new CA, with every issued certificate reissued under it.
@@ -209,16 +209,17 @@ the steps here that need it running cannot be followed.
 Re-issuance needs an ordered procedure, because `--force` re-signs the stored
 CRL and every replica caches the CA certificate for its process lifetime.
 
-> **Stop vx-cadno after step 1 and before step 2, on any backend.** `--force` is a read-modify-write
-> spanning the certificate and the CRL, and it takes the bootstrap and CRL locks
-> to keep a concurrent revocation from being lost. On `filesystem` and `sqlite`
-> this is not advice you can weigh up: those backends support one running
-> instance, so the command is refused outright while a server holds the store,
-> naming the process that holds it. On the backends that do coordinate across
-> nodes the command can run, but the import is a read-modify-write over the
-> certificate and CRL that no lock covers end to end, so one racing issuance can
-> still interleave with it. Stopping vx-cadno is a one-line step; the import
-> is not the place to economise. See [running a second process against a live
+> **Stop vx-cadno after step 1 and before step 2, on any backend.** `--force`
+> is a read-modify-write spanning the certificate and the CRL, and it takes the
+> bootstrap and CRL locks to keep a concurrent revocation from being lost.
+>
+> On `filesystem` and `sqlite` you have no choice. Those backends support one
+> running instance, so the command is refused outright while a server holds the
+> store, naming the process that holds it. On the backends that do coordinate
+> across nodes the command can run. However, no lock covers the import's
+> read-modify-write end to end, so one racing issuance can still interleave with
+> it. Stopping vx-cadno is a one-line step; the import is not the place to
+> economise. See [running a second process against a live
 > store](../storage-backends.md#running-a-second-process-against-a-live-store).
 
 1. While vx-cadno is still running, keep a copy of the bundle you are about to
@@ -244,7 +245,7 @@ CRL and every replica caches the CA certificate for its process lifetime.
    unrestarted replica will keep using the old one.
 
 When [`ca_cert_file`](../storage-backends/ca-files.md#ca-certkey-as-local-files) mounts the
-certificate read-only — a Kubernetes Secret, for example — storage cannot be
+certificate read-only (a Kubernetes Secret, for example), storage cannot be
 written directly. Follow steps 1 and 2, then do this instead of steps 3 and 4:
 
 1. Validate the bundle and write it to a file:

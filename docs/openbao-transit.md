@@ -4,31 +4,31 @@ For operators who want OpenBao to hold vx-cadno's CA key. Back to the
 [README](../README.md).
 
 By default `vx-cadno` holds the CA private key itself: as a local PEM file
-(optionally encrypted at rest, see [CA key security](ca-key-security.md#ca-key-encryption-at-rest)),
-or — in the isolated-signer deployment — inside a separate, isolated `vx-cadno
-[signer]` child process.
+(optionally encrypted at rest, see [CA key security](ca-key-security.md#ca-key-encryption-at-rest))
+or, in the isolated-signer deployment, inside a separate, isolated
+`vx-cadno [signer]` child process.
 
-Setting `--ca-key-provider openbao` changes where the key itself lives: it
-never exists inside any `vx-cadno` process at all. Instead it lives in an
+With `--ca-key-provider openbao` the key never exists inside any `vx-cadno`
+process at all. Instead it lives in an
 [OpenBao](https://openbao.org/) **Transit secrets engine**, and `vx-cadno`
 only ever sends OpenBao a digest to sign, getting a signature back.
 
-Every other storage backend — filesystem, etcd, redis or Valkey, sqlite,
-postgres, mysql — keeps working exactly as documented in
+Every other storage backend (filesystem, etcd, redis or Valkey, sqlite,
+postgres, mysql) keeps working exactly as documented in
 [storage backends](storage-backends.md). OpenBao only ever supplants **key
 custody**: the CA certificate, CSRs, issued certificates, the CRL, and the
 inventory are still read and written through whichever storage backend you
 have configured. Set `openbao.key_name` and the rest of the `openbao.*`
-settings below alongside your existing `storage_backend` config; nothing
-about it needs to change.
+settings below alongside your existing `storage_backend` config, which does not
+need to change.
 
 ## Vault compatibility
 
-This integration is built against and tested with **OpenBao** specifically,
-against current OpenBao releases. It should also work against **HashiCorp
-Vault** — OpenBao is a fork of Vault and remains wire-compatible with its
-Transit engine, AppRole and Kubernetes auth methods, and Go client API — but
-Vault is not part of the test matrix, so this has not been actively
+This integration is built against and tested with OpenBao specifically,
+against current OpenBao releases. It should also work against HashiCorp
+Vault. OpenBao is a fork of Vault and remains wire-compatible with its
+Transit engine, AppRole and Kubernetes auth methods, and Go client API.
+However, Vault is not part of the test matrix, so this has not been actively
 verified. Compatibility bug reports (and fixes) for Vault are welcome.
 
 ## Provisioning the Transit key
@@ -62,29 +62,32 @@ bao write -f transit/keys/vx-cadno \
   allow_plaintext_backup=false
 ```
 
-`exportable` and `allow_plaintext_backup` already default to `false`; setting
-them explicitly is a reminder that the whole point of this integration is
-that the key never leaves OpenBao — don't turn either of these on.
+`exportable` and `allow_plaintext_backup` already default to `false`. Setting
+them explicitly is a reminder that the point of this integration is that the key
+never leaves OpenBao, so don't turn either of these on.
 
 To bring existing CA key material into OpenBao instead of generating a fresh
 key, see `bao write transit/keys/<name>/import` (BYOK) in OpenBao's own
-documentation — that's an OpenBao-side operation, not a vx-cadno one.
+documentation. That is an OpenBao-side operation, not a vx-cadno one.
 
-> **Disaster recovery — read before you rely on this in production.** With
+> **Disaster recovery: read before you rely on this in production.** With
 > `exportable=false` and `allow_plaintext_backup=false` (recommended above), a
 > freshly generated key exists **only** inside OpenBao and cannot be exported
-> or plaintext-backed-up by design. That means OpenBao's own snapshot/HA
-> becomes the sole recovery path for your CA private key: if OpenBao's storage
-> is lost and not restored from an OpenBao snapshot, the CA key is
+> or plaintext-backed-up by design. OpenBao's own snapshot/HA therefore becomes
+> the sole recovery path for your CA private key. If OpenBao's storage is lost
+> and not restored from an OpenBao snapshot, the CA key is
 > **permanently unrecoverable** and every agent must be re-bootstrapped against
 > a new CA. Treat OpenBao's own backups and high availability as a hard
-> requirement here, not an optional extra. If you would rather retain an independent
-> recovery copy of the CA key, generate it outside OpenBao and bring it in via
-> BYOK/import (above) instead of letting OpenBao generate it — accepting that
-> the key then existed outside OpenBao at import time. An imported key also needs
-> a CA certificate made for it, put into vx-cadno's storage before the first
-> start with [`import-ca-cert`](openbao-transit/external-root.md#3-install-the-chain): without one, vx-cadno
-> refuses to start, as it does for any key created in advance.
+> requirement here, not an optional extra.
+>
+> If you would rather retain an independent recovery copy of the CA key,
+> generate it outside OpenBao and bring it in via BYOK/import (above) instead of
+> letting OpenBao generate it. The trade-off is that the key will have existed
+> outside OpenBao at import time. An imported key also needs a CA certificate made for it, put into
+> vx-cadno's storage before the first start with
+> [`import-ca-cert`](openbao-transit/external-root.md#3-install-the-chain).
+> Without one, vx-cadno refuses to start, as it does for any key created in
+> advance.
 
 ### Create a policy scoped to that key
 
@@ -102,17 +105,17 @@ EOF
 
 This is the minimum `vx-cadno` needs at steady state: sign with the key,
 and read its public component. It works alongside OpenBao's built-in `default`
-policy, which lets the token renew and revoke itself; see
-[token lifecycle](openbao-transit/operations.md#token-lifecycle). It deliberately leaves out creating the
+policy, which lets the token renew and revoke itself (see
+[token lifecycle](openbao-transit/operations.md#token-lifecycle)). It deliberately leaves out creating the
 key, which [the first start of a self-signed
 deployment](#let-vx-cadno-create-the-key) needs in addition.
 
 ### Bind the policy to a Kubernetes role
 
 This assumes the `kubernetes` auth method is already enabled and configured
-with your cluster's API address and CA certificate; that part is generic
-OpenBao and Kubernetes setup, not specific to this integration, so see OpenBao's
-own Kubernetes auth documentation for it.
+with your cluster's API address and CA certificate. That part is generic
+OpenBao and Kubernetes setup; see OpenBao's own Kubernetes auth documentation
+for it.
 
 ```bash
 bao write auth/kubernetes/role/vx-cadno \
@@ -128,7 +131,7 @@ to match the ServiceAccount name and namespace `vx-cadno` actually runs as.
 
 ### Bind the policy to an AppRole role
 
-This assumes the `approle` auth method is already enabled; see OpenBao's own
+This assumes the `approle` auth method is already enabled. See OpenBao's own
 AppRole documentation for that part.
 
 **1. Create the role.**
@@ -165,13 +168,12 @@ To copy the value in by hand instead, run
 `bao write -f auth/approle/role/vx-cadno/secret-id` and write the `secret_id`
 value from its output into that file.
 
-`vx-cadno` re-reads this file on every login, so rotating the `secret_id`
-is just a matter of rewriting the file — no restart needed.
+`vx-cadno` re-reads this file on every login, so to rotate the `secret_id`,
+rewrite the file. No restart is needed.
 
 Set `secret_id_ttl` and `secret_id_num_uses` on the role to match your own
-secret_id rotation practice; there's no single default that's right for
-every environment, so they're left unset (unlimited) above rather than
-copied blindly.
+secret_id rotation practice. No single default is right for every environment,
+so they're left unset (unlimited) above.
 
 ### Point vx-cadno at the key
 
@@ -182,7 +184,7 @@ the type you gave it. At steady state the OpenBao policy stays scoped to signing
 with and reading that one key.
 
 `vx-cadno-ctl setup` has no part in this. It creates a CA certificate and a key
-file in a local directory, and reads neither the server's configuration nor the
+file in a local directory, and reads neither vx-cadno's configuration nor the
 key provider, so it can neither create a Transit key nor use one.
 
 A key you create must be RSA or ECDSA: `rsa-2048`, `rsa-3072`, `rsa-4096`,
@@ -238,14 +240,14 @@ provider](storage-backends/ca-files.md#with-the-ca-key-at-a-provider).
 
 ## Configuration
 
-Every OpenBao-specific setting lives under a top-level `openbao:` YAML key
-(flags and environment variables use an `--openbao-*` / `VX_CADNO_OPENBAO_*`
-prefix instead, since there's no flat-file nesting for those).
+Every OpenBao-specific setting lives under a top-level `openbao:` YAML key.
+Flags and environment variables use an `--openbao-*` / `VX_CADNO_OPENBAO_*`
+prefix instead, since there's no flat-file nesting for those.
 
 | Config key | Environment variable | CLI flag | Description |
 | --- | --- | --- | --- |
 | `ca_key_provider` | `VX_CADNO_CA_KEY_PROVIDER` | `--ca-key-provider` | `file` (default) or `openbao` |
-| `openbao.addr` | `VX_CADNO_OPENBAO_ADDR` | `--openbao-addr` | OpenBao server address as a full URI, including scheme and port, e.g. `https://openbao.example.com:8200`. `http://` is also accepted for a plain-HTTP listener in development only — never against a non-loopback or production OpenBao, because the client token and all signing traffic then cross the network in cleartext |
+| `openbao.addr` | `VX_CADNO_OPENBAO_ADDR` | `--openbao-addr` | OpenBao server address as a full URI, including scheme and port, e.g. `https://openbao.example.com:8200`. `http://` is also accepted for a plain-HTTP listener in development only. Never use it against a non-loopback or production OpenBao, because the client token and all signing traffic then cross the network in cleartext |
 | `openbao.transit_mount` | `VX_CADNO_OPENBAO_TRANSIT_MOUNT` | `--openbao-transit-mount` | Transit engine mount path (default `transit`) |
 | `openbao.key_name` | `VX_CADNO_OPENBAO_KEY_NAME` | `--openbao-key-name` | Name of the Transit key backing the CA private key |
 | `openbao.tls_ca_file` | `VX_CADNO_OPENBAO_TLS_CA_FILE` | `--openbao-tls-ca-file` | PEM CA bundle to verify OpenBao's server certificate |
@@ -259,7 +261,7 @@ environment variables, and several of them override the settings above. See
 
 ### AppRole auth (VM / systemd deployments)
 
-> Running as a systemd service? See [running under systemd](systemd.md) for the shipped unit; the `role_id` and `secret_id` files below are re-read on every login, so rotating them needs neither a reload nor a restart.
+> Running as a systemd service? See [running under systemd](systemd.md) for the shipped unit. The `role_id` and `secret_id` files below are re-read on every login, so rotating them needs neither a reload nor a restart.
 
 | Config key | Environment variable | CLI flag | Description |
 | --- | --- | --- | --- |
@@ -285,8 +287,8 @@ openbao:
 | `openbao.token_file` | `VX_CADNO_OPENBAO_TOKEN_FILE` | `--openbao-token-file` | Path to a file containing a pre-issued OpenBao token |
 
 This file holds a bearer credential that can sign arbitrary certificates with
-the CA key, so — like the AppRole `secret_id` file and the encryption passphrase
-file — it must be owned by the user `vx-cadno` runs as and mode `0600`.
+the CA key. Like the AppRole `secret_id` file and the encryption passphrase
+file, it must be owned by the user `vx-cadno` runs as and mode `0600`.
 
 To set it up, obtain a token that carries the `vx-cadno` policy (for example
 with `bao token create` against a role), write it into the file, and configure:
@@ -300,13 +302,13 @@ openbao:
   token_file: /etc/vx-cadno/openbao-token
 ```
 
-Simplest to set up, at the cost of needing something else to keep that
-token's underlying credential rotated or renewed at the source (a periodic
-`bao token create` against a role, a secrets-management pipeline, etc.).
-`vx-cadno` itself still renews the token's lease proactively and re-reads
-the file if it ever needs to fully re-authenticate — see
-[token lifecycle](openbao-transit/operations.md#token-lifecycle) — but it cannot mint a *new*
-underlying credential out of thin air if the one in the file is permanently
+This is the simplest method to set up. The cost is that something else must
+keep the token's underlying credential rotated or renewed at the source (a
+periodic `bao token create` against a role, a secrets-management pipeline,
+etc.). `vx-cadno` itself still renews the token's lease proactively and re-reads
+the file if it ever needs to fully re-authenticate (see
+[token lifecycle](openbao-transit/operations.md#token-lifecycle)). It cannot
+mint a *new* underlying credential if the one in the file is permanently
 revoked.
 
 ### Kubernetes auth (native, no sidecar)
@@ -326,7 +328,7 @@ openbao:
   kubernetes_role: vx-cadno
 ```
 
-No Vault or OpenBao Agent sidecar, injector, or init container is required — the
+No Vault or OpenBao Agent sidecar, injector, or init container is required. The
 pod only needs its own ServiceAccount bound to an OpenBao Kubernetes auth
 role; `vx-cadno` logs in and maintains its own token for as long as the
 process runs.
@@ -376,7 +378,7 @@ certificate variables can hold secrets:
 
 - a separate `WARN` line, beginning `OpenBao server certificate verification
   is OFF`, when `BAO_SKIP_VERIFY` (or `VAULT_SKIP_VERIFY`) has turned off
-  server certificate verification, since the connection it affects carries
+  server certificate verification. The connection it affects carries
   the login credentials and the token that signs with the CA key;
 - a `WARN` line for each other variable in effect, saying what it changes and
   which `openbao` setting, if any, it overrides. A variable with no
@@ -390,7 +392,9 @@ A clean environment logs none of these. The lines appear once each time the
 process holding the OpenBao client starts, and are not repeated when it logs
 in to OpenBao again. If a variable stops the client being built at all, such
 as a `BAO_CLIENT_CERT` without `BAO_CLIENT_KEY`, the startup error lists the
-variables that were set, again by name only. When the failure is a proxy or
+variables that were set, again by name only.
+
+When the failure is a proxy or
 agent address from the environment that does not parse as a URL, the error
 names that variable and withholds the address, since it may carry a password.
 
@@ -428,17 +432,16 @@ What happens when the Transit key is rotated. See
 
 ## Process isolation
 
-The isolated-signer deployment (the default; see the
-[OpenBao Transit-engine key custody](ca-key-security.md#openbao-transit-engine-key-custody)
-discussion) keeps working unchanged in OpenBao
-mode: the OpenBao client and its token live inside the isolated
+The isolated-signer deployment (the default) keeps working unchanged in OpenBao
+mode. The OpenBao client and its token live inside the isolated
 `vx-cadno [signer]` child process, exactly where a local private key lives
-today.
+today. See
+[OpenBao Transit-engine key custody](ca-key-security.md#openbao-transit-engine-key-custody).
 
 An OpenBao token scoped to `sign`+`read` on one Transit key is still a
 credential capable of signing arbitrary certificates with the CA key, so
 it gets the same process isolation a local key would. The frontend process
-is unaffected either way — it talks to the signer the same way whether the
+is unaffected either way. It talks to the signer the same way whether the
 signer holds a local key or an OpenBao client.
 
 The launcher withholds every
@@ -452,10 +455,11 @@ them are file paths, not the credentials themselves.
 the one process authenticates to OpenBao and holds the resulting token
 itself.
 
-The launcher passes each child its socketpair end on **fd 3** and the read end of
-a pre-shared-key pipe on **fd 4**, replacing whatever those numbers held, so a
+The launcher passes each child its socketpair end on fd 3 and the read end of
+a pre-shared-key pipe on fd 4, replacing whatever those numbers held. A
 descriptor that a wrapper script, systemd unit or process supervisor leaks there
-is harmless in the default topology. It matters only when you run a role process
-by hand with `VX_CADNO_ROLE` set: do not leave a descriptor open at either
-number then — see [process isolation](ca-key-security.md#process-isolation).
-This is unchanged by OpenBao mode.
+is therefore harmless in the default topology. It matters only when you run a
+role process by hand with `VX_CADNO_ROLE` set. Do not leave a descriptor open at
+either number then (see
+[process isolation](ca-key-security.md#process-isolation)). This is unchanged by
+OpenBao mode.

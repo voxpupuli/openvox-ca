@@ -3,26 +3,27 @@
 For operators using Redis or Valkey. Back to [Storage backends](../storage-backends.md).
 
 Stores vx-cadno's state in a Redis instance, a Valkey instance (a
-wire-compatible fork of Redis), or a Sentinel-managed primary. Multiple
+wire-compatible fork of Redis) or a Sentinel-managed primary. Multiple
 `vx-cadno` replicas can share one instance (and the same `redis_key_prefix`).
 `redis` and `valkey` are accepted as aliases. `cadir` is still required for
 per-subject keys and ancillary local state.
 
 Redis replication under Sentinel is asynchronous, so an in-flight failover
 leaves a narrow window during which cross-replica coordination is weaker than
-etcd's. For `vx-cadno`'s workloads that window is small and self-healing;
-operators who need the strictest cross-node consistency should prefer `etcd`.
+etcd's. For `vx-cadno`'s workloads that window is small and self-healing.
+Operators who need the strictest cross-node consistency should prefer `etcd`.
 
 A replica logs `Redis lock was no longer held by this replica when released`
 at `WARN` when a lock it held had expired or been taken over by another
-replica before it released it, so the work done under that lock may have
-overlapped another replica's. A lock is renewed every third of
-`redis_lock_ttl_sec` while held, so this follows either a Sentinel failover or
-a stall, or a loss of contact with Redis, long enough to miss every renewal.
-If it recurs without a failover, look for what is stalling the replica, or
-raise `redis_lock_ttl_sec`.
+replica before it released it. The work done under that lock may therefore have
+overlapped another replica's.
 
-## Configuration — direct connection
+A lock is renewed every third of `redis_lock_ttl_sec` while held, so this
+follows either a Sentinel failover or a stall, or a loss of contact with Redis,
+long enough to miss every renewal. If it recurs without a failover, look for
+what is stalling the replica, or raise `redis_lock_ttl_sec`.
+
+## Direct connection
 
 ```yaml
 # /etc/vx-cadno/config.yaml
@@ -51,7 +52,7 @@ redis_tls_cert_file: /etc/vx-cadno/redis-client.pem
 redis_tls_key_file:  /etc/vx-cadno/redis-client-key.pem
 ```
 
-## Configuration — Sentinel-managed failover
+## Sentinel-managed failover
 
 Set `redis_sentinel_master_name` (and leave `redis_addrs` empty) to route
 through Sentinels. The client discovers the current primary and follows
@@ -71,7 +72,7 @@ redis_sentinel_addrs:
 redis_sentinel_username: vx-cadno
 redis_sentinel_password: "..."
 
-# Auth / TLS against the primary — same fields as direct mode.
+# Auth / TLS against the primary: same fields as direct mode.
 redis_username: vx-cadno
 redis_password: "..."
 redis_tls_ca_file:   /etc/vx-cadno/redis-ca.pem
@@ -122,36 +123,35 @@ redis_tls_key_file:  /etc/vx-cadno/redis-client-key.pem
   Bootstrap or import against a scratch filesystem cadir, then copy it into
   Redis with `vx-cadno-ctl migrate` (see [migrating between
   backends](migrating.md#migrating-between-backends)). Pointing a Redis-backed `vx-cadno`
-  at the scratch cadir does not import it: the server finds an empty keyspace
+  at the scratch cadir does not import it: vx-cadno finds an empty keyspace
   and bootstraps a new CA.
 - **The certificate inventory is stored as one hash field per issued
-  certificate**, not as a single ever-growing text value, so signing cost does
-  not grow with the size of the inventory and duplicate serial numbers are
+  certificate**, not as a single ever-growing text value. Signing cost therefore
+  does not grow with the size of the inventory, and duplicate serial numbers are
   rejected atomically across all replicas (see
   [the inventory internals](../development/inventory-store.md)).
 - **The Redis backend also maintains the certificate index**: `GET
   /certificate_statuses` (`puppetserver ca list`) is answered from the
   decomposed inventory entries instead of reading and parsing every stored
-  certificate, with the same rebuildable-projection semantics as the SQL
-  backends.
+  certificate. The index is a rebuildable projection, as on the SQL backends.
   - After migrating from another backend the display fields are backfilled
     automatically on the next server start.
   - The first start after a migration therefore backfills the per-certificate
-    projection before serving; on a large fleet expect it to take a while
-    (progress is logged), and see [how long startup may
+    projection before serving. On a large fleet expect it to take a while
+    (progress is logged). See [how long startup may
     wait](sql.md#how-long-startup-may-wait).
 - **Bulk inventory rewrites are bounded.**
   - Redis executes a Lua script atomically, blocking every other client for its
     duration, so an inventory import (a migration into Redis) is split into
     scripts of 512 records.
-  - The expired-certificate cleanup prunes in steps of at most 100 entries, each
-    one atomic script — the inventory and its integrity head are never
-    observably out of step — and its own hold on the CRL lock, with a second's
-    pause between them.
+  - The expired-certificate cleanup prunes in steps of at most 100 entries. Each
+    step is one atomic script, so the inventory and its integrity head are never
+    observably out of step. Each is also its own hold on the CRL lock, with a
+    second's pause between them.
   - A pass keeps stepping until the backlog is gone, so the cleanup interval
-    does not limit how fast a backlog drains, but each step reads the whole
-    inventory, so a first pass over a backlog of N expired certificates reads it
-    N/100 times rather than once, each in a script that blocks the server.
+    does not limit how fast a backlog drains. Each step reads the whole
+    inventory, though, so a first pass over a backlog of N expired certificates
+    reads it N/100 times rather than once, each in a script that blocks Redis.
 - **Older stores.** Before upgrading a store written by an early build, see
   [stores written before v1.0.0-alpha1](../upgrading.md#etcd-and-redis-stores-written-before-v100-alpha1).
 - **Redis Cluster is not supported.** The backend dials a single primary,
