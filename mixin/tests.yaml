@@ -247,7 +247,7 @@ tests:
               job: vx-cadno
             exp_annotations:
               summary: "Many certificates are being revoked or cleaned."
-              description: "vx-cadno (vx-cadno) revoked or cleaned 30 subjects in the last 5m (vx_cadno_destructive_operations_total). That is a compromised administrator credential or an operational mistake. The \"High rate of destructive operations detected\" warnings in the vx-cadno log name the client; see docs/ca-key-security.md."
+              description: "vx-cadno (vx-cadno) revoked or cleaned 30 subjects in the last 5m (vx_cadno_destructive_operations_total). That can be a compromised administrator credential, an operational mistake or a routine bulk clean. The \"High rate of destructive operations detected\" warnings in the vx-cadno log name the client; see docs/ca-key-security.md."
       - eval_time: 20m
         alertname: VxCadnoDestructiveOperationsHigh
         exp_alerts: []
@@ -275,7 +275,7 @@ tests:
               namespace: pki
             exp_annotations:
               summary: "Many certificates are being revoked or cleaned."
-              description: "vx-cadno (vx-cadno) revoked or cleaned 30 subjects in the last 5m (vx_cadno_destructive_operations_total). That is a compromised administrator credential or an operational mistake. The \"High rate of destructive operations detected\" warnings in the vx-cadno log name the client; see docs/ca-key-security.md."
+              description: "vx-cadno (vx-cadno) revoked or cleaned 30 subjects in the last 5m (vx_cadno_destructive_operations_total). That can be a compromised administrator credential, an operational mistake or a routine bulk clean. The \"High rate of destructive operations detected\" warnings in the vx-cadno log name the client; see docs/ca-key-security.md."
 
   # The threshold is "more than 25", which docs/metrics.md and the mixin's
   # README publish: exactly 25 stays silent and 26 fires.
@@ -296,7 +296,7 @@ tests:
               namespace: over
             exp_annotations:
               summary: "Many certificates are being revoked or cleaned."
-              description: "vx-cadno (vx-cadno) revoked or cleaned 26 subjects in the last 5m (vx_cadno_destructive_operations_total). That is a compromised administrator credential or an operational mistake. The \"High rate of destructive operations detected\" warnings in the vx-cadno log name the client; see docs/ca-key-security.md."
+              description: "vx-cadno (vx-cadno) revoked or cleaned 26 subjects in the last 5m (vx_cadno_destructive_operations_total). That can be a compromised administrator credential, an operational mistake or a routine bulk clean. The \"High rate of destructive operations detected\" warnings in the vx-cadno log name the client; see docs/ca-key-security.md."
 
   # One failed step is enough, since nothing says the caller tried again. The
   # step is kept, because the remedy depends on it, and a step that has not

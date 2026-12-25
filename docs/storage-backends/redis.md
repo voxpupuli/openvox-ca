@@ -23,6 +23,8 @@ follows either a Sentinel failover or a stall, or a loss of contact with Redis,
 long enough to miss every renewal. If it recurs without a failover, look for
 what is stalling the replica, or raise `redis_lock_ttl_sec`.
 
+<a id="configuration--direct-connection"></a>
+
 ## Direct connection
 
 ```yaml
@@ -51,6 +53,8 @@ redis_tls_ca_file:   /etc/vx-cadno/redis-ca.pem
 redis_tls_cert_file: /etc/vx-cadno/redis-client.pem
 redis_tls_key_file:  /etc/vx-cadno/redis-client-key.pem
 ```
+
+<a id="configuration--sentinel-managed-failover"></a>
 
 ## Sentinel-managed failover
 

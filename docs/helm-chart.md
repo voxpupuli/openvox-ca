@@ -271,8 +271,8 @@ A `sql_dsn` carries a password when its user part has one
 `password=` parameter, spaces around the `=` included. The chart errs towards
 refusal. It refuses any colon followed by text before the DSN's last `@`.
 It first sets a `postgres://`, `postgresql://` or `unix://` scheme aside,
-unless `storage_backend` is `mysql` or `mariadb`. That also catches a password
-containing `/`, `?` or `#`, which a URL DSN cannot carry unescaped. It also
+unless `storage_backend` is `mysql` or `mariadb`. The refusal rule also catches
+a password containing `/`, `?` or `#`, which a URL DSN cannot carry unescaped. It also
 refuses a working DSN with an `@` after its host, in a database name or a
 query value, when a port or other colon comes before it; move that one to
 `extraEnv` as well.

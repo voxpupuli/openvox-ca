@@ -832,8 +832,8 @@ func newDestructiveOperationsCounter(reg prometheus.Registerer) func(operation s
 			"subject or by serial), clean, or bulk-clean, which counts each subject. " +
 			"Counted once the certificate is out of service, so a clean that revoked it and " +
 			"could not delete it counts too. A burst means many credentials taken out of service at " +
-			"once, which is either a compromised administrator credential or an operational " +
-			"mistake; the 'High rate of destructive operations detected' warning names the client.",
+			"once, which can be a compromised administrator credential, an operational mistake " +
+			"or a routine bulk clean; the 'High rate of destructive operations detected' warning names the client.",
 	}, []string{"operation"})
 	for _, op := range api.DestructiveOperations {
 		c.WithLabelValues(op)

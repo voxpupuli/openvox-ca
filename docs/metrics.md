@@ -658,9 +658,9 @@ for a mismatch, and `Inventory verification failed` for a failed read.
 | `vx_cadno_destructive_operations_total{operation}` | Counter of subjects revoked or cleaned through the API, by `operation`: `revoke` (by subject or by serial), `clean`, or `bulk-clean` (`PUT /clean`), which counts each subject rather than the request. An operation that failed is not counted, except a clean that revoked the certificate and then could not delete everything; the repeat that finishes it counts again. All three series are always present. Resets to `0` on process restart. |
 | `vx_cadno_clean_failures_total{step}` | Counter of failed steps of a clean, single or bulk, by `step`: `revoke`, `delete_cert` or `delete_csr`. All three series are always present. Resets to `0` on process restart. |
 
-A burst of destructive operations can be a compromised administrator credential
-or an operational mistake. `VxCadnoDestructiveOperationsHigh` warns when more than
-25 subjects are revoked or cleaned across the replicas of one vx-cadno
+A burst of destructive operations can be a compromised administrator credential,
+an operational mistake or a routine bulk clean.
+`VxCadnoDestructiveOperationsHigh` warns when more than 25 subjects are revoked or cleaned across the replicas of one vx-cadno
 deployment in five minutes; a shorter burst stays under that. If one matters to
 you, see `destructiveOpsWindow` and `destructiveOpsThreshold` in the [mixin
 README](../mixin/README.md#configurable-thresholds).
@@ -694,8 +694,8 @@ defaults to 24 hours. Where it is set to `0`, and for a managed certificate
 whose effective `revoke_after` is `0`, nothing is recorded: the renewal or
 reissue revokes its predecessor inside the call.
 
-Where that is true of every path, the gauge sits at zero. That means the setting
-is `0`, and every `managed_certs` entry and `serving_cert` either inherits it or
+Where that is true of every path, the gauge sits at zero. It is true of every path
+when the setting is `0` and every `managed_certs` entry and `serving_cert` either inherits it or
 sets `revoke_after` to `0`. The counter still counts a revocation there that
 fails, whatever stopped it, the CRL lock included. The certificate stays a valid
 credential and nothing will try again, so `VxCadnoSupersedeFailing` fires on

@@ -124,8 +124,9 @@ The config file is located by checking, in order:
 Only a default path that does not exist means "no config file". If the file is
 there but vx-cadno cannot reach it, vx-cadno refuses to start with
 `reading config file /etc/vx-cadno/config.yaml` and the reason, rather than
-starting on built-in defaults. This happens with a directory its user cannot
-enter, such as a host directory mounted over `/etc/vx-cadno` with mode 0700.
+starting on built-in defaults. A file is unreachable, for example, when the server's
+user cannot enter its directory, such as a host directory mounted over
+`/etc/vx-cadno` with mode 0700.
 Every `vx-cadno` subcommand that reads the configuration, `healthcheck`
 included, does the same.
 Fix the path's permissions, or name another file with `--config` or
@@ -1090,10 +1091,9 @@ when all four of these hold:
 2. **Authenticated:** every entry was fetched over `https://` or read from a
    `file:///` path. Nothing ties an entry to the ancestor it is meant to serve,
    so over plain `http://` an attacker on the path could answer one entry with
-   another ancestor's CRL and have the real ancestor dropped. That CRL is
-   public, and so perfectly valid. Once dropped, there is nothing published to
-   compare a
-   later CRL against, and an older one from before a revocation could be
+   another ancestor's CRL, which is public and so perfectly valid, and have the
+   real ancestor dropped. Once that ancestor is dropped, there is nothing
+   published to compare a later CRL against, and an older one from before a revocation could be
    published as though the ancestor were new.
 3. **No entry served the CA certificate's own CRL.** Such an entry is a
    misconfiguration and fails, but is ignored for completeness so that it does
@@ -1213,7 +1213,9 @@ The published chart has no dedicated support for this: it exposes
 `initContainers`, `extraContainers`, `extraVolumes` and `extraVolumeMounts` as
 generic escape hatches, and the sidecar above is assembled from those rather
 than configured by a value of its own. See [trust and revocation across
-CAs](helm-chart/trust.md#trust-and-revocation-across-cas) for details.
+CAs](helm-chart/trust.md#trust-and-revocation-across-cas) for gating on the
+file in chart terms. For a writer that would fetch over HTTP, use
+`crl_chain.urls` instead.
 
 Probe for a **non-empty** file, not merely an existing one. A zero-byte file is
 a deliberate statement here (see the table below), so a probe testing only for
@@ -1221,7 +1223,7 @@ existence passes on exactly the case that publishes no ancestors at all.
 
 #### What each failure to read the file does
 
-Because the file is declarative, these cases are treated differently:
+Being declarative cuts both ways, so the differences between these cases matter:
 
 | The file is | What gets published | Why |
 | --- | --- | --- |
@@ -3029,7 +3031,8 @@ revokes a serial is a claim its signature already backs. Discarding the second
 would let a clock difference re-admit revoked clients, which is the outcome the
 whole setting exists to prevent.
 
-If the difference is larger than the tolerance, that issuer loses coverage, and
+If the difference is larger than the tolerance, the effect is loud rather than
+silent. That issuer loses coverage, and
 under `require` its clients are rejected while their revocations go on being
 honoured. A reload that would lose coverage is refused, so this happens at
 startup, or once the installed CRLs pass their `nextUpdate`.

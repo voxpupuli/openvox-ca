@@ -1069,9 +1069,9 @@ written by whoever ran the command. It only lands somewhere durable if `logfile`
 is configured, in a file this command can read or in `VX_CADNO_LOGFILE`, **and
 that logfile already exists**.
 
-`generate` deliberately never creates the logfile. Run as root before the server
-has ever started, it would leave a root-owned logfile that the unprivileged
-server cannot open, and the service would fail to start. So when you mint before
+`generate` deliberately never creates the logfile. If it did, running it as root
+before the server had ever started would leave a root-owned logfile that the
+unprivileged server cannot open, and the service would fail to start. So when you mint before
 the first start, the record is terminal-only unless you create the file first
 with the server's runtime ownership, or capture stderr.
 

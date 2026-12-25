@@ -58,7 +58,7 @@ directories, so `private/` is group-writable again before the next uid starts.
 
 The Helm chart pins the uid (`runAsUser: 65532`) and sets an `fsGroup` by
 default, so a chart install is affected only where the uid has been unpinned and
-group access is not restored. That is the case:
+group access is not restored. It is not restored:
 
 - with no `fsGroup`;
 - with `fsGroupChangePolicy: OnRootMismatch` (which leaves the volume alone once

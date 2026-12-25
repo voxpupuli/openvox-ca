@@ -439,7 +439,7 @@ client_key: /etc/puppetlabs/puppet/ssl/private_keys/vx-cadno-server.pem
 
 Without it the CLI uses its built-in `https://localhost:8140`, which is wrong three ways on a packaged host. The packages listen on 8141, the serving certificate is issued for this host's name rather than `localhost`, and the CA that issued it is in no system trust store.
 
-The name is the one the serving certificate was issued for, so it has to resolve to this host. The port is the one the service will listen on, resolved as vx-cadno resolves it. It takes `VX_CADNO_PORT` from the environment file, then `VX_CADNO_PORT` from an `Environment=` line in a drop-in for `vx-cadno.service`, which it asks systemd for, then `port` from `config.yaml`, and `8140` if none of them sets one. Where it cannot know the port it writes no file at all, with a warning, rather than guess. That happens with:
+The name is the one the serving certificate was issued for, so it has to resolve to this host. The port is the one the service will listen on, resolved as vx-cadno resolves it. Provisioning takes `VX_CADNO_PORT` from the environment file, then `VX_CADNO_PORT` from an `Environment=` line in a drop-in for `vx-cadno.service`, which it asks systemd for, then `port` from `config.yaml`, and `8140` if none of them sets one. Where it cannot know the port it writes no file at all, with a warning, rather than guess. That happens with:
 
 - a `port` it cannot read as a plain number;
 - a drop-in that points the service at another configuration file with `VX_CADNO_CONFIG`;
@@ -559,11 +559,11 @@ Neither `apt remove` nor `dnf remove` deletes **the CA private key, anything els
 
 On EL the service is stopped and disabled; on Debian it is stopped and masked, as `dh_installsystemd` does, and its enablement is kept, so a reinstall enables and starts it again while a disable you made yourself still holds. The shipped files go, and the CA's material stays exactly where it was. The one thing that goes with them under `/etc/puppetlabs` is a directory nobody used: `ssl/ca`, and then `ssl`, if it is empty. OpenVox Server would take an empty `ssl/ca` for its CA directory and create a new CA certificate and key in it.
 
-That is deliberate. `/etc/puppetlabs/puppet/ssl` holds the key that signs every certificate in the estate, and the account may be shared with openvox-agent or OpenVox Server. Removing either on what an operator meant as an uninstall could take an estate's trust root or another product's account with it. `apt purge` asks before changing this; see below.
+The openvox-ca v1.0.0-beta1 packages did not leave symlinks alone: removing one deletes a symlink at `ssl` or `ssl/ca`. See [the upgrade guide](upgrading/packages.md#packages-symlinks-under-etcpuppetlabs) before you remove or upgrade it beside OpenVox Server.
+
+Keeping the CA material and the account is deliberate. `/etc/puppetlabs/puppet/ssl` holds the key that signs every certificate in the estate, and the account may be shared with openvox-agent or OpenVox Server. Removing either on what an operator meant as an uninstall could take an estate's trust root or another product's account with it. `apt purge` asks before changing this; see below.
 
 The other consequence: **removing the package does not decommission the CA.** Reinstalling adopts the existing directory rather than provisioning a new one, and the key remains on disk and readable by anything running as `puppet` until someone deletes it. To actually retire a CA, remove `/etc/puppetlabs/puppet/ssl/ca` yourself, having first understood that every certificate it issued stops being verifiable. Where that path is a symlink, as OpenVox Server makes it, removing it leaves the key behind: the CA is in the directory it points at, normally `/etc/puppetlabs/puppetserver/ca`, and that is what to remove, once nothing uses it, OpenVox Server included.
-
-The openvox-ca v1.0.0-beta1 packages did not keep to this: removing one deletes a symlink at `ssl` or `ssl/ca`. See [the upgrade guide](upgrading/packages.md#packages-symlinks-under-etcpuppetlabs) before you remove or upgrade it beside OpenVox Server.
 
 **On Debian, `apt purge` asks whether to delete the CA key, certificate and issuance records**, at high priority and defaulting to no: `vx-cadno/purge_ca_data`, the shape `mariadb-server` uses for its databases. The data is irreplaceable and the package cannot know whether you mean it, so a purge nobody answers (non-interactive, or with nothing preseeded) keeps it.
 
@@ -587,7 +587,7 @@ The one file an upgrade will not overwrite is `/etc/vx-cadno/config.yaml`: it is
 
 ### One instance per CA directory
 
-The packages configure the `filesystem` storage backend, and first-boot provisioning **supports that backend only**. See [configuring another backend](#configuring-another-backend). It coordinates no writes between hosts and cannot append to its inventory atomically. **Exactly one `vx-cadno` may run against a given CA directory.** Running two, on one host or two, can leave an integrity record covering a state that never existed, after which vx-cadno refuses to start.
+The packages configure the `filesystem` storage backend, and first-boot provisioning **supports that backend only**. See [configuring another backend](#configuring-another-backend). The filesystem backend coordinates no writes between hosts and cannot append to its inventory atomically. **Exactly one `vx-cadno` may run against a given CA directory.** Running two, on one host or two, can leave an integrity record covering a state that never existed, after which vx-cadno refuses to start.
 
 That is also why provisioning is ordered before the service rather than beside it: the oneshot writes to storage directly, and doing so while vx-cadno is running would make it the second writer. Only a backend that reports distributed locking may run more than one instance; see [configuring the server](configuration.md).
 

@@ -7,9 +7,10 @@ alerting rules for the vx-cadno exporter. It alerts on:
   being ready;
 - **administrative activity**:
   - more than 25 subjects revoked or cleaned across the replicas of one vx-cadno
-    deployment in five minutes, which is a compromised administrator credential
-    or an operational mistake (`VxCadnoDestructiveOperationsHigh`, a warning; a
-    bulk clean counts every subject it removes);
+    deployment in five minutes, which can be a compromised administrator
+    credential, an operational mistake or a routine bulk clean
+    (`VxCadnoDestructiveOperationsHigh`, a warning; a bulk clean counts every
+    subject it removes);
   - a clean that failed (`VxCadnoCleanIncomplete`, a warning, by step);
 - an **OpenBao Transit** signer that has been unable to log in for five minutes
   (`VxCadnoOpenBaoUnauthenticated`, critical, and only where the CA key is in

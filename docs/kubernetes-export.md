@@ -148,7 +148,7 @@ single list. The two scopes are applied independently, to different material, so
 the number of certificates in the bundle governs `cert_scope` and tells you
 nothing about `crl_scope`. For example, a deployment whose CA certificate is a
 self-signed root has one certificate in its bundle, where `cert_scope` is a
-no-op. It can still hold a multi-block CRL blob from `import --crl-chain` or
+no-op. That deployment can still hold a multi-block CRL blob from `import --crl-chain` or
 from the `crl_chain` block (`crl_chain.urls` or `crl_chain.file`), where
 `crl_scope` is not a no-op.
 
