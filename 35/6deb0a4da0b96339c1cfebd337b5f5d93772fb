@@ -1,0 +1,23 @@
+docs/metrics.md
+  s_1d57765f343115::t_74d546986a563b 661-663
+docs/storage-backends/redis.md
+  s_1d57765f343115::t_e3450d18dc85cf 26-27,57-58
+docs/systemd.md
+  s_1d57765f343115::t_e7a1a7eb92834b 562,564,566,590
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "356deb0a4da0b96339c1cfebd337b5f5d93772fb",
+  "prompts": {},
+  "sessions": {
+    "s_1d57765f343115": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "02681918-b1de-48bb-9210-e47cae7ae58a",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
