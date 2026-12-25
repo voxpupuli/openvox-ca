@@ -251,14 +251,22 @@ for admin access.
 Mint one offline instead. `$NEW_CADIR` is the directory chosen in
 [step 4](../migrating-from-puppet-server.md#step-4-point-vx-cadno-at-the-ca-directory)
 or [step 5](../migrating-from-puppet-server.md#step-5-importing-into-a-separate-directory-instead)
-of the migration. The first command creates the directory for the key, if
-vx-cadno's first start has not created it already:
+of the migration.
+
+Do not leave the key where `puppet` can read it. OpenVox Server runs as that
+user, so anyone who can run code in OpenVox Server would get full admin access.
+`generate` still has to run as `puppet`: run as root, it leaves files in the
+cadir that vx-cadno cannot read. These commands therefore write the key to a
+temporary directory, then move it to your current directory, readable only by
+you:
 
 ```bash
-sudo -u puppet mkdir -p -m 0700 "$NEW_CADIR/private"
+keydir=$(sudo -u puppet mktemp -d)
 sudo -u puppet vx-cadno generate --cadir "$NEW_CADIR" --certname admin-cli \
   --ttl 8760h --pp-cli-auth \
-  --key-out "$NEW_CADIR/private/admin-cli_key.pem" > admin-cli.crt
+  --key-out "$keydir/admin-cli_key.pem" > admin-cli.crt
+sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" \
+  "$keydir/admin-cli_key.pem" admin-cli_key.pem && sudo rm -r "$keydir"
 ```
 
 Run it on the vx-cadno host, against vx-cadno's own configuration. No
@@ -329,9 +337,13 @@ vx-cadno-ctl revoke --certname admin-tool \
 #    See docs/operator-cli.md#running-alongside-a-live-server.
 systemctl stop vx-cadno
 
+# As above, the key does not stay where puppet can read it.
+keydir=$(sudo -u puppet mktemp -d)
 sudo -u puppet vx-cadno generate --cadir "$NEW_CADIR" --certname admin-tool \
   --ttl 8760h --pp-cli-auth \
-  --key-out "$NEW_CADIR/private/admin-tool_key.pem" > admin-tool.crt
+  --key-out "$keydir/admin-tool_key.pem" > admin-tool.crt
+sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" \
+  "$keydir/admin-tool_key.pem" admin-tool_key.pem && sudo rm -r "$keydir"
 
 systemctl start vx-cadno
 ```
