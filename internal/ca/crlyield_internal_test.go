@@ -1413,7 +1413,8 @@ var _ = Describe("Background sweeps on the CRL lock (#347)", func() {
 		Entry("metrics, budget", "docs/metrics.md", `a whole (\d+) seconds`, func() int { return int(sweepStepBudget / time.Second) }),
 		Entry("metrics, lock timeout", "docs/metrics.md", `seconds rather than (\d+)`, func() int { return int(LockTimeout / time.Second) }),
 		Entry("metrics, step size", "docs/metrics.md", `each step of up to (\d+) due certificates`, func() int { return sweepStepEntries }),
-		Entry("storage backends, step size", "docs/storage-backends.md", `steps of at most (\d+) entries`, func() int { return sweepStepEntries }),
+		Entry("etcd backend, step size", "docs/storage-backends/etcd.md", `steps of at most (\d+) entries`, func() int { return sweepStepEntries }),
+		Entry("Redis backend, step size", "docs/storage-backends/redis.md", `steps of at most (\d+) entries`, func() int { return sweepStepEntries }),
 	)
 
 	// A cleanup step holds c.mu for up to its budget by design, and the

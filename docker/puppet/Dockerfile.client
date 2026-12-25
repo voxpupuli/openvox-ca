@@ -24,7 +24,7 @@ ENV PATH=/opt/puppetlabs/puppet/bin:${PATH}
 # be free that day.  groupadd/useradd fail the build if anything
 # else has taken it.
 # The assertion below must be re-verified by hand when edited -- CI only ever
-# takes its passing branch. See docs/development/testing.md, "Container
+# takes its passing branch. See docs/development/testing/container-guards.md, "Container
 # identity guards".
 RUN groupadd -g 1000 puppet-agent && \
     useradd -u 1000 -g puppet-agent -m -d /home/puppet-agent -s /sbin/nologin puppet-agent && \

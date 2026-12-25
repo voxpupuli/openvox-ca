@@ -77,7 +77,7 @@ const (
 	// rollback's own budget expressions, not the number. One thing in a hold
 	// does not honour this budget: the CA signature, which takes no context,
 	// so a hold is this budget plus at most one signature in flight
-	// (locking.md, known gaps).
+	// (locking/known-gaps.md).
 	sweepStepBudget = LockTimeout / 4
 
 	// sweepStepPause separates one step's release from the next step's
@@ -222,7 +222,7 @@ func StoppedByShutdown(ctx context.Context, err error) bool {
 // A job that yielded for its whole budget is counted by that too, since it is
 // a re-sign that did not happen. It takes a revocation storm lasting the whole
 // step budget to do it. A wait that a shutdown ended is not: the pass did not
-// fail, the process is stopping (locking.md, "A pass that a shutdown ends is
+// fail, the process is stopping (locking/tiers.md, "A pass that a shutdown ends is
 // not a failed pass").
 func (c *CA) withCRLLockYielding(ctx context.Context, fn func() error) error {
 	ran := false

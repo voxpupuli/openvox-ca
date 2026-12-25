@@ -61,7 +61,7 @@ func mixinConfig() (durations map[string]time.Duration, ints map[string]int) {
 // server interval: a counter that moves once per pass needs a window holding
 // enough passes to cross its threshold, or the alert can never fire, and a
 // dwell shorter than the interval pages on a single transient failure.
-// releasing.md lets some of those defaults move in a minor release (the
+// releasing/versioning.md lets some of those defaults move in a minor release (the
 // OCSP index sync interval, for one) provided the release notes say so; this
 // is what notices that a move has broken an alert before the notes have to.
 //

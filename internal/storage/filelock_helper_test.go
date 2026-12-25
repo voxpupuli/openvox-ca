@@ -155,7 +155,7 @@ func (h *lockHelper) stop() {
 // anything. Nothing else in the suite exercises that: stop lets the helper's own
 // Unlock run, so a lock available afterwards is equally explained by the orderly
 // release. The kernel-drops-it-on-death property is the whole argument for
-// flock(2) over an O_EXCL lockfile — it is why docs/development/locking.md says
+// flock(2) over an O_EXCL lockfile — it is why docs/development/locking/tiers.md says
 // there is no stale lock to clean up — and this is what pins it.
 func (h *lockHelper) kill() {
 	GinkgoHelper()

@@ -814,7 +814,7 @@ var _ = Describe("Auth Middleware", func() {
 	// carry no path label, so a tier change that breaks someone's tooling is
 	// otherwise a bare counter. docs/migrating-from-puppet-server.md tells them
 	// what to grep for, field by field. The field names and values are covered
-	// by the public-API declaration (releasing.md); the message text is pinned
+	// by the public-API declaration (releasing/versioning.md); the message text is pinned
 	// as a runbook aid, which that declaration does not promise.
 	Context("denial logging", func() {
 		// captureLog installs a text handler over a buffer for the duration of

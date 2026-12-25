@@ -388,7 +388,7 @@ var _ = Describe("The managed-certificate issue decision", func() {
 })
 
 // The default window for a spec that leaves renew_before unset (#733). The
-// fraction is a covered default (docs/development/releasing.md), so it is
+// fraction is a covered default (docs/development/releasing/versioning.md), so it is
 // pinned here as a literal, through the decision the reconcile pass makes,
 // rather than compared with the constant that supplies it.
 var _ = Describe("the default renew window", func() {
@@ -414,7 +414,7 @@ var _ = Describe("the default renew window", func() {
 	It("is a third of the certificate's forward life", func() {
 		leaf := mintLeaf(issuer, issuerKey, subject, spec.DNSNames, nil, 90*24*time.Hour, now)
 		Expect(renewWindowFor(leaf.cert, spec, fixtureBackdate)).To(Equal(30*24*time.Hour),
-			"the default renew_before is a covered default (docs/development/releasing.md): "+
+			"the default renew_before is a covered default (docs/development/releasing/versioning.md): "+
 				"changing it needs a major release")
 	})
 

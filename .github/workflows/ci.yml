@@ -137,7 +137,7 @@ jobs:
   # all of them read the same .dockerignore; both are built because the check
   # also pins -trimpath, which each Dockerfile spells out for itself and shares
   # with the release tarballs. CI only ever takes the passing branch; the
-  # mutations that exercise the others are in docs/development/testing.md,
+  # mutations that exercise the others are in docs/development/testing/container-guards.md,
   # "Image build context check".
   image-context:
     name: Image build context
@@ -531,7 +531,7 @@ jobs:
     uses: ./.github/workflows/packages.yml
 
   # -- Puppet stack integration tests ------------------------------------------
-  # Runs the full OpenVox 8 stack: Go CA (TLS) → OpenVox Server (WEBrick) →
+  # Runs the full OpenVox 8 stack: Go CA (TLS) → OpenVox Server (JVM) →
   # OpenVoxDB.  Requires docker compose and network access to pull base images
   # on first run.  Same standard/FIPS matrix as the compose job.
   puppet:

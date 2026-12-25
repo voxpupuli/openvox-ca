@@ -26,7 +26,7 @@
 #
 # No container runtime and no network: what is under test is shell logic, so
 # this runs on the host in well under a second. The mutations that need a real
-# image are in docs/development/testing.md, "Fixture image command contract".
+# image are in docs/development/testing/container-guards.md, "Fixture image command contract".
 #
 # Requires a bash that invokes command_not_found_handle, i.e. bash 4+. macOS
 # ships 3.2, where the hook is silently ignored -- the specs that exercise it
@@ -246,7 +246,7 @@ esac
 # /dev/null first, which would otherwise leave this branch with no spec at all --
 # and a guard nothing exercises is indistinguishable from one that has stopped
 # working. So this builds a variant with the shadowing check neutered, the same
-# way the mutation recipes in docs/development/testing.md do, and asserts the
+# way the mutation recipes in docs/development/testing/container-guards.md do, and asserts the
 # round trip catches what an open-for-writing probe cannot: a path that accepts
 # writes and keeps nothing. /dev/null stands in for the realistic instance, which
 # is a full filesystem.

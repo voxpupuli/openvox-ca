@@ -253,7 +253,7 @@ var allowedLockNesting = map[[2]string]string{
 // acquisition, which on this backend is every acquisition StorageService.WithLock
 // makes: FilesystemBackend implements SameHostLocker and not Locker, so WithLock
 // finds no Locker and falls through to the same-host tier, which lands here.
-// (Both are still locking.md's Tier 1 — "tier" means the top-level taxonomy
+// (Both are still locking/tiers.md's Tier 1 — "tier" means the top-level taxonomy
 // everywhere in this file, and the Locker/SameHostLocker/mutex split is that
 // document's *sub*-tiers.)
 //
@@ -535,16 +535,16 @@ var _ = Describe("The tier-1 lock ordering graph", func() {
 	})
 
 	// Which named lock guards each mutation is covered by the 1.0.0 public API
-	// (releasing.md, item 4; locking.md, rule 11): replicas of two 1.x
+	// (releasing/versioning.md, item 4; locking.md, rule 11): replicas of two 1.x
 	// releases must exclude one another, so a mutation that moves to another
 	// lock, gains one or drops one is a major-release change. Each entry runs
 	// one operation against the fixture and requires exactly the lock classes
-	// locking.md's lock table assigns it, counted, since setup takes the same
+	// locking/tiers.md's lock table assigns it, counted, since setup takes the same
 	// names. Two bootstrap mutations, ImportCA and a fresh store's Init (which
 	// also takes hmac-key), are specs of their own after this one, because each
 	// needs a fresh store.
 	//
-	// The mutations locking.md assigns locks to and this does not drive are
+	// The mutations locking/tiers.md assigns locks to and this does not drive are
 	// listed in the file's header comment, under "The paths these specs drive":
 	// each needs a fixture of its own (a certificate from outside the
 	// inventory, a CA certificate to rotate in, a managed-certificate
@@ -556,14 +556,14 @@ var _ = Describe("The tier-1 lock ordering graph", func() {
 		return p
 	}
 
-	DescribeTable("takes exactly the named locks locking.md assigns each mutation",
+	DescribeTable("takes exactly the named locks locking/tiers.md assigns each mutation",
 		func(setup func(), op func() error, want map[string]int) {
 			setup()
 			before := obs.snapshot()
 			Expect(op()).To(Succeed())
 			Expect(obs.takenSince(before)).To(Equal(want),
-				"which named lock guards a mutation is public API (docs/development/releasing.md, "+
-					"locking.md rule 11): changing it needs a major release, and locking.md's lock table "+
+				"which named lock guards a mutation is public API (docs/development/releasing/versioning.md, "+
+					"locking.md rule 11): changing it needs a major release, and locking/tiers.md's lock table "+
 					"changes with it")
 		},
 		// node2.test, which holds nothing yet: node1.test is signed in the
@@ -643,7 +643,7 @@ var _ = Describe("The tier-1 lock ordering graph", func() {
 		before := fresh.snapshot()
 		Expect(ImportCA(ctx, storage.NewWithBackend(fresh, dir+"/private"), crtPEM, keyPEM, nil)).To(Succeed())
 		Expect(fresh.takenSince(before)).To(Equal(map[string]int{lockNameBootstrap: 1, lockNameCRL: 1}),
-			"which named lock guards a mutation is public API (docs/development/releasing.md, "+
+			"which named lock guards a mutation is public API (docs/development/releasing/versioning.md, "+
 				"locking.md rule 11): changing it needs a major release")
 	})
 
@@ -661,7 +661,7 @@ var _ = Describe("The tier-1 lock ordering graph", func() {
 			// A literal: the name is storage's, unexported there, and the
 			// name itself is the cross-replica protocol.
 			"hmac-key": 1, lockNameBootstrap: 1,
-		}), "which named lock guards a mutation is public API (docs/development/releasing.md, "+
+		}), "which named lock guards a mutation is public API (docs/development/releasing/versioning.md, "+
 			"locking.md rule 11): changing it needs a major release")
 	})
 

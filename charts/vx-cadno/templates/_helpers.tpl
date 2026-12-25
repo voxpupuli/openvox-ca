@@ -1081,7 +1081,7 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- if .Values.fullnameOverride -}}
 {{- $outcome = "the object names would stay but the Deployment's selector would change, which Kubernetes refuses, so the upgrade would fail" -}}
 {{- end -}}
-{{- fail (printf "Deployment %q belongs to release %q as the openvox-ca chart installed it, and v1.0.0-beta2 renamed that chart to vx-cadno. Upgraded under %s, %s. Set nameOverride: openvox-ca to keep every object name and selector the release already has, and upgrade with --reset-then-reuse-values rather than --reuse-values, which keeps the old image repository. See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno" $beta1 .Release.Name $under $outcome) -}}
+{{- fail (printf "Deployment %q belongs to release %q as the openvox-ca chart installed it, and v1.0.0-beta2 renamed that chart to vx-cadno. Upgraded under %s, %s. Set nameOverride: openvox-ca to keep every object name and selector the release already has, and upgrade with --reset-then-reuse-values rather than --reuse-values, which keeps the old image repository. See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading/kubernetes.md#helm-chart-renamed-to-vx-cadno" $beta1 .Release.Name $under $outcome) -}}
 {{- end -}}
 {{- end -}}
 
@@ -1137,7 +1137,7 @@ CrashLoopBackOff or a Service that silently routes nowhere.
 {{- if or (eq $path $m) (hasPrefix (printf "%s/" $m) $path) -}}{{- $covered = true -}}{{- end -}}
 {{- end -}}
 {{- if not $covered -}}
-{{- fail (printf "%s names %s, under %s, which this chart no longer mounts: v1.0.0-beta2 moved the chart's mounts from /etc/openvox-ca, /var/lib/openvox-ca and /run/secrets/openvox-ca-* to the same paths under the vx-cadno name. Left as it is, the path points at the read-only root filesystem or at nothing: a file there is missing, and a store there is a new, empty one. Change it to the new directory, keep the old one with %s, or mount a volume at the path or above it with an extraVolumeMounts entry. See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno" $source $path $old $keep) -}}
+{{- fail (printf "%s names %s, under %s, which this chart no longer mounts: v1.0.0-beta2 moved the chart's mounts from /etc/openvox-ca, /var/lib/openvox-ca and /run/secrets/openvox-ca-* to the same paths under the vx-cadno name. Left as it is, the path points at the read-only root filesystem or at nothing: a file there is missing, and a store there is a new, empty one. Change it to the new directory, keep the old one with %s, or mount a volume at the path or above it with an extraVolumeMounts entry. See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading/kubernetes.md#helm-chart-renamed-to-vx-cadno" $source $path $old $keep) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -1374,7 +1374,7 @@ CrashLoopBackOff or a Service that silently routes nowhere.
   a cache's project prefix in front, or the registry written into it.
 */}}
 {{- if and (regexMatch "(^|/)voxpupuli/openvox-ca$" (toString .Values.image.repository)) (not .Values.image.tag) (not .Values.image.digest) -}}
-{{- fail (printf "image.repository is %s, the old voxpupuli/openvox-ca image, where nothing is published after v1.0.0-beta1, and with no image.tag the chart would pull this chart's version from it, which does not exist. Set image.repository: voxpupuli/vx-cadno, keeping any mirror prefix in front of it. helm upgrade --reuse-values keeps the repository a release was installed with; use --reset-then-reuse-values instead. See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno" .Values.image.repository) -}}
+{{- fail (printf "image.repository is %s, the old voxpupuli/openvox-ca image, where nothing is published after v1.0.0-beta1, and with no image.tag the chart would pull this chart's version from it, which does not exist. Set image.repository: voxpupuli/vx-cadno, keeping any mirror prefix in front of it. helm upgrade --reuse-values keeps the repository a release was installed with; use --reset-then-reuse-values instead. See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading/kubernetes.md#helm-chart-renamed-to-vx-cadno" .Values.image.repository) -}}
 {{- end -}}
 
 {{/*

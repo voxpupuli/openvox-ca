@@ -1377,8 +1377,8 @@ var reservedLockOrdinals = map[string]int64{
 	// The table is append-only and cannot take back a wrong spelling, so the
 	// literal must match `const lockNameHMACKey = "hmac-key"` exactly. Note the
 	// near-miss: `hmac_key` with an underscore is the storage
-	// *blob* key for the same state (see the table in
-	// docs/development/locking.md) and is a different string from the lock name.
+	// *blob* key for the same state (see
+	// docs/development/locking/tiers.md) and is a different string from the lock name.
 	"hmac-key": 4,
 }
 

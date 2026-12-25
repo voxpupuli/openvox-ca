@@ -232,11 +232,15 @@ var _ = Describe("the server's environment variables", func() {
 
 	It("are each in the configuration reference", func() {
 		read := serverEnvNamesRead()
-		// configuration.md's tables, and the two pages it sends the reader to
-		// for the OpenBao and storage-backend variables.
+		// configuration.md's tables, and the pages it sends the reader to for
+		// the OpenBao and storage-backend variables.
+		docs := filepath.Join("..", "..", "docs")
+		pages, err := filepath.Glob(filepath.Join(docs, "storage-backends", "*.md"))
+		Expect(err).NotTo(HaveOccurred())
+		pages = append(pages, filepath.Join(docs, "configuration.md"), filepath.Join(docs, "openbao-transit.md"))
 		var documented []string
-		for _, f := range []string{"configuration.md", "openbao-transit.md", "storage-backends.md"} {
-			md, err := os.ReadFile(filepath.Join("..", "..", "docs", f))
+		for _, page := range pages {
+			md, err := os.ReadFile(page)
 			Expect(err).NotTo(HaveOccurred())
 			documented = append(documented, envTableNames(string(md))...)
 		}
@@ -244,7 +248,7 @@ var _ = Describe("the server's environment variables", func() {
 			"the configuration reference lists only %d variables; has a table changed shape?", len(documented))
 		Expect(namesMissing(read, documented)).To(BeEmpty(),
 			"applyServerEnv reads these, and no table in docs/configuration.md, "+
-				"docs/openbao-transit.md or docs/storage-backends.md lists them")
+				"docs/openbao-transit.md or a page under docs/storage-backends/ lists them")
 	})
 
 	// Every table in docs/ and in the chart's README, which is published with

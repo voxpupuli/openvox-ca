@@ -2894,7 +2894,7 @@ var _ = Describe("API Workflow", func() {
 				Expect(rr.Body.String()).To(ContainSubstring("not eligible for renewal"))
 
 				// The migration guide publishes this string as a grep target.
-				// Message text is not a semver surface (releasing.md), so this
+				// Message text is not a semver surface (releasing/versioning.md), so this
 				// pins a runbook aid; the subject= and error= fields below are
 				// the covered part. The empty-body form has its own message: an operator
 				// filtering for one must not silently miss the other.

@@ -23,6 +23,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -92,12 +93,15 @@ var _ = Describe("The issuance seam", func() {
 					if !ok {
 						return true
 					}
-					// Matched on the selected name alone, whatever the receiver:
-					// these are methods on *CA, so a caller reaches one as
-					// c.issueLeafLocked(...) and a receiver-qualified rule would
-					// see nothing.
+					// An unexported name is matched whatever it is called on. An
+					// exported one must be called on the enclosing method's own
+					// receiver, because other types share the name: crypto.Signer
+					// has a Sign too.
 					sel, ok := call.Fun.(*ast.SelectorExpr)
 					if !ok || sel.Sel.Name != method {
+						return true
+					}
+					if ast.IsExported(method) && !isReceiverOf(fn, sel.X) {
 						return true
 					}
 					pos := fset.Position(call.Pos())
@@ -155,7 +159,48 @@ var _ = Describe("The issuance seam", func() {
 				"deleting the spec.",
 			got, want)
 	})
+
+	It("is reached from exactly the entry points the locking guide lists", func() {
+		// Climb from the seam to every method that ends in it, then keep the
+		// exported ones.
+		reached := map[string]bool{}
+		for queue := []string{"issueLeafLocked"}; len(queue) > 0; queue = queue[1:] {
+			for caller := range callersOf(queue[0]) {
+				if !reached[caller] {
+					reached[caller] = true
+					queue = append(queue, caller)
+				}
+			}
+		}
+		entryPoints := map[string]bool{}
+		for name := range reached {
+			if ast.IsExported(name) {
+				entryPoints[name] = true
+			}
+		}
+
+		const guide = "../../docs/development/locking/tiers.md"
+		doc, err := os.ReadFile(guide)
+		Expect(err).NotTo(HaveOccurred())
+		list := regexp.MustCompile(`on the issuance paths\*\*\. Every\s+one of them \(([^)]*)\)`).FindSubmatch(doc)
+		Expect(list).NotTo(BeNil(), "%s no longer lists the issuance paths in the form this spec reads", guide)
+		documented := map[string]bool{}
+		for _, m := range regexp.MustCompile("`([A-Za-z]+)`").FindAllSubmatch(list[1], -1) {
+			documented[string(m[1])] = true
+		}
+
+		Expect(keysOf(documented)).To(Equal(keysOf(entryPoints)),
+			"%s lists the exported methods that reach issueLeafLocked, and the code disagrees. Correct the "+
+				"list, unless the call graph changed by mistake. The guide also says each one holds c.mu when "+
+				"it gets there, which this spec does not check: confirm it before adding a method.", guide)
+	})
 })
+
+// isReceiverOf reports whether x is the receiver variable of fn.
+func isReceiverOf(fn *ast.FuncDecl, x ast.Expr) bool {
+	id, ok := x.(*ast.Ident)
+	return ok && fn.Recv != nil && len(fn.Recv.List[0].Names) == 1 && fn.Recv.List[0].Names[0].Name == id.Name
+}
 
 // keysOf returns a map's keys, sorted, so a failure message is stable.
 func keysOf[V any](m map[string]V) []string {

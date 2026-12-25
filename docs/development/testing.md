@@ -1,7 +1,9 @@
 # Testing
 
-This describes the test suites and the container/compose topologies they run in.
-For build/lint conventions and the common `mage` targets, see
+This page is for contributors; the other maintainer pages are listed in the
+[development documentation](README.md). It describes the test suites and the
+container and compose topologies they run in.
+For build and lint conventions and the common `mage` targets, see
 [`AGENTS.md`](../../AGENTS.md) (`mage -l` lists every target); for a contributor
 overview, see [`CONTRIBUTING.md`](../../CONTRIBUTING.md).
 
@@ -14,7 +16,7 @@ mage test:unit
 # Run the magefile's own suite (build-tagged; not covered by `go test ./...`)
 mage test:magefile
 
-# Format, vet, tidy modules, lint, and check the workflows for drift (the CI gate)
+# The static CI gate: formatting, go.mod tidiness, vet, lint (skipped without golangci-lint), drift checks
 mage dev:check
 
 # Scan for known vulnerabilities the code can reach (needs network; CI runs it too)
@@ -26,7 +28,7 @@ mage dev:vulncheckSince "$(git merge-base origin/main HEAD)"
 # Run integration tests using the compose stack
 mage test:integCompose
 
-# Run the full OpenVox stack (CA TLS + WEBrick master + OpenVoxDB + agent)
+# Run the full OpenVox stack (CA TLS + OpenVox Server + OpenVoxDB with PostgreSQL + agent)
 mage test:puppet
 
 # The same stack against a FIPS build (GOEXPERIMENT=boringcrypto)
@@ -42,20 +44,22 @@ different thing:
 
 - **On a pull request**, the job runs `mage dev:vulncheckSince HEAD^1`: the
   same scans over the merge commit CI checks out and over its first parent,
-  the base as the merge saw it. It fails only on a reachable advisory the PR
-  adds, keyed by advisory, module and package, so a PR that adds or downgrades
-  a dependency into a vulnerability fails and a PR that merely sits open while
-  an advisory is published against `main` does not. Advisories the base
-  already reaches are warnings, annotated on the run and listed in its job
-  summary, and those the PR removes are listed as fixed. Each side is scanned
-  under the Go toolchain its own `go.mod` names, since govulncheck judges
-  standard-library advisories by the toolchain's version: a toolchain bump
-  shows them as fixed. To reproduce a PR's verdict locally, compare with the
-  merge-base rather than `main`'s tip, which may have moved on:
-  `mage dev:vulncheckSince "$(git merge-base origin/main HEAD)"`. A stale
-  accepted entry fails the PR only if the base still reaches what it
-  accepts, so the PR is what removed it; one stale on the base too (a
-  database change, say) is a warning here and fails the scans of `main`.
+  the base as the merge saw it.
+  - It fails only on a reachable advisory the PR adds, keyed by advisory,
+    module and package, so a PR that adds or downgrades a dependency into a
+    vulnerability fails and a PR that merely sits open while an advisory is
+    published against `main` does not.
+  - Advisories the base already reaches are warnings, annotated on the run and
+    listed in its job summary, and those the PR removes are listed as fixed.
+  - Each side is scanned under the Go toolchain its own `go.mod` names, since
+    govulncheck judges standard-library advisories by the toolchain's version:
+    a toolchain bump shows them as fixed.
+  - To reproduce a PR's verdict locally, compare with the merge-base rather
+    than `main`'s tip, which may have moved on:
+    `mage dev:vulncheckSince "$(git merge-base origin/main HEAD)"`.
+  - A stale accepted entry fails the PR only if the base still reaches what it
+    accepts, so the PR is what removed it; one stale on the base too (a
+    database change, say) is a warning here and fails the scans of `main`.
 - **On a push to `main`**, the full `mage dev:vulncheck`, which the release
   gate's *CI success* includes.
 - **Daily on `main`**,
@@ -95,15 +99,15 @@ cache, the API's in-flight bookkeeping, the systemd notification path — and
 without the race detector they can
 pass over a genuine data race. The race detector needs cgo, so the target sets
 `CGO_ENABLED=1` and a C compiler has to be installed — see
-[Prerequisites](../../CONTRIBUTING.md#prerequisites). It costs roughly 40% more
-wall clock than the same run without it.
+[Prerequisites](../../CONTRIBUTING.md#prerequisites). It takes more wall clock
+than the same run without it.
 
 ## Container / Compose topologies
 
 A test runtime image (`test/Dockerfile.run`) and `test/compose.yml` are provided for development and integration testing.
 That image is the *fixture* image, separate from the published ones: it carries the packages the suites
-invoke rather than the ones `vx-cadno` needs to run. Its command contract is described under
-[Fixture image command contract](#fixture-image-command-contract).
+invoke rather than the ones `vx-cadno` needs to run. See
+[the command contract for the fixture image](testing/container-guards.md#fixture-image-command-contract).
 
 ```bash
 # Build images and run the full integration test suite
@@ -115,7 +119,7 @@ mage test:loadCompose
 # k6 load test suite: correctness, throughput benchmarks, saturation ramp
 mage test:bench
 
-# Full OpenVox stack: CA (TLS) + WEBrick master + OpenVoxDB + agent
+# Full OpenVox stack: CA (TLS) + OpenVox Server + OpenVoxDB with PostgreSQL + agent
 mage test:puppet
 ```
 
@@ -126,7 +130,7 @@ no target will now tear down. List any with
 `docker compose ls --all` and remove each once with
 `docker compose -p <name> down --volumes` (podman compose takes the same).
 
-`test:integCompose` and `test:loadCompose` use `test/compose.yml`, the canonical integration test suite. It runs two containers on an isolated network (vx-cadno + test-runner) and exercises the full API in TAP format across 21 test groups:
+`test:integCompose` and `test:loadCompose` use `test/compose.yml`, the canonical integration test suite. It runs two containers on an isolated network (vx-cadno + test-runner) and exercises most of the API in TAP format across 21 test groups:
 
 | Group | Coverage |
 | --- | --- |
@@ -137,12 +141,12 @@ no target will now tear down. List any with
 | 5 | `GET /certificate_statuses?state=` filter; `vx-cadno-ctl list / list --all` |
 | 6 | `cert_ttl` custom validity via `PUT /certificate_status` |
 | 7 | `subject_alt_names` field in status responses |
-| 8 | CSR CN mismatch rejection (400) |
+| 8 | Rejection (400) when the CSR CN does not match |
 | 9 | Error cases: invalid subjects, bad JSON, duplicate CSR for a signed certificate (400 with OpenVox Server's body), `BasicConstraints CA:TRUE` rejection (409) |
 | 10 | `PUT /clean` bulk revoke+delete: success, not-found, and error buckets |
 | 11 | Protocol features: bare paths, `/puppet-ca/v1/` prefixed paths |
 | 12 | `vx-cadno-ctl` offline subcommands: `setup` (bootstrap new CA) and `import` (external CA cert/key/CRL) |
-| 13 | `POST /sign` and `POST /sign/all` bulk HTTP signing API |
+| 13 | `POST /sign` and `POST /sign/all`: the bulk signing API over HTTP |
 | 14 | Concurrency / load tests (opt-in via `DO_LOAD=true` / `mage test:loadCompose`) |
 | 15 | OCSP: good/revoked status, nonce handling, cache invalidation on revoke, malformed request (400) |
 | 16 | Autosign modes: `true`, glob-pattern file, executable plugin |
@@ -154,11 +158,11 @@ no target will now tear down. List any with
 
 `test:bench` uses `test/compose-bench.yml` (autosign=true, k6 load runner).
 
-`test:puppet` uses `test/compose-puppet.yml`, a five-service stack that validates end-to-end catalog compilation, PuppetDB reporting, exported resources, CRL revocation, and an agent waiting through a duplicate-request refusal (`400`) until its subject is free, using a real OpenVox 8 agent and WEBrick puppet master. The CA runs with genuine TLS (a cert with CN=vx-cadno signed by the CA itself); all inter-service traffic verifies it.
+`test:puppet` uses `test/compose-puppet.yml`, a five-service stack that validates end-to-end catalog compilation, PuppetDB reporting, exported resources, CRL revocation, and an agent waiting through a duplicate-request refusal (`400`) until its subject is free, using a real OpenVox 8 agent and OpenVox Server. The CA runs with genuine TLS (a cert with CN=vx-cadno signed by the CA itself); all inter-service traffic verifies it.
 
 `test:migration` uses `test/compose-migration.yml`, which starts a real OpenVox Server (the pinned `ghcr.io/openvoxproject/openvoxserver` image the compose file names) to create a genuine Puppet CA, then imports its CA material into vx-cadno using `vx-cadno-ctl import` and verifies the full migration path: old certs are fetchable, new certs can be signed, migrated certs can be revoked and cleaned.
 
-It then runs a second suite, `test/roundtrip/roundtrip.sh` on `test/compose-roundtrip.yml`, even when the first fails, and reports both. That one hands a single cadir between OpenVox Server's CA and vx-cadno four times, from the host: OpenVox Server creates the CA, vx-cadno starts on it with no import, OpenVox Server starts on what vx-cadno left, and vx-cadno returns after `rebuild-inventory-hmac --yes-re-bless`, which it must refuse to start without. Each phase issues certificates and revokes and cleans by name ones the other issued, and checks that `inventory.txt` only grew, in OpenVox Server's format. vx-cadno runs as OpenVox Server's uid, as [sharing the cadir](../storage-backends.md#sharing-the-cadir-with-openvox-server) requires. Each phase's inventory snapshot is kept under `.test-output/roundtrip/`.
+It then runs a second suite, `test/roundtrip/roundtrip.sh` on `test/compose-roundtrip.yml`, even when the first fails, and reports both. That one hands a single cadir between OpenVox Server's CA and vx-cadno four times, from the host: OpenVox Server creates the CA, vx-cadno starts on it with no import, OpenVox Server starts on what vx-cadno left, and vx-cadno returns after `rebuild-inventory-hmac --yes-re-bless`, which it must refuse to start without. Each phase issues certificates, each phase after the first also revokes and cleans by name ones the other implementation issued, and every phase checks that `inventory.txt` only grew, in OpenVox Server's format. vx-cadno runs as OpenVox Server's uid, as [sharing the cadir](../storage-backends.md#sharing-the-cadir-with-openvox-server) requires. Each phase's inventory snapshot is kept under `.test-output/roundtrip/`.
 
 Every assertion in the import-path suite (`test/migration/migration-test.sh`)
 reports why it failed, and every HTTP request
@@ -173,18 +177,16 @@ seconds, and CI runs it immediately before `test:migration`.
 
 Pre-flight fetches against the old Puppet Server retry, up to
 `HTTP_RETRY_ATTEMPTS` times, `HTTP_RETRY_DELAY` seconds apart, because that
-server is fixture rather than the behaviour under test — and because a
-response from it that arrived unusable once failed a run that a re-run of the
-same commit passed. Truncation is the likeliest explanation, not a confirmed
-one: the assertion discarded the evidence that would have settled it, which is
-what the rest of this change is about. Assertions from Phase 5 onwards are about vx-cadno's own conduct and
-deliberately do not retry: retrying there would convert exactly the
-intermittent fault worth reporting into a green run. Phase 4 is the one
-deliberate exception on that side of the line, and it is not an assertion
-about conduct: it polls `/healthz/ready` until the server has started, which
-is waiting for a precondition rather than re-rolling a verdict. The CSR submission in
-Phase 2 does not retry either, for a different reason — a CSR `PUT` is not
-idempotent, so a second attempt would be rejected rather than retried.
+server is fixture rather than the behaviour under test, and an unusable
+response from it should not fail the run. Assertions from Phase 5 onwards are
+about vx-cadno's own conduct and deliberately do not retry: retrying there
+would convert exactly the intermittent fault worth reporting into a green run.
+Phase 4 is the one deliberate exception on that side of the line, and it is not
+an assertion about conduct: it polls `/healthz/ready` until the server has
+started, which is waiting for a precondition rather than re-rolling a verdict.
+The CSR submission in Phase 2 does not retry either, for a different reason — a
+CSR `PUT` is not idempotent, so a second attempt would be rejected rather than
+retried.
 
 The k6 script (`test/load.js`) runs two concurrent scenarios:
 
@@ -195,17 +197,19 @@ Thresholds that fail the run: error rate ≥ 1%, read p95 ≥ 500 ms, workflow p
 
 ## Storage-backend integration suites
 
-The pluggable storage backends each have their own integration suite, gated
-behind a Go build tag and driven by a `mage` target:
+The etcd, Redis, PostgreSQL and MySQL storage backends, and the OpenBao Transit
+signer, have their own integration suites, driven by `mage` targets; the Go
+suites are gated behind a build tag. The filesystem and SQLite backends have no
+integration suite of their own:
 
 | Command | What it does |
 | --- | --- |
-| `mage test:backendsPostgres` | SQL backend integration suite against PostgreSQL — under `-race`; needs cgo and a C compiler |
-| `mage test:backendsMySQL` | SQL backend integration suite against MySQL — under `-race`; needs cgo and a C compiler |
-| `mage test:backendsEtcd` | etcd backend integration suite (embedded etcd) — under `-race`; needs cgo and a C compiler |
-| `mage test:backendsRedis` | Redis backend full-stack bash TAP suite (Puppet topology) |
-| `mage test:backendsRedisGo` | Redis backend Go integration suite (build tag `redis_integration`), under `-race` — needs cgo and a C compiler |
-| `mage test:backendsOpenBao` | OpenBao Transit signer integration suite (build tag `openbao_integration`) |
+| `mage test:backendsPostgres` | Integration suite for the SQL backend, run against PostgreSQL — under `-race`; needs cgo and a C compiler |
+| `mage test:backendsMySQL` | Integration suite for the SQL backend, run against MySQL — under `-race`; needs cgo and a C compiler |
+| `mage test:backendsEtcd` | Integration suite for the etcd backend (embedded etcd) — under `-race`; needs cgo and a C compiler |
+| `mage test:backendsRedis` | TAP suite written in bash for the Redis backend, covering the full stack (Puppet topology) |
+| `mage test:backendsRedisGo` | Go integration suite for the Redis backend (build tag `redis_integration`), under `-race` — needs cgo and a C compiler |
+| `mage test:backendsOpenBao` | Integration suite for the OpenBao Transit signer (build tag `openbao_integration`) |
 
 The PostgreSQL, MySQL, OpenBao and Redis Go suites start their service with
 `up -d --wait`, which podman-compose has only had since 1.6.0. An older one
@@ -221,9 +225,8 @@ See [storage backends](../storage-backends.md) and
 ### Which suites run under `-race`
 
 Every `go test` a `mage` target invokes, and whether it is raced. The table is
-exhaustive on purpose: a prose list has to restate its own scope each time it is
-edited, and twice now a claim about a *subset* has been generalised to the whole
-set. If you add a target that runs `go test`, add a row.
+exhaustive on purpose, so that a claim about a *subset* is not read as applying
+to the whole set. If you add a target that runs `go test`, add a row.
 
 The pre-push hook (`.lefthook.yml`) is the one caller outside this table: it runs
 `go test -race ./...` and `go test -tags mage .` directly rather than through a
@@ -243,299 +246,23 @@ target. Both match their rows here — raced and unraced respectively.
 The raced ones are raced for the reason `test:unit` is: what they assert about
 concurrency is a coarse outcome — a row count after two backends contend on
 `AppendLine`, an advisory lock excluding a second holder — and a coarse outcome
-cannot observe an unsynchronised write sitting behind it. MySQL has the most to
-gain, because its InnoDB deadlock retry means an append spec can pass by
-*retrying over* a race rather than by excluding it.
+cannot observe an unsynchronised write sitting behind it.
 
 ## Container identity guards
 
-Every image asserts at build time who it runs as, and the published images
-additionally assert that the directories the CA writes are owned by that
-account. Both guards exist because `USER` is numeric and cannot reference the
-account it is supposed to name — the uid in `useradd` and the uid in `USER` are
-separate literals, and nothing else stops them drifting apart.
-
-`Dockerfile.distroless` is built differently, because its runtime stage has no
-shell to run an assertion in. Its uid is one build argument, `CA_UID`, which
-both `USER` and the `chown` take, so those two cannot drift. The ownership
-assertion runs in the builder stage instead, against the tree the runtime stage
-copies. That leaves a gap: `COPY` can change an owner on the way in. A
-per-directory `COPY` gives the directory it creates root ownership, even though
-the builder assertion has passed. So container-images.yml's *Check the image's
-user and writable directories* step reads every published image after it is
-built, whichever Dockerfile it comes from. `USER` must be a numeric, non-root
-`uid:gid`, and the default `--cadir` and `/data` must be owned by exactly that.
-The default `--cadir` is read out of the image's `CMD`, not repeated in the
-step, so moving it there without moving the directory fails too. The version
-label must end with the variant's tag suffix, and on the variant without one
-must not end with another variant's, so the label says which variant an image
-is. The step then runs `vx-cadno --version`, because a cgo build
-fails only when a base without libc tries to start it, and has
-`vx-cadno-ctl setup` initialise a CA in each of those directories as the
-image's user, because an owner in a listing is not a write. Last, it runs the
-image with no arguments, so the default `CMD` and the configuration baked in at
-`/etc/vx-cadno/config.yaml` must start a CA that answers `/healthz/ready`, and
-the listener's certificate must verify as `puppet` against that CA's: a baked
-configuration the server cannot read, or one that serves the CA's own
-certificate, fails there.
-
-CI only ever exercises the passing branch of these guards, so **whenever you
-edit one, re-verify by hand that it still fails.** A guard that has stopped
-failing is indistinguishable from one that passes. Each Dockerfile carrying a
-guard points back at this section.
-
-Every mutation below should abort the build naming the drift. Apply each to a
-copy, never to the tracked file, and check the message rather than just the
-non-zero exit — a mutation that breaks the build for the wrong reason looks
-identical to one that worked.
-
-```bash
-# 1. Pinned uid (context `.`). On Dockerfile.alpine and test/Dockerfile.run
-#    -- expect "puppet is 65533:65532, not 65532:65532".
-sed 's/-u 65532/-u 65533/' Dockerfile.alpine > /tmp/mut && docker build -f /tmp/mut .
-
-# 2. The same, for docker/puppet/Dockerfile.client. Note the build context, and
-#    that this image's account is puppet-agent, so the message differs:
-#    -- expect "puppet-agent is 1001:1000, not 1000:1000".
-sed 's/-u 1000/-u 1001/' docker/puppet/Dockerfile.client > /tmp/mut && \
-    docker build -f /tmp/mut docker/puppet
-
-# 3. Ownership of the directories the CA writes (Dockerfile.alpine).
-#    Drop either argument of the chown; the loop asserts both, so either is
-#    caught. The first is the image's default --cadir, whose parent compose.yml
-#    and the docs mount; the second is a mount point for --cadir=/data.
-#    -- expect "/etc/puppetlabs/puppet/ssl/ca is owned by 0:0, not 65532:65532"
-sed 's|chown -R puppet:puppet /etc/puppetlabs/puppet /data|chown -R puppet:puppet /data|' \
-    Dockerfile.alpine > /tmp/mut && docker build -f /tmp/mut .
-#    -- expect "/data is owned by 0:0, not 65532:65532"
-sed 's|chown -R puppet:puppet /etc/puppetlabs/puppet /data|chown -R puppet:puppet /etc/puppetlabs/puppet|' \
-    Dockerfile.alpine > /tmp/mut && docker build -f /tmp/mut .
-
-# 4. Package-assigned identity (docker/puppet/Dockerfile). This one is inherited
-#    rather than chosen, so mutate the image, not the expectation: flipping
-#    `expected` only proves the comparison runs, not that `id` observes anything.
-#    -- expect "is 53:53:53, not 52:52:52", then "is 52:52:52 10, not 52:52:52".
-sed 's|^RUN expected=|RUN usermod -u 53 puppet \&\& groupmod -g 53 puppet \&\& expected=|' \
-    docker/puppet/Dockerfile > /tmp/mut && docker build -f /tmp/mut docker/puppet
-sed 's|^RUN expected=|RUN usermod -aG wheel puppet \&\& expected=|' \
-    docker/puppet/Dockerfile > /tmp/mut && docker build -f /tmp/mut docker/puppet
-```
-
-For `Dockerfile.distroless`, mutations 5 and 6 abort its build. Mutations 7 to
-19 build a bad image, and the image check must then reject it. To run that check
-by hand, take its `run:` script out of the workflow as the first command below
-does. Run it on Linux, because the parsing expects GNU tar's listing format:
-
-```bash
-yq -r ".jobs.build.steps[] | select(.name == \"Check the image's user and writable directories\") | .run" \
-    .github/workflows/container-images.yml > /tmp/check.sh
-
-# 5, 6. Ownership in the builder stage. Drop either argument of the chown.
-#    -- expect "/etc/puppetlabs/puppet/ssl/ca is owned by 0:0, not 65532:65532"
-sed 's|chown -R "${CA_UID}:${CA_UID}" /rootfs/etc/puppetlabs/puppet /rootfs/data|chown -R "${CA_UID}:${CA_UID}" /rootfs/data|' \
-    Dockerfile.distroless > /tmp/mut && docker build -f /tmp/mut .
-#    -- expect "/data is owned by 0:0, not 65532:65532"
-sed 's|chown -R "${CA_UID}:${CA_UID}" /rootfs/etc/puppetlabs/puppet /rootfs/data|chown -R "${CA_UID}:${CA_UID}" /rootfs/etc/puppetlabs/puppet|' \
-    Dockerfile.distroless > /tmp/mut && docker build -f /tmp/mut .
-
-# 7-19. The image check. Build the mutant with the label CI gives it, then run
-#    the check against it. Distroless is the unsuffixed variant, so its label
-#    is the plain tag and its SUFFIX is empty:
-#    docker build --label org.opencontainers.image.version=edge \
-#        -f /tmp/mut -t mut . && PUSH=false LOADED=mut SUFFIX= \
-#        SUFFIXES=-alpine bash /tmp/check.sh
-# 7. Copy per directory, which the builder-stage guard cannot see.
-#    -- expect "/data is owned by 0:0, but the image runs as 65532:65532"
-sed 's|^COPY --from=builder /rootfs/ /$|COPY --from=builder /rootfs/etc/puppetlabs /etc/puppetlabs\nCOPY --from=builder /rootfs/data /data|' \
-    Dockerfile.distroless > /tmp/mut
-# 8. Run as root.  -- expect "USER is '0:0'; the image must not run as root"
-sed 's|^USER ${CA_UID}:${CA_UID}$|USER 0:0|' Dockerfile.distroless > /tmp/mut
-# 9. Run as a name. -- expect "USER is 'nonroot'; it must be a numeric uid:gid"
-sed 's|^USER ${CA_UID}:${CA_UID}$|USER nonroot|' Dockerfile.distroless > /tmp/mut
-# 10. Copy nothing. -- expect "/etc/puppetlabs/puppet/ssl/ca is not in the image"
-sed '/^COPY --from=builder \/rootfs\/ \/$/d' Dockerfile.distroless > /tmp/mut
-# 11. Link against libc, which distroless does not have.
-#    -- expect "vx-cadno does not run in this image", after docker's
-#    "exec /usr/local/bin/vx-cadno: no such file or directory"
-sed 's/^ENV CGO_ENABLED=0 GOOS=linux$/ENV CGO_ENABLED=1 GOOS=linux/' Dockerfile.distroless > /tmp/mut
-# 12. Own a directory without being able to write it.
-#    -- expect "vx-cadno-ctl setup could not initialise a CA in /data as 65532:65532"
-sed 's|^    chown -R "${CA_UID}:${CA_UID}" /rootfs/etc/puppetlabs/puppet /rootfs/data \&\& \\$|    chown -R "${CA_UID}:${CA_UID}" /rootfs/etc/puppetlabs/puppet /rootfs/data \&\& chmod 0555 /rootfs/data \&\& \\|' \
-    Dockerfile.distroless > /tmp/mut
-# 13. Move the default cadir in CMD and nowhere else.
-#    -- expect "/srv/ca is not in the image"
-sed 's|^CMD \["--cadir=/etc/puppetlabs/puppet/ssl/ca", \\$|CMD ["--cadir=/srv/ca", \\|' \
-    Dockerfile.distroless > /tmp/mut
-# 14. Drop the default cadir from CMD.
-#    -- expect "CMD is ["--verbosity=1"]; it must name the default cadir once, as --cadir=<absolute path>"
-sed 's|^CMD \["--cadir=/etc/puppetlabs/puppet/ssl/ca", \\$|CMD [\\|' Dockerfile.distroless > /tmp/mut
-# 15. Label a suffixed variant without its suffix: build Dockerfile.alpine with
-#    --label org.opencontainers.image.version=edge and run the check with
-#    SUFFIX=-alpine.
-#    -- expect "the version label is 'edge'; it must end with this variant's tag suffix '-alpine'"
-# 16. An entrypoint that does not serve.
-#    -- expect "the server did not answer /healthz/ready: it exited, or 60 seconds
-#    passed", followed by the server's own "unknown flag: --cadir"
-sed 's|^ENTRYPOINT \["/usr/local/bin/vx-cadno"\]$|ENTRYPOINT ["/usr/local/bin/vx-cadno-ctl"]|' \
-    Dockerfile.distroless > /tmp/mut
-# 17. Label the unsuffixed variant as another: build the unmodified
-#    Dockerfile.distroless with --label org.opencontainers.image.version=edge-alpine.
-#    -- expect "the version label is 'edge-alpine', another variant's; this variant's tags carry no suffix"
-# 18. Bake the default configuration in with COPY --chmod, which leaves
-#    /etc/vx-cadno untraversable, so the server cannot read it.
-#    -- expect "the server did not answer /healthz/ready: it exited, or 60 seconds
-#    passed", followed by the server's own "reading config file
-#    /etc/vx-cadno/config.yaml" and "permission denied" (before #656 it
-#    ignored the file and refused with "refusing to start: plain HTTP" instead)
-sed 's|^COPY --from=builder /container-config/ /etc/vx-cadno/$|COPY --chmod=0644 packaging/container/config.yaml /etc/vx-cadno/config.yaml|' \
-    Dockerfile.distroless > /tmp/mut
-# 19. A default configuration that serves the CA's own certificate.
-#    -- expect "the default configuration's serving certificate does not verify as puppet against the CA"
-sed "s|^RUN install -D -m 0644 packaging/container/config.yaml /container-config/config.yaml\$|RUN mkdir /container-config \&\& printf 'tls_cert: %s\\\\ntls_key: %s\\\\n' /etc/puppetlabs/puppet/ssl/ca/ca_crt.pem /etc/puppetlabs/puppet/ssl/ca/ca_key.pem > /container-config/config.yaml|" \
-    Dockerfile.distroless > /tmp/mut
-# 20. A pushed image that never appears in the registry. Nothing to build: run
-#    the check with PUSH=true and a digest that does not exist, as
-#    PUSHED=ghcr.io/voxpupuli/vx-cadno@sha256:$(printf '0%.0s' {1..64})
-#    -- expect "the image just pushed could not be pulled back within a minute",
-#    after a minute of docker's "not found"
-```
-
-These are deliberately not a CI job: each mutation is a full image build, and
-the failure they guard against is introduced by editing the assertion itself —
-which is exactly when this procedure is required.
-
-The workflow's variant list, in its setup job, is guarded the same way: it
-must hold unique names, exactly one unsuffixed variant, every other suffix
-`-<name>`, and an alias `-<name>` on the unsuffixed variant and on no other.
-CI only ever takes the passing branch, so check each refusal by running the
-step's script with a mutated list. Every mutation below should print the
-step's `::error::` line and exit 1:
-
-```bash
-yq -r '.jobs.setup.steps[] | select(.name == "Define the image variants") | .run' \
-    .github/workflows/container-images.yml > /tmp/variants.sh
-mut() { sed "$1" /tmp/variants.sh > /tmp/mut.sh && GITHUB_OUTPUT=/dev/null bash /tmp/mut.sh; }
-mut 's/, "alias": "-distroless"//'                                   # no alias
-mut 's/"alias": "-distroless"/"alias": "-dl"/'                       # not "-<name>"
-mut 's/"suffix": "-alpine"}/"suffix": "-alpine", "alias": "-alpine"}/' # on a suffixed variant
-mut 's/"suffix": "-alpine"/"suffix": ""/'                            # two unsuffixed
-```
-
-The merge job's check that every tag got its alias copy is the same: CI never
-fails it. Run the tag-list part of its *Create multi-arch manifest* step with
-each mutation below. The first writes the alias copies over the file instead
-of appending them, and should print `::error::expected 6 tags with the
--distroless alias copies, but the list holds 3`. The second names the copies
-wrongly, keeping their count, and should print `::error::r/i:1.0.0 has no alias
-copy named r/i:1.0.0-distroless in the list`. Both exit 1:
-
-```bash
-yq -r '.jobs.merge.steps[] | select(.name == "Create multi-arch manifest") | .run' \
-    .github/workflows/container-images.yml | sed -n '1,/publishing:/p' > /tmp/tags.sh
-mut() { sed "$1" /tmp/tags.sh > /tmp/tags-mut.sh &&
-    DOCKER_METADATA_OUTPUT_JSON='{"tags":["r/i:1.0.0","r/i:1.0","r/i:latest"]}' \
-    ALIAS=-distroless bash /tmp/tags-mut.sh; }
-mut '/+ \$alias/s/>> \/tmp\/tags.txt/> \/tmp\/tags.txt/'   # copies overwrite
-mut "s/'.tags\[\] + \$alias'/'.tags[] + \"-\" + \$alias'/"    # copies misnamed
-```
+The checks that each image runs as the user it should, and how to prove they fail. See
+[Container identity guards](testing/container-guards.md#container-identity-guards).
 
 ## Image build context check
 
-CI's *Image build context* job builds the builder stages of `Dockerfile.alpine`
-and `Dockerfile.distroless` from the checkout and reads the build settings back
-out of both binaries in each with `go version -m`. It fails unless each carries `vcs.revision` equal to the
-checked-out commit, `vcs.modified=false` and `-trimpath=true`. The first two
-hold only while [`.dockerignore`](../../.dockerignore) excludes nothing git
-tracks and keeps `.git`; the third pins the `-trimpath` the Dockerfiles share
-with the release tarballs.
-
-Like the guards above, CI only takes its passing branch. To re-verify a failing
-one, apply the mutation in a fresh `git clone` of the tree and **commit it
-there**. An uncommitted edit is itself a modified tracked file, so it fails on
-`vcs.modified` whatever it changed. A worktree will not do either: its `.git`
-is a file pointing outside the build context. Then run the job's two steps in
-the clone, or build the stage and read the settings by hand:
-
-```bash
-docker build --target builder -f Dockerfile.alpine -t vx-cadno-builder-alpine .
-docker build --target builder -f Dockerfile.distroless -t vx-cadno-builder-distroless .
-docker run --rm vx-cadno-builder-alpine go version -m /vx-cadno | grep -E 'vcs\.|trimpath'
-
-# 1. Exclude a tracked path: append `docs/` to .dockerignore and commit.
-#    -- expect "is not stamped vcs.modified=false; .dockerignore excludes a tracked file"
-# 2. Exclude the repository: append `.git` to .dockerignore and commit.
-#    -- expect "is not stamped with vcs.revision=<sha>; is .git excluded from the build context?"
-# 3a. Drop -trimpath from both go build lines in Dockerfile.alpine and commit.
-#    -- expect "Dockerfile.alpine: /vx-cadno is not built with -trimpath"
-# 3b. The same in Dockerfile.distroless, which proves the loop reaches it.
-#    -- expect "Dockerfile.distroless: /vx-cadno is not built with -trimpath"
-```
+The check that image builds see every tracked file and stamp the commit into the
+binaries. See
+[Image build context check](testing/container-guards.md#image-build-context-check).
 
 ## Fixture image command contract
 
-`test/Dockerfile.run` builds the image the integration suites run *inside*. It is
-not one of the published images, and its package list exists for the suites rather
-than for `vx-cadno` — which needs none of it, being statically linked.
-
-The contract is split across two files on purpose, and they have to move
-together — three declarations in all:
-
-- **`test/Dockerfile.run`** declares the **packages**, each annotated with the
-  commands it provides.
-- **`test/fixture-commands.sh`** declares the **commands** those packages must
-  deliver and **how many** there should be (`FIXTURE_COMMANDS_EXPECTED`), and
-  asserts both. `require_fixture_commands` runs before either
-  in-container suite does any work; `command_not_found_handle` catches a command
-  nobody wrote down, on a path nobody enumerated; `fixture_missing_assert` turns
-  what it caught into one TAP assertion at the end of the run.
-
-**Adding a command to an in-container script means three edits: the providing
-package in `test/Dockerfile.run`, the entry in `FIXTURE_COMMANDS`, and the
-`FIXTURE_COMMANDS_EXPECTED` count beside it.** Declaring a package without adding
-its commands leaves the check blind; adding a command without its package fails
-the preflight; adding one without bumping the count fails the size check. Six scripts run in the image —
-`test/integration-compose.sh`, `test/migration/migration-test.sh`, the
-`test/migration/http-helpers.sh` it sources, the two
-`docker/puppet/ca-entrypoint*.sh`, and `test/fixture-commands.sh` itself — and three
-more, `test/puppet/puppet-stack.sh`, `test/backends/redis-stack.sh` and
-`test/roundtrip/roundtrip.sh`, reach into it from the host with `compose exec`.
-
-A `Bail out!` naming an absent command means one of two things: the package was
-never declared, or the base image dropped it. The second is not hypothetical —
-on 2026-09-10 the rolling `stream10` tag dropped `diffutils`, and because
-nothing had ever declared the suite's one `diff` call, both Compose legs failed
-while *asserting a certificate-content mismatch on byte-identical files*. The
-image is now built on Debian, pinned by digest, but each Renovate bump of that
-pin can drop a package the same way.
-
-`mage test:fixtureCommands` exercises the guard logic on the host. CI never takes
-its failing branches, so the mutations below check the parts that only a real
-image can show. Apply each to a copy, never to the tracked file, and read the
-message rather than just the non-zero exit.
-
-```bash
-# 1. A declared package the base does not provide. Drop python3 from the
-#    install line, rebuild, and run a compose leg. Most of the declared
-#    packages are Essential in Debian and come with the base, so dropping one
-#    of those changes nothing. Of the three the base lacks, curl is the
-#    services' healthcheck and would stall the leg before the preflight runs.
-#    -- expect "Bail out! ... # absent from PATH: python3", before test 1 runs.
-sed 's/ openssl python3 sed/ openssl sed/' test/Dockerfile.run > /tmp/mut && \
-    docker build -f /tmp/mut -t vx-cadno-integ:latest . && \
-    docker compose -f test/compose.yml up --exit-code-from test-runner
-
-# 2. The contract's size check. Delete any entry from FIXTURE_COMMANDS without
-#    adjusting FIXTURE_COMMANDS_EXPECTED.
-#    -- expect "Bail out! fixture command contract lists 27 commands, expected 28".
-sed '/^    diff$/d' test/fixture-commands.sh > /tmp/mut && \
-    bash -c 'set -uo pipefail; . /tmp/mut; require_fixture_commands'
-
-# 3. The recorder. Point FIXTURE_MISSING_LOG somewhere unwritable; without this
-#    check a dead recorder reports "nothing was missing".
-#    -- expect "Bail out! cannot write the supplied FIXTURE_MISSING_LOG at /proc/x".
-bash -c 'set -uo pipefail; FIXTURE_MISSING_LOG=/proc/x; . test/fixture-commands.sh; \
-    require_fixture_commands'
-```
+The commands the fixture image must provide. See
+[Fixture image command contract](testing/container-guards.md#fixture-image-command-contract).
 
 ## Package install-and-verify legs
 
@@ -549,7 +276,7 @@ through byte-identical, and each format's lifecycle (takeover, upgrade,
 remove, purge and the environment file) must behave as
 [docs/systemd.md](../systemd.md#installing-from-a-package) describes, and
 replacing an openvox-ca v1.0.0-beta1 install as
-[docs/upgrading.md](../upgrading.md#packages-vx-cadno-replaces-openvox-ca)
+[docs/upgrading/packages.md](../upgrading/packages.md#packages-vx-cadno-replaces-openvox-ca)
 does. Symlinks under `/etc/puppetlabs`, OpenVox Server's own at `ssl/ca` among
 them, must come through every one of those operations.
 `test/packages/install-verify.sh` holds every assertion and says why each one
@@ -625,9 +352,10 @@ its next attempt, which is why that policy is there. What the first attempt
 gives you is the reason the process gave, which a tail had destroyed; it does
 not tell you the run failed because of it.
 
-To keep the stack for interactive inspection instead, run the script
-directly with `--up --keep` and use `compose logs`. The teardown dump is
-deliberately skipped in that mode: nothing is being destroyed, so the logs
+To keep the stack for interactive inspection instead, run the suite's script
+(`test/puppet/puppet-stack.sh`, or `test/backends/redis-stack.sh` for
+`test:backendsRedis`) directly with `--up --keep` and use `compose logs`. The
+teardown dump is deliberately skipped in that mode: nothing is being destroyed, so the logs
 are still there to be read. A readiness timeout still prints the timed-out
 service's log either way, since that is the one thing worth reading
 immediately.
@@ -722,20 +450,27 @@ no case produces.
 go run ./test/contract/record
 ```
 
+The recorder refuses to start while the release pinned in
+`test/compose-migration.yml` differs from `citedTag` in
+`test/contract/record/main.go`. That is deliberate, and normal after a Renovate
+bump. To record from the new release, recheck every line range in `cases()`
+against its tag, then move `citedTag`. Never move `citedTag` just to get past
+the refusal.
+
 It needs Docker and network access. It starts the OpenVox Server image that
 `test/compose-migration.yml` pins, signs the corner-case certificates with the
 CA that server bootstraps, records every fixture, and replaces
 `testdata/contract/` only once the whole recording has succeeded; an
 interrupted run removes its container and its partial recording. It replaces
 its `-out` directory wholesale, so it refuses one that exists and holds no
-contract. The CA is new on every run, so every fixture and certificate
-changes. Review the diff for changed shapes rather than values, and expect
-exceptions to need their `$[name=…]` paths revisited only when a fixture is
-added or renamed.
+contract. The CA is new on every run, so the certificates change, as does every
+fixture that carries a value derived from them. Review the diff for changed
+shapes rather than values, and expect exceptions to need their `$[name=…]`
+paths revisited only when a fixture is added or renamed.
 
 Nothing ever forces a re-record. The contract is what OpenVox Server answered
-on the date and image each fixture names, and the suite keeps checking against
-that: a fixture records the image it came from as provenance only, so a
+from the image and release each fixture names, and the suite keeps checking
+against that: a fixture records the image it came from as provenance only, so a
 Renovate bump, digest or tag, never fails the suite on its own, and the passing
 of time does not either (see below). Re-record when a maintainer chooses to
 follow a change upstream. The fixtures

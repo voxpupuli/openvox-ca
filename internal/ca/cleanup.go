@@ -57,7 +57,7 @@ import (
 // this process does not queue behind a step that has not taken the lock, unless
 // that step is already waiting on another process, and waits for at most the
 // step in progress. One on another replica waits for that step and for any step
-// another replica already has queued; locking.md's known gaps say what each of
+// another replica already has queued; locking/known-gaps.md says what each of
 // those leaves. Each step is complete on its own: what it prunes it also drops
 // from the CRL and deletes, so stopping between steps loses nothing, and the
 // next pass carries on where this one stopped. ctx ends the pass between steps

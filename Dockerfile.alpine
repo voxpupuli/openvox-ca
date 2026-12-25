@@ -30,7 +30,7 @@ FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c
 # chart's podSecurityContext, all run the CA as the same user and can take over
 # each other's data.
 # Both assertions below must be re-verified by hand when edited -- CI only ever
-# takes their passing branch. See docs/development/testing.md, "Container
+# takes their passing branch. See docs/development/testing/container-guards.md, "Container
 # identity guards", for the mutations and the messages they should produce.
 RUN apk add --no-cache ca-certificates && \
     addgroup -g 65532 puppet && \

@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/user"
@@ -3087,7 +3088,7 @@ var _ = Describe("verifyImageUIDs", func() {
 
 	// The sites are compared with each other and then with publishedImageUID,
 	// so moving every site together is refused: the uid is public API, and
-	// moving it needs a major release and a releasing.md update.
+	// moving it needs a major release and a releasing/versioning.md update.
 	It("refuses the uid moving everywhere at once, which is a major-release change", func() {
 		// Consistent, so the agreement check passes; the published uid is what
 		// refuses it.
@@ -10447,6 +10448,21 @@ var _ = Describe("first-boot's provisioning steps", func() {
 					ContainSubstring("storage_backend: "+backend),
 					ContainSubstring("only supports"),
 				))
+				// setup writes only to a local --cadir, so advising it here
+				// would send the operator to a command that cannot reach the
+				// store.
+				Expect(r.output).NotTo(ContainSubstring("vx-cadno-ctl setup"))
+				Expect(r.output).To(ContainSubstring("systemctl enable --now vx-cadno\n"))
+				// Nothing can sign the serving certificate until the store
+				// holds a CA, so the message has to say how to get one.
+				Expect(r.output).To(ContainSubstring("temporary start"))
+				// The section it sends the operator to must exist.
+				named := regexp.MustCompile(`"([^"]+)" in\s+/usr/share/doc/vx-cadno/docs/systemd\.md`).
+					FindStringSubmatch(r.output)
+				Expect(named).NotTo(BeNil(), "the refusal names no section of docs/systemd.md: %s", r.output)
+				page, err := os.ReadFile("docs/systemd.md")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(string(page)).To(MatchRegexp(`(?m)^#+ ` + regexp.QuoteMeta(named[1]) + `$`))
 				// And it stopped before creating a CA of its own, which is the
 				// whole point of refusing.
 				Expect(filepath.Join(sslDir, "ca", "ca_crt.pem")).NotTo(BeAnExistingFile())
@@ -13150,7 +13166,7 @@ func signingIdentityProblems(page string, data []byte, workflows map[string]bool
 }
 
 var _ = Describe("the signing identities the pages pin", func() {
-	// verifyAttestations reads README.md's gh attestation pins. The cosign
+	// verifyAttestations reads docs/installing.md's gh attestation pins. The cosign
 	// identities beside them, and the copies in the image and chart guides,
 	// were checked by review alone, and the repository rename moved every
 	// one of them. A stale one refuses every release, and a widened regexp
@@ -13217,7 +13233,7 @@ var _ = Describe("the signing identities the pages pin", func() {
 			Expect(filepath.Join(".github", "workflows", workflow)).To(BeAnExistingFile())
 		}
 		total := 0
-		for _, page := range []string{"README.md", "docs/container-images.md", "docs/helm-chart.md"} {
+		for _, page := range []string{"docs/installing.md", "docs/container-images.md", "docs/helm-chart.md"} {
 			data, err := os.ReadFile(page)
 			Expect(err).NotTo(HaveOccurred())
 			problems, checked := signingIdentityProblems(page, data, signers)
@@ -13227,6 +13243,104 @@ var _ = Describe("the signing identities the pages pin", func() {
 		}
 		// A pattern that stopped matching would pass this vacuously.
 		Expect(total).To(BeNumerically(">=", 16))
+	})
+})
+
+var _ = Describe("unformattedGoFiles", func() {
+	const bad = "package p\nfunc  f( ) {}\n"
+	var dir string
+
+	write := func(name, body string) {
+		GinkgoHelper()
+		path := filepath.Join(dir, name)
+		Expect(os.MkdirAll(filepath.Dir(path), 0o755)).To(Succeed())
+		Expect(os.WriteFile(path, []byte(body), 0o644)).To(Succeed())
+	}
+
+	BeforeEach(func() {
+		dir = GinkgoT().TempDir()
+		gitIn(dir, "init", "--quiet")
+		write(".gitignore", "/tooling/\n")
+		write("good.go", "package p\n")
+		gitIn(dir, "add", "good.go")
+	})
+
+	It("reports tracked and new files, and leaves ignored ones alone", func() {
+		write("tracked.go", bad)
+		gitIn(dir, "add", "tracked.go")
+		write("sub/new file.go", bad)
+		write("tooling/ignored.go", bad)
+
+		out, err := unformattedGoFiles(dir)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(strings.Split(out, "\n")).To(ConsistOf(
+			filepath.Join(dir, "tracked.go"), filepath.Join(dir, "sub", "new file.go")))
+	})
+
+	It("skips a tracked file deleted from the working tree", func() {
+		write("gone.go", bad)
+		gitIn(dir, "add", "gone.go")
+		Expect(os.Remove(filepath.Join(dir, "gone.go"))).To(Succeed())
+
+		out, err := unformattedGoFiles(dir)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(out).To(BeEmpty())
+	})
+
+	It("fails when there is nothing to check, rather than passing", func() {
+		gitIn(dir, "rm", "--quiet", "--force", "good.go")
+
+		_, err := unformattedGoFiles(dir)
+		Expect(err).To(MatchError(ContainSubstring("git lists no Go files")))
+	})
+
+	It("reports a file gofmt cannot parse as an error", func() {
+		write("broken.go", "package\n")
+
+		_, err := unformattedGoFiles(dir)
+		Expect(err).To(MatchError(ContainSubstring(`running "gofmt -l`)))
+	})
+})
+
+var _ = Describe("the chart's links into the documentation", func() {
+	// A fail message sends an operator to the page with the remedy, and nothing
+	// in the chart changes when that page moves.
+	It("name a page that exists and a section on it", func() {
+		link := regexp.MustCompile(`https://github\.com/voxpupuli/vx-cadno/blob/main/([\w./-]+\.md)(?:#([\w-]+))?`)
+		heading := regexp.MustCompile(`(?m)^#{1,6} +(.+?) *$`)
+		notInSlug := regexp.MustCompile(`[^\p{L}\p{N}_ -]`)
+
+		templates := 0
+		Expect(filepath.WalkDir("charts/vx-cadno", func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			for _, m := range link.FindAllStringSubmatch(string(data), -1) {
+				if strings.Contains(path, "/templates/") {
+					templates++
+				}
+				page, err := os.ReadFile(m[1])
+				Expect(err).NotTo(HaveOccurred(), "%s links to %s", path, m[0])
+				if m[2] == "" {
+					continue
+				}
+				anchors := []string{}
+				for _, h := range heading.FindAllStringSubmatch(string(page), -1) {
+					slug := notInSlug.ReplaceAllString(strings.ToLower(h[1]), "")
+					anchors = append(anchors, strings.ReplaceAll(slug, " ", "-"))
+				}
+				if !strings.Contains(string(page), `<a id="`+m[2]+`"></a>`) {
+					Expect(anchors).To(ContainElement(m[2]), "%s links to %s", path, m[0])
+				}
+			}
+			return nil
+		})).To(Succeed())
+		// A pattern that stopped matching would pass this vacuously.
+		Expect(templates).To(BeNumerically(">", 0))
 	})
 })
 
@@ -13310,18 +13424,18 @@ var _ = Describe("verifyAttestations", func() {
 		Entry("no attestations permission",
 			workflow("      contents: write\n      id-token: write\n", provenance), readme, 1, 0,
 			"does not grant attestations: write"),
-		Entry("a README that no longer pins the identity",
+		Entry("an install guide that no longer pins the identity",
 			workflow(goodPerms, provenance),
 			[]byte("--signer-workflow voxpupuli/vx-cadno/.github/workflows/publish.yml"), 1, 0,
-			"README.md no longer pins"),
+			"docs/installing.md no longer pins"),
 	)
 
-	It("covers every workflow README.md verifies against", func() {
+	It("covers every workflow docs/installing.md verifies against", func() {
 		// The floor under the table. verifyAttestations checks each row is
-		// still pinned in README.md, not that each pin there has a row, so a
+		// still pinned in docs/installing.md, not that each pin there has a row, so a
 		// row dropped from attestationIdentities would pass it. Read the pins
-		// from README.md's verify commands instead of restating the table.
-		readme, err := os.ReadFile("README.md")
+		// from docs/installing.md's verify commands instead of restating the table.
+		readme, err := os.ReadFile("docs/installing.md")
 		Expect(err).NotTo(HaveOccurred())
 		pin := regexp.MustCompile(`workflows/([A-Za-z0-9_-]+)\\?\.yml`)
 		var pinned []string
@@ -13333,15 +13447,15 @@ var _ = Describe("verifyAttestations", func() {
 				pinned = append(pinned, m[1]+".yml")
 			}
 		}
-		// Its own floor: README.md verifies the release, the images and the
+		// Its own floor: docs/installing.md verifies the release, the images and the
 		// chart, so a pattern that matches nothing cannot pass.
-		Expect(len(pinned)).To(BeNumerically(">=", 3), "found too few verify commands in README.md")
+		Expect(len(pinned)).To(BeNumerically(">=", 3), "found too few verify commands in docs/installing.md")
 		var rows []string
 		for _, id := range attestationIdentities {
 			rows = append(rows, id.workflow)
 		}
 		for _, w := range pinned {
-			Expect(rows).To(ContainElement(w), "README.md verifies attestations from "+w+
+			Expect(rows).To(ContainElement(w), "docs/installing.md verifies attestations from "+w+
 				", which attestationIdentities has no row for")
 		}
 	})
@@ -13364,6 +13478,12 @@ func withoutOldEnvPrefix(environ []string) []string {
 // spelt once for the same reason as oldEnvPrefix.
 const oldPackage = "openvox-ca" // the old package
 
+// upgradeGuide is every page of the upgrade guide, which names the old names
+// on purpose, so the specs below leave it out whole.
+var upgradeGuide = map[string]bool{
+	"docs/upgrading.md": true, "docs/upgrading/kubernetes.md": true, "docs/upgrading/packages.md": true,
+}
+
 var _ = Describe("the retired command names", func() {
 	// v1.0.0-beta2 renamed the commands with no links under the old names, so
 	// a page or script that still runs one fails with "command not found".
@@ -13382,7 +13502,7 @@ var _ = Describe("the retired command names", func() {
 		// which names the package, is not one.
 		"`" + regexp.QuoteMeta(oldPackage) + "( [a-z][a-z-]*([ `]|$)|$)")
 	runs := regexp.MustCompile(`^\s*(\$\s+)?(sudo\s+)?([A-Z_][A-Z0-9_]*=\S*\s+)*` + regexp.QuoteMeta(oldPackage) + `(\s|$)`)
-	exempt := map[string]bool{"docs/upgrading.md": true}
+	exempt := upgradeGuide
 
 	isScript := func(path string) bool {
 		return strings.HasSuffix(path, ".sh") || strings.HasPrefix(path, "packaging/scripts/") ||
@@ -13435,9 +13555,9 @@ var _ = Describe("the retired image and chart references", func() {
 	// pattern in pieces, so it does not match itself.
 	retired := regexp.MustCompile(`ghcr\.io/voxpupuli/` + regexp.QuoteMeta(oldPackage) + `\b|` +
 		regexp.QuoteMeta(oldPackage) + `-charts\b|charts/` + regexp.QuoteMeta(oldPackage) + `\b`)
-	exempt := map[string]bool{"docs/upgrading.md": true}
+	exempt := upgradeGuide
 	allowed := map[string]int{
-		"README.md": 2, "docs/container-images.md": 2, "docs/helm-chart.md": 1, "docs/operator-cli.md": 1,
+		"docs/installing.md": 2, "docs/container-images.md": 2, "docs/helm-chart.md": 1, "docs/operator-cli.md": 1,
 		"magefile.go": 2, "magefile_chart_test.go": 4, ".lefthook/pre-push/verify-tags.sh": 2,
 	}
 
@@ -13488,11 +13608,11 @@ var _ = Describe("the project's old name", func() {
 	// counted against what it is allowed, and a page that needs a new mention
 	// says so here. The upgrade guide is about the old name throughout and is
 	// left out whole. Counted by line, so a line naming it twice is one.
-	exempt := map[string]bool{"docs/upgrading.md": true}
+	exempt := upgradeGuide
 	allowed := map[string]int{
-		"README.md": 5, "charts/vx-cadno/README.md": 7, "docs/configuration.md": 4,
+		"README.md": 1, "docs/installing.md": 4, "charts/vx-cadno/README.md": 7, "docs/configuration.md": 4,
 		"docs/container-images.md": 5, "docs/development/publishing-images.md": 1,
-		"docs/development/testing.md": 4, "docs/helm-chart.md": 11, "docs/kubernetes-export.md": 1,
+		"docs/development/design-notes.md": 1, "docs/development/testing.md": 4, "docs/helm-chart.md": 9, "docs/helm-chart/trust.md": 2, "docs/kubernetes-export.md": 1,
 		"docs/migrating-from-puppet-server.md": 3, "docs/operator-cli.md": 5, "docs/systemd.md": 9,
 	}
 

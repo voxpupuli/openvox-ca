@@ -4,6 +4,7 @@ Reference material for contributors working on the storage layer. Deploying
 `vx-cadno` needs none of this — see the user-facing
 [storage backends](../storage-backends.md) guide instead. The inventory
 integrity design has its own document, [the inventory store](inventory-store.md).
+Back to the [development documentation](README.md).
 
 ## Backend contract
 
@@ -14,18 +15,19 @@ interface. Every backend serves the following logical keys:
 | --- | --- | --- |
 | `ca_cert` | CA certificate (PEM) | bootstrap / import |
 | `ca_pubkey` | CA public key (PEM, PKIX in a `PUBLIC KEY` block, companion to `ca_cert`) | bootstrap / import / seed |
-| `ca_key` | CA private key (PEM, optionally AES-256-GCM encrypted) | bootstrap / import |
-| `crl` | Certificate Revocation List (PEM). May hold several concatenated CRLs when a chain has been imported: this CA's own first, ancestors after it. The re-sign path (`readStoredCRL`) and every reader that parses a single CRL (`loadCRLCache`) take block 0; the whole-blob consumers are `GET`/`PUT /certificate_revocation_list/ca`, `/expirations` (block 0 as `ca_crl`, every block keyed by issuer CN as `crls`, and neither if any block fails to parse), the Kubernetes exporter, `storedCRLChain` on the import path, `publishedUpstream` and `RefreshCRLChainFile` (the `crl_chain.file` job), the metrics collector's per-issuer freshness series (`UpstreamCRLStatuses`, alongside its block-0 reads), `crlChainLocked` on the re-sign path — which preserves the stored ancestor blocks only when `crl_chain.file` is unset; with it set the file is authoritative and the stored ancestors are replaced by what it names — and `MergeFetchedUpstreamCRLs`, the `crl_chain.urls` merge, which reads the stored ancestors and writes back the merged set through the re-sign path; and `HoldReadinessForUpstreamChain`, the `crl_chain.urls` readiness hold, which decodes the whole chain once at startup to decide whether any upstream CRL is stored. Revocation questions are answered from `cachedCRL`, which `loadCRLCache` fills with the block this CA signed — the newest block it signed, wherever it sits, so a stale copy of ours at block 0 is passed over as readily as an ancestor's | bootstrap, revoke, rotate, import, seed |
+| `ca_key` | CA private key (PEM, optionally AES-256-GCM encrypted) | bootstrap / import / `vx-cadno csr --create-key` |
+| `crl` | Certificate Revocation List (PEM). May hold several concatenated CRLs when a chain has been imported: this CA's own first, ancestors after it. The re-sign path (`readStoredCRL`) takes block 0; the whole-blob consumers are `GET`/`PUT /certificate_revocation_list/ca`, `/expirations` (block 0 as `ca_crl`, every block keyed by issuer CN as `crls`, and neither if any block fails to parse), the Kubernetes and file exporters (the whole chain by default), `loadCRLCache` and `SyncCRLCache` (which search every block for the one signed by the CA certificate), `storedCRLChain` on the import path, `publishedUpstream` and `RefreshCRLChainFile` (the `crl_chain.file` job), the metrics collector's per-issuer freshness series (`UpstreamCRLStatuses`, alongside its block-0 reads), `crlChainLocked` on the re-sign path — which preserves the stored ancestor blocks when `crl_chain.file` is unset, or names a file that does not exist; a file that is read and accepted is authoritative and the stored ancestors are replaced by what it names, and any other read or decode error fails the re-sign — and `MergeFetchedUpstreamCRLs`, the `crl_chain.urls` merge, which reads the stored ancestors and writes back the merged set through the re-sign path; and `HoldReadinessForUpstreamChain`, the `crl_chain.urls` readiness hold, which decodes the whole chain once at startup to decide whether any upstream CRL is stored. Revocation questions are answered from `cachedCRL`, which `loadCRLCache` fills with the block this CA signed — the newest block it signed, wherever it sits, so a stale copy of ours at block 0 is passed over as readily as an ancestor's | bootstrap, revoke, rotate, import, seed |
 | `serial` | Kept for OpenVox Server's layout, written as `0001` only when absent, so a store adopted from OpenVox Server keeps its own; never read, since serials are random | seed / import |
-| `inventory` | Append-only log of issued/revoked certificates | sign / revoke / seed |
-| `inventory_hmac` | Inventory integrity head (blob HMAC, or hash chain on the structured backends: SQL, etcd, redis) | sign / revoke |
+| `inventory` | Log of issued certificates | sign / import / cleanup prune; created empty by bootstrap, CA import and seed |
+| `inventory_hmac` | Inventory integrity head (blob HMAC, or hash chain on the structured backends: SQL, etcd, redis) | sign / import / cleanup prune / startup baseline / `rebuild-inventory-hmac` / migrate |
 | `hmac_key` | Integrity key for `inventory_hmac` | first run |
 | `superseded` | JSON list of certificates a renewal has replaced and that are awaiting delayed revocation: `{serial, subject, revoke_at}` per entry. Absent until the first supersession: a renewal that retires the certificate it replaced records one unless `superseded_cert_revoke_after_sec` is 0 (unset means 24 hours), and a `managed_certs` entry's `revoke_after` sets its own window. Read-modify-written whole, under the cluster `crl` lock so an append and the sweep's rewrite exclude each other | renew / auto-renew / managed reconcile / revoke / supersession sweep |
 | `csr/<subject>` | Pending certificate signing request (PEM), per subject | CSR submission |
-| `cert/<subject>` | Issued certificate (PEM), per subject | sign |
+| `cert/<subject>` | Issued certificate (PEM), per subject | sign / import |
 
-`inventory` is the only key that supports atomic append semantics; all other
-keys are whole-blob read/write/delete.
+`inventory` is the only key that is appended to; all other keys are whole-blob
+read/write/delete. `Backend.AppendLine` itself accepts any key, and its contract
+guarantees an atomic append within one process only.
 
 *seed* above is `seedSupportingState` (`internal/ca/init.go`): a start that
 finds a certificate and key but not the supporting state writes it then, rather
@@ -94,8 +96,8 @@ Stored values carry an 8-byte big-endian `time.UnixNano` mtime prefix so
 `If-Modified-Since` without a second round-trip.
 
 The certificate inventory is not stored at `inventory/data` — that key is only
-a presence marker, with an empty payload. A payload there is an inventory blob
-from a build of main before v1.0.0-alpha1, which is refused at startup.
+a presence marker, with an empty payload. A non-empty payload is refused at
+startup (see [the inventory store](inventory-store/key-value-stores.md#the-etcd-decomposition)).
 The inventory itself is decomposed into one key per issued certificate under
 `inventory/entries/<seq>`, with `inventory/seq` acting as sequence allocator
 and mutation fence and `inventory/by-serial/<serial>` /
@@ -103,26 +105,31 @@ and mutation fence and `inventory/by-serial/<serial>` /
 guarded on the fence's `ModRevision` with bounded retry, so concurrent
 appends across replicas lose nothing and duplicate serials are rejected
 cluster-wide. See
-[the inventory store](inventory-store.md#the-etcd-decomposition) for the full
+[the inventory store](inventory-store/key-value-stores.md#the-etcd-decomposition) for the full
 key family and the rules that keep it coherent. When two replicas race to
-bootstrap, etcd's compare-and-swap semantics prevent double-writes of
-`ca/cert` and `ca/key`; the loser observes the winner's cert and continues.
+bootstrap, the distributed `bootstrap` lock (see
+[locking and concurrency](locking.md)) prevents double-writes of `ca/cert` and
+`ca/key`: the loser, once it holds the lock, loads the winner's certificate and
+key and continues. The two keys themselves are written by plain `Put`s.
 
 ### Cross-node coordination
 
-Operations that perform a read-modify-write against shared state — CA
+Operations that read, modify, and write shared state — CA
 bootstrap, CRL rotation during revocation, CSR-then-autosign sequencing — are
 serialised across replicas by distributed locks implemented on top of etcd's
 `concurrency.Mutex`. The backend keeps a lease-backed session (30s TTL) and
 grabs per-name mutexes under `<prefix>/locks/<name>`. This section owns the
 per-backend *mechanism*; the lock *names*, every operation that holds each one,
-and the ordering invariant are documented in
-[locking and concurrency](locking.md) — that table is authoritative for those,
-so they are not duplicated here (its own backend table is only a summary of the
+are documented in
+[the three tiers](locking/tiers.md#tier-1-cluster-wide-named-locks-withlock), and
+the ordering invariant in [lock ordering](locking.md#lock-ordering). Those are
+authoritative,
+so they are not duplicated here (the backend table in the three tiers is only a summary of the
 mechanism detail below).
 
 The session belongs to the backend, not to the request that happens to create
-it (locking.md has the rule and why). `ensureSession` grants the lease under the
+it ([tier 1](locking/tiers.md#tier-1-cluster-wide-named-locks-withlock) has the
+rule and why). `ensureSession` grants the lease under the
 caller's context, bounded by the request timeout, then starts the session with
 `concurrency.WithLease` on a context the backend owns and only `Close` cancels.
 `Close` revokes the lease before cancelling that context, so locks the backend
@@ -159,8 +166,8 @@ backend (single-node), the same call path falls through to a same-host lock: an
 exclusive `flock(2)` on `<cadir>/locks/<sha256 of the name>.lock`, taken behind
 a per-name process-local `sync.Mutex` and released when the descriptor closes.
 That excludes another process on the host and nothing beyond it — see
-[locking and concurrency](locking.md) for why the two capabilities are separate
-interfaces.
+[the three tiers](locking/tiers.md#tier-1-cluster-wide-named-locks-withlock) for why
+the two capabilities are separate interfaces.
 
 ## Redis / Valkey backend
 
@@ -187,19 +194,23 @@ Stored values carry an 8-byte big-endian `time.UnixNano` mtime prefix so
 `ModTime` is answered from the same round-trip as the value.
 
 The certificate inventory is not stored at `inventory:data` — that key is only
-a presence marker, with an empty payload. A payload there is an inventory blob
-from a build of main before v1.0.0-alpha1, which is refused at startup.
+a presence marker, with an empty payload. A non-empty payload is refused at
+startup (see
+[the inventory store](inventory-store/key-value-stores.md#the-redis-decomposition)).
 The inventory itself is decomposed into one hash field per issued certificate
 in `inventory:entries`, with `inventory:seq` acting as sequence allocator and
 mutation fence and `inventory:by-serial` / `inventory:by-subject` as index
-hashes. Every mutation is one server-side Lua script — atomic by construction,
-so an append either applies whole or not at all, and duplicate serials are
-rejected cluster-wide. That atomicity is the primary's: unlike etcd's
+hashes. Each append, prune, delete, record update or line append is one
+server-side Lua script — atomic by construction, so an append either applies
+whole or not at all, and duplicate serials are rejected cluster-wide. A
+whole-inventory replace or import (`Put` of the `inventory` key) is several
+scripts (a wipe, one per 512 records, then a finish), so it is not atomic as a
+whole. A script's atomicity is the primary's: unlike etcd's
 consensus-backed writes above, Redis replication under Sentinel is
 asynchronous, so a failover can still lose an entry the primary had
 acknowledged but not yet replicated. Decomposition does not change that — it
 is the same caveat `AcquireLock` documents for locks. See
-[the inventory store](inventory-store.md#the-redis-decomposition) for the full
+[the inventory store](inventory-store/key-value-stores.md#the-redis-decomposition) for the full
 key family and the rules that keep it coherent.
 
 ### Cross-node coordination
@@ -209,7 +220,8 @@ random token. A background heartbeat extends the TTL (default 30s) while the
 lock is held; `Unlock` runs a Lua script that deletes the key only when the
 stored value still matches the caller's token. Lock names and their holders
 are shared across every backend and documented in
-[locking and concurrency](locking.md). If a replica holding a lock
+[the three tiers](locking/tiers.md#tier-1-cluster-wide-named-locks-withlock). If
+a replica holding a lock
 crashes, the lock releases automatically when the TTL elapses.
 
 Redis replication under Sentinel is asynchronous, so an in-flight failover
@@ -220,9 +232,11 @@ backend.
 
 ## SQL backends
 
-A single shared backend stores every logical key (except the local private-key
-directory) as one row in a key-value table, with the certificate inventory
-broken out into its own structured table. The same implementation drives every
+A single shared backend stores every logical key as one row in a key-value
+table, with the certificate inventory broken out into its own structured table.
+Server-generated per-subject private keys are not logical keys: they stay on
+local disk, in the `private/` directory shown in the
+[filesystem layout](#filesystem-layout-full). The same implementation drives every
 dialect; only the driver, a few SQL clauses, and the cross-node lock mechanism
 differ. SQLite uses [`modernc.org/sqlite`](https://pkg.go.dev/modernc.org/sqlite)
 (a pure-Go translation, no CGO), so the default `CGO_ENABLED=0` and
@@ -242,8 +256,8 @@ Most logical keys live in a key-value table, `puppet_ca_blobs`:
 Migrations are managed by [bun](https://bun.uptrace.dev/)'s migrator. On every
 start the backend runs any pending migrations and records applied versions in
 its own `bun_migrations` table. Migrations are defined as Go functions, so one
-definition emits dialect-correct DDL across SQLite, PostgreSQL, and
-MySQL/MariaDB.
+definition emits dialect-correct DDL across SQLite, PostgreSQL, MySQL and
+MariaDB.
 
 bun does **not** serialise concurrent migration runners on its own. It creates a
 `bun_migration_locks` table and exposes `Migrator.Lock`/`Unlock`, but `Migrate`
@@ -273,7 +287,7 @@ is the process-local mutex, and the transactional, idempotent migrations mean a
 loser fails cleanly and succeeds on its next start rather than leaving the
 schema half-changed.
 
-On MySQL/MariaDB, the first-run migration widens the `data` column to `LONGBLOB`
+On MySQL or MariaDB, the first-run migration widens the `data` column to `LONGBLOB`
 (MySQL's default `BLOB` caps at 64 KiB, too small for large blobs such as the
 CRL).
 
@@ -300,7 +314,8 @@ indexed by subject:
 The last seven columns make the table double as the certificate index; see
 [the inventory store](inventory-store.md) for what reads them and how a missing
 projection falls back to the stored PEM. `not_after` is indexed alongside
-`state` for consumers that have not landed yet (see the migration's own note).
+`state` ahead of the queries that would use it (see the note in
+[the certificate-index migration](../../internal/storage/20260725000000_certindex.go)).
 
 This turns appends and revocation lookups (`LatestSerialForSubject`) into
 single-row operations instead of scanning the whole inventory. Integrity uses a
@@ -309,43 +324,48 @@ single-row operations instead of scanning the whole inventory. Integrity uses a
 
 ### Cross-node coordination
 
-Lock names, holders, and ordering are documented in
-[locking and concurrency](locking.md); only the per-dialect mechanism differs:
+Lock names and holders are documented in
+[the three tiers](locking/tiers.md#tier-1-cluster-wide-named-locks-withlock), and
+ordering in [lock ordering](locking.md#lock-ordering); only the per-dialect
+mechanism differs:
 
 - **SQLite** is single-node: `AcquireLock` reports
   `ErrDistributedLockingUnsupported` and `WithLock` falls through to the
-  same-host `flock`, exactly as the filesystem backend does. The lock files live
-  in a hidden `.<database>.locks/` directory beside the database, alongside the
-  `-wal` and `-shm` files SQLite maintains itself; the database file is never
-  flocked, because SQLite locks that. Beside the *resolved* database: the
-  backend decodes the DSN's percent-escapes and follows a chain of symlinks, bounded the way the kernel bounds its own
-  (`resolveSQLitePath`), and the sidecar names, the lock directory and the paths
-  the permission check judges all derive from that one path, so every spelling
-  of one database shares one lock directory. The backend also creates the
-  database file itself, with `O_EXCL` at `sqliteFilePermCreate`, before the
-  driver opens it — so its mode, and through SQLite the sidecars', is chosen
-  rather than inherited from the umask. A lock *table* was rejected rather than
-  merely not chosen: the pool is pinned to one connection, so a `BEGIN
-  IMMEDIATE` held for the duration of the critical section would own the only
-  connection the work inside it needs. The backend also appends
-  `_txlock=immediate`, `busy_timeout`, and `journal_mode=WAL` to the DSN unless
-  already set.
-- **PostgreSQL** uses session-level advisory locks. The lock name is mapped to
-  the `bigint` key `pg_advisory_lock` requires through a *partitioned* key
-  space, not a uniform hash: a reserved singleton name (`bootstrap`, `crl`,
-  `sql-schema-migrate`, `hmac-key`; the authoritative list is
-  `reservedLockOrdinals`) takes a namespaced base plus its hand-assigned
-  ordinal,
-  with bit 63 clear, and every other name — every `subject:<name>` — takes the
-  leading 64 bits of SHA-256 over the domain-separated name with bit 63 set. The
-  two halves cannot meet, so no subject name can reach a singleton's key; see
-  rule 11 of [locking](locking.md) for why. The lock is taken on a dedicated
-  connection
-  and released with `pg_advisory_unlock` on that same connection. A crashed
-  replica's session ends and the lock releases automatically. A process-local
-  mutex serialises in-process callers first so they don't each tie up a blocked
-  connection.
-- **MySQL/MariaDB** uses named locks via `GET_LOCK` / `RELEASE_LOCK` on a
+  same-host `flock`, exactly as the filesystem backend does.
+  - The lock files live in a hidden `.<database>.locks/` directory beside the
+    database, alongside the `-wal` and `-shm` files SQLite maintains itself; the
+    database file is never flocked, because SQLite locks that.
+  - Beside the *resolved* database: the backend decodes the DSN's
+    percent-escapes and follows a chain of symlinks, bounded the way the kernel
+    bounds its own (`resolveSQLitePath`), and the sidecar names, the lock
+    directory and the paths the permission check judges all derive from that one
+    path, so every spelling of one database shares one lock directory.
+  - The backend also creates the database file itself, with `O_EXCL` at
+    `sqliteFilePermCreate`, before the driver opens it — so its mode, and
+    through SQLite the sidecars', is chosen rather than inherited from the
+    umask.
+  - A lock *table* was rejected rather than merely not chosen: the pool is
+    pinned to one connection, so a `BEGIN IMMEDIATE` held for the duration of
+    the critical section would own the only connection the work inside it needs.
+  - The backend also appends `_txlock=immediate`, `busy_timeout`, and
+    `journal_mode=WAL` to the DSN unless already set.
+- **PostgreSQL** uses session-level advisory locks.
+  - The lock name is mapped to the `bigint` key `pg_advisory_lock` requires
+    through a *partitioned* key space, not a uniform hash: a reserved singleton
+    name (`bootstrap`, `crl`, `sql-schema-migrate`, `hmac-key`; the
+    authoritative list is `reservedLockOrdinals`) takes a namespaced base plus
+    its hand-assigned ordinal, with bit 63 clear.
+  - Every other name (each `subject:<name>` lock, and the `capability-probe`
+    lock that `SupportsDistributedLocking` takes) takes the leading 64 bits of
+    SHA-256 over the domain-separated name with bit 63 set. The two halves
+    cannot meet, so no subject name can reach a singleton's key; see rule 11 of
+    [locking](locking.md#rules-for-new-or-changed-code) for why.
+  - The lock is taken on a dedicated connection and released with
+    `pg_advisory_unlock` on that same connection. A crashed replica's session
+    ends and the lock releases automatically.
+  - A process-local mutex serialises in-process callers first so they don't each
+    tie up a blocked connection.
+- **MySQL or MariaDB** uses named locks via `GET_LOCK` / `RELEASE_LOCK` on a
   dedicated connection. The lock name is mapped to a stable identifier within
   MySQL's 64-character `GET_LOCK` limit, partitioned on the same principle:
   `vx-cadno:0:<name>` for a reserved singleton, `vx-cadno:1:<128-bit hex>`
@@ -358,14 +378,17 @@ Lock names, holders, and ordering are documented in
 ## Optional capabilities
 
 Two properties vary by backend and are not visible from the `Backend` interface
-alone. `StorageService` answers both, because callers that need to know cannot
+alone: whether named locks coordinate across processes and hosts
+(`SupportsDistributedLocking`), and whether an inventory append and its
+integrity-head update commit together (`SupportsAtomicInventory`).
+`StorageService` answers both, because callers that need to know cannot
 determine them for themselves. `vx-cadno generate` uses them to decide
 whether it is safe to write to storage a live server is also using, and
 `vx-cadno rebuild-inventory-hmac` uses them to decide whether it can refuse
 at all — on a backend that coordinates across hosts the single-instance rule
 does not apply, so it requires an explicit `--replicas-stopped` assertion
 instead. See the `capability-probe` row in
-[tier 1: cluster-wide named locks](locking.md#tier-1-cluster-wide-named-locks-withlock).
+[tier 1: cluster-wide named locks](locking/tiers.md#tier-1-cluster-wide-named-locks-withlock).
 
 A third question sits beside them without belonging in the table, because it is
 not a property of a backend: `storage.LockIsEnforced` is a package-level
@@ -398,9 +421,8 @@ together**, which is narrower than the word's use in the backend sections above.
 Only the filesystem backend now answers `false`: it reads the whole inventory,
 appends, and writes a recomputed whole-blob HMAC as a separate step, and it is
 that pair being non-atomic which lets a concurrent appender leave an integrity
-value covering a state that never existed. etcd and Redis once answered `false`
-for the same reason; their decompositions closed it, advancing the chain head
-inside the CAS append and the Lua script respectively.
+value covering a state that never existed. etcd and Redis advance the
+chain head inside the CAS append and the Lua script respectively.
 
 `SupportsAtomicInventory` wraps `asInventoryStore`, so it is true exactly for
 backends implementing `InventoryStore` — the SQL backends including SQLite, plus
@@ -411,13 +433,15 @@ wrapper would answer "no" for a SQL backend that happens to be overlaid by
 `ca_cert_file`.
 
 `SupportsDistributedLocking` deliberately does **not** answer
-`_, ok := backend.(Locker)`. That assertion is true for two backends that
-provide no cross-process lock at all: `SQLBackend` implements `Locker` but
-returns `ErrDistributedLockingUnsupported` for SQLite, and `OverlayBackend`
-implements it but delegates to a base that may not. A caller using the
-assertion to decide whether a second process is safe would be told the opposite
-of the truth in exactly the configurations where it matters. So the method
-reproduces `WithLock`'s decision instead — same `AcquireLock` call, same
+`_, ok := backend.(Locker)`. That assertion is true for two backends that need
+not provide any lock across hosts: `SQLBackend` implements `Locker` but returns
+`ErrDistributedLockingUnsupported` for SQLite, and `OverlayBackend` implements
+it but delegates to a base that may not. Those configurations can at most
+exclude other processes on the same host (`SameHostLocker`, an `flock(2)`, which
+an in-memory database or a platform without `flock` does not have). A caller
+using the assertion to decide whether another replica is safe would be told the
+opposite of the truth in exactly the configurations where it matters. So the
+method reproduces `WithLock`'s decision instead — same `AcquireLock` call, same
 classification of the result, lock released immediately.
 
 It returns three outcomes, not two. A non-sentinel `AcquireLock` failure means
@@ -437,27 +461,34 @@ That agreement table covers the *locking* column only: `postgres`, `mysql`,
 `etcd` and `redis` are classified there by the code above rather than by a spec,
 because the probe needs a live service to answer. `SupportsAtomicInventory` has
 no such constraint — it is a pure type probe, so the same file covers `etcd` and
-`redis` in-process alongside `filesystem`. **Add a new backend to whichever of
-the two tables can construct it in-process**, and otherwise state its
-classification here.
+`redis` in-process alongside `filesystem`, in two further tables (one per
+answer). **Add a new backend to the locking agreement table and to the matching
+`SupportsAtomicInventory` table wherever each can construct it in-process**, and
+otherwise state its classification here.
 
 ## Extending
 
 The `Backend` interface is defined in
 [internal/storage/backend.go](../../internal/storage/backend.go). To add a new
-backend, implement the interface, declare its optional capabilities (see above,
-including the `capability_test.go` table **and the operator-facing table in
-[operator-cli.md](../operator-cli.md#running-alongside-a-live-server)**, which
-tells operators whether it is safe to mint against a running server), register
-it in
-[internal/storage/spec.go](../../internal/storage/spec.go)'s
-`NewServiceFromSpec`, and add any backend-specific config fields to
-[internal/config/storage.go](../../internal/config/storage.go)'s `StorageConfig`
-(shared by the server and `vx-cadno-ctl migrate`, and mapped to a
-`BackendSpec` by `ToBackendSpec`). The `OverlayBackend` wrapper (overlay.go)
-shows how to compose a backend with local-file overrides. A new backend is
-automatically migratable — `vx-cadno-ctl migrate` works against any `Backend`
-implementation with no extra code.
+backend:
+
+1. Implement the interface.
+2. Declare its optional capabilities (see above), including the
+   `capability_test.go` tables **and the operator-facing table in
+   [operator-cli.md](../operator-cli.md#running-alongside-a-live-server)**, which
+   tells operators whether it is safe to mint against a running server.
+3. Register it in
+   [internal/storage/spec.go](../../internal/storage/spec.go)'s
+   `NewServiceFromSpec`.
+4. Add any backend-specific config fields to
+   [internal/config/storage.go](../../internal/config/storage.go)'s
+   `StorageConfig` (shared by the server and `vx-cadno-ctl migrate`, and mapped
+   to a `BackendSpec` by `ToBackendSpec`).
+
+The `OverlayBackend` wrapper (overlay.go) shows how to compose a backend with
+local-file overrides. A new backend is automatically migratable —
+`vx-cadno-ctl migrate` works against any `Backend` implementation with no extra
+code.
 
 ## Tests
 
@@ -483,9 +514,14 @@ VX_CADNO_TEST_MYSQL_DSN="user:pass@tcp(127.0.0.1:3306)/db" \
     go test -tags=mysql_integration ./internal/storage/...
 ```
 
-Point the PostgreSQL suite only at a server you can throw away, such as the one
-`mage test:backendsPostgres` starts from `test/compose-backends-postgres.yml`
-(the DSN above). Its TLS specs mint their own certificates, write them into the
+Point the PostgreSQL suite only at a server you can throw away.
+`mage test:backendsPostgres` starts one from
+`test/compose-backends-postgres.yml`, runs the suite against it and tears it
+down again. For the manual `go test` above, start that server yourself first
+with `docker compose -f test/compose-backends-postgres.yml up -d --wait`, and
+remove it afterwards with
+`docker compose -f test/compose-backends-postgres.yml down --volumes`.
+Its TLS specs mint their own certificates, write them into the
 server's data directory, and switch the server's TLS on and off again with
 `ALTER SYSTEM`. That needs a superuser role and a DSN naming a TCP host, and on
 a shared server it would discard any `ssl`, `ssl_cert_file` or `ssl_key_file`

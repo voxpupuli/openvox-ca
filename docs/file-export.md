@@ -1,18 +1,20 @@
 # File export
 
+For operators who need the CA certificate and CRL as files on a host. Part of the [vx-cadno documentation](../README.md#documentation).
+
 vx-cadno can keep local copies of its **CA certificate** and **CRL** current
 on disk, for a consumer on the same host that reads them from a file: an
-OpenVox Server compiler's `localcacert` and `hostcrl`, a reverse proxy's
-client-certificate trust bundle, or anything else that wants a PEM file rather
-than an HTTP request.
+OpenVox Server compiler's `localcacert` and `hostcrl`, a trust bundle for
+client-certificate checks held by a reverse proxy, or anything else that wants
+a PEM file rather than an HTTP request.
 
 - Any number of targets, each a file holding **one** material: the CA
   certificate or the CRL.
 - Each target can hold the stored chain verbatim (the default), the CA
   certificate alone or the CA certificate's own CRL alone, or (for the
   certificate) the root alone.
-- Every target is compared with storage **every minute** and rewritten only
-  when it differs.
+- Every target is compared with storage on an interval (**every minute** by
+  default, configurable up to five minutes) and rewritten only when it differs.
 
 The feature is **disabled by default**; it activates only when at least one
 target is configured.
@@ -23,9 +25,8 @@ target is configured.
 whatever the backend. If that host also runs an agent, OpenVox Server gets the
 CRL without an export, but a revocation can take about a day to reach it, and
 the export makes that a minute. If the host runs no agent, OpenVox Server does
-not see a revocation without the export. [Step 8 of the migration
-guide](migrating-from-puppet-server.md#step-8-keep-openvox-servers-crl-current)
-has the configuration, the systemd drop-in and a check that it works.
+not see a revocation without the export. To set it up, follow [step 8 of the
+migration guide](migrating-from-puppet-server.md#step-8-keep-openvox-servers-crl-current).
 
 ### How OpenVox Server gets its CRL
 
@@ -81,9 +82,10 @@ Export it as well if no agent runs there.
 An export and an agent can share a path. Both write what vx-cadno serves, so
 neither undoes the other's work.
 
-With **PostgreSQL, MySQL, etcd or Redis** there is no such directory. Without
-this feature, the only way to get a current CA certificate and CRL onto disk is
-to fetch them over the [HTTP API](api.md) on a schedule of your own.
+With **SQLite, PostgreSQL, MySQL, etcd or Redis** the CA certificate and CRL
+live in the store, with no such files. Without this feature, the only way to
+get a current CA certificate and CRL onto disk is to fetch them over the [HTTP
+API](api.md) on a schedule of your own.
 
 ## Configuration
 
@@ -144,10 +146,11 @@ reload it.
 
 Every running instance syncs its own configured files. That includes every
 replica on a shared backend, because each host needs its own copy. Only the
-process that serves HTTP runs the export: under the default process split
-that is the frontend, never the signer, which holds the CA key. No lock is
-taken. Two instances on one host writing the same path converge, since each
-write is an atomic rename of the same content.
+process that serves HTTP runs the export. By default vx-cadno runs as separate
+processes (see [process isolation](ca-key-security.md#process-isolation)): the
+export runs in the frontend, which serves HTTP, never in the signer, which holds
+the CA key. No lock is taken. Two instances on one host writing the same path
+converge, since each write atomically renames the same content into place.
 
 A sync reads the CA certificate and CRL from storage and, for each target,
 compares the selected material with the file:
@@ -165,30 +168,27 @@ compares the selected material with the file:
   rename replaces the link itself. This is the expected case when you point the
   export at a path the packages had linked into the CA directory.
 - **Anything else** at the path (a directory, a FIFO, a device) is refused and
-  left in place. A FIFO is never read, since reading one would block the
-  export, and the comparison judges the file it actually opened, so a FIFO or
-  link swapped in after the check is refused too.
+  left in place. A FIFO is never read, since reading one would block the export,
+  and the comparison judges the file it actually opened, so a FIFO or link
+  swapped in after the check is refused too.
 
 The export does not create directories, change the mode or owner of an existing
 file, or remove a file.
 
 A revocation therefore reaches the file within one interval, whichever replica
 made it: the same bound `crl_sync_interval_sec` puts on a revocation reaching
-another replica's own checks. The export does not wait to be told the CRL
-changed. The CRL-update signal the Kubernetes export uses does not fire on a
-replica that picks up another replica's re-sign, which is right for a
-Kubernetes object every replica writes to the same place, and wrong for a file
-on each host.
+another replica's own checks
+([why it polls](development/design-notes.md#polling-in-the-file-export)).
 
 ### When a write fails
 
-**The previous file is kept.** A stale CRL copy is a problem, because
-Puppet's default `certificate_revocation = chain` fails closed once the copy
-passes its NextUpdate. But removing the file would fail closed at once, and on
-the default `crl_validity_days` (30, re-signed when 10 remain) a copy that
-stops updating still has days of validity left. The export logs the failure at
-`WARN` (`File export failed for target`, naming the path), counts it, and tries
-again on the next interval. vx-cadno keeps serving.
+**The previous file is kept**
+([why](development/design-notes.md#keeping-a-stale-exported-file)). A stale CRL copy is a problem, because Puppet's
+default `certificate_revocation = chain` fails closed once the copy passes its
+NextUpdate. On the default `crl_validity_days` (30, re-signed when 10 remain) a
+copy that stops updating still has days of validity left. The export logs the
+failure at `WARN` (`File export failed for target`, naming the path), counts
+it, and tries again on the next interval. vx-cadno keeps serving.
 
 The same applies when the material cannot be read from storage: a CRL that
 cannot be read fails only the CRL targets, and an empty material is never
@@ -197,8 +197,10 @@ written.
 A write that the kernel does not return from (a network filesystem that has
 stopped answering, for example) blocks the export until it does, and holds up
 shutdown with it. The alert below reports the first, because nothing is
-confirmed current while it lasts; the service manager's stop timeout ends the
-second.
+confirmed current while it lasts. The second ends when the launcher kills the
+serving process, after the drain budget plus 3 seconds (28 seconds by default),
+or at the service manager's stop timeout if that comes first or under
+`--single-process`.
 
 ### Under systemd
 
@@ -219,32 +221,43 @@ holds `crl.pem` and, below it, `certs/ca.pem`. If you export only `crl.pem`, add
 `-/etc/puppetlabs/puppet/ssl/certs` to the `ReadOnlyPaths=` line, so that the CA
 certificate this host's agent trusts stays read-only to vx-cadno.
 
-The writable path has to be the **directory**, not the file: each write creates
-a temporary file beside the target and renames it into place. Without the drop-in every sync fails with a
-read-only filesystem error, and the alert below fires.
+The writable path has to be the
+**directory**, not the file: each write creates a temporary file beside the
+target and renames it into place. Then apply the drop-in; the running service
+keeps its old mounts until it is restarted:
+
+```console
+$ sudo systemctl daemon-reload
+$ sudo systemctl restart vx-cadno
+```
+
+Without the drop-in every sync that needs to write fails with a read-only
+filesystem error, and the alert below fires. A target whose file already holds
+the current material still counts as a success until the material changes.
 
 Keep the `-` in front of each path. It tells systemd to skip a path that does
 not exist, so a directory missing on one host fails only the export that
 needed it. Without it, systemd refuses to start vx-cadno at all (status
 `226/NAMESPACE`), which is a much larger failure than the one the export is
-designed to have (checked on systemd 257).
+designed to have (systemd 257).
 
 The drop-in lifts systemd's read-only mount and nothing more. The shipped unit
 runs as `User=puppet`, so each target's directory must also let that user
 create files in it, as a [managed certificate's `files`
-store](configuration.md#managed-certificates) does; either missing fails the
-same way. On a host where openvox-agent created `/etc/puppetlabs/puppet/ssl` and
-`certs/` as root, making them writable by `puppet` hands that account the
-agent's own trust anchor, which is a decision to take knowingly (see [why
-`puppet` and not a private account](systemd.md#why-puppet-and-not-a-private-account)).
-A directory of vx-cadno's own avoids the question.
+store](configuration.md#managed-certificates) does. A write needs both the
+drop-in and that permission, and fails if either is missing. On a host where
+openvox-agent created `/etc/puppetlabs/puppet/ssl` and `certs/` as root, making
+them writable by `puppet` hands that account the agent's own trust anchor,
+which is a decision to take knowingly (see [why `puppet` and not a private
+account](systemd.md#why-puppet-and-not-a-private-account)). A directory of
+vx-cadno's own avoids the question.
 
 `ReadWritePaths=` lifts the read-only mount for the whole tree below each path,
 so granting `/etc/puppetlabs/puppet/ssl` alone would leave only file
 permissions between vx-cadno's user and everything else in it, the host's own
 agent key included. The `ReadOnlyPaths=` line puts `private_keys/` back under
 the read-only mount: systemd applies the deeper path, whichever order the two
-lines are in (checked on systemd 257). If a
+lines are in (systemd 257). If a
 [`serving_cert`](configuration.md#vx-cadnos-own-serving-certificate) or managed
 certificate `files` store writes under `private_keys/` or `certs/`, leave that
 directory out of the line, or the store cannot be written. For `serving_cert`,
@@ -281,8 +294,7 @@ publishes `syncs_total` at zero for every target before the first sync, which
 is what lets the alert see a target that has never succeeded.
 
 `interval_sec` is capped at 300 so that the ten-minute threshold always spans
-at least two attempts. If you raise the cap in your own build, raise
-`fileExportStaleAfterSeconds` in the mixin's `config.libsonnet` with it.
+at least two attempts.
 
 ## Operational notes
 

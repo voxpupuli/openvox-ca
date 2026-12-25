@@ -7,7 +7,7 @@
 # to the path below and then runs both promtool checks over it.
 #
 # Every shipped alert appears here at least once, because its name is public
-# API (docs/development/releasing.md) and a case is what notices a rename. The
+# API (docs/development/releasing/versioning.md) and a case is what notices a rename. The
 # plain thresholds at the top -- availability, CA certificate expiry, pending
 # requests -- are there for that alone. Beyond them, these cover the rules
 # whose firing behaviour is not obvious from reading the PromQL:

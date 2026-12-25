@@ -138,7 +138,7 @@ type fileLocks struct {
 // The path is made absolute here rather than at each call site: two processes
 // must agree on it, and a server and a `ctl` command may well be given the same
 // store as differently spelled configuration. Two residual ways to defeat that
-// remain, both documented in docs/development/locking.md — a relative path
+// remain, both documented in docs/development/locking/tiers.md — a relative path
 // resolved from two different working directories, and one store reached
 // through two different symlinks — because the lock identity is the path, not
 // the inode.

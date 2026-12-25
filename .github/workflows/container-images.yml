@@ -77,7 +77,7 @@ jobs:
       - name: Define the image variants
         id: variants
         # CI only takes the passing branch of the check below; whenever you
-        # edit it, run the must-fail mutations in docs/development/testing.md.
+        # edit it, run the must-fail mutations in docs/development/testing/container-guards.md.
         run: |
           variants='[
             {"name": "distroless", "dockerfile": "Dockerfile.distroless", "suffix": "", "alias": "-distroless"},
@@ -242,7 +242,7 @@ jobs:
       # the push path nothing was loaded, so the image is pulled by the digest
       # that was pushed, and this is the only step on that path that runs it.
       # CI only takes the passing branch; the mutations that exercise the
-      # others are in docs/development/testing.md, "Container identity guards".
+      # others are in docs/development/testing/container-guards.md, "Container identity guards".
       - name: Check the image's user and writable directories
         env:
           PUSH: ${{ needs.setup.outputs.push }}
@@ -517,7 +517,7 @@ jobs:
             # list, or one whose copies are misnamed, would pass it. Each copy
             # is looked for by name, built here in the shell rather than by the
             # jq above, so a wrong expression there cannot also be the check.
-            # CI only takes the passing branch; see docs/development/testing.md
+            # CI only takes the passing branch; see docs/development/testing/container-guards.md
             # for the mutations to run whenever you edit this.
             want=$(( 2 * $(jq '.tags | length' <<< "$DOCKER_METADATA_OUTPUT_JSON") ))
             got=$(grep -c . /tmp/tags.txt)

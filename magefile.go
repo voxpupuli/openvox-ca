@@ -725,20 +725,20 @@ func verifyDistVariantsIn(ciSrc, relSrc, sbomSrc []byte) error {
 	return nil
 }
 
-// attestationIdentity is one signing identity README.md's verification steps
-// pin: the workflow that signs, the text README.md pins it by, and the
+// attestationIdentity is one signing identity docs/installing.md's verification steps
+// pin: the workflow that signs, the text docs/installing.md pins it by, and the
 // attestations it makes, counted exactly. Covered by the 1.0.0 public API
-// (releasing.md, item 8): renaming the workflow, moving or dropping an
+// (releasing/versioning.md, item 8): renaming the workflow, moving or dropping an
 // attestation, or changing the predicate one carries breaks every verification
 // an operator has scripted, and needs a major release.
 type attestationIdentity struct {
 	workflow   string // file under .github/workflows
-	readme     string // what README.md pins the identity by
+	readme     string // what docs/installing.md pins the identity by
 	provenance int    // actions/attest steps that keep the default SLSA v1 provenance predicate
 	sboms      int    // actions/attest steps that attest an SBOM (sbom-path)
 }
 
-// attestationIdentities are the signing identities README.md pins. The release
+// attestationIdentities are the signing identities docs/installing.md pins. The release
 // tarballs and packages carry one provenance bundle (`gh attestation verify
 // --signer-workflow`, and cosign's slsaprovenance1); each image carries
 // provenance per platform and for its index, and an SPDX and a CycloneDX SBOM
@@ -759,9 +759,9 @@ var attestInputs = map[string]bool{
 	"push-to-registry": true, "show-summary": true, "github-token": true, "sbom-path": true,
 }
 
-// verifyAttestations asserts that each workflow README.md tells operators to
+// verifyAttestations asserts that each workflow docs/installing.md tells operators to
 // verify against still makes the attestations they verify: for each identity in
-// attestationIdentities, README.md still pins it, the workflow runs exactly the
+// attestationIdentities, docs/installing.md still pins it, the workflow runs exactly the
 // counted actions/attest steps, every such step uses only attestInputs (so a
 // provenance step keeps the action's default SLSA v1 predicate,
 // https://slsa.dev/provenance/v1, which `cosign --type slsaprovenance1`
@@ -770,7 +770,7 @@ var attestInputs = map[string]bool{
 // after the fact; this catches the change before a tag is cut. Wired into
 // dev:check.
 func verifyAttestations() error {
-	readme, err := os.ReadFile("README.md")
+	readme, err := os.ReadFile("docs/installing.md")
 	if err != nil {
 		return err
 	}
@@ -791,8 +791,8 @@ func verifyAttestationsIn(identities []attestationIdentity, sources map[string][
 	for _, id := range identities {
 		where := ".github/workflows/" + id.workflow
 		if !bytes.Contains(readme, []byte(id.readme)) {
-			return fmt.Errorf("README.md no longer pins %s by %q; the signing identity is public API "+
-				"(docs/development/releasing.md), so changing it needs a major release", where, id.readme)
+			return fmt.Errorf("docs/installing.md no longer pins %s by %q; the signing identity is public API "+
+				"(docs/development/releasing/versioning.md), so changing it needs a major release", where, id.readme)
 		}
 		var doc struct {
 			Jobs map[string]struct {
@@ -818,8 +818,8 @@ func verifyAttestationsIn(identities []attestationIdentity, sources map[string][
 				for key := range step.With {
 					if !attestInputs[key] {
 						return fmt.Errorf("%s job %s step %q sets %s, which may change the predicate its "+
-							"bundle carries; the predicate type README.md verifies is public API "+
-							"(docs/development/releasing.md)", where, name, step.Name, key)
+							"bundle carries; the predicate type docs/installing.md verifies is public API "+
+							"(docs/development/releasing/versioning.md)", where, name, step.Name, key)
 					}
 				}
 				if _, sbom := step.With["sbom-path"]; sbom {
@@ -834,13 +834,13 @@ func verifyAttestationsIn(identities []attestationIdentity, sources map[string][
 			for _, perm := range []string{"id-token", "attestations"} {
 				if job.Permissions[perm] != "write" {
 					return fmt.Errorf("%s job %s does not grant %s: write, so it cannot sign the "+
-						"attestations README.md tells operators to verify", where, name, perm)
+						"attestations docs/installing.md tells operators to verify", where, name, perm)
 				}
 			}
 		}
 		if provenance != id.provenance || sboms != id.sboms {
-			return fmt.Errorf("%s makes %d provenance and %d SBOM attestations, not the %d and %d README.md "+
-				"has operators verify; the attestations are public API (docs/development/releasing.md)",
+			return fmt.Errorf("%s makes %d provenance and %d SBOM attestations, not the %d and %d docs/installing.md "+
+				"has operators verify; the attestations are public API (docs/development/releasing/versioning.md)",
 				where, provenance, sboms, id.provenance, id.sboms)
 		}
 	}
@@ -1827,10 +1827,10 @@ var (
 // compose suites run, so a fixture left on an old uid stops them exercising the
 // one shipped. The values are compared with each other first, so an edit that
 // moves one site names the site, and then with publishedImageUID: the uid the
-// images run as is covered by the 1.0.0 public API (releasing.md, item 8),
+// images run as is covered by the 1.0.0 public API (releasing/versioning.md, item 8),
 // because operators set file ownership and security contexts by it. Moving it
 // everywhere at once is therefore a major-release change, which means editing
-// that constant, releasing.md and the docs that state it, not only the sites.
+// that constant, releasing/versioning.md and the docs that state it, not only the sites.
 // Wired into dev:check.
 func verifyImageUIDs() error {
 	alpine, err := os.ReadFile(alpineDockerfilePath)
@@ -1928,8 +1928,8 @@ func verifyImageUIDsIn(alpine, distroless, values, fixture []byte) error {
 	}
 	if want := strconv.Itoa(publishedImageUID); sites[0].value != want {
 		return fmt.Errorf("the images and the chart run the CA as uid and gid %s, not the published %s: "+
-			"the uid is public API (docs/development/releasing.md), so moving it needs a major release, "+
-			"and publishedImageUID, releasing.md and the docs that state it change with it",
+			"the uid is public API (docs/development/releasing/versioning.md), so moving it needs a major release, "+
+			"and publishedImageUID, releasing/versioning.md and the docs that state it change with it",
 			sites[0].value, want)
 	}
 	return nil
@@ -5672,7 +5672,7 @@ func (Chart) Test() error {
 
 	renders := []chartRenderCase{
 		{
-			// What `helm upgrade` depends on, which releasing.md covers. The
+			// What `helm upgrade` depends on, which releasing/versioning.md covers. The
 			// Deployment's selector is immutable, so a label added to
 			// vx-cadno.selectorLabels fails every upgrade; it is anchored on
 			// the key after it so that an addition fails here too. Renaming the
@@ -8193,7 +8193,7 @@ networkPolicy:
 				": v1.0.0-beta2 moved the chart's mounts from /etc/openvox-ca, /var/lib/openvox-ca and /run/secrets/openvox-ca-* to the same paths under the vx-cadno name." +
 				" Left as it is, the path points at the read-only root filesystem or at nothing: a file there is missing, and a store there is a new, empty one." +
 				" Change it to the new directory, keep the old one with ca.mountPath: /run/secrets/openvox-ca-ca, or mount a volume at the path or above it with an extraVolumeMounts entry." +
-				" See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading.md#helm-chart-renamed-to-vx-cadno",
+				" See https://github.com/voxpupuli/vx-cadno/blob/main/docs/upgrading/kubernetes.md#helm-chart-renamed-to-vx-cadno",
 		},
 		{
 			// The must-fail twin of the kept ca.mountPath render: the
@@ -9730,7 +9730,7 @@ func (Test) Unit() error {
 }
 
 // publishedMixinAlerts and publishedMixinConfigKeys are the monitoring mixin's
-// alert names and _config keys as published. releasing.md (item 6 of "What the
+// alert names and _config keys as published. releasing/versioning.md (item 6 of "What the
 // version number promises") covers both: routing and silences are keyed on the
 // alert names, and an override on a renamed _config key silently does nothing.
 // So a name here that the mixin no longer renders is a rename or a removal,
@@ -9900,7 +9900,7 @@ func verifyMixinPublishedNames(alerts, configKeys []string) error {
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("%s: renaming or removing a published mixin alert or _config key is a breaking "+
-			"change and needs a major release (docs/development/releasing.md); if this one is deliberate, "+
+			"change and needs a major release (docs/development/releasing/versioning.md); if this one is deliberate, "+
 			"remove it from publishedMixinAlerts or publishedMixinConfigKeys in that release",
 			strings.Join(problems, "; "))
 	}
@@ -10222,7 +10222,7 @@ func (Test) FailureLogHelpers() error {
 //
 // Host-side, no container runtime, sub-second, so it rides in the unit job like
 // FailureLogHelpers. The mutations that need a real image are in
-// docs/development/testing.md, "Fixture image command contract".
+// docs/development/testing/container-guards.md, "Fixture image command contract".
 func (Test) FixtureCommands() error {
 	fmt.Println("Running fixture command contract tests...")
 	return sh.RunV("bash", "test/fixture-commands-test.sh")
@@ -10682,6 +10682,33 @@ func checkModuleTidy(dir string, files []string, tidy func() error) error {
 	return nil
 }
 
+// unformattedGoFiles returns what `gofmt -l` prints for the Go files in the git
+// checkout at dir: tracked ones, and new ones git does not ignore. Tooling kept
+// in an ignored directory is not this project's to format, and `mage dev:tidy`
+// does not reach it either.
+func unformattedGoFiles(dir string) (string, error) {
+	out, err := gitListFiles([]string{"-C", dir, "ls-files", "-z",
+		"--cached", "--others", "--exclude-standard", "--deduplicate", "--", "*.go"})
+	if err != nil {
+		return "", fmt.Errorf("listing the Go files to check: %w", err)
+	}
+	args := []string{"-l"}
+	for _, name := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
+		path := filepath.Join(dir, name)
+		// The index still lists a file deleted from the working tree.
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
+			args = append(args, path)
+		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
+	// With no file named, gofmt formats its standard input and reports success.
+	if len(args) == 1 {
+		return "", fmt.Errorf("git lists no Go files under %s", dir)
+	}
+	return sh.Output("gofmt", args...)
+}
+
 // Check is the static half of the CI gate: the non-test checks, gathered behind
 // one target. The suites run as separate ci.yml jobs, so a green dev:check is
 // necessary and not sufficient -- deliberately not listed here, for the reason
@@ -10699,11 +10726,11 @@ func checkModuleTidy(dir string, files []string, tidy func() error) error {
 // the target or reads the banners.
 func (Dev) Check() error {
 	fmt.Println("Running verify...")
-	out, err := sh.Output("gofmt", "-l", ".")
+	out, err := unformattedGoFiles(".")
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(out) != "" {
+	if out != "" {
 		return fmt.Errorf("these files need formatting (run 'mage dev:tidy'):\n%s", out)
 	}
 	fmt.Println("Checking go mod tidy...")
@@ -10724,7 +10751,7 @@ func (Dev) Check() error {
 	if err := verifyReleaseJobConfinement(); err != nil {
 		return err
 	}
-	fmt.Println("Checking the workflows make the attestations README.md verifies...")
+	fmt.Println("Checking the workflows make the attestations docs/installing.md verifies...")
 	if err := verifyAttestations(); err != nil {
 		return err
 	}

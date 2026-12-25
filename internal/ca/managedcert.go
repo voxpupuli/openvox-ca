@@ -392,7 +392,7 @@ func (r issueReason) String() string {
 // defaultRenewBeforeDivisor sets the renew-before window of a managed
 // certificate whose spec leaves it unset: a third of the certificate's forward
 // lifetime, which is cert-manager's default. It is a covered default
-// (docs/development/releasing.md), so changing it needs a major release.
+// (docs/development/releasing/versioning.md), so changing it needs a major release.
 //
 // A fraction rather than a duration because the lifetime it applies to is
 // itself a default that varies -- ttl, then leaf_validity_days, then the
