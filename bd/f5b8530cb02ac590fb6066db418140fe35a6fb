@@ -1,0 +1,48 @@
+mixin/config.libsonnet
+  s_bef376eeb3bfd3::t_357a6d48b77148 177-180
+mixin/tests-selector.yaml
+  s_bef376eeb3bfd3::t_357a6d48b77148 44
+mixin/tests.yaml
+  s_bef376eeb3bfd3::t_357a6d48b77148 250,278,299
+cmd/vx-cadno/main.go
+  s_bef376eeb3bfd3::t_357a6d48b77148 837
+  s_bef376eeb3bfd3::t_c593d52f88da44 836
+docs/systemd.md
+  s_bef376eeb3bfd3::t_357a6d48b77148 351-353
+internal/api/destructiveops_test.go
+  s_bef376eeb3bfd3::t_75e7148e24022a 168-169
+  s_bef376eeb3bfd3::t_357a6d48b77148 25,27,139-167
+docs/operator-cli.md
+  s_bef376eeb3bfd3::t_357a6d48b77148 439
+  s_bef376eeb3bfd3::t_c593d52f88da44 1368
+docs/configuration.md
+  s_bef376eeb3bfd3::t_357a6d48b77148 3698
+  s_bef376eeb3bfd3::t_c593d52f88da44 127,514,3029,3891
+mixin/alerts.libsonnet
+  s_bef376eeb3bfd3::t_357a6d48b77148 75
+mixin/README.md
+  s_bef376eeb3bfd3::t_c593d52f88da44 58
+  s_bef376eeb3bfd3::t_357a6d48b77148 59-60,331
+docs/metrics.md
+  s_bef376eeb3bfd3::t_c593d52f88da44 670
+  s_bef376eeb3bfd3::t_357a6d48b77148 671-673
+docs/ca-key-security.md
+  s_bef376eeb3bfd3::t_c593d52f88da44 135-139,246-247,554-563,594-598,618
+  s_bef376eeb3bfd3::t_357a6d48b77148 140-141,238-241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bdf5b8530cb02ac590fb6066db418140fe35a6fb",
+  "prompts": {},
+  "sessions": {
+    "s_bef376eeb3bfd3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b66a2e0-05c3-4978-a970-690ed87db2b6",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": null
+    }
+  }
+}
