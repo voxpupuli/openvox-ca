@@ -124,7 +124,7 @@ The config file is located by checking, in order:
 Only a default path that does not exist means "no config file". If the file is
 there but vx-cadno cannot reach it, vx-cadno refuses to start with
 `reading config file /etc/vx-cadno/config.yaml` and the reason, rather than
-starting on built-in defaults. A file is unreachable, for example, when the server's
+starting on built-in defaults. A file is unreachable, for example, when vx-cadno's
 user cannot enter its directory, such as a host directory mounted over
 `/etc/vx-cadno` with mode 0700.
 Every `vx-cadno` subcommand that reads the configuration, `healthcheck`
@@ -511,7 +511,7 @@ Move it to `/etc/vx-cadno`, or delete it if the new file already holds what you
 want. A symbolic link from either path to the other is accepted. A path that
 cannot be examined is refused as well, naming the reason. Naming a file with
 `--config` or `VX_CADNO_CONFIG` skips the check. The Helm chart is therefore not
-affected: it passes `--config` to the server, and sets `VX_CADNO_CONFIG` for
+affected: it passes `--config` to vx-cadno, and sets `VX_CADNO_CONFIG` for
 anything else run in the pod.
 
 ### Variables under the old prefix
@@ -3026,7 +3026,7 @@ clocks and neither is authoritative; a small forward difference is ordinary
 rather than suspicious.
 
 The serials such a CRL names **are** still enforced. Whether a CRL is current is
-a claim about the issuer's timeline, which this server cannot verify. Whether it
+a claim about the issuer's timeline, which vx-cadno cannot verify. Whether it
 revokes a serial is a claim its signature already backs. Discarding the second
 would let a clock difference re-admit revoked clients, which is the outcome the
 whole setting exists to prevent.
@@ -3695,7 +3695,7 @@ backends](storage-backends/sql.md#sqlite-backend).
 The user running `vx-cadno` must own (or have write access to) `--cadir`. So
 must anything else that touches the store. `vx-cadno-ctl setup`, `import` and
 `migrate` and the offline `vx-cadno` subcommands take the same locks the running
-vx-cadno does, so run them as that user rather than under `sudo`: a root-owned
+vx-cadno does, so run them as that user rather than as root: a root-owned
 lock file left in `locks/` will fail vx-cadno's next acquisition of that name.
 They also require vx-cadno to be stopped before they write, because the
 filesystem backend supports a single running instance.
@@ -3888,7 +3888,7 @@ The drain budget defaults to **25 seconds** and is configurable via `shutdown_ti
 
 In the default isolated-process deployment, the supervisor gives its child processes the drain budget **plus a 3-second headroom** (28 seconds by default) before force-killing anything that has not exited, so the drain is never truncated.
 
-This is particularly important for **Kubernetes rolling updates**: pods receive `SIGTERM` with a configurable grace period (`terminationGracePeriodSeconds`, default 30 seconds). The defaults (25s drain, 28s supervisor) nest under that 30-second grace so the server drains and exits cleanly before the platform `SIGKILL`s the pod. If you raise `shutdown_timeout_sec`, raise `terminationGracePeriodSeconds` to at least the drain budget plus 3 seconds. Under systemd, raise `TimeoutStopSec` instead. See [running under systemd](systemd.md).
+This is particularly important for **Kubernetes rolling updates**: pods receive `SIGTERM` with a configurable grace period (`terminationGracePeriodSeconds`, default 30 seconds). The defaults (25s drain, 28s supervisor) nest under that 30-second grace so vx-cadno drains and exits cleanly before the platform `SIGKILL`s the pod. If you raise `shutdown_timeout_sec`, raise `terminationGracePeriodSeconds` to at least the drain budget plus 3 seconds. Under systemd, raise `TimeoutStopSec` instead. See [running under systemd](systemd.md).
 
 ## Reloading configuration
 

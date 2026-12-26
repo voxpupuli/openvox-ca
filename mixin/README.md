@@ -55,7 +55,9 @@ alerting rules for the vx-cadno exporter. It alerts on:
   the stored blob holds a CRL not signed by the CA certificate. That includes a
   chain brought in by `import --crl-chain`, with no `crl_chain.file` in sight.
 
-  The four unlabelled counters are always exported and read zero without one.
+  The four unlabelled counters are always exported, and read zero on a
+  deployment that stores no other CA's CRL and sets neither `crl_chain.file` nor
+  `crl_chain.urls`.
   The per-URL fetch series exist only for configured `crl_chain.urls` entries,
   and `vx_cadno_crl_chain_last_read_timestamp_seconds` only where
   `crl_chain.file` is set. This makes the never-fetched and never-opened cases
@@ -326,7 +328,7 @@ jsonnet -J vendor -m . mixin.jsonnet
 | `leafExpiryCriticalSeconds` | 1 day | Leaf certificate expiry critical threshold. |
 | `pendingFor` | `1h` | How long a request may stay pending before alerting. |
 | `destructiveOpsWindow` | `5m` | Window over which `VxCadnoDestructiveOperationsHigh` sums revocations and cleans across the replicas of one vx-cadno deployment. |
-| `destructiveOpsThreshold` | `25` | Subjects revoked or cleaned within `destructiveOpsWindow` above which `VxCadnoDestructiveOperationsHigh` fires: vx-cadno's per-client warning rate (more than 5 a minute) carried over to the whole deployment on average. A burst of up to 25 in one minute stays under it, where the per-client warning fires at the sixth; lower it, or shorten `destructiveOpsWindow`, if that matters. Raise it where routine work cleans nodes in bulk. |
+| `destructiveOpsThreshold` | `25` | Subjects revoked or cleaned within `destructiveOpsWindow` above which `VxCadnoDestructiveOperationsHigh` fires: vx-cadno's per-client warning rate (more than 5 a minute) carried over to the whole deployment on average. A burst of up to 25 in one minute stays under it, where the per-client warning fires at a client's sixth request to one replica; lower it, or shorten `destructiveOpsWindow`, if that matters. A bulk clean counts every subject it removes here, but is one request to that warning. Raise it where routine work cleans nodes in bulk. |
 | `cleanFailureWindow` | `1h` | How long one failed clean step keeps `VxCadnoCleanIncomplete` firing. |
 | `signerUnresponsiveFor` | `5m` | `for:` dwell for `VxCadnoSignerUnresponsive`. The frontend asks the signer once per scrape and waits five seconds, so one slow answer costs one scrape; this keeps that from paging. |
 | `openBaoUnauthenticatedFor` | `5m` | `for:` dwell for `VxCadnoOpenBaoUnauthenticated`. The signer retries a failed login every five seconds, whether the login was its own or one a request prompted, so this is about sixty attempts. |

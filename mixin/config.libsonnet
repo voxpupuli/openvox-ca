@@ -174,8 +174,10 @@
     // the same sensitivity to a short burst: up to 25 in one minute and then
     // nothing stays under this, where the warning fires at the sixth. Shorten
     // the window or lower the threshold if a burst that size matters to you;
-    // the warning still names the client. A bulk clean counts every subject it
-    // removes, so a single request that cleans every node fires this too.
+    // the warning still names a client that makes separate requests. A bulk
+    // clean counts every subject it removes here but is one request to the
+    // warning, so a single request that cleans every node fires this and logs
+    // no warning.
     // Raise the threshold on a deployment whose routine work cleans nodes in
     // bulk, such as autoscaled fleets.
     destructiveOpsWindow: '5m',

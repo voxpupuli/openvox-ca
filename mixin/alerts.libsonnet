@@ -72,7 +72,7 @@
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
               summary: 'Many certificates are being revoked or cleaned.',
-              description: 'vx-cadno ({{ $labels.job }}) revoked or cleaned {{ $value | humanize }} subjects in the last %(window)s (vx_cadno_destructive_operations_total). That can be a compromised administrator credential, an operational mistake or a routine bulk clean. The "High rate of destructive operations detected" warnings in the vx-cadno log name the client; see docs/ca-key-security.md.' % {
+              description: 'vx-cadno ({{ $labels.job }}) revoked or cleaned {{ $value | humanize }} subjects in the last %(window)s (vx_cadno_destructive_operations_total). That can be a compromised administrator credential, an operational mistake or a routine bulk clean. A "High rate of destructive operations detected" warning in the vx-cadno log names a client that made more than 5 such requests to one replica in a minute. A single bulk clean does not log one, and a missing warning does not rule a client out. See docs/ca-key-security.md.' % {
                 window: $._config.destructiveOpsWindow,
               },
             },

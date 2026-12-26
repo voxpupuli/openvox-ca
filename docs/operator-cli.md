@@ -436,7 +436,7 @@ it was never going to get. `setup` and `import` take a filesystem cadir only.
 detects a running server, so stopping every replica first is up to you.
 
 All three reach storage directly and take the same locks a running server takes,
-so run them as the user the server runs as rather than under `sudo` (see the
+so run them as the user vx-cadno runs as rather than as root (see the
 link below for why). See [running a second process against a
 live store](storage-backends.md#running-a-second-process-against-a-live-store).
 See [storage backends](storage-backends/migrating.md#migrating-between-backends) for migration details.
@@ -1365,7 +1365,7 @@ The same applies when the backend's locking capability cannot be determined at
 all: a failed probe is a third answer, not a "no", and the command treats not
 knowing as not enforced.
 
-**Run it as the user vx-cadno runs as**, not under `sudo`. Under the shipped
+**Run it as the user vx-cadno runs as**, not as root. Under the shipped
 systemd unit, that is `sudo -u puppet vx-cadno rebuild-inventory-hmac …`.
 Running it as another user such as root affects these files:
 

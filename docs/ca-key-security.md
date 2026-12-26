@@ -132,9 +132,13 @@ It does not stop a compromised frontend from obtaining CA signatures. The signer
 sees a digest, not the certificate, CRL or OCSP response it was computed over. A
 frontend that has passed the handshake can therefore still have the CA key sign
 anything it builds itself, a certificate the CSR path would refuse included. For
-an ECDSA key the check constrains only the digest's length. Keeping the key out
-of the frontend means the key itself cannot be copied out. An attacker can sign
-only while they hold the frontend, although anything signed in that time stays
+an ECDSA key the check constrains only the digest's length.
+
+Nor does it stop code running in the frontend from reading a key held in the
+store; see [What the split does not cover](#what-the-split-does-not-cover). With
+[OpenBao Transit custody](#openbao-transit-engine-key-custody) the key cannot be
+copied out, but an attacker who has reached the signer's OpenBao credentials can
+sign until those credentials are revoked. Anything signed in that time stays
 valid until it is revoked or expires.
 
 The CA key must therefore be RSA or ECDSA. An Ed25519 key signs with no hash,
@@ -231,16 +235,16 @@ carries no signature. See
 [bounding CA-key signing](configuration.md#bounding-ca-key-signing).
 
 **The frontend waits at most two minutes for each signature.** The OpenBao
-Transit path bounds every call by its login timeout. The isolated signer's RPC
-is bounded too, because without a deadline a signer child that stopped answering
-would block its caller indefinitely. The caller gives up and returns an error,
-which is what lets a signing slot come back.
+Transit path gives each signing call a fixed 10-second limit. The isolated
+signer's RPC is bounded too, because without a deadline a signer child that
+stopped answering would block its caller indefinitely. The caller gives up and
+returns an error, which is what lets a signing slot come back.
 
 That deadline is a backstop, not a tuning, and it bounds *this caller's wait
 rather than the signer's work*. The RPC layer has no cancellation, so an
 abandoned call leaves the child still signing and its reply is discarded. The
-signer child's own call is bounded at roughly twice the OpenBao client's fixed
-10-second login timeout, well inside two minutes.
+signer child's own OpenBao call is bounded at roughly twice that 10-second
+limit, well inside two minutes.
 
 While a signer is wedged rather than dead, abandoned calls also make the
 frontend's memory grow slowly, by roughly a megabyte a day. `ca_signing_concurrency`
@@ -547,6 +551,16 @@ logs a warning naming it:
 level=WARN msg="High rate of destructive operations detected" role=frontend client.cn=admin.example.com client.domain="this CA" operation=revoke
 ```
 
+A bulk clean (`PUT /clean`) counts as one operation here, however many subjects
+it names, while the metric counts each subject. A single large bulk clean can
+therefore raise the alert without logging this warning. vx-cadno then names the
+client only at debug level, which has to be on beforehand
+([`verbosity: 1`](configuration.md#flags)).
+
+The count restarts a minute after a client's first operation, so a burst that
+spans a restart can pass 5 without a warning. A missing warning does not prove
+that no client was that busy.
+
 A client is identified by its common name *and* the trust domain that vouched for
 it. With [`client_ca`](configuration.md#trusting-client-certificates-from-another-ca)
 configured, an `ops-admin` issued by a partner CA is therefore counted separately
@@ -577,10 +591,11 @@ operators to potentially anomalous administrative activity. Operators should:
   Elasticsearch, Splunk)
 - Alert on `vx_cadno_destructive_operations_total`, as the shipped mixin's
   `VxCadnoDestructiveOperationsHigh` does, and use the warnings above to find
-  the client. Its default, more than 25 across the replicas of one vx-cadno
-  deployment in five minutes, matches the warning's rate on average but not a
-  short burst. One client revoking up to 25 subjects within a minute and
-  stopping stays under it, where the warning fires at the sixth. Lower
+  the client; a single bulk clean logs none. Its default, more than 25 across
+  the replicas of one vx-cadno deployment in five minutes, matches the warning's
+  rate on average but not a short burst. One client revoking up to 25 subjects
+  within a minute and stopping stays under it, where the warning fires at that
+  client's sixth request to one replica. Lower
   `destructiveOpsThreshold` or shorten `destructiveOpsWindow` in the mixin's
   `_config` if a burst that size matters to you
 - Alert on the [audit record](configuration.md#audit-events)
@@ -600,7 +615,7 @@ operators to potentially anomalous administrative activity. Operators should:
   has a metric: the offline `generate` has no `/metrics`, and the frontend is
   the party a refusal is about
 - Investigate any alerts promptly. A burst of revocations may indicate a
-  compromised admin certificate or an operational error
+  compromised admin certificate, an operational error or a routine bulk clean
 - Consider whether the allow list that granted the client should be tightened if
   unexpected clients appear in these warnings. Read `client.domain` first,
   because it names which list. Tightening the wrong one changes nothing and

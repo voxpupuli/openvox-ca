@@ -667,9 +667,10 @@ README](../mixin/README.md#configurable-thresholds).
 
 vx-cadno also logs `High rate of destructive operations detected` when one
 client passes 5 operations in a minute on one replica, with `client.cn`,
-`client.domain` and `operation`. That record says who; the counter is what to
-alert on, since a label per client would be unbounded. See [monitoring
-destructive operations](ca-key-security.md#monitoring-destructive-operations).
+`client.domain` and `operation`. A bulk clean is one operation here however many
+subjects it names, so a single one does not log it. That record says who; the
+counter is what to alert on, since a label per client would be unbounded. See
+[monitoring destructive operations](ca-key-security.md#monitoring-destructive-operations).
 
 A failed step fails the clean, which answers `503` (a bulk clean lists the
 subject under `clean-errors`), and cleaning the subject again finishes the job.
