@@ -26,8 +26,8 @@
 # nowhere in the capture.
 #
 # So the dump leads with the first start attempt, and keeps a tail beneath it
-# for the other shape of failure -- a service that failed once, late, without
-# restarting, whose reason really is at the end.
+# for the other shapes of failure -- a service that failed once, late, without
+# restarting, or one whose reason only a later attempt gave (issue #859).
 
 # -- How much of each container's log to replay when the run fails ---------
 # One pair of knobs for every dump site in every harness, deliberately: when
@@ -41,8 +41,8 @@
 FAILURE_LOG_HEAD=120
 FAILURE_LOG_TAIL=200
 
-# -- Helper: format the first start attempt from a container log -----------
-# Usage: failure_log_first_attempt <service> <max-lines>   (log on stdin)
+# -- Helper: the first start attempt of a container log, then its end ------
+# Usage: failure_log_views <service> <head-lines> <tail-lines>   (log on stdin)
 #
 # Compose concatenates the restarts of one service into a single log with no
 # separator of its own, so the attempt boundary has to come from the log's own
@@ -54,8 +54,13 @@ FAILURE_LOG_TAIL=200
 # When it never recurs there is one attempt, which is the correct answer for
 # every service without a `restart:` policy, and the view is simply the head
 # of the log -- still the front of the first (only) attempt.
-failure_log_first_attempt() {  # service-name  max-lines
-    awk -v svc="$1" -v max="$2" '
+#
+# The end of the log follows whenever the first view left anything out, and
+# starts after the last line that view printed, so no line appears twice. How
+# long the log is does not decide it: a short log of several attempts leaves
+# out every attempt but the first (issue #859).
+failure_log_views() {  # service-name  head-lines  tail-lines
+    awk -v svc="$1" -v max="$2" -v depth="$3" '
         # Compose prefixes each line with the container name and a pipe
         # ("vx-cadno-1  | Waiting for Redis at redis:6379..."). The prefix
         # is identical across restarts so it would not change the comparison,
@@ -90,11 +95,16 @@ failure_log_first_attempt() {  # service-name  max-lines
             printf "# ---- first %d of %d log lines from %s (start attempt 1 of %d) ----\n", \
                 shown, NR, svc, attempts
             for (i = 1; i <= shown; i++) print line[i]
-            if (last > shown) {
-                cut = last - shown
-                printf "# ---- (%d more %s of attempt 1 not shown) ----\n", \
-                    cut, (cut == 1 ? "line" : "lines")
-            }
+            from = NR - depth + 1
+            if (from <= shown) from = shown + 1
+            gap = from - shown - 1
+            if (gap > 0)
+                printf "# ---- (%d %s not shown) ----\n", \
+                    gap, (gap == 1 ? "line" : "lines")
+            if (shown == NR) exit
+            printf "# ---- last %d of %d log lines from %s ----\n", \
+                NR - from + 1, NR, svc
+            for (i = from; i <= NR; i++) print line[i]
         }
     '
 }
@@ -109,7 +119,7 @@ failure_log_first_attempt() {  # service-name  max-lines
 failure_log_dump() {  # service-name  compose-command...
     local _svc="$1"
     shift
-    local _log _lines
+    local _log
 
     # Fetched once, unbounded, with both views derived from the same text. Two
     # `compose logs` calls could see different logs -- the container may still
@@ -130,17 +140,7 @@ failure_log_dump() {  # service-name  compose-command...
         return 0
     fi
 
-    printf '%s\n' "$_log" | failure_log_first_attempt "$_svc" "$FAILURE_LOG_HEAD"
-
-    # The tail earns its place only when the log outruns the head view; below
-    # that the two would print the same lines twice.
-    _lines=$(printf '%s\n' "$_log" | awk 'END { print NR }')
-    if [ "$_lines" -gt "$FAILURE_LOG_HEAD" ]; then
-        printf '# ---- last %d of %d log lines from %s ----\n' \
-            "$(( _lines < FAILURE_LOG_TAIL ? _lines : FAILURE_LOG_TAIL ))" \
-            "$_lines" "$_svc"
-        printf '%s\n' "$_log" | tail -n "$FAILURE_LOG_TAIL"
-    fi
-
+    printf '%s\n' "$_log" |
+        failure_log_views "$_svc" "$FAILURE_LOG_HEAD" "$FAILURE_LOG_TAIL"
     printf '# ---- end of %s log ----\n' "$_svc"
 }
