@@ -93,7 +93,7 @@ var _ = Describe("CA CRL reissuance", func() {
 			Expect(err).NotTo(HaveOccurred())
 			_, err = myCA.Sign(context.Background(), "crl-preserve-node")
 			Expect(err).NotTo(HaveOccurred())
-			Expect(myCA.Revoke(context.Background(), "crl-preserve-node")).To(Succeed())
+			Expect(myCA.Revoke(context.Background(), "crl-preserve-node")).Error().To(Succeed())
 
 			before := parseStoredCRL(store)
 			Expect(before.RevokedCertificateEntries).To(HaveLen(1))
@@ -114,7 +114,7 @@ var _ = Describe("CA CRL reissuance", func() {
 			Expect(err).NotTo(HaveOccurred())
 			certPEM, err := myCA.Sign(context.Background(), "crl-recheck-node")
 			Expect(err).NotTo(HaveOccurred())
-			Expect(myCA.Revoke(context.Background(), "crl-recheck-node")).To(Succeed())
+			Expect(myCA.Revoke(context.Background(), "crl-recheck-node")).Error().To(Succeed())
 
 			block, _ := pem.Decode(certPEM)
 			cert, err := x509.ParseCertificate(block.Bytes)
@@ -199,7 +199,7 @@ var _ = Describe("CA CRL reissuance", func() {
 			Expect(err).NotTo(HaveOccurred())
 			_, err = myCA.Sign(context.Background(), "crl-snapshot-node")
 			Expect(err).NotTo(HaveOccurred())
-			Expect(myCA.Revoke(context.Background(), "crl-snapshot-node")).To(Succeed())
+			Expect(myCA.Revoke(context.Background(), "crl-snapshot-node")).Error().To(Succeed())
 
 			snap, ok := myCA.CRLSnapshot()
 			Expect(ok).To(BeTrue())

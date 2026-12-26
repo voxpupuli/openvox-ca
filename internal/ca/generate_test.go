@@ -533,7 +533,7 @@ var _ = Describe("CA Generate", func() {
 
 			other := ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 			Expect(other.Init(ctx)).To(Succeed())
-			Expect(other.Revoke(ctx, "stale-crl-node")).To(Succeed())
+			Expect(other.Revoke(ctx, "stale-crl-node")).Error().To(Succeed())
 
 			// Without the re-read under the lock, evictRevokedLocked consults a
 			// CRL that predates the revocation and refuses with ErrCertExists.
@@ -756,7 +756,7 @@ var _ = Describe("CA GenerateWithOptions", func() {
 			Expect(resp.Status).To(Equal(ocsp.Good),
 				"a serial missing from the index answers Unknown, not Good")
 
-			Expect(myCA.Revoke(ctx, "tracked-node")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "tracked-node")).Error().To(Succeed())
 		})
 
 		It("honours an explicit TTL", func() {

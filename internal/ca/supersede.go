@@ -185,7 +185,8 @@ func (c *CA) supersedeReplacedAfter(ctx context.Context, subject, oldSerial stri
 		err := c.Storage.WithLock(ctx, lockNameCRL, func() error {
 			c.mu.Lock()
 			defer c.mu.Unlock()
-			return c.revokeSerialLocked(ctx, oldSerial)
+			_, err := c.revokeSerialLocked(ctx, oldSerial)
+			return err
 		})
 		if err != nil {
 			// Whatever stopped it, the lock included: nothing records this
@@ -546,13 +547,15 @@ func (c *CA) reconcileSupersededStep(parent context.Context) (supersedeStepOutco
 // either happened or is about to, and failing it because the pending list was
 // unreadable would turn a partial containment into no containment at all. The
 // entries stay on the list and the sweep still retires them.
-func (c *CA) retireSupersededForSubjectLocked(ctx context.Context, subject string) {
+//
+// revoked reports whether any of them was added to the CRL.
+func (c *CA) retireSupersededForSubjectLocked(ctx context.Context, subject string) (revoked bool) {
 	entries, _, err := c.readSuperseded(ctx)
 	if err != nil {
 		c.supersedeFailures.Add(1)
 		slog.Warn("Revoke: could not read pending supersessions for this subject; any predecessor "+
 			"inside its window stays valid until the sweep retires it", "subject", subject, "error", err)
-		return
+		return false
 	}
 
 	var mine []supersededEntry
@@ -565,12 +568,13 @@ func (c *CA) retireSupersededForSubjectLocked(ctx context.Context, subject strin
 		mine = append(mine, e)
 	}
 	if len(mine) == 0 {
-		return
+		return false
 	}
 
 	var failed int
 	for _, e := range mine {
-		if err := c.revokeSerialLocked(ctx, e.Serial); err != nil {
+		added, err := c.revokeSerialLocked(ctx, e.Serial)
+		if err != nil {
 			// Kept, so the sweep retries it. Logged rather than returned: the
 			// revocation the caller asked for has not happened yet and must not
 			// be lost to a predecessor that could not be retired.
@@ -581,6 +585,7 @@ func (c *CA) retireSupersededForSubjectLocked(ctx context.Context, subject strin
 			failed++
 			continue
 		}
+		revoked = revoked || added
 		slog.Info("Revoked superseded certificate alongside its subject",
 			"subject", subject, "serial", e.Serial)
 	}
@@ -595,6 +600,7 @@ func (c *CA) retireSupersededForSubjectLocked(ctx context.Context, subject strin
 		slog.Warn("Revoke: could not prune pending supersessions; the sweep will re-check them",
 			"subject", subject, "error", err)
 	}
+	return revoked
 }
 
 // drainOutcome is what one drain pass did to the entries it was given. Every

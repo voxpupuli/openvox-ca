@@ -214,7 +214,7 @@ var _ = Describe("OCSP HTTP Handler", func() {
 
 	It("returns Revoked after the cert is revoked", func() {
 		cert := signCert(myCA, "revoke-ocsp-node")
-		Expect(myCA.Revoke(context.Background(), "revoke-ocsp-node")).To(Succeed())
+		Expect(myCA.Revoke(context.Background(), "revoke-ocsp-node")).Error().To(Succeed())
 
 		reqDER := ocspReqDER(cert, myCA.CACert)
 		req := httptest.NewRequest(http.MethodPost, "/ocsp", bytes.NewReader(reqDER))

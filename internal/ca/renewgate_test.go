@@ -132,7 +132,7 @@ var _ = Describe("Renewal issuer gate", func() {
 			// is the half that refuses it, and it re-reads the CRL from storage
 			// first — which is why the sentinel here is ErrCertRevoked and not
 			// the issuer gate's own.
-			Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
 			_, err := myCA.AutoRenew(ctx, ownCrt)
 			Expect(err).To(MatchError(ca.ErrCertRevoked))
 		})
@@ -286,7 +286,7 @@ var _ = Describe("Renewal issuer gate", func() {
 			// the two paths gate separately, so dropping refuseIfRevoked from
 			// this one would leave a revoked certificate usable as a re-key
 			// credential while every other Renew spec still passed.
-			Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
 			_, err := myCA.Renew(ctx, "node1.test", csrFor("node1.test"), ownCrt)
 			Expect(err).To(MatchError(ca.ErrCertRevoked))
 		})

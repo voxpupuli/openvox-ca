@@ -116,7 +116,7 @@ var _ = Describe("a storage failure while looking up a subject", func() {
 	DescribeTable("is returned by Clean as itself, before anything is revoked or deleted",
 		func(key string) {
 			backend.key = key
-			err := myCA.Clean(ctx, subject)
+			_, err := myCA.Clean(ctx, subject)
 			Expect(err).To(MatchError(fault))
 			Expect(err).NotTo(MatchError(ca.ErrNotFound))
 			expectUntouched(1)

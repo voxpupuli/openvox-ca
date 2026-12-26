@@ -100,9 +100,14 @@ import (
 // post-issue revokes in Renew, AutoRenew and RenewStored, and
 // GenerateWithOptions' revoke of the certificate it replaces — reach
 // revokeLocked or revokeSerialLocked directly rather than coming through here.
-func (c *CA) Revoke(ctx context.Context, subject string) error {
+//
+// revoked reports whether this call added any of subject's certificates to the
+// CRL: it is false when they were all there already. It can be true beside an
+// error, when a superseded certificate was revoked and the newest one then
+// could not be, so a caller counting revocations reads it first.
+func (c *CA) Revoke(ctx context.Context, subject string) (revoked bool, err error) {
 	if err := ValidateSubject(subject); err != nil {
-		return err
+		return false, err
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, LockTimeout)
@@ -116,16 +121,17 @@ func (c *CA) Revoke(ctx context.Context, subject string) error {
 	// diagnostic is emitted once every lock is released -- c.mu, and both of
 	// the cluster-wide names above it. See logUnknownSubjectCause.
 	var unknownCause error
-	err := c.Storage.WithLock(ctx, subjectLockName(subject), func() error {
+	err = c.Storage.WithLock(ctx, subjectLockName(subject), func() error {
 		return c.withCRLLockCounted(ctx, func() error {
 			c.mu.Lock()
 			defer c.mu.Unlock()
-			_, err := c.revokeLocked(ctx, subject, &unknownCause)
+			var err error
+			_, revoked, err = c.revokeLocked(ctx, subject, &unknownCause)
 			return err
 		})
 	})
 	logUnknownSubjectCause(subject, unknownCause)
-	return err
+	return revoked, err
 }
 
 // ErrSubjectUnknown is returned by Revoke for a subject the inventory has no
@@ -178,11 +184,14 @@ func logUnknownSubjectCause(subject string, cause error) {
 // and returns its serial. The cluster CRL lock and c.mu must both be held by the
 // caller.
 //
+// revoked reports whether any certificate of subject's was added to the CRL, a
+// superseded one included, and holds beside an error; see Revoke.
+//
 // unknownCause is an out-parameter, set only when the subject has no inventory
 // entry, and carries the storage error behind ErrSubjectUnknown so the caller
 // can log it once c.mu is released — see logUnknownSubjectCause. Both callers
 // pass a pointer; it is not optional.
-func (c *CA) revokeLocked(ctx context.Context, subject string, unknownCause *error) (string, error) {
+func (c *CA) revokeLocked(ctx context.Context, subject string, unknownCause *error) (serial string, revoked bool, err error) {
 	slog.Debug("Revoking certificate", "subject", subject)
 
 	// Ahead of the subject's own serial, and best-effort. Any predecessor
@@ -192,7 +201,7 @@ func (c *CA) revokeLocked(ctx context.Context, subject string, unknownCause *err
 	// inventory lookup below fails still loses its superseded credentials
 	// rather than none of them; each of these needs only the CRL, which is
 	// already locked.
-	c.retireSupersededForSubjectLocked(ctx, subject)
+	revoked = c.retireSupersededForSubjectLocked(ctx, subject)
 
 	serialStr, err := c.findSerialForSubject(ctx, subject)
 	if err != nil {
@@ -272,20 +281,21 @@ func (c *CA) revokeLocked(ctx context.Context, subject string, unknownCause *err
 			// logUnknownSubjectCause for why that matters on this arm in
 			// particular.
 			*unknownCause = err
-			return "", fmt.Errorf("%w: %s", ErrSubjectUnknown, subject)
+			return "", revoked, fmt.Errorf("%w: %s", ErrSubjectUnknown, subject)
 		}
 		c.crlUpdateFailures.Add(1)
-		return "", fmt.Errorf("could not find certificate for subject %s: %w", subject, err)
+		return "", revoked, fmt.Errorf("could not find certificate for subject %s: %w", subject, err)
 	}
 
-	if err := c.revokeSerialLocked(ctx, serialStr); err != nil {
+	added, err := c.revokeSerialLocked(ctx, serialStr)
+	if err != nil {
 		// Name the serial: it is what RevokeSerial needs to retire the
 		// certificate once the cause is fixed.
-		return "", fmt.Errorf("revoking serial %s for subject %s: %w", serialStr, subject, err)
+		return "", revoked, fmt.Errorf("revoking serial %s for subject %s: %w", serialStr, subject, err)
 	}
 
 	slog.Debug("Certificate revoked", "subject", subject, "serial", serialStr)
-	return serialStr, nil
+	return serialStr, revoked || added, nil
 }
 
 // revokeStoredLocked revokes the certificate Clean is about to delete, certPEM,
@@ -299,26 +309,27 @@ func (c *CA) revokeLocked(ctx context.Context, subject string, unknownCause *err
 //
 // The missing entry is added before the revocation, because CleanupExpiredCerts
 // drops an expired serial from the CRL only if the inventory lists it.
-// recorded is that entry's serial, and empty when none was added.
+// recorded is that entry's serial, and empty when none was added. revoked is
+// revokeLocked's, and covers the stored certificate too.
 //
 // The subject lock, the cluster CRL lock and c.mu must all be held by the
 // caller. unknownCause is revokeLocked's; it is cleared when the revocation
 // went ahead after all.
-func (c *CA) revokeStoredLocked(ctx context.Context, subject string, certPEM []byte, unknownCause *error) (recorded string, err error) {
-	newest, err := c.revokeLocked(ctx, subject, unknownCause)
+func (c *CA) revokeStoredLocked(ctx context.Context, subject string, certPEM []byte, unknownCause *error) (recorded string, revoked bool, err error) {
+	newest, revoked, err := c.revokeLocked(ctx, subject, unknownCause)
 	if err != nil && !errors.Is(err, ErrSubjectUnknown) {
-		return "", err
+		return "", revoked, err
 	}
 	cert := parseCertPEM(certPEM)
 	if cert == nil {
 		if err != nil {
-			return "", fmt.Errorf("the stored certificate cannot be parsed, so its serial is not known: %w", err)
+			return "", revoked, fmt.Errorf("the stored certificate cannot be parsed, so its serial is not known: %w", err)
 		}
-		return "", nil // not a credential, and the one on record is revoked
+		return "", revoked, nil // not a credential, and the one on record is revoked
 	}
 	stored := serialHexStr(cert.SerialNumber)
 	if err == nil && sameSerial(newest, cert.SerialNumber) {
-		return "", nil
+		return "", revoked, nil
 	}
 
 	// A serial means nothing on this CRL unless the CA certificate signed it:
@@ -326,30 +337,31 @@ func (c *CA) revokeStoredLocked(ctx context.Context, subject string, certPEM []b
 	// replaced CA certificate sees a certificate issued since, so it is an
 	// error rather than a certificate that needs no revoking.
 	if err := cert.CheckSignatureFrom(c.CACert); err != nil {
-		return "", fmt.Errorf("serial %s was not signed by the CA certificate, so it cannot be revoked: %w", stored, err)
+		return "", revoked, fmt.Errorf("serial %s was not signed by the CA certificate, so it cannot be revoked: %w", stored, err)
 	}
 	listed, err := c.Storage.SerialExists(ctx, stored)
 	if err != nil {
 		// Counted, as every inventory failure that stops a requested revocation
 		// is: see revokeSerialCheckedLocked.
 		c.crlUpdateFailures.Add(1)
-		return "", fmt.Errorf("looking up serial %s in the inventory: %w", stored, err)
+		return "", revoked, fmt.Errorf("looking up serial %s in the inventory: %w", stored, err)
 	}
 	if !listed {
 		proj := certProjectionFor(cert, c.StatusFingerprintAlgorithms)
 		entry := storage.FormatInventoryLine(stored, cert.NotBefore, cert.NotAfter, subject)
 		if err := c.Storage.AppendInventoryRecord(ctx, entry, &proj); err != nil {
 			c.crlUpdateFailures.Add(1)
-			return "", fmt.Errorf("adding serial %s to the inventory: %w", stored, err)
+			return "", revoked, fmt.Errorf("adding serial %s to the inventory: %w", stored, err)
 		}
 		c.indexSerialLocked(stored, subject)
 		recorded = stored
 	}
 	*unknownCause = nil
-	if err := c.revokeSerialLocked(ctx, stored); err != nil {
-		return recorded, fmt.Errorf("revoking serial %s: %w", stored, err)
+	added, err := c.revokeSerialLocked(ctx, stored)
+	if err != nil {
+		return recorded, revoked, fmt.Errorf("revoking serial %s: %w", stored, err)
 	}
-	return recorded, nil
+	return recorded, revoked || added, nil
 }
 
 // sameSerial reports whether hex, as the inventory gives it, is serial.
@@ -416,25 +428,31 @@ var ErrSerialStateUnknown = errors.New("cannot determine whether the serial is t
 // only way to retire a superseded certificate, which docs/api.md sends the
 // operator here to do. A lock it could not take must move crl_update_failures
 // rather than reaching a log line and nothing else.
-func (c *CA) RevokeSerial(ctx context.Context, serial string, force bool) error {
+//
+// revoked reports whether this call added serial to the CRL: it is false when
+// it was there already, which is not an error.
+func (c *CA) RevokeSerial(ctx context.Context, serial string, force bool) (revoked bool, err error) {
 	normalised, err := storage.NormaliseSerial(serial)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, LockTimeout)
 	defer cancel()
-	return c.withCRLLockCounted(ctx, func() error {
+	err = c.withCRLLockCounted(ctx, func() error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		return c.revokeSerialCheckedLocked(ctx, normalised, force)
+		var err error
+		revoked, err = c.revokeSerialCheckedLocked(ctx, normalised, force)
+		return err
 	})
+	return revoked, err
 }
 
 // revokeSerialCheckedLocked is RevokeSerial's body: resolve the serial to a
 // subject, refuse the live certificate unless forced, then revoke. serial must
 // already be normalised. The cluster CRL lock and c.mu must both be held.
-func (c *CA) revokeSerialCheckedLocked(ctx context.Context, serial string, force bool) error {
+func (c *CA) revokeSerialCheckedLocked(ctx context.Context, serial string, force bool) (revoked bool, err error) {
 	subject, err := c.Storage.SubjectForSerial(ctx, serial)
 	if err != nil {
 		// Same split as revokeLocked: a serial that was simply never issued is
@@ -444,10 +462,10 @@ func (c *CA) revokeSerialCheckedLocked(ctx context.Context, serial string, force
 		// verification failure — a tamper signal — because SubjectForSerial
 		// verifies before scanning, as its by-subject twin does.
 		if errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%w: %s", ErrSerialUnknown, serial)
+			return false, fmt.Errorf("%w: %s", ErrSerialUnknown, serial)
 		}
 		c.crlUpdateFailures.Add(1)
-		return fmt.Errorf("looking up serial %s in inventory: %w", serial, err)
+		return false, fmt.Errorf("looking up serial %s in inventory: %w", serial, err)
 	}
 
 	live, err := c.storedCertSerial(ctx, subject)
@@ -470,7 +488,7 @@ func (c *CA) revokeSerialCheckedLocked(ctx context.Context, serial string, force
 				// well as the CLI, so it names the operation and mentions the
 				// flag only as a parenthetical, rather than telling an API
 				// caller to pass a flag that is not in the contract.
-				return fmt.Errorf("%w: the certificate stored for %s could not be read, so it cannot be "+
+				return false, fmt.Errorf("%w: the certificate stored for %s could not be read, so it cannot be "+
 					"shown that serial %s is not the one in use; retry once storage is healthy, or repeat "+
 					"the request with force set to revoke it without that check "+
 					"(vx-cadno-ctl: --force). See the server log for the cause",
@@ -482,7 +500,7 @@ func (c *CA) revokeSerialCheckedLocked(ctx context.Context, serial string, force
 	case live == serial && !force:
 		// As above: the same string is rendered into an HTTP response body and
 		// printed by the CLI, so the remedy is named as an operation first.
-		return fmt.Errorf("%w: %s is the certificate stored for %s; revoke that subject by name "+
+		return false, fmt.Errorf("%w: %s is the certificate stored for %s; revoke that subject by name "+
 			"instead, or repeat the request with force set to revoke it by serial anyway "+
 			"(vx-cadno-ctl: --certname %s, or --force)",
 			ErrSerialIsCurrent, serial, subject, subject)
@@ -492,15 +510,16 @@ func (c *CA) revokeSerialCheckedLocked(ctx context.Context, serial string, force
 	}
 
 	slog.Debug("Revoking certificate by serial", "serial", serial, "subject", subject, "force", force)
-	if err := c.revokeSerialLocked(ctx, serial); err != nil {
-		return err
+	revoked, err = c.revokeSerialLocked(ctx, serial)
+	if err != nil {
+		return false, err
 	}
 	// force is on the durable record, not only the Debug line: it is the
 	// difference between a revocation the guards cleared and one that overrode
 	// them, and for a subject with no stored certificate the guard is a silent
 	// no-op, so nothing else in the log would distinguish the two.
 	slog.Info("Certificate revoked by serial", "serial", serial, "subject", subject, "force", force)
-	return nil
+	return revoked, nil
 }
 
 // storedCertSerial returns the normalised serial of the certificate currently
@@ -529,25 +548,26 @@ func (c *CA) storedCertSerial(ctx context.Context, subject string) (string, erro
 }
 
 // revokeSerialLocked adds serialStr to the CRL, unless it is already present.
-// The cluster CRL lock and c.mu must both be held by the caller.
+// The cluster CRL lock and c.mu must both be held by the caller. added reports
+// which it was, for a caller that counts revocations rather than attempts.
 //
 // This is split out from revokeLocked so Renew, AutoRenew and RenewStored can
 // revoke the exact serial of the certificate they are replacing. By the time
 // any wants to revoke, issueLeafLocked has already appended the new cert's row
 // to the inventory, so findSerialForSubject (latest-issued-for-subject) would
 // resolve to the new serial rather than the one being retired.
-func (c *CA) revokeSerialLocked(ctx context.Context, serialStr string) error {
+func (c *CA) revokeSerialLocked(ctx context.Context, serialStr string) (added bool, err error) {
 	serialInt := new(big.Int)
 	if _, ok := serialInt.SetString(serialStr, 16); !ok {
 		c.crlUpdateFailures.Add(1)
-		return fmt.Errorf("malformed serial %q", serialStr)
+		return false, fmt.Errorf("malformed serial %q", serialStr)
 	}
 
 	// 1. Load CRL. readStoredCRL counts its own failures now, so this path must
 	// not add a second increment for the same event.
 	stored, err := c.readStoredCRL(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	// 2. Check for duplicate revocation: a serial that's already in the CRL
@@ -559,7 +579,7 @@ func (c *CA) revokeSerialLocked(ctx context.Context, serialStr string) error {
 			// revocation may be exactly the case where the CRL write landed
 			// but the index update did not.
 			c.markCertRevokedIndex(ctx, serialStr, entry.RevocationTime)
-			return nil
+			return false, nil
 		}
 	}
 
@@ -575,7 +595,7 @@ func (c *CA) revokeSerialLocked(ctx context.Context, serialStr string) error {
 	revokedCerts = append(revokedCerts, newRevoked)
 
 	if err := c.signCRLLocked(ctx, stored, revokedCerts); err != nil {
-		return err
+		return false, err
 	}
 
 	// Project the revocation into the certificate index. The signed CRL just
@@ -589,7 +609,7 @@ func (c *CA) revokeSerialLocked(ctx context.Context, serialStr string) error {
 	// Use the same normalised key as the OCSP index (uppercase hex, no padding).
 	c.evictOCSPLocked(serialHexStr(serialInt))
 
-	return nil
+	return true, nil
 }
 
 // markCertRevokedIndex is the log-and-continue wrapper around

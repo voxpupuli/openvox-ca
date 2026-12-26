@@ -229,7 +229,7 @@ var _ = Describe("POST /renew/{subject}", func() {
 		}, http.StatusConflict, "managed by vx-cadno"),
 		Entry("a revoked certificate", func() (string, []byte, string) {
 			issue("revoked-node")
-			Expect(myCA.Revoke(ctx, "revoked-node")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "revoked-node")).Error().To(Succeed())
 			return "/renew/revoked-node", nil, "revoked-node"
 		}, http.StatusConflict, "certificate is revoked"),
 		Entry("a re-key of a pp_cli_auth certificate", func() (string, []byte, string) {

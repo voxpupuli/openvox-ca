@@ -200,7 +200,7 @@ var _ = Describe("renew subcommand", func() {
 
 		It("writes no key when the server refuses the renewal", func() {
 			issue("revoked.example.com")
-			Expect(myCA.Revoke(ctx, "revoked.example.com")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "revoked.example.com")).Error().To(Succeed())
 
 			_, err := run("--certname", "revoked.example.com", "--out-dir", outDir)
 			Expect(err).To(MatchError(ContainSubstring("HTTP 409")))

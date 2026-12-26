@@ -120,7 +120,7 @@ var _ = Describe("Clean of a certificate the inventory has no entry for", func()
 		myCA = newCA(store)
 		Expect(ocspStatusFor(myCA, cert)).To(Equal(xocsp.Unknown))
 
-		Expect(myCA.Clean(ctx, subject)).To(Succeed())
+		Expect(myCA.Clean(ctx, subject)).Error().To(Succeed())
 		Expect(revoked(cert)).To(BeTrue())
 		Expect(store.HasCert(ctx, subject)).To(BeFalse())
 		Expect(myCA.CleanFailures()).To(HaveKeyWithValue(ca.CleanStepRevoke, uint64(0)))
@@ -144,9 +144,57 @@ var _ = Describe("Clean of a certificate the inventory has no entry for", func()
 		forget(newer)
 		putStored(newer)
 
-		Expect(myCA.Clean(ctx, subject)).To(Succeed())
+		Expect(myCA.Clean(ctx, subject)).To(Equal(ca.CleanOutcome{Revoked: true, Deleted: true}))
 		Expect(revoked(newer)).To(BeTrue(), "the one that was in storage")
 		Expect(revoked(older)).To(BeTrue(), "the newest one on record")
+	})
+
+	// The certificate on record is revoked first. The caller counts that
+	// revocation, so it has to be reported whatever then becomes of the stored
+	// certificate.
+	Context("when only the certificate on record is newly revoked", func() {
+		var older, newer *x509.Certificate
+
+		BeforeEach(func() {
+			older = generate(myCA, subject)
+			newer = generate(myCA, "elsewhere.example.com")
+		})
+
+		It("reports the revocation when the stored one was revoked before", func() {
+			Expect(myCA.RevokeSerial(ctx, newer.SerialNumber.Text(16), true)).To(BeTrue())
+			forget(newer)
+			putStored(newer)
+
+			Expect(myCA.Clean(ctx, subject)).To(Equal(ca.CleanOutcome{Revoked: true, Deleted: true}))
+			Expect(revoked(older)).To(BeTrue())
+		})
+
+		DescribeTable("reports the revocation beside the error that kept the stored one",
+			func(arm func(), because string) {
+				forget(newer)
+				putStored(newer)
+				arm()
+
+				outcome, err := myCA.Clean(ctx, subject)
+				Expect(err).To(MatchError(ContainSubstring(because)))
+				Expect(outcome).To(Equal(ca.CleanOutcome{Revoked: true}))
+
+				*backend = cleanFailBackend{Backend: backend.Backend}
+				Expect(revoked(older)).To(BeTrue())
+				Expect(revoked(newer)).To(BeFalse())
+				Expect(store.HasCert(ctx, subject)).To(BeTrue())
+			},
+			Entry("another CA certificate signed it", func() {
+				putStored(generate(newCA(storage.New(GinkgoT().TempDir())), subject))
+			}, "was not signed by the CA certificate"),
+			// As below, the serial on record takes two reads to find.
+			Entry("looking its serial up fails", func() { backend.failGet, backend.getsLeft = storage.KeyInventory, 2 },
+				"looking up serial"),
+			Entry("adding its entry fails", func() { backend.failAppend = storage.KeyInventory },
+				"to the inventory: simulated"),
+			Entry("the second CRL write fails", func() { backend.failPut, backend.putsLeft = storage.KeyCRL, 1 },
+				"revoking serial"),
+		)
 	})
 
 	It("adds no entry when the inventory lists the certificate, but not as the newest", func() {
@@ -155,7 +203,7 @@ var _ = Describe("Clean of a certificate the inventory has no entry for", func()
 		newer := generate(myCA, subject)
 		putStored(older)
 
-		Expect(myCA.Clean(ctx, subject)).To(Succeed())
+		Expect(myCA.Clean(ctx, subject)).Error().To(Succeed())
 		Expect(revoked(older)).To(BeTrue())
 		Expect(revoked(newer)).To(BeTrue())
 		Expect(store.InventoryEntries(ctx)).To(HaveLen(2))
@@ -164,7 +212,7 @@ var _ = Describe("Clean of a certificate the inventory has no entry for", func()
 	Context("when the stored certificate cannot be revoked", func() {
 		expectKept := func(because string) {
 			GinkgoHelper()
-			err := myCA.Clean(ctx, subject)
+			_, err := myCA.Clean(ctx, subject)
 			Expect(err).To(MatchError(ContainSubstring(because)))
 			Expect(err).NotTo(MatchError(ca.ErrNotFound))
 			Expect(store.HasCert(ctx, subject)).To(BeTrue())
@@ -198,7 +246,7 @@ var _ = Describe("Clean of a certificate the inventory has no entry for", func()
 			forget(cert)
 			arm()
 
-			Expect(myCA.Clean(ctx, subject)).To(MatchError(And(
+			Expect(myCA.Clean(ctx, subject)).Error().To(MatchError(And(
 				ContainSubstring(because), ContainSubstring("which has been kept"))))
 			Expect(myCA.CleanFailures()).To(HaveKeyWithValue(ca.CleanStepRevoke, uint64(1)))
 			Expect(myCA.CRLUpdateFailures()).To(BeNumerically("==", 1))
@@ -208,7 +256,7 @@ var _ = Describe("Clean of a certificate the inventory has no entry for", func()
 			Expect(revoked(cert)).To(BeFalse())
 			Expect(store.InventoryEntries(ctx)).To(HaveLen(entriesLeft))
 
-			Expect(myCA.Clean(ctx, subject)).To(Succeed())
+			Expect(myCA.Clean(ctx, subject)).Error().To(Succeed())
 			Expect(store.HasCert(ctx, subject)).To(BeFalse())
 			Expect(revoked(cert)).To(BeTrue())
 			Expect(store.InventoryEntries(ctx)).To(HaveLen(1), "the entry is added once")
@@ -230,7 +278,7 @@ var _ = Describe("Clean of a certificate the inventory has no entry for", func()
 		generate(myCA, subject)
 		loseInventory()
 
-		Expect(myCA.Revoke(ctx, subject)).To(MatchError(ca.ErrSubjectUnknown))
+		Expect(myCA.Revoke(ctx, subject)).Error().To(MatchError(ca.ErrSubjectUnknown))
 		Expect(strings.Split(logs.String(), "\n")).To(ContainElement(And(
 			ContainSubstring("level=INFO"),
 			ContainSubstring("No inventory entry for subject; revocation cannot proceed"),
@@ -240,7 +288,7 @@ var _ = Describe("Clean of a certificate the inventory has no entry for", func()
 	It("still cleans a file that is not a certificate when the inventory lists one", func() {
 		cert := generate(myCA, subject)
 		Expect(store.SaveCert(ctx, subject, []byte("not a certificate\n"))).To(Succeed())
-		Expect(myCA.Clean(ctx, subject)).To(Succeed())
+		Expect(myCA.Clean(ctx, subject)).Error().To(Succeed())
 		Expect(revoked(cert)).To(BeTrue())
 		Expect(store.HasCert(ctx, subject)).To(BeFalse())
 	})

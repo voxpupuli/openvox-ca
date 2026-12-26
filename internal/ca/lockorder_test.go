@@ -587,9 +587,9 @@ var _ = Describe("The tier-1 lock ordering graph", func() {
 			_, err := myCA.Generate(ctx, "node3.test", nil)
 			return err
 		}, map[string]int{subjectClass: 1}),
-		Entry("Revoke", func() {}, func() error { return myCA.Revoke(ctx, "node1.test") },
+		Entry("Revoke", func() {}, func() error { _, err := myCA.Revoke(ctx, "node1.test"); return err },
 			map[string]int{subjectClass: 1, lockNameCRL: 1}),
-		Entry("Clean", func() {}, func() error { return myCA.Clean(ctx, "node1.test") },
+		Entry("Clean", func() {}, func() error { _, err := myCA.Clean(ctx, "node1.test"); return err },
 			map[string]int{subjectClass: 1, lockNameCRL: 1}),
 		Entry("AutoRenew", func() {}, func() error {
 			_, err := myCA.AutoRenew(ctx, ownCrt)
@@ -609,7 +609,8 @@ var _ = Describe("The tier-1 lock ordering graph", func() {
 			return err
 		}, map[string]int{subjectClass: 1}),
 		Entry("RevokeSerial", func() {}, func() error {
-			return myCA.RevokeSerial(ctx, strings.ToUpper(ownCrt.SerialNumber.Text(16)), true)
+			_, err := myCA.RevokeSerial(ctx, strings.ToUpper(ownCrt.SerialNumber.Text(16)), true)
+			return err
 		}, map[string]int{lockNameCRL: 1}),
 		Entry("RenewStored", func() {}, func() error {
 			_, err := myCA.RenewStored(ctx, "node1.test", nil)
@@ -693,8 +694,8 @@ var _ = Describe("The tier-1 lock ordering graph", func() {
 			Expect(obs.edgeCount(subjectClass, lockNameCRL)).To(BeNumerically(">", edgesBefore),
 				"the operation must have nested the CRL lock inside the subject lock")
 		},
-		Entry("Revoke", func() error { return myCA.Revoke(context.Background(), "node1.test") }),
-		Entry("Clean", func() error { return myCA.Clean(context.Background(), "node1.test") }),
+		Entry("Revoke", func() error { _, err := myCA.Revoke(context.Background(), "node1.test"); return err }),
+		Entry("Clean", func() error { _, err := myCA.Clean(context.Background(), "node1.test"); return err }),
 		Entry("Renew", func() error {
 			_, err := myCA.Renew(context.Background(), "node1.test", csrPEM, ownCrt)
 			return err
@@ -742,8 +743,8 @@ var _ = Describe("The tier-1 lock ordering graph", func() {
 		Expect(err).NotTo(HaveOccurred())
 		_, err = myCA.AutoRenew(ctx, ownCrt)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
-		Expect(myCA.Clean(ctx, "node2.test")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
+		Expect(myCA.Clean(ctx, "node2.test")).Error().To(Succeed())
 
 		Expect(obs.cmuViolations()).To(BeEmpty(),
 			"c.mu was held while a distributed lock was acquired. locking.md rule 4 "+
@@ -948,7 +949,7 @@ var _ = Describe("The tier-1 lock ordering graph", func() {
 					errs <- fmt.Errorf("%s sign: %w", subject, err)
 					return
 				}
-				if err := myCA.Clean(bounded, subject); err != nil {
+				if _, err := myCA.Clean(bounded, subject); err != nil {
 					errs <- fmt.Errorf("%s clean: %w", subject, err)
 				}
 			}()
@@ -998,12 +999,14 @@ var _ = Describe("The tier-1 lock ordering graph", func() {
 		go func() {
 			defer GinkgoRecover()
 			defer wg.Done()
-			report("contended revoke", myCA.Revoke(bounded, contended))
+			_, err := myCA.Revoke(bounded, contended)
+			report("contended revoke", err)
 		}()
 		go func() {
 			defer GinkgoRecover()
 			defer wg.Done()
-			report("contended clean", myCA.Clean(bounded, contended))
+			_, err := myCA.Clean(bounded, contended)
+			report("contended clean", err)
 		}()
 
 		done := make(chan struct{})

@@ -3193,7 +3193,7 @@ var _ = Describe("API Workflow", func() {
 		// holds means its cache is already current here; the cross-replica case,
 		// where only storage knows, is covered in internal/ca/crlsync_test.go.
 		It("should return 403 when renewing a revoked certificate (empty body)", func() {
-			Expect(myCA.Revoke(context.Background(), subject)).To(Succeed())
+			Expect(myCA.Revoke(context.Background(), subject)).Error().To(Succeed())
 
 			req := httptest.NewRequest("POST", "/certificate_renewal", bytes.NewReader(nil))
 			req.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{clientCert}}
@@ -3203,7 +3203,7 @@ var _ = Describe("API Workflow", func() {
 		})
 
 		It("should return 403 when renewing a revoked certificate (CSR body)", func() {
-			Expect(myCA.Revoke(context.Background(), subject)).To(Succeed())
+			Expect(myCA.Revoke(context.Background(), subject)).Error().To(Succeed())
 
 			csrPEM, err := testutil.GenerateCSR(subject)
 			Expect(err).NotTo(HaveOccurred())

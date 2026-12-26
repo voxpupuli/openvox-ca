@@ -124,7 +124,7 @@ var _ = Describe("CA CleanupExpiredCerts", func() {
 
 		// Revoke so the serial is present in the CRL (Revoke resolves the serial
 		// from the inventory entry just appended).
-		Expect(myCA.Revoke(ctx, subject)).To(Succeed())
+		Expect(myCA.Revoke(ctx, subject)).Error().To(Succeed())
 	}
 
 	inventoryString := func() string {

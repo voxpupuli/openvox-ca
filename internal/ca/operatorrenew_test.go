@@ -390,7 +390,7 @@ var _ = Describe("CA RenewStored", func() {
 
 		It("refuses a revoked certificate", func() {
 			issue("revoked-node")
-			Expect(myCA.Revoke(ctx, "revoked-node")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "revoked-node")).Error().To(Succeed())
 
 			_, err := myCA.RenewStored(ctx, "revoked-node", nil)
 			Expect(err).To(MatchError(ca.ErrCertRevoked))

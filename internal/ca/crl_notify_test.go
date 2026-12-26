@@ -85,7 +85,7 @@ var _ = Describe("CA CRL update notifications", func() {
 		default:
 		}
 
-		Expect(myCA.Revoke(context.Background(), "crl-notify-node")).To(Succeed())
+		Expect(myCA.Revoke(context.Background(), "crl-notify-node")).Error().To(Succeed())
 		Eventually(myCA.CRLUpdated()).Should(Receive())
 	})
 
@@ -140,7 +140,7 @@ var _ = Describe("CA CRL update notifications", func() {
 
 		// Revoke so the serial is present in the CRL (Revoke resolves it from the
 		// inventory entry just appended).
-		Expect(myCA.Revoke(ctx, "cleanup-node")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "cleanup-node")).Error().To(Succeed())
 
 		// Drain the signal from the revoke so we observe the one from cleanup.
 		select {

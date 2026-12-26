@@ -305,7 +305,8 @@ func (c *CA) GenerateWithOptions(ctx context.Context, subject string, opts Gener
 			if err := c.Storage.WithLock(ctx, lockNameCRL, func() error {
 				c.mu.Lock()
 				defer c.mu.Unlock()
-				return c.revokeSerialLocked(ctx, serial)
+				_, err := c.revokeSerialLocked(ctx, serial)
+				return err
 			}); err != nil {
 				// Fail closed, as Clean does. Carrying on would leave two live
 				// certificates for one subject, which is what the subject lock

@@ -433,7 +433,7 @@ var _ = Describe("MergeFetchedUpstreamCRLs", func() {
 		// un-revoke every certificate this CA has revoked, fleet-wide.
 		_, err := myCA.Generate(ctx, "node1.test", nil)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
 		before := crlBlocks(mustGetCRL(ctx, store))[0]
 		Expect(before.RevokedCertificateEntries).To(HaveLen(1), "precondition: one revocation")
 
@@ -760,7 +760,7 @@ var _ = Describe("MergeFetchedUpstreamCRLs", func() {
 		)
 		_, err := myCA.Generate(ctx, "node1.test", nil)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
 		Expect(upstream()).To(Equal(map[string]int64{"Upstream Root CA": 3, "Upstream Sub CA": 5}))
 	})
 

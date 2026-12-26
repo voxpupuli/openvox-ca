@@ -122,7 +122,7 @@ var _ = Describe("CA RevokeSerial", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(strings.ToUpper(byName)).To(Equal(live))
 
-			Expect(myCA.RevokeSerial(ctx, superseded, false)).To(Succeed())
+			Expect(myCA.RevokeSerial(ctx, superseded, false)).Error().To(Succeed())
 
 			// ConsistOf is exact, so this states both halves at once: the
 			// superseded serial is on the CRL and the live replacement is not.
@@ -132,7 +132,7 @@ var _ = Describe("CA RevokeSerial", func() {
 
 		It("leaves the live certificate usable", func() {
 			superseded, live := orphan("orphan-usable")
-			Expect(myCA.RevokeSerial(ctx, superseded, false)).To(Succeed())
+			Expect(myCA.RevokeSerial(ctx, superseded, false)).Error().To(Succeed())
 
 			liveInt, ok := new(big.Int).SetString(live, 16)
 			Expect(ok).To(BeTrue())
@@ -146,7 +146,7 @@ var _ = Describe("CA RevokeSerial", func() {
 		It("refuses the serial of the certificate stored for its subject", func() {
 			serial := issue("live-node")
 
-			err := myCA.RevokeSerial(ctx, serial, false)
+			_, err := myCA.RevokeSerial(ctx, serial, false)
 			Expect(err).To(MatchError(ca.ErrSerialIsCurrent))
 			Expect(crlSerials()).To(BeEmpty())
 		})
@@ -154,7 +154,7 @@ var _ = Describe("CA RevokeSerial", func() {
 		It("names the subject and the remedy, so the operator can act on it", func() {
 			serial := issue("live-named")
 
-			err := myCA.RevokeSerial(ctx, serial, false)
+			_, err := myCA.RevokeSerial(ctx, serial, false)
 			// The same string is rendered into an HTTP response body, so it has
 			// to be actionable without assuming the reader is using the CLI:
 			// the operation is named first, the flags only as a parenthetical.
@@ -168,7 +168,7 @@ var _ = Describe("CA RevokeSerial", func() {
 			serial := issue("live-forced")
 
 			logged := captureLogs(func() {
-				Expect(myCA.RevokeSerial(ctx, serial, true)).To(Succeed())
+				Expect(myCA.RevokeSerial(ctx, serial, true)).Error().To(Succeed())
 			})
 			Expect(crlSerials()).To(ConsistOf(serial))
 
@@ -185,7 +185,7 @@ var _ = Describe("CA RevokeSerial", func() {
 			superseded, _ := orphan("unforced-logged")
 
 			logged := captureLogs(func() {
-				Expect(myCA.RevokeSerial(ctx, superseded, false)).To(Succeed())
+				Expect(myCA.RevokeSerial(ctx, superseded, false)).Error().To(Succeed())
 			})
 
 			Expect(logged).To(ContainSubstring("force=false"))
@@ -198,7 +198,7 @@ var _ = Describe("CA RevokeSerial", func() {
 			serial := issue("cleaned-node")
 			Expect(store.DeleteCert(ctx, "cleaned-node")).To(Succeed())
 
-			Expect(myCA.RevokeSerial(ctx, serial, false)).To(Succeed())
+			Expect(myCA.RevokeSerial(ctx, serial, false)).Error().To(Succeed())
 			Expect(crlSerials()).To(ConsistOf(serial))
 		})
 
@@ -210,7 +210,7 @@ var _ = Describe("CA RevokeSerial", func() {
 			Expect(os.WriteFile(store.SignedDir()+"/unreadable-node.pem",
 				[]byte("not a certificate"), 0o644)).To(Succeed())
 
-			err := myCA.RevokeSerial(ctx, serial, false)
+			_, err := myCA.RevokeSerial(ctx, serial, false)
 			Expect(err).To(MatchError(ca.ErrSerialStateUnknown))
 			Expect(crlSerials()).To(BeEmpty())
 
@@ -226,7 +226,7 @@ var _ = Describe("CA RevokeSerial", func() {
 			Expect(err.Error()).To(ContainSubstring("force set"))
 
 			logged := captureLogs(func() {
-				Expect(myCA.RevokeSerial(ctx, serial, true)).To(Succeed())
+				Expect(myCA.RevokeSerial(ctx, serial, true)).Error().To(Succeed())
 			})
 			Expect(crlSerials()).To(ConsistOf(serial))
 
@@ -238,7 +238,7 @@ var _ = Describe("CA RevokeSerial", func() {
 
 	Describe("input handling", func() {
 		It("rejects a serial this CA has no record of issuing", func() {
-			err := myCA.RevokeSerial(ctx, "DEADBEEF", false)
+			_, err := myCA.RevokeSerial(ctx, "DEADBEEF", false)
 			Expect(err).To(MatchError(ca.ErrSerialUnknown))
 			Expect(crlSerials()).To(BeEmpty())
 
@@ -259,7 +259,7 @@ var _ = Describe("CA RevokeSerial", func() {
 				[]byte("00 2026-01-01T00:00:00UTC 2027-01-01T00:00:00UTC /CN=forged\n"),
 				0o600)).To(Succeed())
 
-			err := myCA.RevokeSerial(ctx, "DEADBEEF", false)
+			_, err := myCA.RevokeSerial(ctx, "DEADBEEF", false)
 			Expect(err).To(MatchError(storage.ErrInventoryTampered))
 			Expect(err).NotTo(MatchError(ca.ErrSerialUnknown))
 			Expect(myCA.CRLUpdateFailures()).To(BeNumerically("==", 1))
@@ -277,8 +277,8 @@ var _ = Describe("CA RevokeSerial", func() {
 				[]byte("BEEF 2026-01-01T00:00:00UTC 2027-01-01T00:00:00UTC /CN=forge-node\n"),
 				0o600)).To(Succeed())
 
-			Expect(myCA.RevokeSerial(ctx, "BEEF", false)).To(MatchError(storage.ErrInventoryTampered))
-			Expect(myCA.RevokeSerial(ctx, "BEEF", true)).To(MatchError(storage.ErrInventoryTampered))
+			Expect(myCA.RevokeSerial(ctx, "BEEF", false)).Error().To(MatchError(storage.ErrInventoryTampered))
+			Expect(myCA.RevokeSerial(ctx, "BEEF", true)).Error().To(MatchError(storage.ErrInventoryTampered))
 			Expect(crlSerials()).To(BeEmpty())
 		})
 
@@ -286,7 +286,7 @@ var _ = Describe("CA RevokeSerial", func() {
 			// A CRL entry for a serial not in the inventory can never be cleaned
 			// out again: CleanupExpiredCerts drops entries only for serials it
 			// finds there. Force must not be able to create one.
-			err := myCA.RevokeSerial(ctx, "DEADBEEF", true)
+			_, err := myCA.RevokeSerial(ctx, "DEADBEEF", true)
 			Expect(err).To(MatchError(ca.ErrSerialUnknown))
 			Expect(crlSerials()).To(BeEmpty())
 		})
@@ -296,7 +296,7 @@ var _ = Describe("CA RevokeSerial", func() {
 		// never evaluate the rest.
 		DescribeTable("rejects input that is not a hexadecimal serial",
 			func(bad string) {
-				Expect(myCA.RevokeSerial(ctx, bad, false)).To(MatchError(storage.ErrMalformedSerial))
+				Expect(myCA.RevokeSerial(ctx, bad, false)).Error().To(MatchError(storage.ErrMalformedSerial))
 				Expect(crlSerials()).To(BeEmpty())
 			},
 			Entry("empty", ""),
@@ -317,7 +317,7 @@ var _ = Describe("CA RevokeSerial", func() {
 		DescribeTable("accepts any rendering the operator types",
 			func(render func(string) string) {
 				superseded, _ := orphan("render-node")
-				Expect(myCA.RevokeSerial(ctx, render(superseded), false)).To(Succeed())
+				Expect(myCA.RevokeSerial(ctx, render(superseded), false)).Error().To(Succeed())
 				Expect(crlSerials()).To(ConsistOf(superseded))
 			},
 			Entry("canonical", func(s string) string { return s }),
@@ -333,8 +333,8 @@ var _ = Describe("CA RevokeSerial", func() {
 		It("is idempotent: a second revocation adds no second entry", func() {
 			superseded, _ := orphan("idempotent-node")
 
-			Expect(myCA.RevokeSerial(ctx, superseded, false)).To(Succeed())
-			Expect(myCA.RevokeSerial(ctx, superseded, false)).To(Succeed())
+			Expect(myCA.RevokeSerial(ctx, superseded, false)).Error().To(Succeed())
+			Expect(myCA.RevokeSerial(ctx, superseded, false)).Error().To(Succeed())
 
 			Expect(crlSerials()).To(ConsistOf(superseded))
 		})
@@ -343,7 +343,7 @@ var _ = Describe("CA RevokeSerial", func() {
 	Describe("the state it leaves behind", func() {
 		It("reports the serial as revoked over OCSP", func() {
 			superseded, _ := orphan("ocsp-node")
-			Expect(myCA.RevokeSerial(ctx, superseded, false)).To(Succeed())
+			Expect(myCA.RevokeSerial(ctx, superseded, false)).Error().To(Succeed())
 
 			serialInt, ok := new(big.Int).SetString(superseded, 16)
 			Expect(ok).To(BeTrue())
@@ -354,7 +354,7 @@ var _ = Describe("CA RevokeSerial", func() {
 
 		It("survives a restart: the revocation is in the signed CRL, not just memory", func() {
 			superseded, _ := orphan("restart-node")
-			Expect(myCA.RevokeSerial(ctx, superseded, false)).To(Succeed())
+			Expect(myCA.RevokeSerial(ctx, superseded, false)).Error().To(Succeed())
 
 			reloaded := ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 			Expect(reloaded.Init(ctx)).To(Succeed())

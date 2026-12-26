@@ -499,7 +499,7 @@ var _ = Describe("Certificate statuses via the certificate index", func() {
 		// swallowed write used to make this listing disagree with
 		// GET /certificate_status/<subject> for as long as the process ran.
 		submitAndSign("idx-lagging", generateCSRWithSANs("idx-lagging", []string{"idx-lagging"}))
-		Expect(myCA.Revoke(ctx, "idx-lagging")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "idx-lagging")).Error().To(Succeed())
 
 		// Undo the projection, leaving the CRL as the only record of the fact.
 		recs, _, err := store.CertStatuses(ctx, "")
@@ -579,7 +579,7 @@ var _ = Describe("Certificate statuses via the certificate index", func() {
 		// it from the row's serial reported a revoked certificate as signed
 		// and hid it from ?state=revoked.
 		submitAndSign("idx-mismatch", generateCSRWithSANs("idx-mismatch", []string{"idx-mismatch"}))
-		Expect(myCA.Revoke(ctx, "idx-mismatch")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "idx-mismatch")).Error().To(Succeed())
 
 		// The stale row's serial (0FFF) is not in the CRL; the stored
 		// certificate's serial is.
@@ -606,7 +606,7 @@ var _ = Describe("Certificate statuses via the certificate index", func() {
 		// CRL hit through the same normalisation, so the row-derived state is
 		// "revoked" while the served certificate is not.
 		submitAndSign("idx-donor", generateCSRWithSANs("idx-donor", []string{"idx-donor"}))
-		Expect(myCA.Revoke(ctx, "idx-donor")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "idx-donor")).Error().To(Succeed())
 		submitAndSign("idx-victim", generateCSRWithSANs("idx-victim", []string{"idx-victim"}))
 
 		donorPEM, err := store.GetCert(ctx, "idx-donor")
@@ -646,7 +646,7 @@ var _ = Describe("Certificate statuses via the certificate index", func() {
 		// "signed" default was carried into the response, so this spec fails
 		// if the fallback re-derivation is removed.
 		submitAndSign("idx-nonhex", generateCSRWithSANs("idx-nonhex", []string{"idx-nonhex"}))
-		Expect(myCA.Revoke(ctx, "idx-nonhex")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "idx-nonhex")).Error().To(Succeed())
 
 		Expect(store.AppendInventory(ctx,
 			"zz-not-hex 2024-01-01T00:00:00UTC 2029-01-01T00:00:00UTC /idx-nonhex")).To(Succeed())
@@ -667,7 +667,7 @@ var _ = Describe("Certificate statuses via the certificate index", func() {
 		// the suite comes from live signing and is already canonical, so a
 		// regression to identity comparison fails here and nowhere else.
 		submitAndSign("idx-padded", generateCSRWithSANs("idx-padded", []string{"idx-padded"}))
-		Expect(myCA.Revoke(ctx, "idx-padded")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "idx-padded")).Error().To(Succeed())
 
 		certPEM, err := store.GetCert(ctx, "idx-padded")
 		Expect(err).NotTo(HaveOccurred())
@@ -763,7 +763,7 @@ var _ = Describe("Certificate statuses via the certificate index", func() {
 
 		submitAndSign("idx-ambig", generateCSRWithSANs("idx-ambig", []string{"idx-ambig"}))
 		submitAndSign("idx-plainly-signed", generateCSRWithSANs("idx-plainly-signed", []string{"idx-plainly-signed"}))
-		Expect(myCA.Revoke(ctx, "idx-ambig")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "idx-ambig")).Error().To(Succeed())
 
 		// The record for idx-ambig reads as unknown from the index, but the
 		// CRL says revoked — and the CRL must win.

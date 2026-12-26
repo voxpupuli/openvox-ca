@@ -528,7 +528,7 @@ var _ = Describe("Reconciling a managed certificate", func() {
 			Expect(err).NotTo(HaveOccurred())
 			first := fake.stored()
 
-			Expect(myCA.Revoke(ctx, subject)).To(Succeed())
+			Expect(myCA.Revoke(ctx, subject)).Error().To(Succeed())
 
 			buf := captureLogs()
 
@@ -780,7 +780,7 @@ var _ = Describe("Reconciling a managed certificate", func() {
 			Expect(err).NotTo(HaveOccurred())
 			first := fake.stored()
 
-			Expect(myCA.Revoke(ctx, subject)).To(Succeed())
+			Expect(myCA.Revoke(ctx, subject)).Error().To(Succeed())
 			// Drift of a different kind, arriving with the revocation.
 			entry.Spec.DNSNames = append(entry.Spec.DNSNames, "added.example.com")
 
@@ -800,7 +800,7 @@ var _ = Describe("Reconciling a managed certificate", func() {
 			Expect(err).NotTo(HaveOccurred())
 			first := fake.stored()
 
-			Expect(myCA.Revoke(ctx, subject)).To(Succeed())
+			Expect(myCA.Revoke(ctx, subject)).Error().To(Succeed())
 			entry.Spec.ExtKeyUsage = []x509.ExtKeyUsage{
 				x509.ExtKeyUsageServerAuth,
 				x509.ExtKeyUsageClientAuth,
@@ -1636,7 +1636,7 @@ var _ = Describe("Reconciling a managed certificate", func() {
 			Expect(err).NotTo(HaveOccurred())
 			predecessor := fake.stored()
 
-			Expect(myCA.Revoke(ctx, subject)).To(Succeed())
+			Expect(myCA.Revoke(ctx, subject)).Error().To(Succeed())
 
 			// The SAME clock as the first pass. That is what makes this
 			// falsifiable: a renew-window reissue would confound it, and at this
@@ -1658,7 +1658,7 @@ var _ = Describe("Reconciling a managed certificate", func() {
 			Expect(err).NotTo(HaveOccurred())
 			predecessor := fake.stored()
 
-			Expect(myCA.Revoke(ctx, subject)).To(Succeed())
+			Expect(myCA.Revoke(ctx, subject)).Error().To(Succeed())
 			// Confirm the revocation landed on the certificate this spec is
 			// about. Revoke resolves the subject to its current certificate, so
 			// if that were ever something other than the one in the store, the

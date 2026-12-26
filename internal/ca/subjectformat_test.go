@@ -246,7 +246,7 @@ var _ = Describe("Certnames ending in '.' or '-'", func() {
 			})
 
 			It("can still be cleaned by name", func() {
-				Expect(myCA.Clean(ctx, "node.example.")).To(Succeed())
+				Expect(myCA.Clean(ctx, "node.example.")).Error().To(Succeed())
 				Expect(store.HasCSR(ctx, "node.example.")).To(BeFalse())
 			})
 		})
@@ -310,12 +310,12 @@ var _ = Describe("Certnames ending in '.' or '-'", func() {
 		})
 
 		It("can still be revoked by name", func() {
-			Expect(myCA.Revoke(ctx, "node.example.")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "node.example.")).Error().To(Succeed())
 			Expect(myCA.IsRevokedSerial(ctx, existing.SerialNumber)).To(BeTrue())
 		})
 
 		It("can still be cleaned by name", func() {
-			Expect(myCA.Clean(ctx, "node.example.")).To(Succeed())
+			Expect(myCA.Clean(ctx, "node.example.")).Error().To(Succeed())
 			Expect(store.HasCert(ctx, "node.example.")).To(BeFalse())
 		})
 

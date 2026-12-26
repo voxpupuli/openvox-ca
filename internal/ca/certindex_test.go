@@ -214,7 +214,7 @@ var _ = Describe("CA certificate index", func() {
 
 		It("clears a revocation the CRL no longer corroborates when repair runs", func() {
 			signLive(myCA, "node1")
-			Expect(myCA.Revoke(ctx, "node1")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "node1")).Error().To(Succeed())
 
 			recs, _, err := store.CertStatuses(ctx, "")
 			Expect(err).NotTo(HaveOccurred())
@@ -310,7 +310,7 @@ var _ = Describe("CA certificate index", func() {
 			// was a `return` would leave the rest of the index stale, and the
 			// index is what the status API answers from.
 			signLive(myCA, "good-node")
-			Expect(myCA.Revoke(ctx, "good-node")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "good-node")).Error().To(Succeed())
 
 			// A record whose serial is not hex at all. It needs a stored
 			// certificate blob as well as the row: CertStatuses reports only
@@ -363,14 +363,14 @@ var _ = Describe("CA certificate index", func() {
 			// row that missed the first projection would stay wrong for ever,
 			// because every later attempt takes the same early exit.
 			signLive(myCA, "node1")
-			Expect(myCA.Revoke(ctx, "node1")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "node1")).Error().To(Succeed())
 
 			recs, _, err := store.CertStatuses(ctx, "")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(recs).To(HaveLen(1))
 			Expect(store.ClearCertRevoked(ctx, recs[0].Serial)).To(Succeed())
 
-			Expect(myCA.Revoke(ctx, "node1")).To(Succeed(),
+			Expect(myCA.Revoke(ctx, "node1")).Error().To(Succeed(),
 				"revoking an already-revoked certificate is not an error")
 
 			recs, _, err = store.CertStatuses(ctx, "")
@@ -606,7 +606,7 @@ var _ = Describe("CA certificate index", func() {
 
 		It("reconciles a zero-padded row serial against the CRL when repair runs", func() {
 			signLive(myCA, "padded-node")
-			Expect(myCA.Revoke(ctx, "padded-node")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "padded-node")).Error().To(Succeed())
 
 			// A legacy blob import can carry the same serial zero-padded.
 			// Plant one as the subject's latest issuance, projection-less and
@@ -640,7 +640,7 @@ var _ = Describe("CA certificate index", func() {
 		It("records the projection at signing and the revocation at revoke time", func() {
 			signLive(myCA, "node1")
 			signLive(myCA, "node2")
-			Expect(myCA.Revoke(ctx, "node2")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "node2")).Error().To(Succeed())
 
 			recs, ok, err := store.CertStatuses(ctx, "")
 			Expect(err).NotTo(HaveOccurred())
@@ -669,7 +669,7 @@ var _ = Describe("CA certificate index", func() {
 			fsCA := newCA(fsStore)
 			signLive(fsCA, "node1")
 			signLive(fsCA, "node2")
-			Expect(fsCA.Revoke(ctx, "node2")).To(Succeed())
+			Expect(fsCA.Revoke(ctx, "node2")).Error().To(Succeed())
 
 			// Migrate it into a fresh SQLite backend. The inventory arrives as
 			// parsed rows with no projection and no revocation state.
@@ -744,7 +744,7 @@ var _ = Describe("CA certificate index", func() {
 			signLive(wrappedCA, "node-sibling")
 			// Leave the sibling's index claiming a revocation the pristine
 			// CRL does not corroborate, so repair has real work to do for it.
-			Expect(wrappedCA.Revoke(ctx, "node-sibling")).To(Succeed())
+			Expect(wrappedCA.Revoke(ctx, "node-sibling")).Error().To(Succeed())
 			Expect(wrapped.UpdateCRL(ctx, cachedCrlPEM)).To(Succeed())
 
 			recs, _, err := wrapped.CertStatuses(ctx, "")

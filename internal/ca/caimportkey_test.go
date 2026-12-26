@@ -142,7 +142,7 @@ var _ = Describe("ImportCAWithOptions: the CA key at rest", func() {
 			Expect(running.Init(ctx)).To(Succeed())
 			issued, err := running.Generate(ctx, "node1.test", nil)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(running.Revoke(ctx, "node1.test")).To(Succeed())
+			Expect(running.Revoke(ctx, "node1.test")).Error().To(Succeed())
 			block, _ := pem.Decode(issued.CertificatePEM)
 			Expect(block).NotTo(BeNil())
 			revoked, err := x509.ParseCertificate(block.Bytes)

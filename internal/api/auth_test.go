@@ -284,7 +284,7 @@ var _ = Describe("Auth Middleware", func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			// Revoke the cert; its serial is now in the CRL.
-			Expect(myCA.Revoke(context.Background(), "revoked-client")).To(Succeed())
+			Expect(myCA.Revoke(context.Background(), "revoked-client")).Error().To(Succeed())
 
 			// Present the revoked cert; the middleware checks its serial
 			// directly against the CRL and must deny access.
@@ -303,7 +303,7 @@ var _ = Describe("Auth Middleware", func() {
 			Expect(err).NotTo(HaveOccurred())
 			_, err = myCA.Sign(context.Background(), "revoked-client")
 			Expect(err).NotTo(HaveOccurred())
-			Expect(myCA.Revoke(context.Background(), "revoked-client")).To(Succeed())
+			Expect(myCA.Revoke(context.Background(), "revoked-client")).Error().To(Succeed())
 
 			// A separately-issued cert with the same CN but a different serial
 			// (not in the CRL) must pass the revocation check.
@@ -349,7 +349,7 @@ var _ = Describe("Auth Middleware", func() {
 			peerServer.AuthConfig = api.NewAuthConfig(caCert, map[string]bool{"puppet-server": true})
 			peerMux := peerServer.Routes()
 
-			Expect(myCA.Revoke(ctx, "peer-revoked-client")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "peer-revoked-client")).Error().To(Succeed())
 
 			request := func() int {
 				req := httptest.NewRequest("GET", "/certificate_request/peer-revoked-client", nil)
@@ -397,7 +397,7 @@ var _ = Describe("Auth Middleware", func() {
 			peerServer.AuthConfig = api.NewAuthConfig(caCert, map[string]bool{"puppet-server": true})
 			peerMux := peerServer.Routes()
 
-			Expect(myCA.Revoke(ctx, "peer-renew-client")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "peer-renew-client")).Error().To(Succeed())
 
 			// Precondition: the peer's cache has not caught up, so the
 			// middleware's own revocation check passes this certificate.
@@ -437,7 +437,7 @@ var _ = Describe("Auth Middleware", func() {
 
 			// Step 2: clean it, which revokes it (serial1 is now in the CRL) and
 			// removes it so that the subject may enrol again.
-			Expect(myCA.Clean(context.Background(), "puppet-server")).To(Succeed())
+			Expect(myCA.Clean(context.Background(), "puppet-server")).Error().To(Succeed())
 
 			// Step 3: re-register and sign a new cert for the same CN.
 			csrPEM2, err := testutil.GenerateCSR("puppet-server")
@@ -667,7 +667,7 @@ var _ = Describe("Auth Middleware", func() {
 			Expect(err).NotTo(HaveOccurred())
 			_, err = myCA.Sign(context.Background(), "revoked-crl-fetcher")
 			Expect(err).NotTo(HaveOccurred())
-			Expect(myCA.Revoke(context.Background(), "revoked-crl-fetcher")).To(Succeed())
+			Expect(myCA.Revoke(context.Background(), "revoked-crl-fetcher")).Error().To(Succeed())
 
 			clientCert := issueClientCert("revoked-crl-fetcher", caCert, caKey)
 			req := httptest.NewRequest("GET", "/certificate_revocation_list/ca", nil)

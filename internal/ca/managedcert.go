@@ -1330,7 +1330,8 @@ func (c *CA) issueManagedUnderSubjectLock(ctx context.Context, m ManagedCert, re
 			if rerr := c.Storage.WithLock(revokeCtx, lockNameCRL, func() error {
 				c.mu.Lock()
 				defer c.mu.Unlock()
-				return c.revokeSerialLocked(revokeCtx, newSerial)
+				_, err := c.revokeSerialLocked(revokeCtx, newSerial)
+				return err
 			}); rerr != nil {
 				// Counted into supersedeFailures whatever stopped it, the lock
 				// included, as supersedeReplacedAfter counts its immediate arm:

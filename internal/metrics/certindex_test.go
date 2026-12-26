@@ -125,14 +125,14 @@ var _ = Describe("Collector over a certificate index", func() {
 	It("reads no stored certificate, and reports what reading every one would", func() {
 		signCert("signed-node")
 		signCert("revoked-node")
-		Expect(myCA.Revoke(ctx, "revoked-node")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "revoked-node")).Error().To(Succeed())
 		signCert("second-signed-node")
 		// The index path takes the subject set from Statuses, which joins its
 		// rows against stored certificates; the scan path takes it from the
 		// listing. A cleaned certificate keeps its row, so this is what shows
 		// the two agree on leaving it out.
 		signCert("cleaned-node")
-		Expect(myCA.Clean(ctx, "cleaned-node")).To(Succeed())
+		Expect(myCA.Clean(ctx, "cleaned-node")).Error().To(Succeed())
 		csrPEM, err := testutil.GenerateCSR("pending-node")
 		Expect(err).NotTo(HaveOccurred())
 		_, err = myCA.SaveRequest(ctx, "pending-node", csrPEM)
@@ -272,7 +272,7 @@ var _ = Describe("Collector over a certificate index", func() {
 		// By serial, and forced because it is the certificate in circulation:
 		// revoking by subject refuses a row spelt this way, which is a gap of
 		// its own and not this spec's subject.
-		Expect(myCA.RevokeSerial(ctx, "B0B", true)).To(Succeed())
+		Expect(myCA.RevokeSerial(ctx, "B0B", true)).Error().To(Succeed())
 		Expect(myCA.RevokedSerials()).To(HaveKey("B0B"), "precondition: the CRL must list the serial")
 
 		counter.reads.Store(0)
@@ -293,7 +293,7 @@ var _ = Describe("Collector over a certificate index", func() {
 			serial := leafSerial(gather(metrics.NewCollector(myCA)), "state-node")
 			rowState := storage.CertStateRevoked
 			if revoke {
-				Expect(myCA.Revoke(ctx, "state-node")).To(Succeed())
+				Expect(myCA.Revoke(ctx, "state-node")).Error().To(Succeed())
 				Expect(myCA.Storage.ClearCertRevoked(ctx, serial)).To(Succeed())
 				rowState = storage.CertStateSigned
 			} else {

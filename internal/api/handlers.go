@@ -422,7 +422,8 @@ func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 
 	case "revoked":
-		if err := s.CA.Revoke(r.Context(), subject); err != nil {
+		_, err := s.CA.Revoke(r.Context(), subject)
+		if err != nil {
 			slog.Warn("Revoke failed", "subject", subject, "error", err)
 			// This is the boundary an operator reaches first and most often, so
 			// it needs the diagnosis more than reissue-crl does. In this state
@@ -675,7 +676,8 @@ func (s *Server) handlePutStatusBySerial(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if err := s.CA.RevokeSerial(r.Context(), normalised, body.Force); err != nil {
+	_, err = s.CA.RevokeSerial(r.Context(), normalised, body.Force)
+	if err != nil {
 		slog.Warn("RevokeSerial failed", "serial", normalised, "force", body.Force, "error", err)
 		switch {
 		case errors.Is(err, ca.ErrSerialUnknown):
@@ -1540,7 +1542,7 @@ func (s *Server) handleDeleteStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Debug("DELETE certificate_status", "subject", subject, "client", clientOf(r))
 
-	if err := s.CA.Clean(r.Context(), subject); err != nil {
+	if _, err := s.CA.Clean(r.Context(), subject); err != nil {
 		slog.Warn("Clean failed", "subject", subject, "client", clientOf(r), "error", err)
 		if errors.Is(err, ca.ErrRevokedNotDeleted) {
 			s.recordDestructive(clientOf(r), OperationClean, 1)

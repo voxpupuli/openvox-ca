@@ -306,7 +306,7 @@ var _ = Describe("Collector", func() {
 		// A clean whose revocation fails: the inventory is lost, but not its
 		// MAC, so the serial lookup fails verification.
 		Expect(os.Remove(store.InventoryPath())).To(Succeed())
-		Expect(myCA.Clean(ctx, "enrolled")).To(MatchError(storage.ErrInventoryTampered))
+		Expect(myCA.Clean(ctx, "enrolled")).Error().To(MatchError(storage.ErrInventoryTampered))
 		Expect(store.HasCert(ctx, "enrolled")).To(BeTrue(), "nothing is deleted unless it was revoked")
 
 		g = gather(metrics.NewCollector(myCA))
@@ -356,7 +356,7 @@ var _ = Describe("Collector", func() {
 
 		signCert("signed-node")
 		signCert("revoked-node")
-		Expect(myCA.Revoke(ctx, "revoked-node")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "revoked-node")).Error().To(Succeed())
 		requestCert("pending-node")
 		g := gather(metrics.NewCollector(myCA))
 
@@ -425,7 +425,7 @@ var _ = Describe("Collector", func() {
 		peer := ca.New(storage.New(store.CADir()), ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		Expect(peer.Init(ctx)).To(Succeed())
 
-		Expect(myCA.Revoke(ctx, "divergent-node")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "divergent-node")).Error().To(Succeed())
 
 		g := gather(metrics.NewCollector(peer))
 		stored := gaugeValue(g.findByLabels("vx_cadno_crl_number", nil))
@@ -972,7 +972,7 @@ var _ = Describe("Collector", func() {
 		signCert("signed-node")
 		signCert("revoked-node")
 		requestCert("pending-node")
-		Expect(myCA.Revoke(ctx, "revoked-node")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "revoked-node")).Error().To(Succeed())
 
 		g := gather(metrics.NewCollector(myCA))
 
@@ -1197,7 +1197,7 @@ var _ = Describe("Collector", func() {
 		BeforeEach(func() {
 			signCert("stale-node")
 			signCert("revoked-node")
-			Expect(myCA.Revoke(ctx, "revoked-node")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "revoked-node")).Error().To(Succeed())
 			requestCert("pending-node")
 
 			// An upstream CRL after ours, so the chain series is in the snapshot.
@@ -1420,7 +1420,7 @@ var _ = Describe("Collector", func() {
 	It("excludes cleaned (deleted) certificates from the live set", func() {
 		signCert("keep-node")
 		signCert("clean-node")
-		Expect(myCA.Clean(ctx, "clean-node")).To(Succeed())
+		Expect(myCA.Clean(ctx, "clean-node")).Error().To(Succeed())
 
 		g := gather(metrics.NewCollector(myCA))
 

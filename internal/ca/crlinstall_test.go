@@ -70,7 +70,7 @@ var _ = Describe("OCSP cache invalidation on every CRL install", func() {
 
 	It("evicts when the replica re-signs the CRL rather than syncing it", func() {
 		cert := primeGood("resigned.example.com")
-		Expect(signer.Revoke(context.Background(), "resigned.example.com")).To(Succeed())
+		Expect(signer.Revoke(context.Background(), "resigned.example.com")).Error().To(Succeed())
 
 		// A refreshBefore longer than the CRL's whole validity forces the
 		// re-sign branch, which installs a CRL carrying the peer's revocation
@@ -86,7 +86,7 @@ var _ = Describe("OCSP cache invalidation on every CRL install", func() {
 
 	It("evicts when the replica adopts a CRL a peer re-signed", func() {
 		cert := primeGood("adopted.example.com")
-		Expect(signer.Revoke(context.Background(), "adopted.example.com")).To(Succeed())
+		Expect(signer.Revoke(context.Background(), "adopted.example.com")).Error().To(Succeed())
 
 		// refreshBefore of zero means nothing is ever due, so this takes the
 		// adopt branch: the stored CRL is newer, and the replica installs it
@@ -101,7 +101,7 @@ var _ = Describe("OCSP cache invalidation on every CRL install", func() {
 
 	It("evicts when the replica reissues the CRL on demand", func() {
 		cert := primeGood("reissued.example.com")
-		Expect(signer.Revoke(context.Background(), "reissued.example.com")).To(Succeed())
+		Expect(signer.Revoke(context.Background(), "reissued.example.com")).Error().To(Succeed())
 
 		Expect(replica.ReissueCRL(context.Background())).To(Succeed())
 
