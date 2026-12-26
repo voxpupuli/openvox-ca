@@ -1,0 +1,37 @@
+docs/metrics.md
+  s_1d57765f343115::t_74d546986a563b 661-663
+  s_1d57765f343115::t_725c5c6a68734c 697-698
+docs/storage-backends/redis.md
+  s_1d57765f343115::t_e3450d18dc85cf 26-27,57-58
+docs/systemd.md
+  s_1d57765f343115::t_e7a1a7eb92834b 562,564,566,590
+  s_1d57765f343115::t_70dc188bbf6bd7 442
+docs/storage-backends/server-side-keys.md
+  s_1d57765f343115::t_70dc188bbf6bd7 61
+docs/api.md
+  s_1d57765f343115::t_725c5c6a68734c 56
+docs/kubernetes-export.md
+  s_1d57765f343115::t_725c5c6a68734c 151
+docs/operator-cli.md
+  s_1d57765f343115::t_725c5c6a68734c 1072-1074
+docs/configuration.md
+  s_1d57765f343115::t_0fde18241133d9 127-129,1094-1096,1216-1218,1226,3034-3035
+docs/helm-chart.md
+  s_1d57765f343115::t_5e979a771a0788 274-275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dc144b77eb7376d480be0b7069ebb8604c1e7d28",
+  "prompts": {},
+  "sessions": {
+    "s_1d57765f343115": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "02681918-b1de-48bb-9210-e47cae7ae58a",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
