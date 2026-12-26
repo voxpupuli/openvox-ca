@@ -212,10 +212,14 @@ const (
 // state comes up cleanly and serves a CRL no agent can verify against the CA
 // certificate it just fetched. The operator has to know to act, which means the
 // error has to say so.
+//
+// Re-running the import is the only remedy it offers, because it works wherever
+// the import stopped. 'vx-cadno-ctl reissue-crl' does not: when the new
+// certificate binds a different key and the CRL was not written, it refuses the
+// stored CRL with ErrForeignStoredCRL.
 func incompleteImportError(err error, retry retryHint) error {
 	return fmt.Errorf("%w. The CA certificate has already been written, so storage is "+
-		"now inconsistent: %s, or run 'vx-cadno-ctl reissue-crl' to re-sign the CRL "+
-		"under the new certificate", err, retry)
+		"now inconsistent: %s", err, retry)
 }
 
 // ImportCACertificate installs a CA certificate chain signed by an external
@@ -226,13 +230,13 @@ func incompleteImportError(err error, retry retryHint) error {
 // a certificate the import is refused unless force is set, in which case the
 // stored CRL is re-signed under the incoming certificate so it stays verifiable.
 //
-// The whole sequence runs under the bootstrap lock. Replacing a live CA
-// certificate is a read-modify-write spanning the certificate and the CRL, and
-// the documented procedure restarts replicas *after* the import — so replicas
-// are serving throughout. Without the lock a revocation landing mid-import
-// either overwrites the re-signed CRL with one nothing can verify, or is itself
-// lost. Reporting whether a certificate was replaced lets the caller name the
-// restart that must follow.
+// The whole sequence runs under the bootstrap lock, which serialises it with
+// another import, a migration and a starting replica. It does not hold off a
+// revocation, which takes crl and never bootstrap. The re-sign therefore reads
+// the stored CRL inside importCAMaterial's hold of crl, the one it is written
+// back under: read any earlier, it lost whatever a running replica revoked in
+// between (#881). Reporting whether a certificate was replaced lets the caller
+// name the restart that must follow.
 func ImportCACertificate(ctx context.Context, store *storage.StorageService, certBundlePEM []byte, signer crypto.Signer, crlValidity time.Duration, force bool) (replaced bool, err error) {
 	certs, err := ParseCABundle(certBundlePEM)
 	if err != nil {
@@ -263,14 +267,13 @@ func ImportCACertificate(ctx context.Context, store *storage.StorageService, cer
 		// subject being replaced; whether this import is a re-key, a re-subject
 		// or both, nothing can verify it afterwards. Revocation entries are
 		// carried across.
-		var crlPEM []byte
-		if hasCert {
-			crlPEM, err = ResignStoredCRL(ctx, store, certs[0], signer, crlValidity)
-			if err != nil {
-				return err
+		incomingCRL := func() ([]byte, error) {
+			if !hasCert {
+				return nil, nil
 			}
+			return ResignStoredCRL(ctx, store, certs[0], signer, crlValidity)
 		}
-		return importCAMaterial(ctx, store, certBundlePEM, nil, crlPEM, signer, crlValidity, retryWithForce)
+		return importCAMaterial(ctx, store, certBundlePEM, nil, incomingCRL, signer, crlValidity, retryWithForce)
 	})
 	if err != nil {
 		return false, err
@@ -292,10 +295,15 @@ func ImportCACertificate(ctx context.Context, store *storage.StorageService, cer
 // crlPEM may be nil, in which case a fresh empty CRL is generated and signed
 // with signer, valid for crlValidity.
 func ImportCAMaterial(ctx context.Context, store *storage.StorageService, certBundlePEM, keyPEM, crlPEM []byte, signer crypto.Signer, crlValidity time.Duration) error {
-	return importCAMaterial(ctx, store, certBundlePEM, keyPEM, crlPEM, signer, crlValidity, retryPlain)
+	incomingCRL := func() ([]byte, error) { return crlPEM, nil }
+	return importCAMaterial(ctx, store, certBundlePEM, keyPEM, incomingCRL, signer, crlValidity, retryPlain)
 }
 
-func importCAMaterial(ctx context.Context, store *storage.StorageService, certBundlePEM, keyPEM, crlPEM []byte, signer crypto.Signer, crlValidity time.Duration, retry retryHint) error {
+// importCAMaterial is ImportCAMaterial for a chain that may have to be made from
+// the stored one. incomingCRL supplies the chain to import, or nil for none. It
+// is called once, holding the crl lock the result is written under, so it may
+// read the stored CRL and must not take that lock itself.
+func importCAMaterial(ctx context.Context, store *storage.StorageService, certBundlePEM, keyPEM []byte, incomingCRL func() ([]byte, error), signer crypto.Signer, crlValidity time.Duration, retry retryHint) error {
 	// --- Parse and validate the certificate bundle ---
 	certs, err := ParseCABundle(certBundlePEM)
 	if err != nil {
@@ -316,86 +324,78 @@ func importCAMaterial(ctx context.Context, store *storage.StorageService, certBu
 		return fmt.Errorf("failed to create CA directories: %w", err)
 	}
 
-	// --- Check the CRL is acceptable before writing anything ---
+	// --- Decide the CRL, then write everything, in one hold of the CRL lock ---
 	//
-	// The CRL step can refuse — it could not before this branch — and the cert
-	// and key writes below are not undoable, so discovering the refusal
-	// afterwards would leave a replaced certificate beside an untouched old CRL.
-	// This is a validation pass only: its result is deliberately discarded, and
-	// the authoritative decision is taken again under the CRL lock below, so
-	// that the read it depends on and the write that follows are atomic with
-	// respect to a concurrent revocation.
-	if _, _, _, err := planCRLImport(ctx, store, crlPEM, caCert, signer, crlValidity); err != nil {
-		return err
-	}
-
-	// --- Write CA key, when there is one to write ---
+	// The CRL is a read-modify-write, so a revocation landing between its read
+	// and its write would be silently discarded, and the CRL number, which
+	// metrics.md documents as monotonic, could repeat or regress. Re-import is
+	// the documented way to refresh ancestor CRLs on a CA that has been issuing
+	// for months, so that window is not hypothetical.
 	//
-	// Nil when the key lives at a provider: import-ca-cert proves the
-	// certificate binds the provider's key and never sees key material, so
-	// there is no blob to store.
-	if keyPEM != nil {
-		if err := store.SaveCAKey(ctx, keyPEM); err != nil {
-			return fmt.Errorf("failed to write CA key: %w", err)
-		}
-	}
-
-	// --- Write CA cert (the whole bundle, root last) ---
-	// Re-encoded from the parsed chain rather than passed through, so what is
-	// stored and served is exactly what was validated. The DER is unchanged.
+	// The certificate and key writes sit between the two, inside the same hold,
+	// because they cannot be undone: every way the CRL step can refuse (a chain
+	// it will not accept, a signer that does not answer, the lock itself) has to
+	// come before them, or it leaves a replaced certificate beside an untouched
+	// old CRL. The cost is that a revocation on another replica waits for one CA
+	// signature and at most four writes.
 	//
-	// This is the point of no return. Everything after it can still fail, and a
-	// failure then leaves storage holding the new certificate beside material
-	// signed under the old one — a state nothing detects on the next start,
-	// because loadCA only checks key-against-certificate and loadCRLCache does
-	// not verify the CRL's issuer at all. So every later error is annotated
-	// with what already landed and what fixes it; see incompleteImportError.
-	if err := store.SaveCACert(ctx, EncodeCABundle(certs)); err != nil {
-		return fmt.Errorf("%w: %w", ErrCACertWrite, err)
-	}
-
-	// --- Write CA public key ---
-	// Past the point of no return: SaveCACert above has already replaced the
-	// certificate, so any failure here leaves storage inconsistent and takes
-	// the incompleteImportError annotation. That covers savePubKeyPEM's
-	// marshalling half too, which AssertSignerMatchesCert has already ruled out
-	// by marshalling this same public component to compare it with the
-	// certificate.
-	if err := savePubKeyPEM(ctx, store, signer.Public()); err != nil {
-		return incompleteImportError(fmt.Errorf("failed to write CA public key: %w", err), retry)
-	}
-
-	// --- Decide and write the CRL, both under the lock ---
-	//
-	// The whole read-modify-write is inside the lock: a revocation landing
-	// between the read and the write would otherwise be silently discarded and
-	// the CRL number would regress, which metrics.md documents as monotonic.
-	// Re-import is the documented way to refresh ancestor CRLs on a CA that has
-	// been issuing for months, so that window is not hypothetical.
-	//
-	// The lock is cross-process on every backend since #187 — the single-node
-	// ones coordinate two processes on a host with flock(2) — so a live import
-	// no longer loses a concurrent revocation. The documentation still says to
-	// stop the server first. GET /certificate/ca and the CRL GET read storage on
-	// every request and serve the new material at once, but a running server
-	// issues and answers OCSP from the CA certificate, key and CRL it holds in
-	// memory, and nothing signals its Kubernetes exporter when this rewrites the
-	// CRL (see writeCRLChain), so those go on with what this replaces.
-	//
-	// A nil plan means the stored chain is already exactly what should be there,
-	// so nothing is written — re-taking the lock to rewrite identical bytes
-	// would still bump the stored modification time, and every agent would
-	// re-download a CRL that had not changed.
+	// The lock is cross-process on every backend since #187, so an import keeps
+	// every revocation committed before it takes this lock, and one that arrives
+	// later waits for it. The documentation still says to stop vx-cadno first.
+	// GET /certificate/ca and the CRL GET read storage on every request and serve
+	// the new material at once, but a running replica issues and answers OCSP from
+	// the CA certificate, key and CRL it holds in memory, and nothing signals its
+	// Kubernetes exporter when this rewrites the CRL (see writeCRLChain), so those
+	// go on with what this replaces. Where the new certificate binds a different
+	// key, such a replica also refuses every revocation until it restarts, with
+	// ErrForeignStoredCRL.
 	lockCtx, cancel := context.WithTimeout(ctx, LockTimeout)
 	defer cancel()
 	if err := store.WithLock(lockCtx, lockNameCRL, func() error {
+		crlPEM, err := incomingCRL()
+		if err != nil {
+			return err
+		}
 		plan, superseded, changed, err := planCRLImport(ctx, store, crlPEM, caCert, signer, crlValidity)
 		if err != nil {
 			return err
 		}
-		// Logged here, not inside orderCRLChain: planCRLImport runs twice -- once
-		// to validate before anything is written, once under the lock -- so a
-		// warning inside it reported one problem as two.
+
+		// --- Write CA key, when there is one to write ---
+		//
+		// Nil when the key lives at a provider: import-ca-cert proves the
+		// certificate binds the provider's key and never sees key material, so
+		// there is no blob to store.
+		if keyPEM != nil {
+			if err := store.SaveCAKey(ctx, keyPEM); err != nil {
+				return fmt.Errorf("failed to write CA key: %w", err)
+			}
+		}
+
+		// --- Write CA cert (the whole bundle, root last) ---
+		// Re-encoded from the parsed chain rather than passed through, so what is
+		// stored and served is exactly what was validated. The DER is unchanged.
+		//
+		// This is the point of no return. Everything after it can still fail, and
+		// a failure then leaves storage holding the new certificate beside
+		// material signed under the old one — a state nothing detects on the next
+		// start, because loadCA only checks key-against-certificate and
+		// loadCRLCache does not verify the CRL's issuer at all. So every later
+		// error is annotated with what already landed and what fixes it; see
+		// incompleteImportError.
+		if err := store.SaveCACert(ctx, EncodeCABundle(certs)); err != nil {
+			return fmt.Errorf("%w: %w", ErrCACertWrite, err)
+		}
+
+		// --- Write CA public key ---
+		// savePubKeyPEM's marshalling half cannot fail here:
+		// AssertSignerMatchesCert has already marshalled this same public
+		// component to compare it with the certificate.
+		if err := savePubKeyPEM(ctx, store, signer.Public()); err != nil {
+			return incompleteImportError(fmt.Errorf("failed to write CA public key: %w", err), retry)
+		}
+
+		// --- Write the CRL ---
 		if superseded > 0 {
 			slog.Warn("Discarding superseded copies of the CA certificate's own CRL from the imported chain",
 				"discarded", superseded, "kept_crl_number", plan[0].Number)
@@ -410,10 +410,17 @@ func importCAMaterial(ctx context.Context, store *storage.StorageService, certBu
 		if len(plan) > 1 {
 			warnAboutAncestors(plan[1:])
 		}
+		// Unchanged means the stored chain is already exactly what should be
+		// there. Rewriting identical bytes would still bump the stored
+		// modification time, and every agent would re-download a CRL that had not
+		// changed.
 		if !changed {
 			return nil
 		}
-		return writeCRLChain(ctx, store, plan)
+		if err := writeCRLChain(ctx, store, plan); err != nil {
+			return incompleteImportError(err, retry)
+		}
+		return nil
 	}); err != nil {
 		return err
 	}
@@ -443,8 +450,10 @@ func importCAMaterial(ctx context.Context, store *storage.StorageService, certBu
 // own CRL it discarded, and whether writing it would change anything: false means
 // the stored chain is already correct and must be left alone. The chain is
 // returned either way, because the caller's ancestor checks have to run on what is
-// being served, not only on what is being written. The discard count is returned
-// rather than logged because this function runs twice per import.
+// being served, not only on what is being written.
+//
+// The caller must hold the crl lock from before this reads the stored chain until
+// the chain it returns is written.
 //
 // crlPEM may be nil, meaning the operator supplied no --crl-chain. That is not
 // an instruction to discard the stored CRL: it used to generate a fresh empty

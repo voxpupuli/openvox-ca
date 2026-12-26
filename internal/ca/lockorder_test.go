@@ -88,8 +88,8 @@ import (
 //     without failing anything here. The driven set is Init, Generate,
 //     SaveRequest, Sign, SignWithTTL, DeleteRequest, Renew, AutoRenew,
 //     RenewStored, Revoke, RevokeSerial, Clean, ReissueCRL, CleanupExpiredCerts,
-//     ReconcileSuperseded and ImportCA here, plus ImportCA again in
-//     caimportlock_test.go; it is a minority of
+//     ReconcileSuperseded and ImportCA here, plus ImportCA again and
+//     ImportCACertificate in caimportlock_test.go; it is a minority of
 //     the call sites, and the counting rule is `c.Storage.WithLock` in non-test
 //     `internal/ca` plus the sites in caImport.go that lock through a passed-in
 //     store. Derive the totals from the tree rather than trusting a number
@@ -97,11 +97,10 @@ import (
 //     more than one branch, and a literal count in a comment goes stale in a
 //     merge that conflicts with nothing and fails no spec. Untouched, among
 //     others:
-//     `ImportCertificate` (importcert.go), `ImportCACertificate` (caImport.go),
-//     `seedSupportingState` (init.go), GenerateWithOptions' ReplaceExisting
-//     path (generate.go), ReconcileManaged (managedcert.go), and the CRL
-//     refresh paths (RefreshCRLIfDue in crl.go, RefreshCRLChainFile in
-//     crlchainfile.go). Extending the coverage
+//     `ImportCertificate` (importcert.go), `seedSupportingState` (init.go),
+//     GenerateWithOptions' ReplaceExisting path (generate.go), ReconcileManaged
+//     (managedcert.go), and the CRL refresh paths (RefreshCRLIfDue in crl.go,
+//     RefreshCRLChainFile in crlchainfile.go). Extending the coverage
 //     means driving the caller, not editing the table — which is the same kind
 //     of manual step renewrace_test.go needs, moved from "add an Entry" to "add
 //     an operation". The gain over the per-caller table is that ONE new
@@ -206,7 +205,7 @@ var subjectClass = lockSubjectPrefix + "<name>"
 // The table is a list of *permitted* pairs checked against *observed* ones, so
 // an entry no spec exercises is harmless. `bootstrap` → `crl` was one, listed
 // because it is real and documented; caimportlock_test.go now drives it through
-// ImportCA, while ImportCACertificate's half of it is still driven by nothing.
+// ImportCA and ImportCACertificate.
 // Do not read the table as an inventory of what is tested; the limits above say
 // what is observed.
 //
@@ -246,7 +245,7 @@ var allowedLockNesting = map[[2]string]string{
 	{lockNameBootstrap, lockNameCRL}: "locking.md, Lock ordering: `bootstrap` → `crl`. " +
 		"ImportCACertificate and ImportCAWithOptions hold bootstrap across importCAMaterial's " +
 		"CRL rewrite (caImport.go). One-way: nothing takes crl and then bootstrap. " +
-		"caimportlock_test.go drives ImportCA through it; no spec here drives ImportCACertificate.",
+		"caimportlock_test.go drives both through it.",
 }
 
 // lockOrderObserver wraps a filesystem backend and records every same-host lock
