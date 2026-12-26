@@ -2,8 +2,7 @@
 #
 # A unit rather than a maintainer script, for three reasons. It runs under the
 # service's hardening directives rather than as unconfined root -- the
-# deliberate differences are ReadWritePaths= below, which is wider;
-# BindPaths=, which extends it to what a symlinked ssl/ca points at; and the
+# deliberate differences are ReadWritePaths= below, which is wider, and the
 # ExecStartPost=+ steps, which run as root outside the sandbox:
 # write-ctl-config on both formats, and on EL record-environment as well (see
 # there; the deb's drop-in leaves it out). It can run
