@@ -159,9 +159,9 @@ names the serial left valid, and the inventory has it too. Second, a
 certificate vx-cadno manages (a
 [`managed_certs`](configuration.md#managed-certificates) entry or its own
 serving certificate) replaces a different, unrevoked certificate stored for the
-same name without retiring it. The `WARN` line beginning `A managed certificate
-is replacing a different certificate stored for its name` names the serial left
-valid as `displaced_serial`.
+same name without retiring it. The inventory has the serial left valid. If
+vx-cadno could read the certificate it was replacing, it also logged that serial
+at the time, as `displaced_serial`.
 
 `PUT /certificate_status_by_serial/{serial}` names the
 certificate instead of the subject, so it can reach any of these.

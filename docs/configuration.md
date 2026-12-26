@@ -3876,9 +3876,9 @@ Alert on these records directly, for example with a Loki
 `| logfmt | event="signer.request_refused"`. Neither has a metric, by design. `vx-cadno
 generate` runs offline with no `/metrics`. The signer has no listener and is the
 process that judges the frontend, so the frontend cannot be trusted to count its
-refusals. Most other conditions the documentation tells you to watch for have a
-[metric](metrics.md); where one has none, such as the stored CRL chain length,
-watch the log. A future audit event follows the same `<subject>.<action>` form.
+refusals. Every other condition the documentation tells you to watch for has a
+[metric](metrics.md). A future audit event follows the same `<subject>.<action>`
+form.
 
 ## Graceful shutdown
 
