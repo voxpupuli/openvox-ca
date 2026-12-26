@@ -34,6 +34,7 @@ Task. Invoke targets with `go run mage.go <Target>` or the `mage` binary:
 | `mage test:mixin` | Render the Jsonnet monitoring mixin, check its alerting rules with `promtool check rules` and `promtool test rules`, and refuse a published alert name or `_config` key it no longer has (skips without `jsonnet` or `promtool`) |
 | `mage chart:lint` | Run `helm lint --strict` over the Helm chart, once per fixture in `charts/vx-cadno/ci/` |
 | `mage chart:validate` | Lint the Helm chart, check every rendered fixture against the Kubernetes schemas, and strict-decode each rendered `config.yaml` against the server's schema with `go run ./test/chartconfig` (needs `helm` and `kubeconform`; caches the remote schemas under `.test-output/kubeconform-cache/`, which `mage dev:clean` removes) |
+| `mage chart:schemaCache` | Print the path of that schema cache and a key for it, for CI to keep it between runs |
 | `mage chart:test` | Assert what the chart renders, and that each precondition refuses what it claims to |
 | `mage chart:version` | Assert `charts/vx-cadno/Chart.yaml` still tracks `internal/version` |
 | `mage chart:package` | Package the Helm chart to `dist/vx-cadno-<version>.tgz`, as CI does before the publish workflow pushes it |
