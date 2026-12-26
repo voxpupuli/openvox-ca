@@ -234,6 +234,24 @@ var _ = Describe("ImportCertificate", func() {
 		Expect(parseCertPEM(storedPEM).Subject.CommonName).To(Equal("active-node"))
 	})
 
+	It("evicts one crypto/x509 cannot parse only once it is revoked", func() {
+		original := unparseableCert("mapped-node")
+		Expect(store.SaveCert(ctx, "mapped-node", original)).To(Succeed())
+		Expect(store.AppendInventory(ctx, storage.FormatInventoryLine("ABC123",
+			time.Now().Add(-time.Hour), time.Now().Add(24*time.Hour), "mapped-node"))).To(Succeed())
+		replacement := signLeaf(caKey, caCert, leafOpts{cn: "mapped-node", dnsNames: []string{"mapped-node"}})
+
+		_, err := myCA.ImportCertificate(ctx, "mapped-node", replacement)
+		Expect(err).To(MatchError(ca.ErrCertExists))
+		Expect(store.GetCert(ctx, "mapped-node")).To(Equal(original))
+
+		Expect(myCA.Revoke(ctx, "mapped-node")).Error().NotTo(HaveOccurred())
+		result, err := myCA.ImportCertificate(ctx, "mapped-node", replacement)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.Imported).To(BeTrue())
+		Expect(store.GetCert(ctx, "mapped-node")).To(Equal(replacement))
+	})
+
 	It("evicts a revoked certificate and imports the replacement", func() {
 		original := issue("revoked-node")
 		Expect(myCA.Revoke(ctx, "revoked-node")).To(Succeed())
