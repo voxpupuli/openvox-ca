@@ -77,6 +77,42 @@ nothing, back up the CA directory as [step
 1](migrating-from-puppet-server.md#step-1-back-up-the-existing-ca) now shows,
 and keep that copy as safe as the CA key it holds.
 
+### If you replaced the CA certificate while openvox-ca was running
+
+This applies only if you ran `openvox-ca import-ca-cert --force` on PostgreSQL,
+MySQL, etcd or Redis while openvox-ca was still running. The documentation says
+to stop it first. A certificate revoked, cleaned or replaced by a renewal while
+that command ran could be left off the CRL
+([#881](https://github.com/voxpupuli/vx-cadno/issues/881)). Agents and servers
+then still accept it, and upgrading does not put it back.
+
+Look for the serial of each such certificate in the published CRL. Do not rely
+on `list --all`, which can go on showing a lost revocation as `revoked` until
+openvox-ca or vx-cadno restarts:
+
+```bash
+curl -fsS --cacert /etc/puppetlabs/puppet/ssl/certs/ca.pem \
+  https://vx-cadno.example.com:8140/puppet-ca/v1/certificate_revocation_list/ca |
+  openssl crl -noout -text | grep 'Serial Number'
+```
+
+The port is 8141 on a `.deb` or `.rpm` install.
+
+If you still have the certificate, `openssl x509 -noout -serial -in <file>`
+prints its serial. If it was cleaned or replaced, read the serial from the
+inventory, which records every certificate issued with its name and dates:
+
+| Backend | Where the inventory is |
+| --- | --- |
+| PostgreSQL, MySQL | the `serial`, `subject` and `not_before` columns of the `puppet_ca_inventory` table |
+| etcd | `etcdctl get --prefix <etcd_key_prefix>/inventory/entries/` |
+| Redis | `redis-cli HVALS <redis_key_prefix>:inventory:entries` |
+
+The inventory leaves out a leading zero that `openssl` prints.
+
+Revoke any that is missing [by its
+serial](operator-cli.md#revoking-and-cleaning).
+
 ### PostgreSQL and MySQL: stop every replica before you upgrade
 
 The keys and names the SQL backends lock with now derive from the new name.
