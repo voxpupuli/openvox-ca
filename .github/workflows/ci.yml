@@ -377,6 +377,25 @@ jobs:
           version: ${{ matrix.helm }}
       - name: Check the chart version tracks internal/version
         run: mage chart:version
+      - name: Name the schema cache
+        id: schemas
+        run: mage chart:schemaCache >> "$GITHUB_OUTPUT"
+      # chart:validate downloads its schemas from raw.githubusercontent.com, and
+      # a failed download fails this job. Both legs render the same resources,
+      # so they share one cache. It is saved only if the job succeeds, so a run
+      # that fails part-way leaves nothing behind.
+      #
+      # A change to the chart can need a schema the cache lacks, so the chart is
+      # in the key; restore-keys then starts from the last cache with the same
+      # pins, and only the new schema is downloaded. A pull request's cache is
+      # visible to that pull request alone, and no release build restores one.
+      - name: Schema cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.schemas.outputs.path }}
+          key: ${{ steps.schemas.outputs.key }}-${{ hashFiles('charts/vx-cadno/**') }}
+          restore-keys: |
+            ${{ steps.schemas.outputs.key }}-
       - name: Lint and validate the rendered manifests
         run: mage chart:validate
       # Schema validity is not correctness: these assert what the templates

@@ -72,7 +72,7 @@ type Build mg.Namespace   // build:all  build:fips  build:dist  build:distVarian
 type Test mg.Namespace    // test:unit  test:magefile  test:mixin  test:integcompose  test:integcomposefips  test:loadcompose  test:bench  test:failureLogHelpers  test:fixtureCommands  test:puppet  test:puppetfips  test:migrationHelpers  test:migration  test:backendsRedis  test:backendsRedisGo  test:backendsPostgres  test:backendsMySQL  test:backendsOpenBao  test:backendsEtcd
 type Dev mg.Namespace     // dev:check  dev:lint  dev:vulncheck  dev:vulncheckSince  dev:tidy  dev:clean  dev:container
 type Release mg.Namespace // release:prepare
-type Chart mg.Namespace   // chart:version  chart:lint  chart:validate  chart:test  chart:package
+type Chart mg.Namespace   // chart:version  chart:lint  chart:validate  chart:schemaCache  chart:test  chart:package
 
 // -- Helpers ------------------------------------------------------------------─
 
@@ -4643,6 +4643,7 @@ const chartDir = "charts/vx-cadno"
 
 // kubeconformVersion is the Kubernetes API version the rendered manifests are
 // validated against. Bumping it is how the chart picks up newly-GA fields.
+// coreSchemaCommit has to hold the version too, or chart:validate fails.
 const kubeconformVersion = "1.37.0"
 
 // kubeconformFloorVersion is the chart's declared kubeVersion floor
@@ -4653,11 +4654,15 @@ const kubeconformVersion = "1.37.0"
 // or the floor is raised.
 const kubeconformFloorVersion = "1.34.0"
 
+// kubeconformInstall is the command that installs the kubeconform CI uses. A
+// spec holds ci.yml to it, and Renovate updates both.
+const kubeconformInstall = "go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0"
+
 // kubeconformCacheDir is where chart:validate keeps kubeconform's downloaded
 // schemas, and what dev:clean removes. Named once because sh.Rm treats a
 // missing path as success: two literals would let a rename here leave dev:clean
-// quietly cleaning nothing, and clearing this cache is the documented remedy
-// for a stale local copy passing what CI fails.
+// quietly cleaning nothing. CI takes the path from chart:schemaCache for the
+// same reason.
 var kubeconformCacheDir = filepath.Join(".test-output", "kubeconform-cache")
 
 // chartFloorFixture is the fixture that stands in for the chart's defaults,
@@ -4666,9 +4671,19 @@ var kubeconformCacheDir = filepath.Join(".test-output", "kubeconform-cache")
 // fails loudly instead of quietly dropping it.
 const chartFloorFixture = "minimal-values"
 
-// crdSchemaLocation points kubeconform at community-maintained JSON schemas
-// for the CRDs the chart can emit (ServiceMonitor, HTTPRoute, TLSRoute), which
-// are absent from the core Kubernetes schema set.
+// coreSchemaCommit pins yannh/kubernetes-json-schema, which kubeconform's
+// `default` location reads from its master branch. kubeconform never
+// revalidates a cached schema and CI keeps the cache between runs, so what it
+// holds must not be able to change upstream.
+//
+// Move it to a newer commit when a Kubernetes version above is not in it yet.
+// Nothing has to track that: kubeconform reports every core resource as having
+// no schema, and chart:validate fails, until the commit has the version.
+const coreSchemaCommit = "d1c4696e4196b30341bd6831f1eaead0585ce936"
+
+// crdSchemaCommit pins the community-maintained JSON schemas for the CRDs the
+// chart can emit (ServiceMonitor, HTTPRoute, TLSRoute), which are absent from
+// the core Kubernetes schema set.
 //
 // Pinned to a commit rather than a branch: this feeds a required check, and
 // tracking someone else's main means an upstream reorganisation can turn CI
@@ -4679,8 +4694,23 @@ const chartFloorFixture = "minimal-values"
 // for a raw.githubusercontent path.
 const crdSchemaCommit = "dcaa31aa03082906c0325a7a0ee7d5191e9cbe24"
 
-const crdSchemaLocation = "https://raw.githubusercontent.com/datreeio/CRDs-catalog/" +
-	crdSchemaCommit + "/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+// chartSchemaLocation is where kubeconform finds the schema for each resource
+// the chart renders, as the Go template it accepts for -schema-location.
+//
+// It is one location that picks the repository by API group, rather than one
+// location per repository. Given several, kubeconform tries them in order, and
+// asking the core repository for a CRD is a 404, which it does not cache: every
+// run would send that request, and fail if it got no answer, however warm the
+// cache. A CRD from a group not named here is looked up as a core resource, so
+// chart:validate fails on it until the group is added.
+const chartSchemaLocation = "https://raw.githubusercontent.com/" +
+	`{{ if or (eq .Group "gateway.networking.k8s.io") (eq .Group "monitoring.coreos.com") }}` +
+	"datreeio/CRDs-catalog/" + crdSchemaCommit +
+	"/{{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}" +
+	"{{ else }}" +
+	"yannh/kubernetes-json-schema/" + coreSchemaCommit +
+	"/{{ .NormalizedKubernetesVersion }}-standalone{{ .StrictSuffix }}/{{ .ResourceKind }}{{ .KindSuffix }}" +
+	"{{ end }}.json"
 
 var (
 	chartVersionRe    = regexp.MustCompile(`(?m)^version: (.+)$`)
@@ -5234,8 +5264,7 @@ func (Chart) Lint() error {
 func (Chart) Validate() error {
 	mg.Deps(Chart.Lint)
 
-	if err := requireChartTool("kubeconform",
-		"go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0"); err != nil {
+	if err := requireChartTool("kubeconform", kubeconformInstall); err != nil {
 		return err
 	}
 	values, err := chartValuesFiles()
@@ -5275,26 +5304,7 @@ func (Chart) Validate() error {
 		}
 		for _, kubeVersion := range targets {
 			fmt.Printf("Validating %s against Kubernetes %s schemas...\n", path, kubeVersion)
-			if err := sh.RunV("kubeconform",
-				"-strict",
-				"-summary",
-				// Both schema locations are remote, and this runs once per
-				// fixture per schema version. Without a cache each
-				// one re-downloads the same documents from
-				// raw.githubusercontent.com, so a rate limit there blocks every
-				// merge. (Each CI matrix leg still fetches once: the cache is
-				// per-job, not shared between runs.)
-				//
-				// kubeconform's cache is write-once and never revalidates,
-				// while `default` below resolves to a mutable upstream branch,
-				// so a long-lived local copy can pass what CI fails. `mage
-				// dev:clean` removes it.
-				"-cache", kubeconformCacheDir,
-				"-kubernetes-version", kubeVersion,
-				"-schema-location", "default",
-				"-schema-location", crdSchemaLocation,
-				path,
-			); err != nil {
+			if err := sh.RunV("kubeconform", kubeconformArgs(kubeVersion, path)...); err != nil {
 				return err
 			}
 		}
@@ -5310,6 +5320,46 @@ func (Chart) Validate() error {
 	// floor too: it fails when no fixture rendered a config.yaml at all.
 	fmt.Println("Strict-decoding each fixture's rendered config.yaml...")
 	return sh.RunV("go", append([]string{"run", "./test/chartconfig"}, rendered...)...)
+}
+
+// kubeconformArgs is the command line that validates one rendered manifest
+// against one Kubernetes version's schemas.
+func kubeconformArgs(kubeVersion, manifest string) []string {
+	return []string{
+		"-strict",
+		"-summary",
+		// This runs once per fixture per Kubernetes version. Without a cache
+		// each run downloads the same schemas again.
+		"-cache", kubeconformCacheDir,
+		"-kubernetes-version", kubeVersion,
+		"-schema-location", chartSchemaLocation,
+		manifest,
+	}
+}
+
+// SchemaCache prints the path of chart:validate's schema cache and a key for
+// it, as the name=value lines a GitHub Actions step appends to $GITHUB_OUTPUT.
+// CI uses them to keep the cache between runs.
+func (Chart) SchemaCache() {
+	fmt.Print(schemaCacheOutputs())
+}
+
+// schemaCacheOutputs is what chart:schemaCache prints. The kubeconform version
+// comes from the command that installs it, because a kubeconform built by `go
+// install` reports its version as "development", whichever one it is.
+func schemaCacheOutputs() string {
+	return "path=" + kubeconformCacheDir + "\n" +
+		"key=" + schemaCacheKey(kubeconformInstall, chartSchemaLocation,
+		kubeconformVersion, kubeconformFloorVersion) + "\n"
+}
+
+// schemaCacheKey names a schema cache after everything that decides what is in
+// it, so that changing any of them starts an empty one. The schema location
+// carries the commits both sets of schemas are pinned to.
+func schemaCacheKey(install, location string, kubeVersions ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(
+		append([]string{install, location}, kubeVersions...), "\n")))
+	return "kubeconform-schemas-" + hex.EncodeToString(sum[:])
 }
 
 // chartConfigChecksum renders the chart and returns the checksum/config value
@@ -11934,10 +11984,8 @@ func (Dev) Tidy() error {
 
 // Clean removes the bin/ directory and the schema cache chart:validate keeps.
 //
-// The cache is included because kubeconform's on-disk cache is write-once and
-// never revalidates, while its default schema location is a mutable upstream
-// branch: a stale local copy can therefore pass a validation that CI, which
-// always starts empty, fails. This is the documented way to clear it.
+// kubeconform never revalidates the cache, so removing it is how to recover
+// from a damaged entry.
 func (Dev) Clean() error {
 	fmt.Println("Cleaning...")
 	if err := sh.Rm(kubeconformCacheDir); err != nil {
