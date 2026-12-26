@@ -327,17 +327,18 @@ looking at:
 # ---- first 4 of 244 log lines from vx-cadno (start attempt 1 of 81) ----
 ```
 
-Then a tail of the newest lines beneath it. A service under
-`restart: on-failure` — the two CA replicas in
+Then the end of the log beneath it, whenever the first view left anything out.
+It starts after the last line already printed, so no line appears twice. If the
+two views do not meet, a line between them says how many lines are missing.
+
+A service under `restart: on-failure` — the two CA replicas in
 `test/compose-backends-redis.yml` are the only ones under `test/` carrying it
-— has a log that is several concatenated start attempts, and it is the first
-that holds the reason it never came up; everything behind it is the futile
-retries. A tail cannot reach that first attempt, and a deeper tail moves it
-further away rather than closer, so the depth is not the knob to reach for
-(#281). The tail is kept because it remains the right view for the other
-shape of failure, a service that failed once, late, without restarting, and
-it is suppressed when the log is short enough that it would only reprint the
-head.
+— has a log that is several concatenated start attempts, and it is usually the
+first that holds the reason it never came up. A tail cannot reach that first
+attempt, and a deeper tail moves it further away rather than closer, so the
+depth is not the knob to reach for (#281). The end of the log is the view for
+the other shapes of failure: a service that failed once, late, without
+restarting, or one whose reason only a later attempt gave (#859).
 
 The attempt boundary comes from the log's own content, because compose
 concatenates restarts with no separator of its own: a restart re-runs the

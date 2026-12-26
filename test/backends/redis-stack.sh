@@ -22,10 +22,10 @@
 # tearing the stack down, since teardown is what makes those logs
 # unrecoverable. Each service is replayed from its *first* start attempt --
 # the CA replicas restart on failure, so a tail alone would only ever show the
-# last futile attempts (#281) -- with a tail beneath it for a service that
-# failed late without restarting. --up --keep skips that teardown dump and
-# leaves the containers up for `compose logs` instead; a readiness timeout
-# still prints the timed-out service's own log either way.
+# last futile attempts (#281) -- with a tail beneath it for a failure that
+# came later (#859). --up --keep skips that teardown dump and leaves the
+# containers up for `compose logs` instead; a readiness timeout still prints
+# the timed-out service's own log either way.
 
 set -uo pipefail
 

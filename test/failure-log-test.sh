@@ -129,6 +129,11 @@ dump() {
     failure_log_dump "$1" "$COMPOSE_STUB" -f test/compose-backends-redis.yml 2>&1
 }
 
+# replayed OUTPUT -- the log lines of a dump, without its own banners.
+replayed() {
+    printf '%s\n' "$1" | grep -v '^# ---- '
+}
+
 # -- Fixture: a CA replica in a restart loop ----------------------------------
 # Shaped after the real thing.  The reason the replica died appears in the
 # first attempt and nowhere else; every later attempt is the same three lines
@@ -179,7 +184,7 @@ ok_contains "the dump says which attempt it is showing, and how many there are" 
 # The first-attempt view must stop at the attempt boundary rather than running
 # on into the identical attempts behind it -- otherwise "first attempt" is
 # just a differently-worded head.
-_first_block=$(printf '%s\n' "$OUT" | sed -n '/^# ---- first /,/^# ---- last /p' | sed '1d;$d')
+_first_block=$(replayed "$(printf '%s\n' "$OUT" | sed -n '/^# ---- first /,/^# ---- last /p')")
 ok_eq "the first-attempt view stops at the second attempt's first line" \
     "4" "$(printf '%s\n' "$_first_block" | awk 'END { print NR }')"
 # Positive, not "does not contain a line from attempt 2": an empty block would
@@ -194,11 +199,37 @@ ok_contains "the first-attempt view ends on the line that explains the failure" 
 ok_contains "a tail is still shown beneath the first attempt" \
     "# ---- last $FAILURE_LOG_TAIL of $LOOP_LINES log lines from vx-cadno ----" "$OUT"
 
+# Four lines from the first attempt, then the tail: the rest is reported as
+# missing, so an operator knows the two views do not meet.
+ok_contains "the dump says how many lines neither view shows" \
+    "# ---- ($(( LOOP_LINES - 4 - FAILURE_LOG_TAIL )) lines not shown) ----" "$OUT"
+
 # The fetch must be unbounded.  The stub honours --tail, so a bounded fetch
 # would already have failed the assertions above; this says so directly, and
 # names the flag, so the failure is self-explaining rather than mysterious.
 ok_lacks "the log is fetched unbounded, not through --tail" \
     "--tail" "$(cat "$FAKE_COMPOSE_ARGV")"
+
+# ═════════════════════════════════════════════════════════════════════════════
+# A short restart loop: what issue #859 is about
+# ═════════════════════════════════════════════════════════════════════════════
+# The reverse of the fixture above.  The whole log fits in the head depth, and
+# the reason is in the last attempt only.
+LAST_REASON='FATAL: loading config: unknown key "storage_backand"'
+{
+    for _a in 1 2 3; do
+        printf 'vx-cadno-2  | Waiting for Redis at redis:6379...\n'
+        printf 'vx-cadno-2  | Redis is reachable.\n'
+    done
+    printf 'vx-cadno-2  | %s\n' "$LAST_REASON"
+} > "$WORK_DIR/logs/short-loop.log"
+
+OUT=$(dump short-loop)
+ok_contains "a short log's later attempts are shown" "$LAST_REASON" "$OUT"
+ok_contains "a short log's first attempt is still shown on its own" \
+    "# ---- first 2 of 7 log lines from short-loop (start attempt 1 of 3) ----" "$OUT"
+ok_eq "a short log of several attempts is replayed whole, each line once" \
+    "$(cat "$WORK_DIR/logs/short-loop.log")" "$(replayed "$OUT")"
 
 # ═════════════════════════════════════════════════════════════════════════════
 # The other shape of failure: one attempt, dying late
@@ -221,25 +252,24 @@ ok_contains "a late failure's reason is still reachable through the tail" \
     "$LATE_REASON" "$OUT"
 
 # This log is longer than FAILURE_LOG_HEAD, so the head view is clamped.  Pin
-# the headcount and the truncation banner, not just their presence: an
-# operator triaging a restart loop reads those two numbers to know how much
-# was cut, and clamp arithmetic that drifted would still print a plausible
-# line.  Derived from the constant rather than written out, so the assertion
-# says what the relationship is and survives a change of depth.
+# the count, not just the header's presence: an operator reads it to know how
+# much of the log is on screen.  Derived from the constant rather than written
+# out, so the assertion survives a change of depth.
 ok_contains "a clamped head view reports how much of the log it is showing" \
     "# ---- first $FAILURE_LOG_HEAD of $LATE_LINES log lines from puppet-master (start attempt 1 of 1) ----" \
     "$OUT"
-ok_contains "a clamped head view says how much of the attempt it cut" \
-    "# ---- ($(( LATE_LINES - FAILURE_LOG_HEAD )) more lines of attempt 1 not shown) ----" \
+ok_contains "the tail reports only the lines the head view left out" \
+    "# ---- last $(( LATE_LINES - FAILURE_LOG_HEAD )) of $LATE_LINES log lines from puppet-master ----" \
     "$OUT"
+ok_lacks "a log the two views cover between them reports nothing missing" \
+    "not shown" "$OUT"
 
 # ═════════════════════════════════════════════════════════════════════════════
 # A restart loop whose first attempt is itself longer than the clamp
 # ═════════════════════════════════════════════════════════════════════════════
-# Both bounds bite at once here, which is what separates them: the remainder
-# must be counted against the end of *attempt 1*, not the end of the log.  In
-# the fixture above the two coincide, so `last - shown` and `NR - shown` would
-# both look right; here they differ, and only one of them is.
+# Both bounds bite at once here: the head view stops at its depth, inside
+# attempt 1, and the tail has to carry on from there rather than from the start
+# of attempt 2.
 SLOW_BANNER='vx-cadno-1  | Waiting for Redis at redis:6379...'
 SLOW_ATTEMPT_LINES=130
 {
@@ -260,19 +290,16 @@ OUT=$(dump slow-ca)
 ok_contains "a clamped first attempt still reports the attempt count" \
     "# ---- first $FAILURE_LOG_HEAD of $SLOW_LINES log lines from slow-ca (start attempt 1 of 3) ----" \
     "$OUT"
-ok_contains "the remainder is counted to the end of attempt 1, not the end of the log" \
-    "# ---- ($(( SLOW_ATTEMPT_LINES - FAILURE_LOG_HEAD )) more lines of attempt 1 not shown) ----" \
-    "$OUT"
-ok_lacks "the remainder is not counted to the end of the log" \
-    "($(( SLOW_LINES - FAILURE_LOG_HEAD )) more lines of attempt 1 not shown)" "$OUT"
+ok_eq "the tail carries on inside attempt 1, where the head view stopped" \
+    "$(cat "$WORK_DIR/logs/slow-ca.log")" "$(replayed "$OUT")"
 
 # ═════════════════════════════════════════════════════════════════════════════
-# The exact point where the tail starts earning its place
+# The exact points where the head and the tail meet
 # ═════════════════════════════════════════════════════════════════════════════
-# The head/tail split turns on `_lines > FAILURE_LOG_HEAD`, and an off-by-one
-# lives on that comparison rather than on either side of it.  The fixtures
-# above straddle it; these two sit on it, one line apart, so a `-ge` and a
-# `-gt HEAD+1` are each caught by one of them.
+# A tail is shown when the head view left something out, and starts after the
+# last line the head view printed.  An off-by-one lives on those boundaries
+# rather than on either side of them, so these fixtures sit on them, one line
+# apart.
 #
 # write_lines FILE COUNT PREFIX -- a single-attempt log of exactly COUNT lines,
 # first line distinct so it cannot recur and be read as a restart banner.
@@ -299,21 +326,35 @@ ok_lacks "a log of exactly the head depth reports nothing cut" \
 write_lines "$WORK_DIR/logs/over-head.log" "$(( FAILURE_LOG_HEAD + 1 ))" over-head-1
 OUT=$(dump over-head)
 ok_contains "one line past the head depth brings the tail back" \
-    "# ---- last $(( FAILURE_LOG_HEAD + 1 )) of $(( FAILURE_LOG_HEAD + 1 )) log lines from over-head ----" \
+    "# ---- last 1 of $(( FAILURE_LOG_HEAD + 1 )) log lines from over-head ----" \
     "$OUT"
-# Also the singular: the one place the count can be 1, and "1 more lines"
-# would be the only ungrammatical line the dump can emit.
-ok_contains "one line past the head depth reports exactly that one line cut" \
-    "# ---- (1 more line of attempt 1 not shown) ----" "$OUT"
+ok_eq "one line past the head depth is replayed whole, each line once" \
+    "$(cat "$WORK_DIR/logs/over-head.log")" "$(replayed "$OUT")"
+# One line short of both depths, where an uncut tail would start on the last
+# line the head view printed.
+write_lines "$WORK_DIR/logs/under-both.log" "$(( FAILURE_LOG_HEAD + FAILURE_LOG_TAIL - 1 ))" under-both-1
+OUT=$(dump under-both)
+ok_eq "one line short of both depths is replayed whole, each line once" \
+    "$(cat "$WORK_DIR/logs/under-both.log")" "$(replayed "$OUT")"
 
-# The tail header's count comes from `_lines < FAILURE_LOG_TAIL ? _lines :
-# FAILURE_LOG_TAIL`.  The restart-loop fixture above pins the FAILURE_LOG_TAIL
-# arm; this pins the other one.  `tail -n` does not complain when N exceeds
-# what it is given, so an arm chosen wrongly prints the right lines under a
-# wrong count -- visible only in the header, and only if something reads it.
-OUT=$(dump puppet-master)
-ok_contains "a log shorter than the tail depth reports its own length" \
-    "# ---- last $LATE_LINES of $LATE_LINES log lines from puppet-master ----" "$OUT"
+# The longest log the two views cover between them, and one line more.  Past
+# that the tail is cut to its own depth and the middle of the log is left out.
+write_lines "$WORK_DIR/logs/both-full.log" "$(( FAILURE_LOG_HEAD + FAILURE_LOG_TAIL ))" both-full-1
+OUT=$(dump both-full)
+ok_eq "a log of exactly both depths is replayed whole, each line once" \
+    "$(cat "$WORK_DIR/logs/both-full.log")" "$(replayed "$OUT")"
+
+write_lines "$WORK_DIR/logs/over-both.log" "$(( FAILURE_LOG_HEAD + FAILURE_LOG_TAIL + 1 ))" over-both-1
+OUT=$(dump over-both)
+ok_contains "one line past both depths leaves the tail at its own depth" \
+    "# ---- last $FAILURE_LOG_TAIL of $(( FAILURE_LOG_HEAD + FAILURE_LOG_TAIL + 1 )) log lines from over-both ----" \
+    "$OUT"
+# Also the singular: "1 lines" would be the only ungrammatical line the dump
+# can emit.
+ok_contains "one line past both depths reports that one line missing" \
+    "# ---- (1 line not shown) ----" "$OUT"
+ok_eq "one line past both depths replays exactly both depths" \
+    "$(( FAILURE_LOG_HEAD + FAILURE_LOG_TAIL ))" "$(replayed "$OUT" | awk 'END { print NR }')"
 
 # ═════════════════════════════════════════════════════════════════════════════
 # Degenerate logs
