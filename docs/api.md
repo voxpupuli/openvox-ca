@@ -269,7 +269,8 @@ would issue; the refused entries go to the vx-cadno log at `WARN`.
 
 A submission refused by [`csr_rate_limit`](configuration.md#rate-limit) answers
 `429 Too Many Requests` before the CSR is read at all. Anything else is a
-`500`, whose message is withheld for the same reason as the SAN refusal.
+`500` with a generic body, because the cause can name storage paths. The cause
+is in the vx-cadno log.
 
 `DELETE /certificate_request/{subject}` is an operator rejecting a request
 rather than signing it, and it takes the same per-subject lock that `POST

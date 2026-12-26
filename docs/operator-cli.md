@@ -1064,10 +1064,12 @@ refuse when a shared config file sets it but the running server does not.
 
 The inventory line does *not* record the grant. It is the Puppet-compatible
 format (serial, dates, subject), so the audit record this command emits is the
-only record distinguishing an administrator credential from a node one. It is
-written by whoever ran the command. It only lands somewhere durable if `logfile`
-is configured, in a file this command can read or in `VX_CADNO_LOGFILE`, **and
-that logfile already exists**.
+only log of the grant. The certificate itself carries the extension, and [the
+status list](api.md#certificate-statuses-list) shows it for the certificate
+currently stored for each subject, but not for an earlier one that is still
+valid. The audit record is written by whoever ran the command. It only lands
+somewhere durable if `logfile` is configured, in a file this command can read or
+in `VX_CADNO_LOGFILE`, **and that logfile already exists**.
 
 `generate` deliberately never creates the logfile. If it did, running it as root
 before the server had ever started would leave a root-owned logfile that the

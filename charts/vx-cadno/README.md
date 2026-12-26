@@ -304,7 +304,7 @@ certificate, so the controller **must** pass TLS through untouched.
 | `networkPolicy.metricsNamespaces` | `[monitoring]` | Namespaces allowed to scrape the exporter |
 | `networkPolicy.egress.enabled` | `false` | Adds an Egress policy; DNS to `egress.dns.to` is always allowed |
 | `networkPolicy.egress.dns.to` | the `k8s-app: kube-dns` pods in `kube-system` | NetworkPolicy peers that DNS (port 53, UDP and TCP) may reach. Change it when the resolver is elsewhere: a node-local cache, a provider's resolver, `dnsPolicy: Default` (refused while this names only kube-dns), or DNS pods labelled otherwise. An empty list allows any destination |
-| `networkPolicy.egress.rules` | `[]` | Everything the **pod** reaches, sidecars included. That is your storage backend, OpenBao if the key lives there, anything `initContainers`/`extraContainers` fetch, and the API server when `kubernetesExport` is in use or a managed certificate or `config.serving_cert` uses a Secret store (OpenBao's kubernetes auth needs no API egress). DNS is covered by `egress.dns.to` |
+| `networkPolicy.egress.rules` | `[]` | Everything the **pod** reaches, sidecars included. That is your storage backend, OpenBao if the key lives there, each http(s) host in `config.crl_chain.urls` (or the proxy they are fetched through), anything `initContainers`/`extraContainers` fetch, and the API server when `kubernetesExport` is in use or a managed certificate or `config.serving_cert` uses a Secret store (OpenBao's kubernetes auth needs no API egress). DNS is covered by `egress.dns.to` |
 | `networkPolicy.extraIngress` | `[]` | Further ingress rules, templated: an `ipBlock` for off-cluster agents, for instance |
 
 ### Availability

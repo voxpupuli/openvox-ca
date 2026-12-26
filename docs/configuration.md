@@ -1383,8 +1383,10 @@ and they are separate because their remedies are:
 - `vx_cadno_crl_chain_refresh_failures_total`: a file that could not be read or
   parsed (fix the file or its mount).
 - `vx_cadno_crl_chain_discarded_total`: a CRL dropped because nothing in the
-  bundle signed it (complete the CA bundle). This is the one case where the
-  published chain silently *shrinks*.
+  bundle signed it (complete the CA bundle), or because it is a delta CRL or
+  carries an issuing distribution point (supply its issuer's full CRL). The
+  `WARN` line says which. With `crl_chain.file`, the published chain is then
+  *smaller* than the file.
 - `vx_cadno_crl_chain_regressed_total`: a CRL older than the one already
   published (fix whatever refreshes the file).
 - `vx_cadno_crl_chain_removed_total`: an ancestor that has disappeared from the

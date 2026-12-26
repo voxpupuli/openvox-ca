@@ -13,7 +13,7 @@ SQL backends additionally maintain a certificate index (as do
 is answered from indexed columns instead of reading and parsing every stored
 certificate, which matters for large fleets. The index is a rebuildable
 projection of the stored certificates and the CRL. After migrating from another
-backend it is backfilled automatically on the next server start.
+backend it is backfilled automatically the next time vx-cadno starts.
 
 ## SQLite backend
 
@@ -45,9 +45,10 @@ A DSN that cannot be read is refused at startup rather than left unprotected.
 vx-cadno has to know which file the driver will open in order to create it
 safely and to check its permissions later. There are two such refusals:
 
-- `reading sqlite dsn ...` when the DSN is not a URI at all;
-- `reading the database path out of sqlite dsn ...` when it is but its escapes
-  cannot be decoded.
+- `reading sqlite dsn ...` when a `file:` DSN cannot be parsed as a URI, such as
+  `file:/srv/ca%zz.db`, whose `%zz` is not a valid escape;
+- `reading the database path out of sqlite dsn ...` for the same fault in a
+  relative path, such as `file:ca%zz.db`.
 
 `mode=memory` is honoured only in the `file:` form, which is the only place
 SQLite honours it. On a bare path (`/srv/vx-cadno/ca.db?mode=memory`) the

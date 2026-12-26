@@ -139,7 +139,7 @@ redis_tls_key_file:  /etc/vx-cadno/redis-client-key.pem
   decomposed inventory entries instead of reading and parsing every stored
   certificate. The index is a rebuildable projection, as on the SQL backends.
   - After migrating from another backend the display fields are backfilled
-    automatically on the next server start.
+    automatically the next time vx-cadno starts.
   - The first start after a migration therefore backfills the per-certificate
     projection before serving. On a large fleet expect it to take a while
     (progress is logged). See [how long startup may

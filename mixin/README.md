@@ -56,8 +56,8 @@ alerting rules for the vx-cadno exporter. It alerts on:
   chain brought in by `import --crl-chain`, with no `crl_chain.file` in sight.
 
   The four unlabelled counters are always exported, and read zero on a
-  deployment that stores no other CA's CRL and sets neither `crl_chain.file` nor
-  `crl_chain.urls`.
+  deployment that sets neither `crl_chain.file` nor `crl_chain.urls`, one with an
+  imported chain included.
   The per-URL fetch series exist only for configured `crl_chain.urls` entries,
   and `vx_cadno_crl_chain_last_read_timestamp_seconds` only where
   `crl_chain.file` is set. This makes the never-fetched and never-opened cases

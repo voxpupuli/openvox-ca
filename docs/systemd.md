@@ -348,7 +348,7 @@ Re-minting under a corrected name is then a matter of replacing those two links 
 
 Like every other step it is guarded on absence, so pointing `tls_cert` at your own certificate keeps it.
 
-Provisioning can stop at step 2, when OpenVox Server's CA is the only one present, and at step 3, in three cases. It also stops on configuration it cannot read or does not support, a reserved certificate name, or a directory it cannot write.
+Provisioning can stop at step 2, when OpenVox Server's CA is the only one present, and at step 3, in three cases. It also stops on configuration it cannot read or does not support, a server variable still set under the old `OPENVOX_CA_` prefix, a reserved certificate name, an unusable `VX_CADNO_CERTNAME`, or a directory it cannot write.
 
 The first two cases at step 3 are these. If **one half of a credential** is present (a certificate with no key, or the reverse), it refuses to guess and says which file to move aside. If the binary has **no `generate` subcommand** it stops too, because a build that cannot mint leaves the service with no certificate to serve and `vx-cadno` refuses to start without TLS on a non-loopback address. Failing here names the cause, where failing at the service would only report that TLS is not configured.
 
@@ -360,7 +360,7 @@ All three stop after step 2, so a CA certificate and key are already in the CA d
 
 `$NAME` is resolved first-usable-wins, in this order:
 
-1. `VX_CADNO_CERTNAME` from the environment file ([EL](#the-environment-file-on-el), [Debian](#the-debconf-question-and-etcdefault-on-debian)) or a systemd drop-in. The file wins over a drop-in's `Environment=` where both set it; a drop-in's own `EnvironmentFile=` is read after it and wins.
+1. `VX_CADNO_CERTNAME` from the environment file ([EL](#the-environment-file-on-el), [Debian](#the-debconf-question-and-etcdefault-on-debian)) or a systemd drop-in. The file wins over a drop-in's `Environment=` where both set it; a drop-in's own `EnvironmentFile=` is read after it and wins. An unusable name here stops provisioning rather than falling through to the next source.
 2. `certname` from `/etc/puppetlabs/puppet/puppet.conf`.
 3. `hostname -f`, if it is dotted and not a localhost form.
 4. The short hostname.
@@ -376,11 +376,12 @@ Every source is also checked against an allow-list of characters that cannot exp
 
 The `localhost` case also writes `/etc/puppetlabs/puppet/ssl/vx-cadno-certname-unresolved`, because a service nothing can reach still looks healthy in `systemctl status`. It does so only when that run created the CA. On a takeover the marker would be describing a CA this run did not issue, and its recovery steps begin by deleting one.
 
-The oneshot runs under the same hardening directives as the service, with three differences:
+The oneshot runs under the same hardening directives as the service, with two differences:
 
 - `ReadWritePaths=` covers the whole ssl tree rather than the CA directory alone, because the oneshot links `certs/ca.pem` and `crl.pem` above the CA directory.
-- `BindPaths=` extends that to the directory `ssl/ca` points at when it is a symlink.
 - `ExecStartPost=+` steps run as root after it: one writes [the CLI's configuration](#the-clis-configuration-ctlyaml) on both formats and, on EL, one records [the environment file](#the-environment-file-on-el).
+
+`BindPaths=` is the same in both units: it lets each write to the directory `ssl/ca` points at when it is a symlink.
 
 A failure shows in `systemctl status`.
 

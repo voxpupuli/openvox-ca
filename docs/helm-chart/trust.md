@@ -281,7 +281,7 @@ refresh fails, and revocation is blocked with it. Keep `fsGroup` aligned with
 
 #### Order the writer before the server
 
-**Whatever populates the file must be ordered before the server starts**, not
+**Whatever populates the file must be ordered before vx-cadno starts**, not
 merely started alongside it. See [order the writer before the
 server](../configuration.md#order-the-writer-before-the-server) for why the timer
 does not rescue the window. A Secret that some other controller populates is
@@ -296,7 +296,7 @@ the fetching itself, holds readiness until it has a chain on a fresh store, and
 names a failing URL in its metrics, which is everything a sidecar had to be
 arranged around.
 
-Otherwise, gate the server on the file, in one of two ways:
+Otherwise, gate vx-cadno on the file, in one of two ways:
 
 - An `initContainer` that waits for it to be non-empty (`test -s`, not
   `test -f`: an empty file is a deliberate "publish nothing extra").

@@ -140,13 +140,14 @@ as `puppet`.
 NEW_CADIR="$CA_DIR"   # from step 2
 ```
 
-With OpenVox Server the first is a symlink to the second. The
-packages' `config.yaml` names the first, so a packaged vx-cadno takes the CA over
-through the symlink with nothing to change. Leave the symlink in place. Without
-it, the packages' provisioning refuses to create a CA beside OpenVox Server's,
-but vx-cadno itself has no such check: on a tarball install, or with
-`vx-cadno-first-boot.service` disabled, it creates a new CA certificate and key
-if it finds an empty directory there.
+With OpenVox Server, `/etc/puppetlabs/puppet/ssl/ca` is a symlink to
+`/etc/puppetlabs/puppetserver/ca`. The packages' `config.yaml` names the
+symlink, so a packaged vx-cadno takes the CA over through the symlink with
+nothing to change. Leave the symlink in place. Without it, the packages'
+provisioning refuses to create a CA beside OpenVox Server's, but vx-cadno itself
+has no such check: on a tarball install, or with `vx-cadno-first-boot.service`
+disabled, it creates a new CA certificate and key if it finds an empty directory
+there.
 
 There is nothing to import or rebuild. vx-cadno finds the CA key at
 `ca_key.pem`, where OpenVox Server keeps it. It reads `inventory.txt` as
