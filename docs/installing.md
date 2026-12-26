@@ -97,8 +97,8 @@ configuration to write first.
 
 Each follows its distribution's convention. On
 Debian and Ubuntu, `apt install` enables and starts it, so vx-cadno is serving
-when the install returns; the package may first ask which name to issue this
-host's certificate under (debconf), and it does not start where `policy-rc.d` forbids
+when the install returns. The package may first ask which name to issue this
+host's certificate under (debconf). The service does not start where `policy-rc.d` forbids
 it, or on a host that already holds a CA or has OpenVox Server installed. On EL, `dnf
 install` installs and nothing else; `systemctl enable --now vx-cadno` creates
 the CA certificate and key.
@@ -106,7 +106,7 @@ the CA certificate and key.
 Both packages create the `puppet`
 service account and use the OpenVox or Puppet layout
 (`/etc/puppetlabs/puppet/ssl`), so they coexist with an openvox-agent or
-OpenVox Server on the same host; that is also why they listen on **8141**
+OpenVox Server on the same host. That is also why they listen on **8141**
 rather than 8140, which Server binds itself.
 
 **A host already enrolled against another CA has one choice to make first.** If
@@ -129,7 +129,7 @@ contains both binaries (`vx-cadno`, `vx-cadno-ctl`) and the systemd unit
 Asset names carry the release version, so set `VERSION` to the release you
 want and download by tag. The first command below asks the GitHub API for the newest
 final release through the GitHub CLI, which must be signed in
-(`gh auth login`, or `GH_TOKEN` set) even though the repository is public; the second says so
+(`gh auth login`, or `GH_TOKEN` set) even though the repository is public. The second says so
 if that produced no version. It skips pre-releases, as the `latest` link on the [releases
 page](https://github.com/voxpupuli/vx-cadno/releases) does, so a pre-release
 is only ever downloaded by name: set `VERSION` to it by hand (`VERSION=1.0.0-beta2`). Until

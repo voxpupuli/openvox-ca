@@ -22,7 +22,7 @@ see [step 2](../migrating-from-puppet-server.md#step-2-identify-your-ca-files).
 
 ## Authorisation parity
 
-`GET /certificate_status/{certname}` is **admin-only**, matching Puppet Server's
+`GET /certificate_status/{certname}` is admin-only, matching Puppet Server's
 shipped `auth.conf`, which grants `certificate_status` and
 `certificate_statuses` to holders of the `pp_cli_auth` extension and to nothing
 else. An existing `auth.conf` expectation therefore carries over unchanged: the
@@ -31,20 +31,20 @@ read statuses.
 
 **The symptom, if tooling of yours read statuses with an agent certificate:** the
 request now returns `403 access denied` where it previously returned the status
-JSON. The server logs the refusal with the client CN, the path and the reason. Look
-for a `reason` field of `route requires admin access` — rendered
+JSON. vx-cadno logs the refusal with the client CN, the path and the reason. Look
+for a `reason` field of `route requires admin access`. It is rendered
 `reason="route requires admin access"` on stderr, and
 `"reason":"route requires admin access"` when `logfile` is set, since that
 selects the JSON handler. The message is `Request denied by authorisation
 middleware` and the client is in `client.cn`, beside the `client.domain` that
 vouched for the name.
 
-First, be clear what restoring it costs. Admin is a single boolean
-(`isAdmin`), not a per-route grant, so both of the options that preserve
-authentication give the caller the *entire* admin tier — `POST /sign`,
+Restoring access has a cost. Admin is a single boolean (`isAdmin`), not a
+per-route grant. Both of the options that preserve authentication therefore give
+the caller the *entire* admin tier. That includes `POST /sign`,
 `POST /sign/all`, `POST /generate/{subject}`, `PUT /clean`,
 `DELETE /certificate_status/{subject}`, `PUT /certificate/{subject}` and
-`PUT /certificate_revocation_list/ca` among them; the full list is under
+`PUT /certificate_revocation_list/ca`. The full list is under
 [Authorization tiers](../api.md#authorization-tiers).
 There is no read-only status grant today. A monitoring host given option 1 or 2
 to fix a status poll can also sign and revoke certificates.
@@ -54,24 +54,25 @@ CRL are both public and need no grant at all.
 
 **First check which trust domain the caller was attributed to**, because it
 decides whether either remedy below can work at all. Both are scoped to
-certificates **signed by the CA certificate**. If the caller holds a certificate
-from a [`client_ca`](../configuration.md#trusting-client-certificates-from-another-ca)
-issuer — the usual shape when the servers and operators administering vx-cadno
-sit under a sibling intermediate — then neither `--puppet-server` nor
-`pp_cli_auth` reaches them: their admin grant is that entry's `admin_cns` and
-`allow_pp_cli_auth`. The denial log line carries a `client.domain` field naming
+certificates signed by the CA certificate. A caller may instead hold a
+certificate from a
+[`client_ca`](../configuration.md#trusting-client-certificates-from-another-ca)
+issuer. That is the usual shape when the servers and operators administering
+vx-cadno sit under a sibling intermediate. Neither `--puppet-server` nor
+`pp_cli_auth` reaches such a caller: their admin grant is that entry's
+`admin_cns` and `allow_pp_cli_auth`. The denial log line carries a `client.domain` field naming
 the domain the certificate was attributed to, beside `client.cn` and `reason`.
 
 For a caller whose certificate the CA certificate signed, two ways to restore
 authenticated access, in order of preference:
 
-1. **Add the caller's CN to the admin allow list** — `--puppet-server`, or
+1. **Add the caller's CN to the admin allow list:** `--puppet-server`, or
    `--puppet-server-file` for one CN per line. Authentication is preserved and
    the grant is explicit. `--puppet-server` is frozen at startup, so changing it
-   needs a restart; `--puppet-server-file` is re-read on `SIGHUP` — see
-   [reloading configuration](../configuration.md#reloading-configuration) — which
-   is the reason to prefer the file where the set will change. Grants full
-   admin, as above.
+   needs a restart. `--puppet-server-file` is re-read on `SIGHUP`, so prefer the
+   file where the set will change (see
+   [reloading configuration](../configuration.md#reloading-configuration)).
+   Grants full admin, as above.
 2. **Give the caller a certificate carrying `pp_cli_auth`**, which is how
    OpenVox Server's own CLI authenticates. It is the *more* invasive of the
    two, not the less:
@@ -81,54 +82,58 @@ authenticated access, in order of preference:
      [`vx-cadno generate --pp-cli-auth`](../operator-cli.md#administrator-credentials),
      which needs no access to the raw CA key and so works under
      `ca_key_provider: openbao` and `encrypt_ca_key` as well as with a key file.
-   - The reason to prefer option 1 is not availability but withdrawal: an
+   - The reason to prefer option 1 is not availability but withdrawal. An
      allow-list entry is withdrawn by editing `--puppet-server-file` and
-     reloading (or by a restart, for a CN given with `--puppet-server`), whereas
-     this grant is baked into a certificate and comes back only by revoking
-     every live serial for that subject.
+     reloading (or by a restart, for a CN given with `--puppet-server`). A
+     `pp_cli_auth` grant is baked into a certificate and comes back only by
+     revoking every live serial for that subject.
    - It also has no effect if `--no-pp-cli-auth` / `no_pp_cli_auth: true` is
      set.
 
    Grants full admin.
 
-Separately, **`allow_public_status: true`** exists if agents must poll status
-before they hold a client certificate. It is listed apart from the two above
-because it does not restore *authenticated* access: it makes the route fully
-unauthenticated rather than relaxing it to any client. It is the bootstrapping
-escape hatch, not the way to restore agent access.
+Separately, `allow_public_status: true` exists if agents must poll status
+before they hold a client certificate. It does not restore *authenticated*
+access: it makes the route fully unauthenticated rather than relaxing it to any
+client. It is the bootstrapping escape hatch, not the way to restore agent
+access.
 
 ### Renewal eligibility
 
 `POST /certificate_renewal` additionally requires that the presented
-certificate is signed by the CA certificate, has not been revoked, has not
-already been superseded by an earlier renewal, and is for the subject being
-renewed (see [renewal eligibility](../api.md#renewal-eligibility)). The revocation requirement bites in ordinary
-operation: renewal re-reads the CRL from storage rather than trusting the copy
-the mTLS layer holds, so on a replica that has not yet synced a revoked
-certificate gets past the middleware and is refused here instead —
-`403 access denied` either way.
-That is deliberate: it stops a certificate renewing its way out of a revocation
-its replica has not synced yet. If the CRL cannot be read from storage, renewal
-falls back to the replica's own copy, so there it can still get through (see
-[renewal eligibility](../api.md#renewal-eligibility)).
+certificate:
+
+- is signed by the CA certificate;
+- has not been revoked;
+- has not already been superseded by an earlier renewal;
+- is for the subject being renewed.
+
+See [renewal eligibility](../api.md#renewal-eligibility). The revocation
+requirement bites in ordinary operation, because renewal re-reads the CRL from
+storage rather than trusting the copy the mTLS layer holds. On a replica that
+has not yet synced, a revoked certificate gets past the middleware and is
+refused here instead. The answer is `403 access denied` either way. That is
+deliberate: it stops a certificate renewing its way out of a revocation its
+replica has not synced yet. If the CRL cannot be read from storage, renewal falls
+back to the replica's own copy, so there it can still get through.
 
 With a `client_ca` entry the middleware trusts a second issuer for
-authentication, but renewal stays scoped to the CA certificate's own namespace:
-a foreign certificate authenticates, may be an administrator of its own domain,
-and is refused renewal by the middleware with `403 access denied`, logged as
+authentication, but renewal stays scoped to the CA certificate's own namespace.
+A foreign certificate authenticates and may be an administrator of its own
+domain. The middleware refuses it renewal with `403 access denied`, logged as
 `Auth: rejecting a foreign client certificate for an own-domain operation`.
 
 Renewal reissues under the CA certificate's authority using the presented
 certificate's own subject, so it is only safe for names assigned under the CA
 certificate. Both forms carry its extensions forward too,
 authorisation-arc ones included, and the CSR form takes only the new public key
-from its CSR; see [certificate renewal](../api.md#certificate-renewal).
+from its CSR. See [certificate renewal](../api.md#certificate-renewal).
 
 In the default topology every certificate an agent holds was signed by the CA
 certificate, including those OpenVox Server issued before the migration, so
 nothing changes. A certificate issued by a *previous* CA whose material was
-replaced without re-issuing agent certificates cannot be renewed — but
-such a certificate already fails the middleware's own chain check, so it
+replaced without re-issuing agent certificates cannot be renewed. Such a
+certificate already fails the middleware's own chain check, so it
 is locked out of every mTLS route anyway, not just renewal.
 Those agents must re-enrol.
 
@@ -137,9 +142,7 @@ Those agents must re-enrol.
 
 ## CLI command mapping
 
-`vx-cadno-ctl` is modelled on `puppetserver ca`, not a copy of it. The table
-maps each `puppetserver ca` subcommand to its nearest equivalent, and says where
-there is none.
+`vx-cadno-ctl` is modelled on `puppetserver ca`, not a copy of it.
 
 | puppetserver ca | vx-cadno-ctl | Notes |
 | --- | --- | --- |
@@ -171,56 +174,57 @@ The exit statuses are listed in [the operator CLI reference](../operator-cli.md#
 
 vx-cadno uses cryptographically random 128-bit serial numbers instead of
 sequential integers. This is a security improvement (CA/Browser Forum
-guidance) but means serial numbers will look different from what you're
+guidance), but serial numbers will look different from what you're
 used to. The `serial` file from old Puppet CAs is ignored and left as it is, so
 OpenVox Server carries on from its own counter if the directory is handed back.
 `inventory.txt` then holds both kinds side by side, and OpenVox Server and
 vx-cadno both read it.
 
 The status endpoints still send `serial_number` as a JSON number, as OpenVox
-Server does, but a 128-bit value is too large for a parser that reads JSON
-numbers as doubles: JavaScript's `JSON.parse`, or `jq` before 1.7, rounds it
-without complaint. Tooling that read sequential serials exactly will need a
-parser that keeps the digits. See [the status response](../api.md#certificate-status),
-and [`serial_number_format`](../configuration.md#serial-number-format) if all the
+Server does. A 128-bit value is too large for a parser that reads JSON numbers
+as doubles: JavaScript's `JSON.parse`, or `jq` before 1.7, rounds it without
+complaint. Tooling that read sequential serials exactly will need a parser that
+keeps the digits. See [the status response](../api.md#certificate-status), and
+[`serial_number_format`](../configuration.md#serial-number-format) if all the
 clients are yours and a hex string would serve them better.
 
 ### Subject alternative names requested by a CSR
 
-Parity, and worth checking before you cut over: `allow_subject_alt_names`
+Check this before you cut over. For parity, `allow_subject_alt_names`
 defaults to `false`, as OpenVox Server's `allow-subject-alt-names` does. A CSR
 asking for any SAN beyond a DNS entry equal to its own certname is refused at
 signing time rather than trimmed or honoured.
 
-If your agents request alt names — a `dns_alt_names` setting in their
-`puppet.conf`, or a load-balanced service answering to several hostnames — those
-nodes will fail to sign until you set:
+If your agents request alt names (through a `dns_alt_names` setting in their
+`puppet.conf`, or for a load-balanced service answering to several hostnames),
+those nodes will fail to sign until you set:
 
 ```yaml
 allow_subject_alt_names: true
 ```
 
-With it on, every SAN a CSR requests — DNS, IP, email or URI — is issued, as
+With it on, every SAN a CSR requests (DNS, IP, email or URI) is issued, as
 OpenVox Server issues them. An agent's `dns_alt_names = IP:10.0.0.1` reaches the
 certificate as an IP SAN.
 
-A request refused for its alt names stays queued and, as upstream, refuses the
-node's resubmissions, so once the setting is changed, sign it
+A request refused for its alt names stays queued and, as upstream, refuses the node's
+resubmissions. Once the setting is changed, sign it
 (`vx-cadno-ctl sign --certname <name>`) or reject it
 (`vx-cadno-ctl clean --certname <name>`) so the node can submit afresh.
 
 Certificates you have already imported keep renewing whatever the setting says.
-As in OpenVox Server, a renewal recreates the certificate being renewed: its
-subject, all four SAN types and every other extension are carried forward,
-except the authority and subject key identifiers, CRL distribution points,
-authority information access and basic constraints, which vx-cadno sets afresh;
-a CSR-body renewal (re-key) takes only the new public key from its CSR. So an
-imported certificate holding IP, email or URI SANs keeps them through
+As in OpenVox Server, a renewal recreates the certificate being renewed. Its
+subject, all four SAN types and every other extension are carried forward. The
+exceptions are the authority and subject key identifiers, CRL distribution
+points, authority information access and basic constraints, which vx-cadno sets
+afresh. A CSR-body renewal (re-key) takes only the new public key from its CSR.
+
+So an imported certificate holding IP, email or URI SANs keeps them through
 auto-renewal and re-key alike, and the setting is never consulted on renewal.
-See [certificate renewal](../api.md#certificate-renewal). The generate paths are not filtered either
-— `vx-cadno generate --dns` on the vx-cadno host and the admin-only
-`POST /generate/{subject}?dns=` — because their names come from an administrator
-rather than from an agent's CSR.
+See [certificate renewal](../api.md#certificate-renewal). The generate paths
+(`vx-cadno generate --dns` on the vx-cadno host and the admin-only
+`POST /generate/{subject}?dns=`) are not filtered either, because their names
+come from an administrator rather than from an agent's CSR.
 
 The refusal names no entries back to the requester; look in vx-cadno's log at
 `WARN` for which ones were refused.
@@ -230,13 +234,13 @@ The refusal names no entries back to the requester; look in vx-cadno's log at
 Parity: `allow_duplicate_certs` defaults to `false`, as OpenVox Server's
 `allow-duplicate-certs` does. A CSR for a subject that already has a pending
 CSR, a signed certificate or a revoked one is refused with `400` and the same
-message. Re-enrolling a node — after its certificate was revoked or expired, or
-after it lost its private key — therefore needs
+message. Re-enrolling a node therefore needs
 `vx-cadno-ctl clean --certname <name>` first, where you would have run
-`puppetserver ca clean`.
+`puppetserver ca clean`. That applies after its certificate was revoked or
+expired, or after it lost its private key.
 
 If your Puppet Server had `allow-duplicate-certs` set to `true`, set the same
-here; see [duplicate certificate
+here. See [duplicate certificate
 requests](../configuration.md#duplicate-certificate-requests) for what it does.
 
 ### Auth-arc OID stripping
@@ -261,37 +265,36 @@ sudo -u puppet vx-cadno generate --cadir "$NEW_CADIR" --certname admin-cli \
   --key-out "$NEW_CADIR/private/admin-cli_key.pem" > admin-cli.crt
 ```
 
-Run it on the vx-cadno host, against vx-cadno's own configuration. No
-running server, no admin certificate, and no API — and on the filesystem backend
-this guide configures, **stop vx-cadno first if it is already running**:
-`generate` is refused while a server holds the store, and names the process
-holding it (see [running alongside a live
+Run it on the vx-cadno host, against vx-cadno's own configuration. It needs no
+running server, admin certificate or API. On the filesystem backend this guide
+configures, **stop vx-cadno first if it is already running**: `generate` is
+refused while a server holds the store, and names the process holding it (see [running alongside a live
 server](../operator-cli.md#running-alongside-a-live-server)). During the migration
 itself this costs nothing, because vx-cadno has not been started yet.
 `--cadir` is spelled out because this guide sets the cadir by flag; where
 `/etc/vx-cadno/config.yaml` sets it, as the packages' does, the command reads it
 from there and the flag can be dropped.
 
-This is not merely a shorter recipe than signing with `openssl` by hand. It
-needs no access to the raw CA key, so it works under `ca_key_provider: openbao`
-— where the key never leaves the vault — and under `encrypt_ca_key`, neither of
-which can be fed to `openssl x509 -req` at all. And the certificate it produces
-is one vx-cadno can see: it takes a serial from vx-cadno's own generator, is
+Unlike signing with `openssl` by hand, `generate` needs no access to the raw CA
+key. It therefore works under `ca_key_provider: openbao`, where the key never leaves the
+vault, and under `encrypt_ca_key`. Neither key can be fed to `openssl x509 -req`
+at all. vx-cadno can also see the certificate `generate` produces. That certificate
+takes a serial from vx-cadno's own generator, is
 written to the inventory, appears in `vx-cadno-ctl list --all`, is swept by
 the expiry job, and can be revoked by name.
 
-`pp_cli_auth` grants the entire admin tier — signing, renewing, revoking,
-cleaning, importing and re-signing the CRL among it (see [authorization
-tiers](../api.md#authorization-tiers)). Withdrawing it takes three steps rather than one,
-and `--pp-cli-auth` has other requirements and caveats worth reading before you
-use it: see [`generate`](../operator-cli.md#administrator-credentials).
+`pp_cli_auth` grants the entire admin tier, including signing, renewing,
+revoking, cleaning, importing and re-signing the CRL (see [authorization
+tiers](../api.md#authorization-tiers)). Withdrawing it takes three steps rather
+than one. Before you use `--pp-cli-auth`, read its other requirements and
+caveats under [`generate`](../operator-cli.md#administrator-credentials).
 
 It has no effect where `no_pp_cli_auth: true` is set; the command refuses rather
 than issuing a certificate that would grant nothing.
 
 Alternatively, use the `--puppet-server` flag to grant admin access by CN
 without needing the `pp_cli_auth` extension at all. Prefer it where the caller
-has a stable CN: an allow-list entry is withdrawn by editing
+has a stable CN. An allow-list entry is withdrawn by editing
 `--puppet-server-file` and reloading, or by a restart for a CN given with
 `--puppet-server`, whereas this grant is withdrawn only by revoking the
 certificate.
@@ -299,7 +302,7 @@ certificate.
 #### Certificates you already minted with openssl
 
 Admin certificates signed directly with the CA key, with `openssl` or anything
-else outside vx-cadno, have no inventory row, which means
+else outside vx-cadno, have no inventory row. That means
 `vx-cadno-ctl revoke --certname` cannot find them and `--force` cannot replace
 them: they were never in vx-cadno's storage. They are nonetheless valid,
 CA-signed, admin-granting credentials until they expire.
@@ -336,8 +339,8 @@ sudo -u puppet vx-cadno generate --cadir "$NEW_CADIR" --certname admin-tool \
 systemctl start vx-cadno
 ```
 
-Step 1 is an admin-authenticated API call and needs a running server —
-importing is a prerequisite for revoking here, not an alternative to it.
+Step 1 is an admin-authenticated API call and needs a running server.
+Importing is a prerequisite for revoking here, not an alternative to it.
 
 ### Autosign plugin permissions
 
@@ -351,7 +354,7 @@ need tightening before cutover. The rules, their two exemptions and the opt-out
 are in [the autosign executable's path](../configuration.md#the-autosign-executables-path).
 
 A plugin also runs with a fixed `PATH`, vx-cadno's `HOME` and `LANG`, and none
-of vx-cadno's other environment variables, so one that reads its settings from
+of vx-cadno's other environment variables. A plugin that reads its settings from
 the environment, or calls a tool outside that `PATH` by its bare name, needs
 changing too; see [autosigning](../configuration.md#autosigning).
 

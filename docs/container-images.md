@@ -27,9 +27,9 @@ so either can take over data the other wrote.
 ## Pulling
 
 `latest` names the most recent final release. A pre-release never moves it, so
-a pre-release is pulled by its full version (`1.0.0-beta2`), and `latest` first
-appears with 1.0.0: until then, pull a pre-release or `edge`, and use that tag
-in place of `latest` in the examples on this page.
+pull a pre-release by its full version (`1.0.0-beta2`). `latest` first appears
+with 1.0.0. Until then, pull a pre-release or `edge`, and use that tag in place
+of `latest` in the examples on this page.
 
 ```console
 $ docker pull ghcr.io/voxpupuli/vx-cadno:latest          # distroless
@@ -81,7 +81,7 @@ Pin to a specific semver tag (e.g. `1.2.3`) for reproducible deployments;
 ## Verifying an image
 
 Every published image is signed and carries SLSA v1.0 build provenance, through
-Sigstore — there is no long-lived signing key involved. Pin the identity to the
+Sigstore. There is no long-lived signing key involved. Pin the identity to the
 release shape rather than accepting anything this repository signed, because
 pull-request builds are signed too:
 
@@ -99,7 +99,7 @@ in place of `voxpupuli/vx-cadno` in the identity. See
 Each per-architecture image also carries an SBOM in both SPDX-JSON and
 CycloneDX-JSON, catalogued from the image itself so the base-layer packages are
 included as well as the Go modules. Those are attached to the architecture
-digests, not to the multi-arch index a tag resolves to; see [verifying what you
+digests, not to the multi-arch index a tag resolves to. See [verifying what you
 downloaded](installing.md#verifying-what-you-downloaded) for the two-step form,
 and [verifying a release](development/releasing.md#verifying-a-release) for what
 each check does and does not prove.
@@ -132,9 +132,11 @@ vx-cadno issues its own serving certificate, for the names `puppet` and
 inventory slot it occupies, is `vx-cadno` rather than `puppet`, so on a CA
 directory carried over from Puppet it does not displace an existing `puppet`
 certificate. The volume keeps both, and vx-cadno renews the certificate before
-it expires. A volume mounted somewhere else, with `--cadir` pointed into it,
-keeps the CA directory but not the certificate, which the baked configuration
-always writes to `/etc/puppetlabs/puppet/ssl`: vx-cadno issues a new one
+it expires.
+
+A volume mounted somewhere else, with `--cadir` pointed into it, keeps the CA
+directory but not the certificate. The baked configuration always writes the
+certificate to `/etc/puppetlabs/puppet/ssl`, so vx-cadno issues a new one
 whenever the container is recreated. Give such a deployment its own
 configuration, with the `store` paths on that volume. An agent left at its
 default server name, `puppet`, verifies that certificate as it stands, and the
@@ -148,9 +150,9 @@ certificates with `vx-cadno-ctl` needs a client certificate that carries
 administrator access, and the API cannot issue the first one. Mint it offline
 instead, with [`vx-cadno
 generate`](operator-cli.md#generate-minting-a-certificate-offline) in a one-shot
-container on the same volume. Wait until `docker ps` reports vx-cadno healthy,
-because `generate` needs the CA certificate and key that the first start
-creates, then stop it: the default storage backend allows one running process at
+container on the same volume. `generate` needs the CA certificate and key that
+the first start creates, so wait until `docker ps` reports vx-cadno healthy.
+Then stop it, because the default storage backend allows one running process at
 a time.
 
 ```console
@@ -185,7 +187,7 @@ To stop repeating the three flags, set `VX_CADNO_CTL_CA_CERT`,
 
 With [`compose.yml`](#compose), put the same `generate` arguments after `docker
 compose run --rm openvox-ca`, between `docker compose stop` and `docker compose
-up -d`, and use `docker compose exec openvox-ca` in place of `docker exec
+up -d`. Use `docker compose exec openvox-ca` in place of `docker exec
 vx-cadno`. `up -d` rather than `start`, because it recreates the container if
 the tag has been pulled again since, so that the version that ran `generate` is
 the one that serves.
@@ -310,11 +312,13 @@ $ podman run -d --name vx-cadno \
 The check requests `/healthz/ready` every 30 seconds and marks the container
 unhealthy after three failures in a row. The first two minutes are a grace
 period, because the first start generates the CA key; the first check that
-passes ends it. With [`crl_chain.urls`](configuration.md#fetching-upstream-crls)
-set on a store holding no upstream CRL at all (or one whose stored chain cannot
-be read), readiness also waits for a fetch round to store one, so an upstream
-that cannot be reached shows here as an unhealthy container. The check's output,
-in `docker inspect`, then ends `answered HTTP 503 (reason
+passes ends it.
+
+With [`crl_chain.urls`](configuration.md#fetching-upstream-crls) set on a store
+holding no upstream CRL at all (or one whose stored chain cannot be read),
+readiness also waits for a fetch round to store one. An upstream that cannot be
+reached therefore shows here as an unhealthy container. The check's output, in
+`docker inspect`, then ends `answered HTTP 503 (reason
 "waiting_for_upstream_crl_chain")`
 ([why it is quoted](development/design-notes.md#health-check-output-handling)).
 
@@ -329,15 +333,15 @@ server's config file, but not the arguments the server was started with:
   server listening on every address is checked over loopback; one bound with
   `host` to a specific address is checked there.
 - **Scheme.** It tries HTTPS first and falls back to plain HTTP only when the
-  server answers in plain HTTP, so TLS enabled anywhere the check cannot see,
+  server answers in plain HTTP. TLS enabled anywhere the check cannot see,
   such as `--tls-cert` on the command line under `VX_CADNO_CONFIG=/dev/null`,
-  needs nothing repeated.
+  therefore needs nothing repeated.
 - **Certificate.** It does not verify the certificate vx-cadno serves. It
   sends no credentials, and reads only the status code and, on a failure, the
-  `not_ready` reason, which it prints quoted. It also has no way to know which name or CA a deployment's
-  certificate should verify against: vx-cadno serving its CA certificate as
-  its TLS certificate, which no verifying client accepts, is still reported
-  healthy.
+  `not_ready` reason, which it prints quoted. It also has no way to know which
+  name or CA a deployment's certificate should verify against. vx-cadno serving
+  its CA certificate as its TLS certificate, which no verifying client accepts,
+  is still reported healthy.
 
 It exits 0 when the endpoint answers 200, and 1 otherwise with a one-line
 reason, which `docker inspect --format '{{json .State.Health}}' vx-cadno`
@@ -368,14 +372,14 @@ Docker or Podman Compose deployment: `docker compose up -d` (or `podman-compose
 up -d`). It restates the image's [health check](#health-check) as its own, so
 the service reports its health under Podman as well as Docker. The
 `test/compose*.yml` files, by contrast,
-are for testing and are not deployment examples: some build throwaway images
-from the working tree, others only run the database or OpenBao images that an
+are for testing and are not deployment examples. Some build throwaway images
+from the working tree; others only run the database or OpenBao images that an
 integration suite needs.
 
-> **Autosigning is off by default.** Only enable it in dev/test environments,
-> with `autosign_config: "true"` in a configuration you mount or
-> `VX_CADNO_AUTOSIGN_CONFIG=true` under the service's `environment:`: it lets
-> any CSR submitter obtain a signed certificate without operator review.
+> **Autosigning is off by default.** Only enable it in dev/test environments:
+> it lets any CSR submitter obtain a signed certificate without operator
+> review. To enable it, set `autosign_config: "true"` in a configuration you
+> mount, or `VX_CADNO_AUTOSIGN_CONFIG=true` under the service's `environment:`.
 
 ## Publishing
 

@@ -3,12 +3,15 @@
 For operators setting up or running vx-cadno; back to the [README](../README.md).
 
 This is the full configuration reference for the `vx-cadno` server. For the
-operator CLI, see [operator CLI (`vx-cadno-ctl`)](operator-cli.md), which also
+operator CLI, see [operator CLI (`vx-cadno-ctl`)](operator-cli.md). It also
 covers the offline subcommands that run on the `vx-cadno` binary itself
-against this configuration — `csr` and `import-ca-cert`, for running under an
-external root CA with any `ca_key_provider`, `generate`, for minting a
-certificate with no running server, and `rebuild-inventory-hmac`, for
-re-asserting inventory integrity when vx-cadno will not start.
+against this configuration:
+
+- `csr` and `import-ca-cert`, for running under an external root CA with any
+  `ca_key_provider`;
+- `generate`, for minting a certificate with no running server;
+- `rebuild-inventory-hmac`, for re-asserting inventory integrity when vx-cadno
+  will not start.
 
 ## A minimal configuration
 
@@ -65,9 +68,9 @@ host's agent trusts; see [file export under systemd](file-export.md#under-system
 | `--puppet-server` | `""` | Comma-separated CNs granted admin API access (mTLS only) |
 | `--puppet-server-file` | `""` | Path to a file of CNs granted admin API access (one per line; `#` comments and blank lines ignored) |
 | `--client-revocation-policy` | `require` | Revocation checking for `client_ca` domains: `require`, `check` or `skip`. Scoped to foreign issuers; certificates signed by the CA certificate are always checked against its own CRL. See [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca). |
-| `--no-pp-cli-auth` | `false` | Disable `pp_cli_auth` extension as an admin credential **for certificates signed by the CA certificate**; require CN allow list only. It does not reach `client_ca` entries, which each carry their own `allow_pp_cli_auth` and default to off — see [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca) |
+| `--no-pp-cli-auth` | `false` | Disable `pp_cli_auth` extension as an admin credential **for certificates signed by the CA certificate**; require CN allow list only. It does not reach `client_ca` entries, which each carry their own `allow_pp_cli_auth` and default to off. See [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca) |
 | `--no-tls-required` | `false` | Allow plain HTTP on non-loopback addresses; use only behind a trusted TLS proxy or in test environments |
-| `--allow-public-status` | `false` | Allow unauthenticated `GET /certificate_status`; by default this endpoint is admin-only, matching Puppet Server's shipped `auth.conf`. "Admin" means an admin CN of the trust domain that verified the client, or `pp_cli_auth` where that domain honours it — see [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca) |
+| `--allow-public-status` | `false` | Allow unauthenticated `GET /certificate_status`; by default this endpoint is admin-only, matching Puppet Server's shipped `auth.conf`. "Admin" means an admin CN of the trust domain that verified the client, or `pp_cli_auth` where that domain honours it. See [trusting client certificates from another CA](#trusting-client-certificates-from-another-ca) |
 | `--ocsp-url` | `""` | OCSP responder URL to embed in issued certificates. Does not serve the responder; see `--enable-ocsp` |
 | `--enable-ocsp` | `false` | Serve the unauthenticated OCSP responder at `/ocsp`. See [serving OCSP](#serving-ocsp) |
 | `--crl-url` | `""` | CRL distribution point URL to embed in issued certificates |
@@ -94,7 +97,7 @@ host's agent trusts; see [file export under systemd](file-export.md#under-system
 | `--ca-cert-file` | `""` | Keep the CA certificate at this local path regardless of backend |
 | `--ca-key-file` | `""` | Keep the CA private key at this local path regardless of backend |
 | `--ca-key-provider` | `file` | CA private key custody: `file` (default) or `openbao` (OpenBao Transit key). See [OpenBao Transit-engine CA key](openbao-transit.md) for the full `--openbao-*` flag reference |
-| `--daemon` | `false` | Fork to background (not recommended in containers; incompatible with the `Type=notify` systemd unit — see [running under systemd](systemd.md)). The single-instance check runs *before* the fork, so starting a second instance against a `filesystem` or `sqlite` store fails here with a non-zero exit rather than in a child whose output is discarded |
+| `--daemon` | `false` | Fork to background (not recommended in containers; incompatible with the `Type=notify` systemd unit; see [running under systemd](systemd.md)). The single-instance check runs *before* the fork, so starting a second instance against a `filesystem` or `sqlite` store fails here with a non-zero exit rather than in a child whose output is discarded |
 | `--logfile` | `""` | Write JSON logs to this file instead of stderr. See [log output](#log-output) |
 | `--verbosity` / `-v` | `0` | Verbosity: `0`=Info, `1`=Debug, `2`=Trace |
 | `--version` | | Print the version and exit; includes commit metadata when built from a git checkout |
@@ -118,12 +121,14 @@ The config file is located by checking, in order:
 2. `VX_CADNO_CONFIG` environment variable
 3. `/etc/vx-cadno/config.yaml` (auto-detected if the file exists)
 
-Only a default path that does not exist means "no config file". If it is
-there but the server cannot reach it — a directory its user cannot enter,
-such as a host directory mounted over `/etc/vx-cadno` with mode 0700 — the
-server refuses to start with `reading config file /etc/vx-cadno/config.yaml`
-and the reason, rather than starting on built-in defaults. Every `vx-cadno`
-subcommand that reads the configuration, `healthcheck` included, does the same.
+Only a default path that does not exist means "no config file". If the file is
+there but vx-cadno cannot reach it, vx-cadno refuses to start with
+`reading config file /etc/vx-cadno/config.yaml` and the reason, rather than
+starting on built-in defaults. A file is unreachable, for example, when vx-cadno's
+user cannot enter its directory, such as a host directory mounted over
+`/etc/vx-cadno` with mode 0700.
+Every `vx-cadno` subcommand that reads the configuration, `healthcheck`
+included, does the same.
 Fix the path's permissions, or name another file with `--config` or
 `VX_CADNO_CONFIG`.
 
@@ -131,11 +136,12 @@ Fix the path's permissions, or name another file with `--config` or
 
 **The `.deb` and `.rpm` ship one already.** A packaged install has
 `/etc/vx-cadno/config.yaml` written for it, setting `cadir`, `tls_cert`,
-`tls_key` and `port: 8141` — enough to start without an edit, and marked as a
-configuration file in both formats so your changes survive upgrades. Everything
-below applies to it; what it sets and why 8141 rather than 8140 is in
-[installing from a package](systemd.md#installing-from-a-package). The
-container images ship one that sets only
+`tls_key` and `port: 8141`. That is enough to start without an edit. Both
+formats mark it as a configuration file, so your changes survive upgrades.
+Everything below applies to it. For what it sets and why 8141 rather than 8140,
+see [installing from a package](systemd.md#installing-from-a-package).
+
+The container images ship a configuration file that sets only
 [`serving_cert`](#vx-cadnos-own-serving-certificate), and a file you mount over
 it replaces it whole; see [running a container](container-images.md#configuring-the-container).
 Release tarballs ship no configuration file at all, so there the settings below
@@ -155,13 +161,14 @@ a `---` is refused for the same reason, since only the first would be read.
 
 **A negative number refuses startup too**, from the file, the environment or a
 flag, in every setting that takes a whole number. `0` is how most of them spell
-"use the default", and a negative used to be read the same way, so
-`crl_validity_days: -5` published a 30-day CRL without a word. The exception is
-`-1` in `ca_path_length`, `csr_rate_limit`, `ocsp_rate_limit`,
-`ca_signing_concurrency` and `superseded_cert_revoke_after_sec`, which is how
-those spell "use the default", because `0` means something else in each. Anything
-lower is refused. The offline subcommands refuse one too, except in `port`,
-`csr_rate_limit` and `ocsp_rate_limit`, which they do not use.
+"use the default". A negative used to be read the same way, so
+`crl_validity_days: -5` published a 30-day CRL without a word.
+
+The exception is `-1` in `ca_path_length`, `csr_rate_limit`, `ocsp_rate_limit`,
+`ca_signing_concurrency` and `superseded_cert_revoke_after_sec`. Those spell
+"use the default" as `-1`, because `0` means something else in each. Anything
+lower is refused. The offline subcommands refuse a negative too, except in
+`port`, `csr_rate_limit` and `ocsp_rate_limit`, which they do not use.
 
 **Example `/etc/vx-cadno/config.yaml`:**
 
@@ -170,7 +177,7 @@ cadir: /etc/puppetlabs/puppet/ssl/ca
 host: 0.0.0.0
 port: 8140
 hostname: puppet.example.com
-# A serving certificate signed by the CA certificate — not ca_crt.pem and
+# A serving certificate signed by the CA certificate, not ca_crt.pem and
 # ca_key.pem themselves, which cannot serve TLS. See "Serving certificate"
 # below.
 tls_cert: /etc/puppetlabs/puppet/ssl/ca/signed/puppet.example.com.pem
@@ -232,7 +239,7 @@ ocsp_rate_limit: 300  # max OCSP requests per IP per minute while enable_ocsp is
 rate_limit_ipv6_prefix_length: 128  # IPv6 bits counted as one client by both limits; 64 = one budget per /64; no effect behind a proxy, see "Rate limit"
 # Caps concurrent CA-key signatures across issuance, CRL re-signing and the OCSP
 # responder together. Unset uses max(4, GOMAXPROCS); 0 disables the bound.
-# Lower it to a remote signer's capacity — see "Bounding CA-key signing" below.
+# Lower it to a remote signer's capacity. See "Bounding CA-key signing" below.
 ca_signing_concurrency: -1     # -1/unset = max(4, GOMAXPROCS); 0 = unbounded
 # Background CRL refresh keeps the CRL's NextUpdate from lapsing in quiet periods.
 # Safe to run on every replica (serialised on the shared CRL lock).
@@ -293,7 +300,7 @@ revoke_on_auto_renew: true      # false matches OpenVox Server's Clojure CA (no 
 # Delayed supersession. A renewal records the certificate it replaced and a sweep
 # revokes it once the overlap window elapses, so both verify in the meantime and
 # relying parties can pick up the replacement without a gap. The window is a
-# deliberate weakening and it is on by default — read "Delayed supersession"
+# deliberate weakening and it is on by default: read "Delayed supersession"
 # below, and set 0 to revoke the predecessor inside the renewal call instead.
 superseded_cert_revoke_after_sec: -1   # overlap window; 0 = revoke inside the renewal; -1/unset = 24h
 superseded_cert_sweep_interval_sec: 0  # how often the sweep runs; 0 = built-in default (15m)
@@ -309,7 +316,7 @@ leaf_backdate_sec: 0                   # 0 = built-in default (5m)
 managed_cert_interval_sec: 0           # 0 = built-in default (15m)
 
 # Certificates vx-cadno issues and renews for OpenVox components, each into a
-# Kubernetes Secret or a local file pair. See "Managed certificates" below —
+# Kubernetes Secret or a local file pair. See "Managed certificates" below,
 # including what it means for the store holding OpenVox Server's key.
 managed_certs: []
 
@@ -479,7 +486,7 @@ Boolean env vars accept `1`, `t`, `T`, `true`, `TRUE` or `True` to enable, and
 `0`, `f`, `F`, `false`, `FALSE` or `False` to disable: the values Go's
 `strconv.ParseBool` takes. Anything else, `yes` and `on` included, refuses
 startup with an error naming the variable, as does an integer variable set to
-something other than a whole number: ignored instead,
+something other than a whole number. If it were ignored instead,
 `VX_CADNO_ENCRYPT_CA_KEY=yes` would leave the key unencrypted without a word.
 An empty variable is treated as unset.
 
@@ -494,26 +501,27 @@ variables.
 ### A file at the old path
 
 Before v1.0.0-beta2 the default was `/etc/openvox-ca/config.yaml`. Nothing
-reads that path any more, so when neither `--config` nor `VX_CADNO_CONFIG`
+reads that path any more. So when neither `--config` nor `VX_CADNO_CONFIG`
 names a file, every subcommand that reads the configuration refuses to start
 while a file is there, even if `/etc/vx-cadno/config.yaml` exists as well.
 Left unread, it would leave every setting in it at its default, or, in a
-container, give way to the file the image ships at the new path. Move it to
-`/etc/vx-cadno`, or delete it if the new file already holds what you want. A
-symbolic link from either path to the other is accepted. A path that cannot be
-examined is refused as well, naming the reason. Naming a file with `--config`
-or `VX_CADNO_CONFIG` skips the check, which is why the Helm chart is not
-affected by it: it passes `--config` to the server, and sets `VX_CADNO_CONFIG`
-for anything else run in the pod.
+container, give way to the file the image ships at the new path.
+
+Move it to `/etc/vx-cadno`, or delete it if the new file already holds what you
+want. A symbolic link from either path to the other is accepted. A path that
+cannot be examined is refused as well, naming the reason. Naming a file with
+`--config` or `VX_CADNO_CONFIG` skips the check. The Helm chart is therefore not
+affected: it passes `--config` to vx-cadno, and sets `VX_CADNO_CONFIG` for
+anything else run in the pod.
 
 ### Variables under the old prefix
 
 Before v1.0.0-beta2 the variables began `OPENVOX_CA_`, the old prefix, and
 vx-cadno-ctl's began `OPENVOX_CA_CTL_`. Neither binary reads the old prefix
-any more, and each refuses to start while a non-empty variable it would have
-read is set, naming every such variable with its new name: an old variable
-ignored without a word could leave a setting you meant at its default, such as
-the storage backend. The values are never printed.
+any more. Each refuses to start while a non-empty variable it would have read is
+set, and names every such variable with its new name. An old variable ignored
+without a word could leave a setting you meant at its default, such as the
+storage backend. The values are never printed.
 
 - vx-cadno refuses every `OPENVOX_CA_*` variable but vx-cadno-ctl's
   `OPENVOX_CA_CTL_*`, and skips the variables Kubernetes sets for service
@@ -546,7 +554,7 @@ It leaves out the variables Kubernetes sets for service links, vx-cadno-ctl's
 ## Serving certificate
 
 > vx-cadno can also issue and renew this certificate itself, which removes the
-> bootstrap below entirely: see [vx-cadno's own serving
+> bootstrap below entirely. See [vx-cadno's own serving
 > certificate](#vx-cadnos-own-serving-certificate). Set either `serving_cert` or
 > the `tls_cert` and `tls_key` pair described here, not both. Once the CA key is
 > held at a provider, only `serving_cert` renews unattended. The offline
@@ -562,11 +570,11 @@ the file sets.
 
 `tls_cert` and `tls_key` name a **serving certificate signed by the CA
 certificate**, not `ca_crt.pem` and `ca_key.pem` themselves. The CA certificate
-exists to sign other certificates, not to identify a server: its `keyUsage` is
-`certSign, cRLSign` — neither of the two bits a TLS server needs — and it has
-no `subjectAltName`. Pointed at it, vx-cadno starts, logs `TLS enabled`, and
-completes the handshake, and then every client that verifies the certificate
-rejects it:
+exists to sign other certificates, not to identify a server. It has no
+`subjectAltName`, and its `keyUsage` is `certSign, cRLSign`, which includes
+neither of the two bits a TLS server needs. Pointed at it, vx-cadno starts, logs
+`TLS enabled`, and completes the handshake, and then every client that verifies
+the certificate rejects it:
 
 ```console
 $ openssl s_client -connect puppet.example.com:8140 -CAfile ca_crt.pem -verify_hostname puppet.example.com
@@ -575,24 +583,28 @@ verify error:num=62:hostname mismatch
 ```
 
 `hostname` does not repair this. It only names a new CA certificate, so on one
-that already exists it changes nothing at all, and even at bootstrap it sets
-the subject and adds no SAN — and clients have matched SANs rather than the
-common name for years.
+that already exists it changes nothing at all. Even at bootstrap it sets the
+subject and adds no SAN, and clients have matched SANs rather than the common
+name for years.
 
 ### Issuing one
 
 **On a packaged install you do not need this procedure.** The `.deb` and
-`.rpm` provision a serving credential the first time the service starts — at
-install on Debian, at `systemctl enable --now vx-cadno` on EL — and point
-`tls_cert`/`tls_key` at it — see [installing from a
-package](systemd.md#installing-from-a-package). The published container
-images do not need it either: their baked configuration has vx-cadno issue its
-own, through [`serving_cert`](#vx-cadnos-own-serving-certificate), and while that
-file is in place this procedure fails, because `serving_cert` keeps TLS on and
-refuses `tls_cert`/`tls_key`. To use it in a container, replace the baked file
-first; see [running a container](container-images.md#configuring-the-container). What follows is
-for a release tarball, a container whose baked configuration you have replaced,
-or a packaged install whose certificate you are replacing by hand.
+`.rpm` provision a serving credential the first time the service starts (at
+install on Debian, at `systemctl enable --now vx-cadno` on EL) and point
+`tls_cert`/`tls_key` at it. See [installing from a
+package](systemd.md#installing-from-a-package).
+
+The published container images do not need it either: their baked configuration
+has vx-cadno issue its own, through
+[`serving_cert`](#vx-cadnos-own-serving-certificate). While that file is in
+place this procedure fails, because `serving_cert` keeps TLS on and refuses
+`tls_cert`/`tls_key`. To use the procedure in a container, replace the baked
+file first; see [running a container](container-images.md#configuring-the-container).
+
+The procedure is for a release tarball, a container whose baked configuration
+you have replaced, or a packaged install whose certificate you are replacing by
+hand.
 
 `vx-cadno-ctl generate` needs a running server, so the procedure below issues
 the first serving certificate against vx-cadno started temporarily on loopback
@@ -602,8 +614,8 @@ running instead; it refuses on a store that holds no CA. A serving certificate
 takes `--dns` and never `--pp-cli-auth`; see [`generate`: minting a certificate
 offline](operator-cli.md#generate-minting-a-certificate-offline).
 
-**Stop the service first if one is running.** That is not just courtesy on
-`filesystem` and `sqlite`: those permit exactly one instance. The store lock
+**Stop the service first if one is running.** `filesystem` and `sqlite` permit
+exactly one instance. The store lock
 will normally refuse the second process rather than let it corrupt anything, so
 with the service up the command below usually fails outright. That is a
 backstop, not a guarantee (see [what the lock cannot
@@ -648,8 +660,7 @@ kill $PCA_PID; wait $PCA_PID 2>/dev/null
 ```
 
 Empty `--tls-cert=` and `--tls-key=` override the config file for this one
-start, and switching TLS off is all they do — every other setting stays in
-force, which matters more than it looks.
+start. Switching TLS off is all they do; every other setting stays in force.
 
 > **Warning:** do not reach for `--config /dev/null` here. It switches TLS off
 > too, but it discards `storage_backend`, `sql_dsn` and `ca_key_provider` along
@@ -665,35 +676,40 @@ all: with TLS off, `POST /generate` refuses with `403` unless it is set (see
 TLS](#server-side-key-generation-without-tls)). Give it on the command line, as
 here, and not in the config file, where it would outlive this one start.
 
-If you are not using a config file at all, pass `--cadir` (and, on a cold
-`cadir`, `--hostname` — it is the CN *suffix* a CA is bootstrapped with, once
-and permanently, giving `CN=Puppet CA: <hostname>` and defaulting to `puppet`)
-plus whatever storage flags the deployment uses. `--dns` is passed explicitly
-so the result does not depend on `promote_cn_to_san`, which promotes the CN to
-a SAN and is on by default but can be turned off.
+If you are not using a config file at all, pass `--cadir` plus whatever storage
+flags the deployment uses. On a cold `cadir`, pass `--hostname` too. It is the
+CN *suffix* a CA is bootstrapped with, once and permanently, giving
+`CN=Puppet CA: <hostname>` and defaulting to `puppet`.
+
+`--dns` is passed explicitly so the result does not depend on
+`promote_cn_to_san`, which promotes the CN to a SAN and is on by default but can
+be turned off.
 
 ### After it is issued
 
 vx-cadno writes the private key to `<cadir>/private/puppet.example.com_key.pem`
-on **every** backend: server-generated per-subject keys always go to local disk
+on **every** backend. Server-generated per-subject keys always go to local disk
 and never to the configured store (see [storage
-backends](storage-backends.md)), so vx-cadno on Postgres or etcd still keeps a copy
-of its serving key on its own filesystem — include it in what you
-back up and protect. `vx-cadno-ctl` saves its own copy into
-`--out-dir`, which is why the command above points that at the same directory:
-it lands on the file vx-cadno just wrote, with the same contents, instead of
-leaving a second private key somewhere else. That is also why `CADIR` has to
-match the `cadir` the server is actually using — `vx-cadno-ctl` does not
-create the directory. It checks that the directory exists before it asks for a
-certificate, so a missing one fails without issuing anything. A directory it
-cannot write to is found only afterwards: the certificate has then been issued,
-and the error says to run `clean --certname` before trying again.
-Left at its default, `--out-dir` writes into the current working directory.
+backends](storage-backends.md)). So vx-cadno on Postgres or etcd still keeps a copy
+of its serving key on its own filesystem. Include it in what you back up and
+protect.
+
+`vx-cadno-ctl` saves its own copy into `--out-dir`, which is why the command
+above points that at the same directory. It lands on the file vx-cadno just
+wrote, with the same contents, instead of leaving a second private key somewhere
+else. That is also why `CADIR` has to match the `cadir` vx-cadno is actually
+using: `vx-cadno-ctl` does not create the directory.
+
+It checks that the directory exists before it asks for a certificate, so a
+missing one fails without issuing anything. A directory it cannot write to is
+found only afterwards: the certificate has then been issued, and the error says
+to run `clean --certname` before trying again. Left at its default, `--out-dir`
+writes into the current working directory.
 
 Only the certificate depends on the backend. It is printed on stdout, and with
 the **filesystem** backend vx-cadno also keeps it at
-`<cadir>/signed/puppet.example.com.pem` — so there both paths in the example
-config already exist, and `tls_cert`/`tls_key` can be set and the service
+`<cadir>/signed/puppet.example.com.pem`. There both paths in the example
+config already exist, so `tls_cert`/`tls_key` can be set and the service
 started. On any other backend the certificate is in the store rather than on
 disk, so capture what `generate` prints, put it somewhere the service can read,
 and point `tls_cert` at that before starting.
@@ -701,54 +717,54 @@ and point `tls_cert` at that before starting.
 > **Note:** capture it somewhere other than `<cadir>/signed/`. A shell
 > redirection creates the file before the request is made, vx-cadno reads that
 > as a certificate already issued for the name, and `generate` fails with
-> `certificate already exists` — which is also what a second run for the same
-> name gets. Use `vx-cadno-ctl clean --certname` first to reissue.
+> `certificate already exists`. A second run for the same name gets the same
+> error. Use `vx-cadno-ctl clean --certname` first to reissue.
 
-While TLS is off, the whole admin API is unauthenticated: the authorisation
-middleware is only installed when TLS is configured — `tls_cert` and `tls_key`,
-their environment equivalents, or [`serving_cert`](#vx-cadnos-own-serving-certificate) —
-and vx-cadno logs a warning saying so at every start. So
-`--host 127.0.0.1` is not decoration — treat it as required, and keep the
-window short. On an ordinary configuration vx-cadno would refuse to serve
-plain HTTP off loopback anyway, so forgetting it fails safe. On one carrying
-`no_tls_required: true` — the documented setup behind a TLS-terminating proxy —
-that refusal is already switched off, and `--insecure-allow-plain-http-generate`
-switches off the block on handing a private key over plain HTTP. There, the
-loopback bind is the only thing standing between an unauthenticated
-`POST /generate/<subject>` and every interface on the host.
+While TLS is off, the whole admin API is unauthenticated, and vx-cadno logs a
+warning saying so at every start. The authorisation middleware is only installed
+when TLS is configured: `tls_cert` and `tls_key`, their environment
+equivalents, or [`serving_cert`](#vx-cadnos-own-serving-certificate). So treat
+`--host 127.0.0.1` as required, and keep the window short.
+
+On an ordinary configuration vx-cadno would refuse to serve plain HTTP off
+loopback anyway, so forgetting it fails safe. A configuration carrying
+`no_tls_required: true` (the documented setup behind a TLS-terminating proxy)
+has already switched that refusal off, and
+`--insecure-allow-plain-http-generate` switches off the block on handing a
+private key over plain HTTP. There, the loopback bind is the only thing standing
+between an unauthenticated `POST /generate/<subject>` and every interface on the
+host.
 
 [Migrating from Puppet
 Server](migrating-from-puppet-server.md#step-7-start-vx-cadno) mints a
-serving certificate for vx-cadno at Step 7 as well, in a context where no
-configuration file exists yet — so it passes `--cadir` explicitly rather than
-relying on one.
+serving certificate for vx-cadno at Step 7 as well. No configuration file exists
+yet at that point, so it passes `--cadir` explicitly rather than relying on one.
 
 The block above assumes a shell that owns the process, which is not how the
 two production deployments in these docs work:
 
-- Under [systemd](systemd.md) the unit is already bound to the port it
-  serves — 8140 from a release tarball, 8141 from a package — so stop it
-  first; on `filesystem` or `sqlite` it also holds the store's lock, and the
-  temporary instance is refused while it runs.
+- Under [systemd](systemd.md) the unit is already bound to the port it serves
+  (8140 from a release tarball, 8141 from a package), so stop it first. On
+  `filesystem` or `sqlite` it also holds the store's lock, and the temporary
+  instance is refused while it runs.
   - It also runs as a dedicated user, so run both commands as that user
-    rather than under plain `sudo` — `sudo -u puppet vx-cadno --tls-cert=
+    rather than under plain `sudo`: `sudo -u puppet vx-cadno --tls-cert=
     ...`. Anything created as `root` is left behind for a service that is not
-    root: directories most of all, since they are created `0750` and the service
-    then cannot write in them at all, and the private key, which is written
-    directly at `0600` and would be unreadable.
-  - Running vx-cadno by hand this way gets none of the unit's
-    hardening — including the `LimitCORE=0` that keeps a crash from writing the
-    decrypted CA key into a core dump — so keep it to the length of this
-    procedure.
+    root. Directories matter most, since they are created `0750` and the service
+    then cannot write in them at all. The private key is written directly at
+    `0600` and would be unreadable.
+  - Running vx-cadno by hand this way gets none of the unit's hardening,
+    including the `LimitCORE=0` that keeps a crash from writing the decrypted CA
+    key into a core dump. Keep it to the length of this procedure.
 - Under Kubernetes it does not apply: the chart takes the serving certificate
-  from a Secret or from `config.serving_cert` — see [Helm chart](helm-chart.md).
+  from a Secret or from `config.serving_cert`. See [Helm chart](helm-chart.md).
 
 ### When the certificate cannot serve
 
 A serving certificate is not checked by the TLS stack that presents it, so a
 wrong one is silent on this side and fatal on the other. vx-cadno therefore
 inspects the keypair itself, at startup and on every reload, and warns rather
-than refusing — a vx-cadno that will not start is worse than one agents distrust,
+than refusing. A vx-cadno that will not start is worse than one agents distrust,
 since the CRL and the public endpoints keep working either way:
 
 ```text
@@ -756,7 +772,7 @@ level=WARN msg="The TLS certificate just loaded cannot serve TLS to a client tha
 ```
 
 A second, separate line covers a certificate that *can* serve TLS but should
-not be the one doing it — a CA certificate has a signing key attached, and
+not be the one doing it. A CA certificate has a signing key attached, and
 serving from it puts that key on the network-facing listener:
 
 ```text
@@ -764,21 +780,24 @@ level=WARN msg="The TLS certificate just loaded is a CA certificate; serving fro
 ```
 
 Pointing `tls_cert` at `ca_crt.pem` produces both. Two ways of being rejected
-by agents still pass every check here, because neither is visible from the
+by agents still pass every check here. Neither is visible from the
 server: a certificate issued by some other CA, and one whose SANs name a host
-other than the one agents dial — the `hostname mismatch` above.
+other than the one agents dial (the `hostname mismatch` above).
 
 ## Server-side key generation without TLS
 
 `POST /generate/{subject}` returns the private key it generates in the response
 body. Without TLS that key crosses the network in cleartext, and the
 authorisation middleware is not installed either, so it goes to any caller that
-can reach the listener. The route therefore refuses with `403 Forbidden` and the
-body `private key delivery requires TLS` whenever vx-cadno has no TLS of its
-own — neither `tls_cert`/`tls_key` nor
-[`serving_cert`](#vx-cadnos-own-serving-certificate) — whatever address it is
-bound to, and whether or not `no_tls_required` is set. Each refusal is logged at
-warning level as `Generate refused: TLS is not configured`, with the remedy.
+can reach the listener.
+
+The route therefore refuses with `403 Forbidden` and the body
+`private key delivery requires TLS` whenever vx-cadno has no TLS of its own,
+meaning neither `tls_cert`/`tls_key` nor
+[`serving_cert`](#vx-cadnos-own-serving-certificate). It does so whatever
+address it is bound to, and whether or not `no_tls_required` is set. Each
+refusal is logged at warning level as
+`Generate refused: TLS is not configured`, with the remedy.
 
 `insecure_allow_plain_http_generate` (`--insecure-allow-plain-http-generate`,
 `VX_CADNO_INSECURE_ALLOW_PLAIN_HTTP_GENERATE`) lifts the refusal. Two setups
@@ -791,9 +810,10 @@ need it:
   vx-cadno's own port directly gets a key as well.
 
 It defaults to `false` and has no effect when TLS is configured. While it is
-set the server warns at startup: an `INSECURE:` warning when TLS is off and the
-setting is live, and a warning that it has no effect when TLS is on, so that an
-opt-in left behind is noticed before TLS is ever turned off. Where the key need
+set, vx-cadno warns at startup. With TLS off, where the setting is live, it is an
+`INSECURE:` warning. With TLS on, it warns that the setting has no effect, so
+that an opt-in left behind is noticed before TLS is ever turned off.
+Where the key need
 not come from a running server, the offline
 [`vx-cadno generate`](operator-cli.md#generate-minting-a-certificate-offline)
 needs neither TLS nor this setting.
@@ -801,18 +821,20 @@ needs neither TLS nor this setting.
 ## Revocation across replicas
 
 vx-cadno answers "is this certificate revoked?" from a copy of the CRL it holds in
-memory, not from storage — the check is on the hot path of every authenticated
+memory, not from storage. The check is on the hot path of every authenticated
 request, and it also backs the OCSP responses this replica signs. The copy is
 loaded at startup and rewritten whenever *that* process re-signs the CRL, which
 on a single node is the whole story.
 
-On the shared backends (`etcd`, `redis`, `postgres`, `mysql`) it is not: only
+On the shared backends (`etcd`, `redis`, `postgres`, `mysql`) it is not. Only
 the replica that handled the revocation re-signs, so every other
 replica would go on accepting the certificate until it happened to re-sign on
-its own. `crl_sync_interval_sec` closes that. Each replica re-reads the stored
-CRL on the interval and installs it if it has advanced, which makes the interval
-the worst-case window in which a revoked certificate still works against a
-replica that did not revoke it. The default is 60 seconds.
+its own.
+
+`crl_sync_interval_sec` closes that. Each replica re-reads the stored CRL on the
+interval and installs it if it has advanced. The interval is therefore the
+worst-case window in which a revoked certificate still works against a replica
+that did not revoke it. The default is 60 seconds.
 
 The window does not cover three things:
 
@@ -821,30 +843,32 @@ The window does not cover three things:
   the revocation can keep treating the certificate as valid for that long.
 
   The replica drops its own cached responses for a serial whenever it installs a
-  CRL revoking it — by any route, not only the sync — but answers already in a
+  CRL revoking it, by any route and not only the sync. Answers already in a
   client's or proxy's cache cannot be recalled.
 
   This applies whenever
   `enable_ocsp` serves the responder, whether or not you set `--ocsp-url`: that
   flag decides only whether issued certificates advertise it. An `unknown` is treated differently
-  and is not subject to this — see
+  and is not subject to this; see
   [OCSP status across replicas](#ocsp-status-across-replicas).
 - **Certificates issued to the agent before it was locked out.** Revoking one
   serial does not revoke another the same subject already holds.
 
   Renewal is not
-  a way out — `POST /certificate_renewal` re-reads the CRL from storage rather
+  a way out: `POST /certificate_renewal` re-reads the CRL from storage rather
   than trusting the cached copy, so a revoked certificate is refused there even
   on a replica that has not synced.
 
   If you are locking out a compromised
   node rather than retiring one certificate, check the inventory for other live
   serials for that subject and retire each one with
-  `vx-cadno-ctl revoke --serial <hex>` — see
-  [revocation by serial](api.md#revocation-by-serial). `vx-cadno-ctl clean` is
-  not a substitute: it revokes the subject's predecessors still on the
-  pending-supersession list and the most recently issued serial, and removes the
-  stored certificate, leaving any other serial of that subject valid.
+  `vx-cadno-ctl revoke --serial <hex>`; see
+  [revocation by serial](api.md#revocation-by-serial).
+
+  `vx-cadno-ctl clean` is not a substitute. It revokes the subject's
+  predecessors still on the pending-supersession list and the most recently
+  issued serial, and removes the stored certificate. Any other serial of that
+  subject stays valid.
 - **A renewal that coincides with a storage read failure.** That re-read is
   best-effort: if it fails, the check falls back to the CRL already in memory
   rather than refusing every renewal in the fleet over a transient backend
@@ -854,26 +878,28 @@ The window does not cover three things:
 
 The read is one small blob, takes no cluster lock, and writes nothing, so it
 costs the same on every backend and needs no leader. Lengthening the interval
-trades that cost against the window, and if you use the shipped alerting
-mixin, widen its `crlSyncWindow` with it or `VxCadnoCRLSyncFailing` can no
+trades that cost against the window. If you use the shipped alerting mixin,
+widen its `crlSyncWindow` with the interval, or `VxCadnoCRLSyncFailing` can no
 longer fire (see [storage-retry alerts](metrics.md#storage-retry-alerts)).
-There is no switch to turn the sync off, and
-`disable_crl_refresh` does not — that setting governs whether this deployment
-*re-signs* the CRL on a timer, which is a separate question from whether
-revocations reach it.
+
+There is no switch to turn the sync off. `disable_crl_refresh` does not do it:
+that setting governs whether this deployment *re-signs* the CRL on a timer, not
+whether revocations reach it.
 
 `filesystem` and `sqlite` are single-node, so the sync has nothing to find and
 the setting does not matter there.
 
 To confirm propagation, compare `vx_cadno_crl_cached_number` (per replica)
-against `vx_cadno_crl_number` (from storage) — see
+against `vx_cadno_crl_number` (from storage). See
 [metrics](metrics.md#watching-revocation-propagate).
 
 Restarting a replica also reloads its CRL. The sync installs only a CRL signed
 by the CA certificate, picking out the newest such block wherever it sits in the
 stored chain, as the startup loader does. The re-sign paths are stricter: they
 refuse a stored chain whose first block is not signed by the CA certificate,
-even if a later one is. A stored chain carrying nothing of ours leaves the
+even if a later one is.
+
+A stored chain carrying nothing of ours leaves the
 replica on the CRL it already holds and raises
 `vx_cadno_crl_sync_failures_total`; startup warns about the same condition and
 the re-sign paths refuse it outright. The repair is to re-import the CRL chain
@@ -883,7 +909,7 @@ propagate](metrics.md#watching-revocation-propagate).
 ## Publishing an upstream CRL chain
 
 When the CA certificate is an intermediate, agents doing full-chain revocation
-checking — Puppet's default `certificate_revocation = chain` — need the
+checking (Puppet's default, `certificate_revocation = chain`) need the
 ancestors' CRLs as well as the CA certificate's own. vx-cadno publishes them
 alongside the CA certificate's own CRL at `GET /puppet-ca/v1/certificate_revocation_list/ca`, from one of
 two sources in the `crl_chain` block:
@@ -897,8 +923,8 @@ two sources in the `crl_chain` block:
   vx-cadno re-reads. See [publishing from a file](#publishing-from-a-file).
 
 Setting both refuses startup. Either way, every CRL is signature-verified
-against a certificate in the stored CA bundle before it is published, so the
-bundle has to hold every ancestor whose CRL you publish. The bundle is also what
+against a certificate in the stored CA bundle before it is published. The
+bundle therefore has to hold every ancestor whose CRL you publish. It is also what
 every agent trusts, so read [the bundle note in the operator CLI
 guide](operator-cli.md#offline-subcommands-on-the-server-binary) before adding
 an ancestor to it.
@@ -928,31 +954,35 @@ An entry carrying credentials (`https://user:pass@…`, a token as the username,
 or user information on a `file://` entry) is refused at startup, and the
 refusal does not quote it.
 CRLs are public, and the URL appears in the fetch metrics and in the logs, so
-it must carry nothing secret, query string included. Credentials go in
-[`http_config`](#outbound-http-http_config), read from a file — and since there
-is one `http_config` for the whole list, they are sent to **every** http(s)
-entry, not only the upstream that asks for them. So they are refused at startup
-if any entry is plain `http://`, which would carry them in clear text.
+it must carry nothing secret, query string included.
+
+Credentials go in [`http_config`](#outbound-http-http_config), read from a file.
+There is one `http_config` for the whole list, so they are sent to **every**
+http(s) entry, not only the upstream that asks for them. They are therefore
+refused at startup if any entry is plain `http://`, which would carry them in
+clear text.
 
 Every replica fetches every entry once at startup and then every
 `refresh_interval_sec`, and merges what it gets into the stored chain under the
 CRL lock: whichever replica gets there first publishes, and the rest find
 nothing to do. After a round in which any entry failed, the next comes sooner:
 after 30 seconds, doubling, up to the interval. A round whose merge itself
-failed — the CRL lock, or storage, rather than an upstream — waits the full
-interval instead, so a backend restart counts once in
+failed (the CRL lock, or storage, rather than an upstream) waits the full
+interval instead. A backend restart therefore counts once in
 `vx_cadno_crl_update_failures_total` rather than several times (see
-[storage-retry alerts](metrics.md#storage-retry-alerts)); a fresh store held
-unready keeps that backoff. The published chain's upstream CRLs are held to
-4 MiB in total as PEM, the form they are published in, as `crl_chain.file` is.
-A single CRL over 4 MiB as PEM fails its own entry, even when it arrives as a
-smaller DER response; a round whose CRLs would together exceed the bound is
-refused as a whole — every entry that would otherwise have succeeded fails,
-one already current included — and the chain is kept as it was. The
-interval is what bounds how
-long an upstream revocation takes to reach agents, so choose it for that rather
-than from the CRLs' lifetime. An upstream publishes a new CRL as soon as it
-revokes something, not on its CRL's schedule.
+[storage-retry alerts](metrics.md#storage-retry-alerts)). A fresh store held
+unready keeps that backoff.
+
+The published chain's upstream CRLs are held to 4 MiB in total as PEM, the form
+they are published in, as `crl_chain.file` is. A single CRL over 4 MiB as PEM
+fails its own entry, even when it arrives as a smaller DER response. A round
+whose CRLs would together exceed the bound is refused as a whole, and the chain
+is kept as it was. Every entry that would otherwise have succeeded fails, one
+already current included.
+
+The interval is what bounds how long an upstream revocation takes to reach
+agents, so choose it for that rather than from the CRLs' lifetime. An upstream
+publishes a new CRL as soon as it revokes something, not on its CRL's schedule.
 
 **Moving from `crl_chain.file` to `urls`, choose the interval again.** With a
 file, `refresh_interval_sec` set only how often vx-cadno re-read it; whatever
@@ -965,25 +995,29 @@ default threshold of two once it outlasts about one interval.
 
 **The mixin's fetch alerts are sized for the default interval of an hour.**
 The mixin cannot see this setting, so above an hour widen two of its knobs to
-match, or the alerts misbehave: `crlChainFetchWindow` to at least
-(`crlChainFetchFailureThreshold` + 1) × the interval, or
-`VxCadnoUpstreamCRLFetchFailing` fires at the start of a fault but cannot
-hold, flapping or resolving while the fault persists; and
-`crlChainFetchStaleSeconds` to at least twice the interval, or
-`VxCadnoUpstreamCRLFetchStale` fires on a single failed round (at the default
-3 hours, once the interval passes about 97 minutes), and between healthy rounds
-once the interval passes the threshold plus the rule's 15-minute `for:` (about
-3h15m). See
+match, or the alerts misbehave:
+
+- `crlChainFetchWindow` to at least (`crlChainFetchFailureThreshold` + 1) × the
+  interval, or `VxCadnoUpstreamCRLFetchFailing` fires at the start of a fault
+  but cannot hold, flapping or resolving while the fault persists.
+- `crlChainFetchStaleSeconds` to at least twice the interval, or
+  `VxCadnoUpstreamCRLFetchStale` fires on a single failed round (at the default
+  3 hours, once the interval passes about 97 minutes). It also fires between
+  healthy rounds once the interval passes the threshold plus the rule's
+  15-minute `for:` (about 3h15m).
+
+See
 [the mixin's thresholds](../mixin/README.md#configurable-thresholds).
 
 **Readiness waits only on a store with no upstream CRL at all.** That is, in
 practice, a fresh store: `/healthz/ready` answers `503` until a fetch round
-stores an upstream CRL, so a new pod stays out of the Service rather than
-handing agents a chain with an ancestor missing, which they reject. On a store
-that already holds one, the server is ready at once and fetches in the
-background — even when every stored upstream CRL has expired, because a pod that
-is already running stays ready in that state, and a restart (a node drain, a
-chart upgrade) must not take a degraded pod out of its Service until the upstream
+stores an upstream CRL. A new pod therefore stays out of the Service rather than
+handing agents a chain with an ancestor missing, which they reject.
+
+On a store that already holds one, vx-cadno is ready at once and fetches in the
+background, even when every stored upstream CRL has expired. A pod that is
+already running stays ready in that state, and a restart (a node drain, a chart
+upgrade) must not take a degraded pod out of its Service until the upstream
 recovers. A lapsed chain is what the expiry and fetch alerts report.
 
 The hold is
@@ -993,22 +1027,24 @@ upstream CRL, an expired one that is still the newest available included.
 A
 stored chain that cannot be *read* at startup counts as empty and is held, with
 a `WARN` line naming the cause; the first round to store a CRL releases it once
-storage answers again. One that reads but cannot be *decoded* — or holds no CRL
-at all, not even the CA certificate's own — is not held, with a `WARN` line saying so:
-every merge fails on it until it is repaired, so no round could release a hold,
-and a pod already running when it broke stays ready too. Those failing merges
-are what report it, through `VxCadnoCRLUpdateFailing`.
+storage answers again.
+
+A chain that reads but cannot be *decoded*, or holds no CRL at all (not even the
+CA certificate's own), is not held, with a `WARN` line saying so. Every merge
+fails on it until it is repaired, so no round could release a hold, and a pod
+already running when it broke stays ready too. Those failing merges are what
+report it, through `VxCadnoCRLUpdateFailing`.
 
 `/healthz/startup` does
 not wait, so a held pod keeps running and retrying rather than being restarted.
-Its retries back off, up to `refresh_interval_sec`, so after fixing what blocked
-it — an egress rule, a CA bundle — either wait for the next round or restart the
+Its retries back off, up to `refresh_interval_sec`. After fixing what blocked it
+(an egress rule, a CA bundle), either wait for the next round or restart the
 pod; it does not notice the fix sooner. Once ready, a failing fetch never makes
 it unready again: a stale chain is better than no service, and the fetch metrics
 below are what report it.
 
 **Check every URL after switching to `crl_chain.urls`.** On a store that
-already holds a chain — the usual switch from `crl_chain.file` — the pod is
+already holds a chain (the usual switch from `crl_chain.file`), the pod is
 ready whether or not the new list works, so a typo, a wrong issuer path or a
 TLS failure looks healthy. Confirm that
 `vx_cadno_crl_chain_fetch_last_success_timestamp_seconds{url}` is non-zero for
@@ -1018,7 +1054,7 @@ is not.
 **A fetch never blocks revocation.** Between rounds, revoking a certificate
 carries the stored ancestor CRLs forward unchanged, so an unreachable upstream
 cannot fail a revocation the way an unreadable `crl_chain.file` does. Nor does
-a round's merge hold one up: it takes the CRL lock only after the fetch, as a
+a round's merge hold one up. It takes the CRL lock only after the fetch, as a
 background job that stands aside for a revocation waiting for the lock (see
 [locking](development/locking/tiers.md#revocations-go-before-background-work)).
 
@@ -1030,14 +1066,14 @@ What each entry's result does:
 | the CRL already published | unchanged | success |
 | an older CRL | the published one, unchanged | failure; also `vx_cadno_crl_chain_regressed_total` |
 | a CRL no certificate in the CA bundle signed | nothing from this entry | failure; also `vx_cadno_crl_chain_discarded_total` |
-| a delta CRL, or one with an issuing distribution point | the published one, unchanged: such a CRL is genuinely signed but is not its issuer's full list, so it cannot stand in for one — which is what keeps an attacker on a plain `http://` entry to withholding, as they cannot substitute a partial list | failure; also `vx_cadno_crl_chain_discarded_total` |
+| a delta CRL, or one with an issuing distribution point | the published one, unchanged: such a CRL is genuinely signed but is not its issuer's full list, so it cannot stand in for one. An attacker on a plain `http://` entry is therefore limited to withholding, as they cannot substitute a partial list | failure; also `vx_cadno_crl_chain_discarded_total` |
 | an expired CRL | the CRL, if it is newer than the published one, since it is still better than what agents hold | failure |
 | the CA certificate's own CRL | nothing: vx-cadno rebuilds that CRL from the inventory, and the entry is otherwise ignored, though the round may then not remove an ancestor | failure |
 | no CRL: a connection or TLS failure, an HTTP status other than 200, a body that is not exactly one CRL, more than 4 MiB as received, a CRL over 4 MiB as PEM, or no answer within `fetch_timeout_sec` | unchanged | failure |
 
 So a success is a **usable, current** CRL. A response that arrives with a 200
-and holds anything else — an error page, a CRL the bundle cannot verify, a stale
-mirror's — is a failure for that entry: it is counted by
+and holds anything else (an error page, a CRL the bundle cannot verify, a stale
+mirror's) is a failure for that entry. It is counted by
 `vx_cadno_crl_chain_fetch_failures_total{url}` and logged at `WARN` with the
 reason, and `vx_cadno_crl_chain_fetch_last_success_timestamp_seconds{url}`
 advances only on success. Those are what to alert on: the expiry warning can
@@ -1055,9 +1091,9 @@ when all four of these hold:
 2. **Authenticated:** every entry was fetched over `https://` or read from a
    `file:///` path. Nothing ties an entry to the ancestor it is meant to serve,
    so over plain `http://` an attacker on the path could answer one entry with
-   another ancestor's CRL — public, and so perfectly valid — and have the real
-   ancestor dropped. Once dropped, there is nothing published to compare a
-   later CRL against, and an older one from before a revocation could be
+   another ancestor's CRL, which is public and so perfectly valid, and have the
+   real ancestor dropped. Once that ancestor is dropped, there is nothing
+   published to compare a later CRL against, and an older one from before a revocation could be
    published as though the ancestor were new.
 3. **No entry served the CA certificate's own CRL.** Such an entry is a
    misconfiguration and fails, but is ignored for completeness so that it does
@@ -1071,11 +1107,11 @@ when all four of these hold:
 
 These rules defend against an attacker on the path, not against a compromised
 upstream. An authoritative round trusts each `https://` origin and each
-`file:///` path to serve the ancestor its entry is meant for: one that served
-the CRL of another certificate in the CA bundle that no entry serves — genuine,
-and naming an ancestor the round does not otherwise cover — would still
-complete the round without its own ancestor, and have that ancestor dropped.
-Keep the CA bundle to the ancestors the list serves, and watch
+`file:///` path to serve the ancestor its entry is meant for. Suppose one serves
+the CRL of another certificate in the CA bundle that no entry serves. That CRL
+is genuine and names an ancestor the round does not otherwise cover, so the
+round would still complete without the entry's own ancestor, and have that
+ancestor dropped. Keep the CA bundle to the ancestors the list serves, and watch
 `VxCadnoUpstreamCRLRemoved`, which fires on any removal.
 
 A published ancestor that no entry in an authoritative round served is then
@@ -1084,15 +1120,17 @@ from the list is how you stop publishing an ancestor. That includes ancestors
 brought in by `vx-cadno-ctl import --crl-chain`, since once `urls` is set the
 list says which ancestors to publish. Any other round only updates: an upstream
 that is down, a URL serving an error page, or a list with an `http://` entry in
-it can never shrink the chain. To retire an ancestor from such a list, remove
-its entry and then make one round authoritative: for one rollout, replace each
-remaining `http://` entry with a `file:///` entry holding a copy of the same CRL
-(downloaded once, by hand), then put the `http://` entries back once a round has
-run — the first runs at startup. Re-importing the chain without the ancestor
-(`vx-cadno-ctl import --crl-chain`) does the same, but only where that command
-works: the filesystem backend, a CA key on disk, and vx-cadno stopped. While a
-rolling update adds or removes an entry, replicas on the old and new lists can
-disagree for a round or two.
+it can never shrink the chain.
+
+To retire an ancestor from such a list, remove its entry and then make one round
+authoritative. For one rollout, replace each remaining `http://` entry with a
+`file:///` entry holding a copy of the same CRL (downloaded once, by hand). Put
+the `http://` entries back once a round has run; the first runs at startup.
+
+Re-importing the chain without the ancestor (`vx-cadno-ctl import --crl-chain`)
+does the same, but only where that command works: the filesystem backend, a CA
+key on disk, and vx-cadno stopped. While a rolling update adds or removes an
+entry, replicas on the old and new lists can disagree for a round or two.
 
 Two entries that serve the same ancestor are allowed, as mirrors: the newer CRL
 is used, and the one that lags still succeeds if it is as new as the CRL already
@@ -1102,7 +1140,7 @@ removes an ancestor, by rule 4. The same URL listed twice is refused at startup.
 `file:///` entries are read by vx-cadno itself, never through the HTTP client,
 so no redirect can reach the filesystem. Each is bounded by `fetch_timeout_sec`
 and the same 4 MiB as a response. Unlike `crl_chain.file`, a file that is
-missing, empty or caught mid-write is a failed entry: nothing is removed
+missing, empty or caught mid-write is a failed entry. Nothing is removed
 and nothing is blocked, so it needs none of the care that
 [ordering the writer](#order-the-writer-before-the-server) and
 [each failure to read the file](#what-each-failure-to-read-the-file-does)
@@ -1119,10 +1157,10 @@ It is a PEM bundle of upstream CRLs, re-read by the `crl-chain-refresh`
 background job (`crl_chain.refresh_interval_sec`, 1 hour by default) and on
 every CRL amendment. The file is **declarative**:
 whatever it contains is what gets published, so a CRL removed from it disappears
-from the served chain. Refresh it by whatever mechanism you already have — a
-mounted Secret, a sidecar, a CronJob — and vx-cadno picks the change up.
-Getting the file there in the *first* place carries an ordering requirement,
-which is what the next section is about.
+from the served chain. Refresh it by whatever mechanism you already have (a
+mounted Secret, a sidecar, a CronJob), and vx-cadno picks the change up.
+Getting the file there in the *first* place carries an
+[ordering requirement](#order-the-writer-before-the-server).
 
 #### Order the writer before the server
 
@@ -1131,29 +1169,31 @@ not merely started alongside it.**
 
 The refresh job runs a pass immediately rather than waiting out its first tick,
 so a file already in place is picked up at startup. A file that is not there
-*yet* is not an error — an absent file is no statement, as below — so vx-cadno
-starts, publishes the CA certificate's own CRL alone, and looks again only after
+*yet* is not an error, because an absent file is no statement (see below). So
+vx-cadno starts, publishes the CA certificate's own CRL alone, and looks again only
+after
 `crl_chain.refresh_interval_sec` has elapsed. For that whole interval every
 agent on the default `certificate_revocation = chain` rejects the CRL it is
 served.
 
-This is the ordinary shape of the deployment rather than an unusual one: where
-the thing that writes the file starts concurrently with the server — a sidecar,
-a config-management run, a job fetching a CDP — the server generally wins the
-race, having nothing to fetch.
+This is the ordinary shape of the deployment rather than an unusual one. Where
+the thing that writes the file starts concurrently with vx-cadno (a sidecar, a
+config-management run, a job fetching a CDP), vx-cadno generally wins the race,
+having nothing to fetch.
 
 Nothing rescues that window:
 
 - **No counter moves.** An absent file is not a failure, so
   `vx_cadno_crl_chain_refresh_failures_total` stays flat. The one signal is
   `vx_cadno_crl_chain_last_read_timestamp_seconds` reading `0`, which
-  `VxCadnoUpstreamCRLNeverRead` alerts on — after the shipped mixin's
-  `for: 15m`. At the default hourly interval that is a quarter of an hour of
+  `VxCadnoUpstreamCRLNeverRead` alerts on once the shipped mixin's
+  `for: 15m` has passed. At the default hourly interval
+  that is a quarter of an hour of
   failing agents before anything fires; at a fifteen-minute interval the outage
   ends about when the alert would have. Neither arrives in time to be a warning.
 - **The other trigger does not fire.** The file is re-read on every CRL
-  amendment too, but amendments come from revoking or cleaning a certificate —
-  operator activity, not something a fleet of agents failing verification
+  amendment too, but amendments come from revoking or cleaning a certificate.
+  That is operator activity, not something a fleet of agents failing verification
   produces. Nor can you count on the scheduled re-sign of the CA certificate's
   own CRL, which runs only as that CRL nears expiry.
 
@@ -1164,53 +1204,54 @@ gate vx-cadno on the file rather than leaving it to the timer. In Kubernetes
 that is a native sidecar: run whatever writes the file as an `initContainer`
 with `restartPolicy: Always`, and give *that container* a `startupProbe` which
 succeeds only once the file is non-empty. A native sidecar's startup probe gates
-the containers after it, so the server cannot start before the chain exists.
-Under systemd the equivalent is an ordering dependency — `Before=` on the unit
-that writes the file, or an `ExecStartPre=` that waits for it — rather than two
+the containers after it, so vx-cadno cannot start before the chain exists.
+Under systemd the equivalent is an ordering dependency (`Before=` on the unit
+that writes the file, or an `ExecStartPre=` that waits for it) rather than two
 units started together.
 
 The published chart has no dedicated support for this: it exposes
 `initContainers`, `extraContainers`, `extraVolumes` and `extraVolumeMounts` as
 generic escape hatches, and the sidecar above is assembled from those rather
-than configured by a value of its own — see [trust and revocation across
-CAs](helm-chart/trust.md#trust-and-revocation-across-cas), which describes gating on
-the file in chart terms and recommends `crl_chain.urls` for a writer that would
-fetch over HTTP.
+than configured by a value of its own. See [trust and revocation across
+CAs](helm-chart/trust.md#trust-and-revocation-across-cas) for gating on the
+file in chart terms. For a writer that would fetch over HTTP, use
+`crl_chain.urls` instead.
 
-Probe for a **non-empty** file, not merely an existing one: a zero-byte file is
+Probe for a **non-empty** file, not merely an existing one. A zero-byte file is
 a deliberate statement here (see the table below), so a probe testing only for
 existence passes on exactly the case that publishes no ancestors at all.
 
 #### What each failure to read the file does
 
-Being declarative cuts both ways, so these distinctions matter more than they
-look:
+Being declarative cuts both ways, so the differences between these cases matter:
 
 | The file is | What gets published | Why |
 | --- | --- | --- |
-| **absent** | the chain already published, unchanged | An absent file is *no statement*, not a statement that the chain should be empty. It has to be: this path runs on every CRL amendment, so a single revocation on a replica whose Secret has not mounted yet would otherwise truncate the chain for the whole fleet — permanently, because vx-cadno cannot re-sign another CA's list. |
-| **empty**, or nothing but whitespace | the CA certificate's own CRL only | An empty file *is* a statement. This is how you say "publish nothing extra". It is also what a failed `cat >` leaves behind, so it is logged at `ERROR` — see the note on atomic writes below. |
-| **unparseable** | the chain already published, unchanged | The refresh fails and is counted. Note this also blocks **revocation** until the file is fixed: refusing to publish half a chain is deliberate, but it does couple CRL amendment to a file refreshed outside vx-cadno. |
-| **truncated, or not a CRL bundle** | the chain already published, unchanged | Refused, not read as an empty declaration. A file that does not end on a PEM block boundary, or that decodes to no CRL at all — a block cut mid-write, DER, a certificate bundle, an HTML error page — is a read that failed, not the operator asking for an empty chain. Only an empty file means that. Leading and interleaved commentary is fine; see below. |
+| **absent** | the chain already published, unchanged | An absent file is *no statement*, not a statement that the chain should be empty. It has to be: this path runs on every CRL amendment, so a single revocation on a replica whose Secret has not mounted yet would otherwise truncate the chain for the whole fleet. That would be permanent, because vx-cadno cannot re-sign another CA's list. |
+| **empty**, or nothing but whitespace | the CA certificate's own CRL only | An empty file *is* a statement. This is how you say "publish nothing extra". It is also what a failed `cat >` leaves behind, so it is logged at `ERROR`; see the note on atomic writes below. |
+| **unparseable** | the chain already published, unchanged | The refresh fails and is counted. This also blocks **revocation** until the file is fixed: refusing to publish half a chain is deliberate, but it does couple CRL amendment to a file refreshed outside vx-cadno. |
+| **truncated, or not a CRL bundle** | the chain already published, unchanged | Refused, not read as an empty declaration. A file that does not end on a PEM block boundary, or that decodes to no CRL at all (a block cut mid-write, DER, a certificate bundle, an HTML error page), is a read that failed. It is not the operator asking for an empty chain; only an empty file means that. Leading and interleaved commentary is fine; see below. |
 | **carrying a CRL older than the one published** | the newer, already-published CRL for that ancestor; everything else from the file | Not a failure and **not** a block on revocation: the published chain is correct, so the older CRL is passed over and counted by `vx_cadno_crl_chain_regressed_total`. |
 | **present but unreadable** (permissions, or a directory mounted at the path) | the chain already published, unchanged | The refresh fails and is counted, and revocation is blocked as for **unparseable**. A Secret projected `0400` root-owned against an unprivileged container is the usual cause. |
 | **carrying a delta CRL, or one with an issuing distribution point** | everything else from the file | That CRL is discarded, counted in `vx_cadno_crl_chain_discarded_total` and logged at `WARN`: it is not its issuer's full list, and published in its place it would un-revoke what it leaves out. The file is authoritative, so if it holds no full CRL for that ancestor, the ancestor drops out of the chain. |
 | **larger than 4 MiB** | the chain already published, unchanged | Refused rather than truncated: a half-read PEM blob would silently drop CRLs. A real chain is a handful of CRLs. |
-| **holding more than 64 CRLs** | the chain already published, unchanged | Refused. The byte bound does not cover this: one ancestor with a long revocation list is legitimately large, while many small CRLs are what cost, since each one's signer is resolved by trial verification against the whole CA bundle while the CRL lock is held. A chain is one CRL per ancestor, so more than a couple of dozen means a directory concatenated by accident or a file appended to instead of replaced. |
+| **holding more than 64 CRLs** | the chain already published, unchanged | Refused. The byte bound does not cover this. One ancestor with a long revocation list is legitimately large. Many small CRLs are what cost, since each one's signer is resolved by trial verification against the whole CA bundle while the CRL lock is held. A chain is one CRL per ancestor, so more than a couple of dozen means a directory concatenated by accident or a file appended to instead of replaced. |
 
 > **The one revocation this does not block is auto-renewal's, under
 > `superseded_cert_revoke_after_sec: 0`.** When an agent renews with that
 > setting, vx-cadno revokes the certificate it just replaced
 > (`revoke_on_auto_renew`, on by default) inside the renewal, on a best-effort
-> basis: a failure there is logged
+> basis. A failure there is logged
 > (`AutoRenew: failed to retire replaced certificate`) and the renewal is allowed
 > to stand, with no retry. So a chain file that is unreadable at that moment does
-> not block the renewal — it skips that one revocation permanently, and the
+> not block the renewal. Instead it skips that one revocation permanently, and the
 > superseded certificate stays valid until it expires. `vx_cadno_supersede_failures_total`
-> counts it, and `VxCadnoSupersedeFailing` fires on it. Grep for that message alongside a rising
-> `vx_cadno_crl_chain_refresh_failures_total`: the warning names the serial, and
-> revoking by subject will not reach it — the replacement is what makes it a
-> renewal, so `revoke --certname` retires that instead. Retire it with
+> counts it, and `VxCadnoSupersedeFailing` fires on it.
+>
+> Grep for that message alongside a rising
+> `vx_cadno_crl_chain_refresh_failures_total`. The warning names the serial.
+> Revoking by subject will not reach it: after the renewal, `revoke --certname`
+> retires the replacement instead. Retire the superseded certificate with
 > `vx-cadno-ctl revoke --serial <hex>` if the window mattered.
 >
 > Under the default 24-hour window the renewal only records the predecessor and
@@ -1219,14 +1260,14 @@ look:
 > makes that sweep fail and retry, holding back every due revocation until the
 > file is fixed; `vx_cadno_supersede_failures_total` counts it.
 
-**Write the file atomically** — write to a temporary path, then rename. A read
+**Write the file atomically**: write to a temporary path, then rename. A read
 that catches a `cat >` mid-write sees a file that does not end on a PEM block
-boundary, which is refused rather than acted on: revocations fail until the next
+boundary, which is refused rather than acted on. Revocations fail until the next
 complete write lands, and that is deliberate. Treating a truncated read as "the
 operator says publish nothing" would delete the ancestor CRLs permanently, since
 vx-cadno cannot re-sign them.
 
-The file may carry non-PEM commentary — `openssl crl -text` output is a bundle
+The file may carry non-PEM commentary. `openssl crl -text` output is a bundle
 of exactly this shape, since its human-readable dump *precedes* each block and
 everything before a `-----BEGIN` line is skipped. What is refused is trailing
 text after the last block, because that is indistinguishable from a write cut
@@ -1237,7 +1278,7 @@ what closes that case; nothing in the file's content can.
 
 Atomicity does not, however, cover an **empty** write. `cat upstream/*.pem >
 bundle.pem` with an empty or unmounted source directory produces a zero-byte
-file — and that is the deliberate way to say "publish nothing extra", so it is
+file. That is the deliberate way to say "publish nothing extra", so it is
 honoured, and every ancestor CRL is dropped permanently. A file of nothing but
 whitespace counts the same. There is no way to tell that apart from intent, so
 it is logged at `ERROR` naming how many CRLs are being dropped. If you generate
@@ -1245,23 +1286,26 @@ the file from a script, have the script refuse to write an empty one.
 
 In Kubernetes, mount the file from **its own volume, not with `subPath`**. A
 `subPath`-mounted ConfigMap or Secret never receives updates, so the file reads
-successfully forever and never changes — the feature becomes a silent no-op.
+successfully forever and never changes, and the feature becomes a silent no-op.
 No metric distinguishes that from a healthy file:
 `vx_cadno_crl_chain_last_read_timestamp_seconds` advances on every read either
-way, because the read genuinely succeeds — it is the content that is frozen.
-What catches it is the consequence — `VxCadnoUpstreamCRLExpiringSoon` firing on a deployment that
-*has* `crl_chain.file` configured is the `subPath` signature. That warning comes
-when a tenth of the CRL's life is left, three days on a 30-day CRL; raise the
-mixin's `upstreamCRLExpiryWarningSeconds` floor if whoever fixes the file needs
-longer.
+way, because the read genuinely succeeds. It is the content that is frozen.
+
+What catches it is the consequence: `VxCadnoUpstreamCRLExpiringSoon` firing on a
+deployment that *has* `crl_chain.file` configured is the `subPath` signature.
+That warning comes when a tenth of the CRL's life is left, three days on a
+30-day CRL; raise the mixin's `upstreamCRLExpiryWarningSeconds` floor if whoever
+fixes the file needs longer.
+
 `vx_cadno_crl_chain_last_read_timestamp_seconds` does detect the different case
 of a file never opened at all: it reads `0`, and `VxCadnoUpstreamCRLNeverRead`
 alerts on it.
 
-If one ancestor appears more than once — which is what a CronJob that appends
-rather than replaces produces — only the newest of its CRLs is published, by CRL
-number, or by `thisUpdate` for a CRL carrying no `cRLNumber` (`openssl ca
--gencrl` omits it unless `crl_extensions` is configured). Publishing both would
+If one ancestor appears more than once, only the newest of its CRLs is
+published. A CronJob that appends rather than replaces produces such a file. "Newest"
+means by CRL number, or by `thisUpdate` for a CRL carrying no `cRLNumber`
+(`openssl ca -gencrl` omits it unless `crl_extensions` is configured).
+Publishing both would
 let a client that stops at the first match be handed the older list, un-revoking
 a certificate. Ancestors are told apart by which certificate signed their CRL,
 not by issuer name, so a shared root that issued two sub-CAs with the same
@@ -1269,9 +1313,10 @@ distinguished name still gets both their CRLs published.
 
 **An ancestor that disappears from the file is dropped**, and counted by
 `vx_cadno_crl_chain_removed_total`. The file is authoritative, so this is the
-documented way to stop publishing an ancestor — but it is also what a `cat`
-glob that matched one file fewer produces, and it cannot be undone here. The
-same counter covers a second way an ancestor disappears: its certificate leaving
+documented way to stop publishing an ancestor. It is also what a `cat`
+glob that matched one file fewer produces, and it cannot be undone here.
+
+The same counter covers a second way an ancestor disappears: its certificate leaving
 the CA bundle, so nothing signs its published CRL any more. That one is fixed by
 re-importing the bundle rather than by touching the file. Every case is logged
 at `ERROR` naming the issuer, and the message says which happened.
@@ -1284,32 +1329,33 @@ by `thisUpdate` where there is none.
 
 Publishing the older CRL would un-revoke, fleet-wide, every certificate that
 ancestor revoked in between. The usual causes are a stale copy, a rolled-back
-mirror or a replay. Unlike a corrupt file this does *not* block revocation: the
+mirror or a replay. Unlike a corrupt file, this does *not* block revocation: the
 published chain is already correct, so failing would let anyone who can write the
 file deny revocation instead.
 
 There is one legitimate cause: an ancestor CA rebuilt from backup that
 resumes numbering from a low value while still signing with the same key. To
 adopt it, drop that ancestor from the file for one publish cycle and then add the
-new CRL back — with nothing published to compare against, it is accepted. (An
+new CRL back. With nothing published to compare against, it is accepted. (An
 ancestor that *re-keys* needs nothing special: a different signing certificate is
 a different ancestor to this comparison.)
 
 **Every CRL in the file is signature-verified** against a certificate in the
 stored CA bundle before it is served, and discarded with a warning otherwise.
 This content goes to every agent, so an unverified file would be a way to inject
-arbitrary bytes into every agent's CRL store. Whether the check can succeed for
-a given CRL depends on the stored bundle holding that issuer's certificate:
-importing the *complete* chain, up to and including the root, is what makes the
-root's own CRL publishable. `vx-cadno-ctl import` and
-`vx-cadno import-ca-cert` both refuse a bundle that stops short of a
-self-signed root, but a bundle placed another way (`ca_cert_file`, an adopted
-cadir) is not checked, and the CRLs whose issuers are missing from it are then
-discarded on every refresh. That is visible rather than silent:
+arbitrary bytes into every agent's CRL store.
+
+Whether the check can succeed for a given CRL depends on the stored bundle
+holding that issuer's certificate: importing the *complete* chain, up to and
+including the root, is what makes the root's own CRL publishable.
+`vx-cadno-ctl import` and `vx-cadno import-ca-cert` both refuse a bundle that
+stops short of a self-signed root. A bundle placed another way (`ca_cert_file`,
+an adopted cadir) is not checked, and the CRLs whose issuers are missing from it
+are then discarded on every refresh. That is visible rather than silent:
 `vx_cadno_crl_chain_discarded_total` counts it and the shipped mixin alerts on
 it as `VxCadnoUpstreamCRLDiscarded`.
 
-A CRL signed by the CA certificate is ignored if found in the file — vx-cadno
+A CRL signed by the CA certificate is ignored if found in the file. vx-cadno
 always rebuilds that one from the inventory, and a stale copy must not be able
 to supersede live revocations.
 
@@ -1322,26 +1368,32 @@ Per-issuer freshness is reported as
 `vx_cadno_crl_chain_this_update_timestamp_seconds{issuer}` beside it,
 deliberately separate from `vx_cadno_crl_next_update_timestamp_seconds`, which
 continues to mean *the CA certificate's own* CRL. An expiring upstream CRL is fixed at the
-parent CA, not here, so it gets its own alert with its own runbook — see the
-[mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin). That alert
-warns once less than a tenth of the CRL's own lifetime remains, so the notice
-scales with each CRL's lifetime: about seven hours for a 72-hour CRL, three days
-for a 30-day one. Keep the mixin's `upstreamCRLExpiryWarningFraction` below what
-each upstream has left when it re-signs, or the warning fires before every
-re-sign. Four counters cover what would otherwise be one warning per cycle in
-the log, and they are separate because their remedies are:
-`vx_cadno_crl_chain_refresh_failures_total` for a file that could not be read
-or parsed (fix the file or its mount); `vx_cadno_crl_chain_discarded_total` for
-a CRL dropped because nothing in the bundle signed it (complete the CA bundle) —
-the one case where the published chain silently *shrinks*;
-`vx_cadno_crl_chain_regressed_total` for a CRL older than the one already
-published (fix whatever refreshes the file); and
-`vx_cadno_crl_chain_removed_total` for an ancestor that has disappeared from
-the file altogether (restore it, or accept the removal) — or whose certificate
-has left the CA bundle, so its published CRL can no longer be attributed to
-anyone (re-import the bundle). A fifth series,
-`vx_cadno_crl_chain_last_read_timestamp_seconds`, reads `0` where the file is
-configured but has never been opened.
+parent CA, not here, so it gets its own alert with its own runbook. See the
+[mixin](https://github.com/voxpupuli/vx-cadno/tree/main/mixin).
+
+That alert warns once less than a tenth of the CRL's own lifetime remains, so
+the notice scales with each CRL's lifetime: about seven hours for a 72-hour CRL,
+three days for a 30-day one. Keep the mixin's `upstreamCRLExpiryWarningFraction`
+below what each upstream has left when it re-signs, or the warning fires before
+every re-sign.
+
+Four counters cover what would otherwise be one warning per cycle in the log,
+and they are separate because their remedies are:
+
+- `vx_cadno_crl_chain_refresh_failures_total`: a file that could not be read or
+  parsed (fix the file or its mount).
+- `vx_cadno_crl_chain_discarded_total`: a CRL dropped because nothing in the
+  bundle signed it (complete the CA bundle). This is the one case where the
+  published chain silently *shrinks*.
+- `vx_cadno_crl_chain_regressed_total`: a CRL older than the one already
+  published (fix whatever refreshes the file).
+- `vx_cadno_crl_chain_removed_total`: an ancestor that has disappeared from the
+  file altogether (restore it, or accept the removal), or whose certificate has
+  left the CA bundle, so its published CRL can no longer be attributed to anyone
+  (re-import the bundle).
+
+A fifth series, `vx_cadno_crl_chain_last_read_timestamp_seconds`, reads `0`
+where the file is configured but has never been opened.
 
 ## Outbound HTTP (`http_config`)
 
@@ -1387,8 +1439,8 @@ http_config:
 | `basic_auth.username`, `basic_auth.password_file` | none | HTTP basic authentication. The password is read from the file on every request. |
 | `authorization.type`, `authorization.credentials_file` | `Bearer` | An `Authorization: <type> <credentials>` header, the credentials read from the file on every request. Not `Basic`; use `basic_auth`. |
 
-Credentials go on every request the block's client makes — for
-`crl_chain.http_config`, to every http(s) entry in the list, which is why
+Credentials go on every request the block's client makes. For
+`crl_chain.http_config` that means every http(s) entry in the list, which is why
 `crl_chain` refuses them beside a plain `http://` entry. On a redirect they
 follow only to the same host or a subdomain of it, and are dropped anywhere
 else, as net/http does. A credentials file is trimmed of surrounding
@@ -1433,10 +1485,10 @@ paths answer `404`, as they would from OpenVox Server, which has no responder.
 `enable_ocsp` and `ocsp_url` are independent. `ocsp_url` decides only whether
 issued certificates advertise a responder in their authority information
 access extension, and it may name one somewhere else; it does not serve this
-one. If `ocsp_url` is set and `enable_ocsp` is not, the server logs a warning at
-startup, because certificates then advertise a responder this server does not
-serve. That is expected when the URL names an external responder, and a mistake
-when it names this one.
+one. If `ocsp_url` is set and `enable_ocsp` is not, vx-cadno logs a warning at
+startup, because certificates then advertise a responder it does not serve.
+That is expected when the URL names an external responder, and a mistake when it
+names this one.
 
 With the responder off, nothing reads the serial index it answers from, so the
 job that syncs the OCSP index is not started on any backend and the
@@ -1448,10 +1500,11 @@ integrity is still re-checked on a timer, by the separate
 ### Rate limit
 
 While the responder is served, `ocsp_rate_limit` caps the OCSP requests each
-client IP address may make per minute. The default is 300, five a second. How a
-client is identified and how its budget behaves behind a proxy apply to
-`csr_rate_limit` as well, which is the only per-IP limit a deployment without
-OCSP has. Its refusals are counted in `vx_cadno_csr_rate_limited_total`; see
+client IP address may make per minute. The default is 300, five a second. What
+follows about how a client is identified, and how its budget behaves behind a
+proxy, applies to `csr_rate_limit` as well. That is the only per-IP limit a
+deployment without OCSP has. Its refusals are counted in
+`vx_cadno_csr_rate_limited_total`; see
 [CSR submissions](metrics.md#csr-submissions).
 
 ```yaml
@@ -1460,10 +1513,10 @@ ocsp_rate_limit: 300   # -1/unset = 300; 0 = no limit
 
 Every request counts, whatever it holds: nonced, nonce-free, malformed, and
 either method on either path. The nonced ones are the reason for the limit,
-since each costs a signature, and counting a malformed one keeps a flood from
-going uncounted for being malformed. A client over its budget is answered RFC
-6960 `tryLater` over HTTP `429 Too Many Requests` until its minute is up, which
-costs no CA-key work. The budget is separate from `csr_rate_limit`'s, so
+since each costs a signature. Counting a malformed one keeps a flood from going
+uncounted for being malformed. A client over its budget is answered RFC 6960
+`tryLater` over HTTP `429 Too Many Requests` until its minute is up, which costs
+no CA-key work. The budget is separate from `csr_rate_limit`'s, so
 verifier traffic from an address does not spend its agents' CSR submissions.
 
 Five a second is far above what a stapling server or an occasional `openssl
@@ -1480,7 +1533,7 @@ reach. Size the setting, or a limit at the proxy, with that in mind.
 
 Each replica tracks at most 100,000 addresses at once. A new address arriving
 while every tracked window is still live is refused as if over its limit, until
-windows expire: past that point the choice is between refusing new clients and
+windows expire. Past that point the choice is between refusing new clients and
 not limiting them, and the second is the flood winning. Addresses already
 tracked keep their budgets throughout. `csr_rate_limit` has the same cap. While
 a replica is in that state it logs `Per-IP rate limiter is full` at `Warn`,
@@ -1488,15 +1541,15 @@ naming the limiter (`ocsp` or `csr`), at most once every 6 seconds.
 
 That refusal can be provoked. With each IPv6 address counted on its own, one
 host holding a routed `/64` can fill the cap by itself, at about 1,700 requests
-a second for a minute, and every new client of that limiter on that replica is
-then refused until windows expire: new verifiers when the `ocsp` limiter is
-full, and new agents submitting their first CSR when the `csr` one is. The two
+a second for a minute. Every new client of that limiter on that replica is then
+refused until windows expire: new verifiers when the `ocsp` limiter is full, and
+new agents submitting their first CSR when the `csr` one is. The two
 limiters fill separately. Plan for it if vx-cadno is reachable over IPv6 from
 networks you do not control.
 
 The address is the TCP peer's. `X-Forwarded-For` and similar headers are not
-trusted, because the server takes direct connections and has no trusted-proxy
-setting, and the server does not accept the PROXY protocol. So behind a proxy
+trusted, because vx-cadno takes direct connections and has no trusted-proxy
+setting. It does not accept the PROXY protocol either. So behind a proxy
 that does not preserve the client's address, the per-IP limits become one
 shared bucket per replica. TLS passthrough through haproxy-ingress, the
 chart's [Ingress](helm-chart/networking.md#ingress) setup, is one such case: vx-cadno
@@ -1516,8 +1569,8 @@ limit for the whole fleet behind the proxy, or turn it off with `0` and limit at
 the proxy instead.
 
 By default each IPv6 address is its own client. A host holding a routed `/64`
-can then send from as many addresses as it likes and get a budget for each, so
-against such a client the limit does not bound the signatures it can provoke
+can then send from as many addresses as it likes and get a budget for each.
+Against such a client the limit does not bound the signatures it can provoke
 (the signing bound below still caps the total), and it can fill the cap on
 tracked addresses described above. `rate_limit_ipv6_prefix_length` closes both
 by counting every address under a prefix as one client:
@@ -1527,16 +1580,17 @@ rate_limit_ipv6_prefix_length: 64   # 1-128; 128, the default, is per address
 ```
 
 `64` is the usual choice, since a `/64` is the smallest prefix normally routed
-to one host or one LAN, and `56` or `48` suit sites where one customer or
-attacker holds a larger allocation. The cost is that every legitimate client
-inside the prefix shares one budget too: a site whose verifiers or agents
-reach vx-cadno from many addresses in one `/64` needs a limit sized for all of
-them. The setting covers `csr_rate_limit` as well, and IPv4 addresses,
-including IPv4-mapped IPv6 ones, are always counted one by one. A value outside
-1-128 refuses startup. The advice above is for clients that reach vx-cadno
-directly: behind a proxy that hides their addresses, such as TLS passthrough
-through haproxy-ingress, every request carries the proxy's address and the
-setting changes nothing.
+to one host or one LAN. `56` or `48` suit sites where one customer or attacker
+holds a larger allocation. The cost is that every legitimate client inside the
+prefix shares one budget too: a site whose verifiers or agents reach vx-cadno
+from many addresses in one `/64` needs a limit sized for all of them.
+
+The setting covers `csr_rate_limit` as well. IPv4 addresses, including
+IPv4-mapped IPv6 ones, are always counted one by one. A value outside 1-128
+refuses startup. The advice above is for clients that reach vx-cadno directly.
+Behind a proxy that hides their addresses, such as TLS passthrough through
+haproxy-ingress, every request carries the proxy's address and the setting
+changes nothing.
 
 The limit and the [CA-key signing bound](#bounding-ca-key-signing) answer
 different questions. The bound caps signatures in flight across every client
@@ -1551,18 +1605,20 @@ responder.
 
 The responder answers from a second per-process copy of shared state: an index
 of every serial in the inventory. A serial the index does not hold is answered
-`unknown` — before the CRL is consulted at all — so the index decides whether
+`unknown` before the CRL is consulted at all. The index therefore decides whether
 the responder will speak about a certificate, and the CRL decides what it says.
 
 Like the CRL cache, that index is built at startup, and a process adds only its
 own issuances to it. On the shared backends a replica would therefore answer
-`unknown` for every certificate one of its peers signed until it restarted: the
-certificate is valid and the inventory row is in shared storage.
-`ocsp_index_sync_interval_sec` closes that. Each replica re-reads the inventory on the interval and adds what
-it does not already hold, so the interval is the worst-case window in which a
-newly issued certificate is reported as unrecognised elsewhere in the fleet.
-The default is five minutes — longer than the CRL sync's minute because the
-inventory is much larger than the CRL and because `unknown` is not fail-open.
+`unknown` for every certificate one of its peers signed until it restarted, even
+though the certificate is valid and the inventory row is in shared storage.
+
+`ocsp_index_sync_interval_sec` closes that. Each replica re-reads the inventory
+on the interval and adds what it does not already hold. The interval is therefore
+the worst-case window in which a newly issued certificate is reported as
+unrecognised elsewhere in the fleet. The default is five minutes. That is longer
+than the CRL sync's minute because the inventory is much larger than the CRL and
+because `unknown` is not fail-open.
 
 What that window does and does not mean:
 
@@ -1576,40 +1632,40 @@ What that window does and does not mean:
   accept, which is an unpleasant split to diagnose; one that soft-fails sees
   nothing.
 - **An `unknown` is not cached anywhere, by anyone.** A `good` or a `revoked`
-  is pre-signed and held for four hours, here and in the verifier. An `unknown`
-  is not: this replica does not keep one, and the response carries no
-  `NextUpdate` and (on the GET form) `Cache-Control: no-store`, so no verifier
-  or proxy keeps one either. That is what makes the window above the whole
-  story rather than the window plus four hours — an index refresh changes the
-  answer on the very next request that reaches this replica.
+  is pre-signed and held for four hours, here and in the verifier. This replica
+  does not keep an `unknown`. The response carries no `NextUpdate` and (on the
+  GET form) `Cache-Control: no-store`, so no verifier or proxy keeps one either.
+  The window above is therefore the whole delay, with no four hours added: an
+  index refresh changes the answer on the very next request that reaches this
+  replica.
 - **The pass also removes.** A serial another replica's expired-certificate
   cleanup has pruned leaves this index on the next pass, taking its cached
   response with it, so `vx_cadno_ocsp_index_serials` tracks the inventory
   downward as well as upward.
 - **`filesystem` and `sqlite` are single-node**, so the job has nothing to find
-  there and is not started at all: the index stays as it was built at startup,
+  there and is not started at all. The index stays as it was built at startup,
   and this job pays no periodic inventory read
   ([inventory verification](#inventory-verification) still does).
 
 The read takes no cluster lock and does not re-sign anything, but it is not
-free: it is the whole inventory, so unlike the CRL sync its cost grows with the
-number of certificates ever issued — one read of the whole thing, as a blob or
-as a row fetch depending on how the backend stores it, plus the small integrity
-value either way. That is what the five-minute default is buying
-back. Lengthening the interval trades cost against the window; there is no
-separate switch to turn it off, because a deployment that serves `/ocsp` should
-not be able to opt out of answering correctly. One that does not serve it
-stops the job with `enable_ocsp`.
+free. It is the whole inventory, so unlike the CRL sync its cost grows with the
+number of certificates ever issued. Each pass reads the whole inventory once, as
+a blob or as a row fetch depending on how the backend stores it, plus the small
+integrity value either way.
 
-Note what the cost scales with: certificates **ever issued**, not certificates
-currently valid, because the inventory keeps a row per issuance for the life of
-the store.
-On a long-lived or high-churn fleet that grows without bound, and the
-knob that bounds it is `enable_expired_cert_cleanup`, which is off by default —
-it prunes rows for certificates that expired more than
-`expired_cert_retention_sec` ago, and so caps what this job (and the startup
-index build) has to read. Worth turning on before the inventory is large rather
-than after, and the cleanup's own cost is the reason.
+The five-minute default buys that cost back. Lengthening the interval trades cost
+against the window. There is no separate switch to turn the job off, because a
+deployment that serves `/ocsp` should not be able to opt out of answering
+correctly. One that does not serve it stops the job with `enable_ocsp`.
+
+The cost scales with certificates ever issued, not certificates currently
+valid, because the inventory keeps a row per issuance for the life of the store.
+On a long-lived or high-churn fleet that grows without bound. The knob that
+bounds it is `enable_expired_cert_cleanup`, which is off by default. It prunes
+rows for certificates that expired more than `expired_cert_retention_sec` ago,
+and so caps what this job (and the startup index build) has to read. Because of
+the cleanup's own cost, it is best turned on before the inventory is large rather
+than after.
 
 It prunes in steps of up
 to 100 certificates, so that a revocation never waits long behind it, and each
@@ -1617,32 +1673,37 @@ step reads the whole inventory. On the filesystem backend, the default, each
 step also rewrites the whole inventory file and its integrity value; on SQLite,
 PostgreSQL and MySQL it rebuilds the integrity chain over every surviving row.
 So a first pass over a backlog of N expired certificates in an inventory of I
-rows does about N/100 full passes over I — 1,500 of them for 150,000 expired
-certificates.
+rows does about N/100 full passes over I. That is 1,500 of them for 150,000
+expired certificates.
 
-A step that drops entries from the CRL also re-signs it, which
-re-runs the Kubernetes export for any `kubernetes_export` target carrying the
-CRL and, on etcd, writes a new revision of the CRL until compaction. Each step
-also holds vx-cadno's in-memory lock for its whole length (the prune, the CRL
-re-sign and the deletions after it), at most 15 seconds plus any CA signature in
-flight, and that lock is not only issuance's: OCSP answers, cached ones
+A step that drops entries from the CRL also re-signs it. That re-runs the
+Kubernetes export for any `kubernetes_export` target carrying the CRL and, on
+etcd, writes a new revision of the CRL until compaction.
+
+Each step also holds vx-cadno's in-memory lock for its whole length (the prune,
+the CRL re-sign and the deletions after it), at most 15 seconds plus any CA
+signature in flight. That lock is not only issuance's. OCSP answers, cached ones
 included, wait on it too, once a step for as long as the pass lasts. The
 readiness check (`/healthz/ready`) takes no lock, so a long step cannot take a
 replica out of its Service.
 
 The prune has a ceiling of its own. A step's prune gets half of the step's 15
-seconds, about 7.5, to read, verify and rewrite the whole inventory, and no
-setting lengthens it: the step's length is what bounds a revocation's wait. A
-prune that runs out of time before committing anything removes nothing, the pass
+seconds, about 7.5, to read, verify and rewrite the whole inventory. No setting
+lengthens it, because the step's length is what bounds a revocation's wait. A
+prune that runs out of time before committing anything removes nothing. The pass
 fails with `the inventory prune ran out of its share of a sweep step`, and every
-later pass fails the same way until the inventory is read faster. One that fails
-part-way (between etcd batches, or in the filesystem backend's integrity update
-after the inventory is rewritten) keeps what it removed: vx-cadno cleans those
-entries up, and the pass still reports the error. As a guide, on a local NVMe disk
-one step took about 1 second over a 2-million-row filesystem inventory and
-about 3 seconds per million rows on SQLite; slower storage lowers the ceiling
-in proportion. Turning the cleanup on before the inventory is large keeps it
-well clear (see [locking](development/locking/known-gaps.md#known-gaps)).
+later pass fails the same way until the inventory is read faster.
+
+A prune that fails part-way keeps what it removed. That can happen between etcd
+batches, or in the filesystem backend's integrity update after the inventory is
+rewritten. vx-cadno cleans those entries up, and the pass still reports the
+error.
+
+As a guide, on a local NVMe disk one step took about 1 second over a
+2-million-row filesystem inventory and about 3 seconds per million rows on
+SQLite. Slower storage lowers the ceiling in proportion. Turning the cleanup on
+before the inventory is large keeps it well clear (see
+[locking](development/locking/known-gaps.md#known-gaps)).
 
 Watch `vx_cadno_ocsp_index_serials` across replicas to confirm they agree, and
 `vx_cadno_ocsp_index_sync_failures_total` for a replica that cannot catch up.
@@ -1668,11 +1729,11 @@ inventory_verify_interval_sec: 0   # 0 = built-in default (5m); at most 30 days
 
 A pass takes no cluster lock and writes nothing. A mismatch counts into
 `vx_cadno_inventory_verify_failures_total{reason="tampered"}`, which the
-shipped `VxCadnoInventoryTampered` alert pages on, and an inventory that
-cannot be read at all counts under `reason="read_error"` instead. Neither stops
-vx-cadno. What a mismatch means is in
-[the inventory store's design notes](development/inventory-store.md), and once
-the cause is established,
+shipped `VxCadnoInventoryTampered` alert pages on. An inventory that cannot be
+read at all counts under `reason="read_error"` instead. Neither stops vx-cadno.
+What a mismatch means is in
+[the inventory store's design notes](development/inventory-store.md). Once the
+cause is established,
 [`vx-cadno rebuild-inventory-hmac`](operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity)
 is the supported way back.
 
@@ -1686,18 +1747,18 @@ The shipped mixin's two inventory alerts are sized for the default interval.
 30 minutes or less; past that, raise `inventoryTamperWindow` to at least twice
 the interval, or the page resolves and re-fires between passes.
 `VxCadnoInventoryUnreadable` warns on three failed passes in 30 minutes, so
-its window should hold four intervals; past 7.5 minutes, raise
-`inventoryUnreadableWindow` with it, or that alert may flap and, at a long
-enough interval, never fire. See the
+its window should hold four intervals. Past 7.5 minutes, raise
+`inventoryUnreadableWindow` with the interval, or that alert may flap and, at a
+long enough interval, never fire. See the
 [mixin's configuration table](../mixin/README.md#configurable-thresholds).
 
 ## Bounding CA-key signing
 
 `ca_signing_concurrency` caps how many CA-key signatures may be in flight at
-once. The cap is shared across certificate issuance, CRL re-signing and the
-OCSP responder, because they share one key: what needs bounding is the load on
-whatever holds that key, not the load on any one endpoint. With `enable_ocsp`
-off, issuance and CRL re-signing are its only consumers, and nothing sheds.
+once. Certificate issuance, CRL re-signing and the OCSP responder share the cap
+because they share one key. What needs bounding is the load on whatever holds
+that key, not the load on any one endpoint. With `enable_ocsp` off, issuance and
+CRL re-signing are its only consumers, and nothing sheds.
 
 ```yaml
 ca_signing_concurrency: -1   # -1/unset = max(4, GOMAXPROCS); 0 = unbounded
@@ -1738,13 +1799,13 @@ discover:
 | Deployment | Guidance |
 | --- | --- |
 | Isolated signer (the default) | The built-in default is sized for this: signing is CPU-bound in the signer child, so past `GOMAXPROCS` extra concurrency buys latency and memory rather than throughput. |
-| `ca_key_provider: openbao` | **Set this explicitly.** Every signature is a network round trip to a Transit key that other consumers may share, and the default (derived from this host's CPU count) is unrelated to what that key can sustain. The server logs a warning at startup if you leave it unset here, naming the value it derived. |
+| `ca_key_provider: openbao` | **Set this explicitly.** Every signature is a network round trip to a Transit key that other consumers may share, and the default (derived from this host's CPU count) is unrelated to what that key can sustain. vx-cadno logs a warning at startup if you leave it unset here, naming the value it derived. |
 | Single-process software key | The default is fine. |
 
 The shipped default is a *ceiling*, not a tuning. Its only job is to keep the
 number finite; it is not a claim about what your signer can take.
 
-Note the bound is per process. Running N replicas against one shared OpenBao
+The bound is per process. Running N replicas against one shared OpenBao
 Transit key permits N × `ca_signing_concurrency` concurrent operations against
 that key, so size it against your replica count.
 
@@ -1752,9 +1813,9 @@ that key, so size it against your replica count.
 
 Three metrics (see [metrics.md](metrics.md)):
 
-- `vx_cadno_ca_signing_in_flight` — signatures in flight now.
-- `vx_cadno_ca_signing_limit` — the configured ceiling; `0` means unbounded.
-- `vx_cadno_ca_signing_shed_total` — OCSP responses refused with `tryLater`.
+- `vx_cadno_ca_signing_in_flight`: signatures in flight now.
+- `vx_cadno_ca_signing_limit`: the configured ceiling; `0` means unbounded.
+- `vx_cadno_ca_signing_shed_total`: OCSP responses refused with `tryLater`.
 
 Sustained shedding while the signer has capacity to spare means the limit is
 too low. Shedding under an unauthenticated flood is the bound doing its job.
@@ -1770,17 +1831,17 @@ yet valid.
 `leaf_backdate_sec` sets how far, and defaults to **5 minutes**. It assumes the
 fleet's clocks are synchronised, which is what NTP is for. A client further out
 than the backdate refuses a new certificate as not yet valid until its own clock
-reaches `NotBefore`, or is corrected — and that is the intended behaviour, not a
-gap in it. Five minutes of skew is a clock-sync fault, and a fault is better
-seen than absorbed: a backdate wide enough to hide one is a defect wearing a
-safety margin.
+reaches `NotBefore`, or is corrected. That is the intended behaviour, not a gap
+in it. Five minutes of skew is a clock-sync fault, and a fault is better seen
+than absorbed: a backdate wide enough to hide one is a defect wearing a safety
+margin.
 
-It applies to every leaf — signed from a CSR, generated, renewed or managed — so
-raising it widens the window in which every certificate is valid before anyone
-asked for it. A negative value is refused at startup, because it would issue
-certificates that are valid only in the future. So is anything above 30 days,
-for the same reason in the other direction: this is a clock-skew tolerance, and
-a certificate valid that far before it was issued is not one.
+It applies to every leaf, whether signed from a CSR, generated, renewed or
+managed. Raising it therefore widens the window in which every certificate is
+valid before anyone asked for it. A negative value is refused at startup, because
+it would issue certificates that are valid only in the future. So is anything
+above 30 days, for the same reason in the other direction: this is a clock-skew
+tolerance, and a certificate valid that far before it was issued is not one.
 
 It does **not** govern the CA certificate, which is backdated a fixed 24
 hours at bootstrap. That one is written once, by the process that
@@ -1799,11 +1860,12 @@ A renewal replaces a certificate. What happens to the one it replaced is
 predecessor is recorded and stays valid for that long, and a sweep revokes it
 once the window elapses. Both certificates verify in the meantime.
 
-The window exists because a certificate other parties are actively verifying
+The window exists for a certificate that other parties are actively verifying.
+The verifiers do not all learn about a replacement at once, so such a certificate
 can be replaced without a gap only if the predecessor outlives the moment the
-replacement is published — the verifiers do not all learn about it at once. An
-agent renewing its own credential does not need it: it holds both and
-stops presenting the old one. The default is set for the harder case.
+replacement is published. An agent renewing its own credential does not need the
+window: it holds both and stops presenting the old one. The default is set for
+the harder case.
 
 24 hours is chosen to comfortably exceed the interval on which a fleet notices a
 renewal, while staying short enough that a replaced credential is not a standing
@@ -1855,20 +1917,25 @@ stateDiagram-v2
 If your threat model does not tolerate a replaced credential outliving its
 replacement at all, set `superseded_cert_revoke_after_sec: 0`: a renewal then
 revokes its predecessor before returning. That is an explicit choice and not the
-same as leaving it unset. Two other settings can still leave a predecessor
-valid: `revoke_on_auto_renew: false` keeps a same-key renewal's predecessor until
-it expires (see the table below), and a `managed_certs` entry's own
-`revoke_after` sets the window for that certificate in place of this one. While a
-window is open, the predecessor is on the pending-supersession list
+same as leaving it unset.
+
+Two other settings can still leave a predecessor valid:
+
+- `revoke_on_auto_renew: false` keeps a same-key renewal's predecessor until it
+  expires (see the table below).
+- A `managed_certs` entry's own `revoke_after` sets the window for that
+  certificate in place of this one.
+
+While a window is open, the predecessor is on the pending-supersession list
 (`superseded.json` in the cadir on the filesystem backend) and counted by
 `vx_cadno_supersede_pending`.
 
 **The window is a deliberate weakening, and because it is the default it is one
 you inherit rather than choose.** For its whole length the replaced certificate
-is still a valid credential, and on the CSR-body (re-key) renewal path
-the replaced *private key* is too, since that path issues against a new key and
-the old one keeps working until its certificate is revoked. Everything a
-compromised predecessor could do, it can still do until the sweep catches up.
+is still a valid credential. On the CSR-body (re-key) renewal path the replaced
+*private key* is too, since that path issues against a new key and the old one
+keeps working until its certificate is revoked. Everything a compromised
+predecessor could do, it can still do until the sweep catches up.
 
 Two things bound that, and they are why the default is defensible:
 
@@ -1888,9 +1955,9 @@ Two settings, two questions:
 | `revoke_on_auto_renew` | *Whether* a same-key renewal retires its predecessor at all: an agent's auto-renewal, or an operator's `POST /renew` with an empty body. `false` keeps it valid until it naturally expires and records nothing. |
 | `superseded_cert_revoke_after_sec` | *When*, on every path that retires a predecessor: both agent renewal paths, an operator's `POST /renew`, and the managed-certificate reconcile. `0` means inside the renewal call; unset means 24 hours later. A `managed_certs` entry can override it per certificate with `revoke_after`. |
 
-They compose as you would expect: with `revoke_on_auto_renew: false` the
-auto-renewal path records nothing, whatever the delay says, and the CSR-body
-path — which always retires what it replaces — still honours the delay.
+With `revoke_on_auto_renew: false` the auto-renewal path records nothing,
+whatever the delay says. The CSR-body path, which always retires what it
+replaces, still honours the delay.
 
 Before you rely on it:
 
@@ -1899,15 +1966,15 @@ Before you rely on it:
   renewals record; it does not retroactively expire a window a fleet may be
   mid-way through relying on, and lengthening it does not extend one.
 - **The sweep runs whatever the setting says, including zero.** It is what
-  drains due entries (apart from it, only revoking or cleaning a subject removes
-  that subject's entries), so gating it on the delay would strand every entry
-  recorded under an earlier configuration — including one recorded before an
-  operator set the window to 0. On a store that has never recorded a supersession
-  each pass is a single absent-key read taking no cluster lock: the sweep rules
-  the work out before acquiring one.
+  drains due entries. Apart from it, only revoking or cleaning a subject removes
+  that subject's entries. Gating the sweep on the delay would therefore strand
+  every entry recorded under an earlier configuration, including one recorded
+  before an operator set the window to 0. On a store that has never recorded a
+  supersession each pass is a single absent-key read taking no cluster lock: the
+  sweep rules the work out before acquiring one.
 - **A pass costs one CRL re-sign per 100 due certificates.** The sweep
-  collects due entries in steps of up to 100 and amends the CRL once per step —
-  one read, one signature, one write — rather than once per entry. Under
+  collects due entries in steps of up to 100 and amends the CRL once per step
+  (one read, one signature, one write) rather than once per entry. Under
   [`ca_key_provider: openbao`](openbao-transit.md) it is likewise one remote
   Transit round trip per step.
 
@@ -1918,8 +1985,8 @@ Before you rely on it:
   Each step holds the shared CRL lock on its
   own, for at most 15 seconds plus any CA signature already in flight
   (normally milliseconds; about 10 seconds for a slow OpenBao signer, see
-  [locking](development/locking/known-gaps.md#known-gaps)), and the sweep pauses for a
-  second between steps.
+  [locking](development/locking/known-gaps.md#known-gaps)). The sweep pauses for
+  a second between steps.
 
   On the replica running the sweep a revocation goes first: a step does not
   start while one is waiting. On another replica it waits for the step in
@@ -1928,7 +1995,7 @@ Before you rely on it:
   [locking](development/locking/known-gaps.md#known-gaps).
 
   A step that cannot amend the
-  CRL ends the pass — it leaves every entry still due on the list, raises
+  CRL ends the pass. It leaves every entry still due on the list and raises
   `vx_cadno_supersede_failures_total`, and the next pass retries them.
 
   Each
@@ -1939,32 +2006,32 @@ Before you rely on it:
   a revision of the CRL.
 - **Revoking a subject retires its pending predecessor too.** `revoke --certname`
   and `DELETE /certificate_status` retire the subject's current certificate
-  *and* anything of that subject's still inside its window, in the same call —
-  otherwise containing a compromised node would leave a second working
+  *and* anything of that subject's still inside its window, in the same call.
+  Otherwise containing a compromised node would leave a second working
   credential for it in circulation. A predecessor whose supersession was never
   recorded is not reachable that way; see the failure counter below.
 - **A superseded certificate cannot renew itself.** It is absent from the CRL
   for the length of its window, so the renewal paths check the pending list as
-  well; without that, the credential the window keeps alive could mint a fresh
+  well. Without that, the credential the window keeps alive could mint a fresh
   full-lifetime successor and leave the window behind. If the list cannot be
-  read, renewals are refused rather than admitted — and that check runs whatever
-  the window setting says, so a store that cannot serve the
-  `superseded` key refuses renewals even on a deployment that never enabled one.
+  read, renewals are refused rather than admitted. That check runs whatever the
+  window setting says, so a store that cannot serve the `superseded` key refuses
+  renewals even on a deployment that never enabled a window.
 - **The sweep interval is added to the window in the worst case.** A certificate
   due at 12:00 is revoked on the first pass after that, so keep
   `superseded_cert_sweep_interval_sec` (15 minutes by default) well below the
-  window. The server warns at startup when it is not shorter than the window,
-  naming the worst-case effective window — with the default interval, any window
+  window. vx-cadno warns at startup when it is not shorter than the window,
+  naming the worst-case effective window. With the default interval, any window
   of 15 minutes or less trips it.
 - **Safe on every replica.** Each step's list rewrite and the revocations it
   drives run under the CRL lock shared across the cluster, which is released
-  between steps, so replicas running the sweep at once share a large backlog
-  without revoking any entry twice, and a replica that arrives once it is gone
-  finds the list already drained. No leader election.
+  between steps. Replicas running the sweep at once therefore share a large
+  backlog without revoking any entry twice, and a replica that arrives once it
+  is gone finds the list already drained. No leader election.
 - **Watch `vx_cadno_supersede_pending`** for how many certificates are inside
   their window right now, and `vx_cadno_supersede_failures_total` for
-  supersessions that were lost or could not be carried out — see
-  [metrics](metrics.md#delayed-supersession). A pending count that does not fall
+  supersessions that were lost or could not be carried out (see
+  [metrics](metrics.md#delayed-supersession)). A pending count that does not fall
   means the sweep is not completing.
 
 ## Managed certificates
@@ -2004,7 +2071,7 @@ managed_certs:
 
 A reconcile pass walks the list every `managed_cert_interval_sec` (15 minutes by
 default) and once at startup, so a fresh deployment does not wait an interval
-for the certificate whatever depends on it needs. Each entry is independent: one
+for the certificate whatever depends on it needs. Each entry is independent. One
 whose store is unreachable is logged and retried on the next pass while the rest
 carry on, and `vx_cadno_managed_certificate_reconcile_failing` reads `1` for it
 until a pass succeeds (see [metrics](metrics.md#managed-certificates)).
@@ -2018,7 +2085,7 @@ until a pass succeeds (see [metrics](metrics.md#managed-certificates)).
 
 | Key | Required | Unset means |
 | --- | --- | --- |
-| `certname` | yes | — |
+| `certname` | yes | n/a |
 | `names` | at least one name, of any kind | no DNS names |
 | `ip_addresses`, `email_addresses`, `uris` | " | none of that kind |
 | `usages` | no | `serverAuth` and `clientAuth` |
@@ -2026,7 +2093,7 @@ until a pass succeeds (see [metrics](metrics.md#managed-certificates)).
 | `renew_before` | no; positive if set | a third of the certificate's lifetime |
 | `revoke_after` | no | `superseded_cert_revoke_after_sec` |
 | `key_algo` / `key_size` | no | `leaf_key_algo` / `leaf_key_size`, then the built-in |
-| `reuse_key` | no | `false` — re-key on every renewal |
+| `reuse_key` | no | `false` (re-key on every renewal) |
 
 `ttl`, `revoke_after` and the key settings **inherit the global setting** when
 unset rather than resetting to a built-in, so raising `leaf_validity_days`
@@ -2034,36 +2101,39 @@ lengthens a managed certificate that did not set its own `ttl`. (`usages` and
 `reuse_key` have no global counterpart; unset means the built-in.)
 
 **`renew_before` follows the lifetime when unset.** The window is then a third
-of each certificate's forward lifetime — its validity less `leaf_backdate_sec`
-— measured on the certificate as it stands, which is cert-manager's default. So
-it tracks `ttl`, or whatever `ttl` inherited, and shortens with the certificate
-when the CA certificate's remaining life caps it: a 90-day certificate is
-replaced 30 days before it expires, and one issued for 21 days because the CA
-certificate had no more is replaced 7 days out. `renew_before: 0` is refused
-rather than read as unset, because a certificate replaced only once it has
-expired is the outage the renewal loop exists to prevent; omit the key for the
-default.
+of each certificate's forward lifetime (its validity less `leaf_backdate_sec`),
+measured on the certificate as it stands, which is cert-manager's default. So it
+tracks `ttl`, or whatever `ttl` inherited, and shortens with the certificate when
+the CA certificate's remaining life caps it. A 90-day certificate is replaced 30
+days before it expires. One issued for 21 days because the CA certificate had no
+more is replaced 7 days out.
+
+`renew_before: 0` is refused rather than read as unset, because a certificate
+replaced only once it has expired is the outage the renewal loop exists to
+prevent. Omit the key for the default.
 
 **A short-lived certificate on the default window renews inside the expiry
 alerts.** A managed certificate has an inventory row, so the mixin's leaf-expiry
-alerts cover it: they warn below 7 days of remaining life and go critical below
+alerts cover it. They warn below 7 days of remaining life and go critical below
 1 day (`leafExpiryWarningSeconds`, `leafExpiryCriticalSeconds`; see [the
 mixin](../mixin/README.md)). A third of a lifetime under 21 days is under 7
 days, so such a certificate trips the warning before every renewal, and one
 under 3 days trips the critical alert as well. That is the certificate's
-lifetime, whether its own `ttl` or inherited. For a certificate that short,
-either set `renew_before` above the warning threshold — the half-life cap allows
-that only for a lifetime longer than 14 days — or lower the thresholds through
-the mixin's `_config`. An explicit window on a short lifetime has always had
-the same interaction; the default only means nobody chose it.
+lifetime, whether its own `ttl` or inherited.
+
+For a certificate that short, either set `renew_before` above the warning
+threshold or lower the thresholds through the mixin's `_config`. The half-life
+cap allows the former only for a lifetime longer than 14 days. An explicit window
+on a short lifetime has always had the same interaction; the default only means
+nobody chose it.
 
 **`key_algo` and `key_size` inherit as a pair.** Setting either one stops the
-other inheriting: the unset half falls to the algorithm's own built-in — RSA
-4096, or ECDSA P-384 — rather than to `leaf_key_size`. So on a deployment configured
+other inheriting: the unset half falls to the algorithm's own built-in (RSA 4096,
+or ECDSA P-384) rather than to `leaf_key_size`. So on a deployment configured
 `leaf_key_algo: ecdsa` with `leaf_key_size: 521`, an entry writing `key_algo:
 ecdsa` alone gets P-384, not P-521. Write both or neither.
 
-Durations are written in Go's syntax — `2160h` for ninety days, `720h` for
+Durations are written in Go's syntax: `2160h` for ninety days, `720h` for
 thirty, `24h`, `90m`. That differs from the `_sec` integers elsewhere in this
 file, and deliberately: days cannot express a six-hour `revoke_after`, and
 seconds are unreadable at thirty days. The `2160h`-for-ninety-days wart is the
@@ -2071,28 +2141,27 @@ price. A bare number is refused rather than guessed, because `ttl: 2160` could
 mean either unit.
 
 **`certname` goes through vx-cadno's grammar for a name it issues**, so a bad
-name — one ending in `.` or `-` included — is refused at startup rather than
-discovered at issuance, and each name occupies
-the ordinary inventory slot for that subject. The certname `ca` is refused at
-startup as well, here and in `serving_cert`: no path that generates a private
-key accepts it, because the key `POST /generate/ca` writes would be
-`private/ca_key.pem`, easily taken for the CA private key. Choose another
-certname.
+name (one ending in `.` or `-` included) is refused at startup rather than
+discovered at issuance. Each name occupies the ordinary inventory slot for that
+subject. The certname `ca` is refused at startup as well, here and in
+`serving_cert`. No path that generates a private key accepts it, because the key
+`POST /generate/ca` writes would be `private/ca_key.pem`, easily taken for the CA
+private key. Choose another certname.
 
 **Two managed certificates cannot share a certname**, and neither can a managed
 certificate and [`serving_cert`](#vx-cadnos-own-serving-certificate): both are
 refused at startup, naming both entries, because they would replace each other
 on every pass. **A managed certificate and an agent sharing one is not prevented**, and
-cannot be — an agent enrols whenever it likes, long after this configuration
-was read. They contend for the single inventory slot that certname has, and the
-one that issues last displaces the other.
+cannot be, because an agent enrols whenever it likes, long after this
+configuration was read. They contend for the single inventory slot that certname
+has, and the one that issues last displaces the other.
 
 Only one direction is reported. A managed issuance that displaces an agent's
 certificate logs the displaced serial; see [When something goes
 wrong](#when-something-goes-wrong) below for that line and the command that
 retires it. **The reverse is silent.** Neither the renewal nor the auto-renewal
-path consults `managed_certs`, so an agent renewing under that certname takes
-`cert/<certname>` back with nothing logged at all, leaving the managed
+path consults `managed_certs`. An agent renewing under that certname therefore
+takes `cert/<certname>` back with nothing logged at all, leaving the managed
 certificate reachable only by serial. What shows it is a second inventory row
 under the certname, and the component's own failure once its store is next
 reconciled over. Give a managed certificate a certname nothing else enrols
@@ -2100,10 +2169,10 @@ under.
 
 **There is one case `reuse_key` does not protect against.** The key-reuse check
 asks whether the stored key belongs to a certificate issued under the CA
-certificate for this certname — so another subject's material is rejected, but a
-certificate for *this* certname, signed by the CA certificate but not written by
-this entry, satisfies it. If such a certificate and its key are in the store,
-`reuse_key` will reuse that key, and a reissue retires the certificate it
+certificate for this certname. Another subject's material is therefore rejected,
+but a certificate for *this* certname, signed by the CA certificate but not
+written by this entry, satisfies it. If such a certificate and its key are in the
+store, `reuse_key` will reuse that key, and a reissue retires the certificate it
 replaces like any predecessor, unless it was already revoked.
 
 **Displacement is reported, not prevented.** A *displaced* certificate is one
@@ -2129,7 +2198,7 @@ matches nothing, on a certificate that looks perfectly well-formed.
 deliberately do not apply here:
 
 - `promote_cn_to_san` does not add the certname. An entry that wants its
-  certname as a subject alternative name says so — as the example above does,
+  certname as a subject alternative name says so, as the example above does by
   listing `puppetserver.openvox.svc.cluster.local` alongside the short forms.
   Leave it out and the certificate does not answer to the name it is called
   after, which is nearly always a mistake.
@@ -2138,21 +2207,22 @@ deliberately do not apply here:
   administrator wrote.
 
 That is why at least one name is required. With no promotion and no names, the
-certificate would carry no `subjectAltName` extension at all — and RFC 2818
-clients ignore the Common Name, so it would be refused for every name including
-its own while looking perfectly well-formed.
+certificate would carry no `subjectAltName` extension at all. RFC 2818 clients
+ignore the Common Name, so it would be refused for every name including its own
+while looking perfectly well-formed.
 
 **`renew_before` is an upper bound, not the window itself.** The window actually
 in force is the smaller of what you wrote and half the certificate's forward
-lifetime — its validity less `leaf_backdate_sec`. (The default, a third, is
-always inside that cap.) The cap exists because issuance caps a leaf at the CA
-certificate's *remaining* life, so a window that sits comfortably inside the
-configured `ttl` grows larger than the certificate's real one as the CA
-certificate ages, and without the clamp every pass would reissue. In an
-ordinary deployment it never binds: a 30-day window on a 90-day certificate is
-nowhere near the 45-day cap. It binds when you write a very
-wide window, and again for every entry once the CA certificate is inside one
-`ttl` of its own expiry.
+lifetime (its validity less `leaf_backdate_sec`). The default, a third, is always
+inside that cap.
+
+The cap exists because issuance caps a leaf at the CA certificate's *remaining*
+life. A window that sits comfortably inside the configured `ttl` therefore grows
+larger than the certificate's real one as the CA certificate ages, and without
+the clamp every pass would reissue. In an ordinary deployment it never binds: a
+30-day window on a 90-day certificate is nowhere near the 45-day cap. It binds
+when you write a very wide window, and again for every entry once the CA
+certificate is inside one `ttl` of its own expiry.
 
 **`revoke_after` tells zero from unset.** `revoke_after: 0` means revoke the
 predecessor inside the reconcile pass, with no overlap at all; omitting the key
@@ -2160,25 +2230,25 @@ inherits the global window. Both are useful and they are not the same thing. See
 [Delayed supersession](#delayed-supersession) for what the window buys.
 
 **`usages` narrows what the certificate may be used for**, and a narrowing takes
-effect at the next reconcile pass rather than at natural expiry — vx-cadno treats
-a usage mismatch as grounds to reissue. A component certificate needs
-`clientAuth`, because it is a vx-cadno client; `serverAuth` alone is for something
-that only ever answers handshakes.
+effect at the next reconcile pass rather than at natural expiry, because vx-cadno
+treats a usage mismatch as grounds to reissue. A component certificate needs
+`clientAuth`, because it is a vx-cadno client; `serverAuth` alone is for
+something that only ever answers handshakes.
 
 **`reuse_key` pins the private key** instead of generating a fresh one on every
 renewal. The default is `false`, and it is the better hygiene: a key replaced on
 every renewal is one a disclosure stops mattering about. Set it where the key is
-the identity rather than an implementation detail — a TLSA record with a
+the identity rather than an implementation detail. A TLSA record with a
 key-based selector, or an SPKI pin, names the key, and re-keying breaks it.
 
 Five things it does not mean, each of which the obvious reading gets wrong:
 
 - **It does not mean "reuse whatever key is in the store".** The key is reused
   only when it is the private half of a certificate issued under the CA
-  certificate for this certname — vx-cadno verifies the stored certificate's
-  signature against the CA certificate and checks that the key matches it,
-  before any other reasoning. Anything else is replaced with a fresh key and
-  warned about:
+  certificate for this certname. Before any other reasoning, vx-cadno verifies
+  the stored certificate's signature against the CA certificate and checks that
+  the key matches it. Anything else is replaced with a fresh key and warned
+  about:
   - a key someone else wrote there;
   - a key that does not match the certificate beside it; or
   - a self-consistent certificate and key minted by a different CA.
@@ -2188,21 +2258,21 @@ Five things it does not mean, each of which the obvious reading gets wrong:
   access is the point: anyone who can *read* the store already holds the key
   vx-cadno put there and gains nothing.
 - **A revoked certificate is re-keyed anyway**, and vx-cadno warns. Reissuing over
-  the same key would hand back — on a fresh serial, with a full lifetime, and on
-  no CRL — exactly the material an operator revoking for key disclosure was
+  the same key would hand back, on a fresh serial, with a full lifetime, and on
+  no CRL, exactly the material an operator revoking for key disclosure was
   retiring.
 - **A *reused* key below vx-cadno's key-strength policy is refused, not
   replaced.** The entry fails every pass until it is fixed, because silently
   re-keying would defeat the pin entirely. That applies to a key that passes the
-  ownership test above — the pin is real and cannot be honoured. A weak key that
-  does not pass that ownership test never reaches the strength check: it is
+  ownership test above: the pin is real and cannot be honoured. A weak key that
+  does not pass that ownership test never reaches the strength check. It is
   replaced first and the pass succeeds.
 - **`key_algo` and `key_size` describe what to *generate*.** A reused key keeps
   whatever it already has, so the settings do not interact: changing them under
   `reuse_key` takes effect only when there is no key to reuse.
 - **It is not a guarantee the key survives.** A store whose key has gone missing
-  gets a fresh one, loudly — a pin really is being broken. A first issuance
-  generates quietly, because there was never a pin to break.
+  gets a fresh one, loudly, because a pin really is being broken. A first
+  issuance generates quietly, because there was never a pin to break.
 
 `reuse_key` is the only setting that issues against a stored leaf key again.
 Every pass also reads the key from the entry's own store, to check it against
@@ -2227,19 +2297,19 @@ carrying `tls.crt`, `tls.key` and `ca.crt`, and typed `kubernetes.io/tls` so it
 can be mounted or referenced by anything that understands a TLS Secret.
 
 > **The RBAC a Secret store needs is wider than the Secret.** `create` cannot
-> be narrowed by `resourceNames` — an object has no name at admission time — so
-> permission to create the Secret is permission to create any Secret in its
-> namespace, including a `kubernetes.io/service-account-token` for any
-> ServiceAccount there. Keep managed certificates in namespaces vx-cadno is
+> be narrowed by `resourceNames`, because an object has no name at admission
+> time. Permission to create the Secret is therefore permission to create any
+> Secret in its namespace, including a `kubernetes.io/service-account-token` for
+> any ServiceAccount there. Keep managed certificates in namespaces vx-cadno is
 > already trusted in. Where that is not acceptable, pre-create each Secret and
 > grant `get` and `patch` alone, which are narrowed by name; vx-cadno adopts what
 > it finds if you set `adopt_existing`, and never needs `create` again.
 >
 > **A Secret store requires in-cluster credentials at startup.** One entry using
 > `store.secret` and vx-cadno refuses to start anywhere it cannot build a
-> Kubernetes client — outside a pod, or with no ServiceAccount token mounted.
+> Kubernetes client (outside a pod, or with no ServiceAccount token mounted).
 > That differs from [`kubernetes_export`](kubernetes-export.md), which logs the
-> same failure and carries on serving: an export is an auxiliary copy of
+> same failure and carries on serving. An export is an auxiliary copy of
 > material vx-cadno still serves over HTTP, whereas a managed certificate is
 > load-bearing for the component waiting on it. A file store needs none of this.
 
@@ -2248,13 +2318,13 @@ can be mounted or referenced by anything that understands a TLS Secret.
 | `name` | required |
 | `namespace` | the vx-cadno pod's own namespace |
 | `labels` / `annotations` | none beyond `app.kubernetes.io/managed-by: vx-cadno` |
-| `adopt_existing` | `false` — see below |
+| `adopt_existing` | `false` (see below) |
 
 `tls.crt`, `tls.key` and `ca.crt` are written in a single server-side apply,
 which is why each renewal is atomic: a Secret holding one issuance's certificate
 and another's key is well-formed and fails every handshake made against it. It
 is also why a pass that cannot read the CA chain fails rather than writing two
-of the three — server-side apply removes a key its manager stops sending.
+of the three, since server-side apply removes a key its manager stops sending.
 
 **The Secret is fully owned by vx-cadno.** An operator who wants different
 material should change this configuration rather than the object. A hand edit
@@ -2262,16 +2332,17 @@ that leaves the certificate or key failing the entry's checks, such as a
 `tls.key` that no longer matches `tls.crt`, is repaired at the next reconcile;
 other edits, such as to `ca.crt`, labels or annotations, last until the next
 reissue. Ownership is per key, so vx-cadno owns the three data entries, the
-label and annotation keys it sets and the Secret type, and nothing else — a
+label and annotation keys it sets and the Secret type, and nothing else. A
 co-tenant's labels and an out-of-band `kubectl label` both survive. Two quiet
 consequences follow: a configured label another manager already owns is taken
 silently, and removing a label from this file removes it from the object.
 
 **`adopt_existing` governs the first write only.** A Secret vx-cadno has never
-written that already holds somebody else's material is *not* overwritten: the
-pass fails and names the two remedies — set `adopt_existing: true`, or delete
-the Secret and let vx-cadno create it. Drift is the opposite case and is always
-reconciled, including after an external edit reassigns one of vx-cadno's fields.
+written that already holds somebody else's material is *not* overwritten. The
+pass fails and names the two remedies: set `adopt_existing: true`, or delete the
+Secret and let vx-cadno create it. Drift is the opposite case and is always
+reconciled, including after an external edit reassigns one of vx-cadno's
+fields.
 
 A managed certificate's Secret must not also be a `kubernetes_export` target.
 Both write `ca.crt`, and vx-cadno refuses the configuration at startup rather than
@@ -2294,19 +2365,17 @@ Kubernetes.
 | `key` | required, absolute |
 | `ca` | no chain is written |
 
-This exists for a reason rather than as a fallback. When vx-cadno uses an external
-signer or `ca_key_provider: openbao`, it cannot mint its own serving certificate
-*through `vx-cadno-ctl generate`*, which needs an admin certificate that exists
-only once vx-cadno is serving — and that applies to a systemd unit
-as much as to a pod. [vx-cadno's own serving
+When vx-cadno uses an external signer or `ca_key_provider: openbao`, it cannot
+mint its own serving certificate *through `vx-cadno-ctl generate`*. That command
+needs an admin certificate that exists only once vx-cadno is serving, and this
+applies to a systemd unit as much as to a pod. [vx-cadno's own serving
 certificate](#vx-cadnos-own-serving-certificate) is the route that works
 there, and it uses this same store.
 
-Two things a file store cannot do that a Secret store can, stated rather than
-quietly worked around:
+Two things a file store cannot do that a Secret store can:
 
 - **The file store cannot adopt anything.** A file carries no record of who
-  wrote it, so `adopt_existing` has nothing to consult — which is why it is a
+  wrote it, so `adopt_existing` has nothing to consult. That is why it is a
   key of `store.secret` and not of the entry. Material already at these paths is
   judged against the entry's spec like any other and replaced when it does not
   satisfy it; a certificate not signed by the CA certificate is replaced on that
@@ -2320,7 +2389,7 @@ quietly worked around:
 
 The key is written `0600`, and the certificate and chain `0644`. **So the file
 store serves a component running as the same user as vx-cadno, and only that.**
-Neither group ownership nor a directory ACL reaches a `0600` file — the group
+Neither group ownership nor a directory ACL reaches a `0600` file: the group
 bits are zero, and the atomic write chmods to that mode before the rename, which
 also collapses an ACL's mask. A `chown` applied by hand is discarded at the next
 renewal, because the file is replaced rather than rewritten. A component running
@@ -2329,14 +2398,14 @@ as a different user needs a mode or ownership setting this store does not have.
 **The directory must already exist**; vx-cadno will not create it. One of these
 files is a private key, so who may traverse the directory holding it is a
 decision for whoever lays the deployment out rather than one this store should
-guess — and since the component shares vx-cadno's user, the question is which
-*other* users can reach it, which only the operator knows.
+guess. Since the component shares vx-cadno's user, the question is which *other*
+users can reach it, which only the operator knows.
 
 **Under the shipped systemd unit it must also be writable, which takes one
 line.** The unit sets `ProtectSystem=strict`, so the whole filesystem is
-read-only to vx-cadno except the CA directory it names in `ReadWritePaths=` —
-`/etc/puppetlabs/puppet/ssl/ca` — and that directory is the `cadir`, which a
-store may not write to. A file store
+read-only to vx-cadno except the CA directory it names in `ReadWritePaths=`,
+`/etc/puppetlabs/puppet/ssl/ca`. That directory is the `cadir`, which a store
+may not write to. A file store
 therefore needs its directory named in `ReadWritePaths=`; a drop-in adds
 another directory to the one the unit already grants:
 
@@ -2348,7 +2417,7 @@ ReadWritePaths=/etc/openvox/ssl
 
 To set it up:
 
-1. Create the directory the entries actually write to — the example above uses
+1. Create the directory the entries actually write to. The example above uses
    `/etc/openvox/ssl`.
 2. Give it an ownership and mode that let the unit's `User=puppet` create files
    in it. `ReadWritePaths=` lifts systemd's own read-only mount and nothing
@@ -2370,17 +2439,19 @@ fixing the directory to retry at once.
 exclusive: two entries writing one certificate or key file would each read the
 other's material, find it failing their own spec, and reissue on every pass, for
 ever. `ca` is not, because every entry writes the same CA chain from the same
-source and no entry reads it back to decide anything — a shared
-`/etc/openvox/ssl/ca.pem` is the ordinary way to lay several components out on one
-host. What is refused is the cross pair, in either direction: a chain written
-over another entry's certificate or key, or a certificate or key written over
-another entry's chain. Within one entry, all three paths must differ.
+source and no entry reads it back to decide anything. A shared
+`/etc/openvox/ssl/ca.pem` is the ordinary way to lay several components out on
+one host.
+
+What is refused is the cross pair, in either direction: a chain written over
+another entry's certificate or key, or a certificate or key written over another
+entry's chain. Within one entry, all three paths must differ.
 
 **vx-cadno's own paths are refused at startup.** A file store rewrites its files
-on every issuance, so an entry pointed at the CA directory would destroy
-the key that signed every certificate in the inventory — which no backup of
-the certificates can undo. vx-cadno refuses to start when a `cert`, `key` or
-`ca` path is any of:
+on every issuance, so an entry pointed at the CA directory would destroy the key
+that signed every certificate in the inventory. No backup of the certificates can
+undo that. vx-cadno refuses to start when a `cert`, `key` or `ca` path is any
+of:
 
 | Setting | What is reserved |
 | --- | --- |
@@ -2397,13 +2468,13 @@ the certificates can undo. vx-cadno refuses to start when a `cert`, `key` or
 | `autosign_config` | the autosign file or executable |
 | `client_ca[].file`, `client_ca[].crl_file` | each foreign trust domain's anchors and CRLs, named after its entry |
 | `etcd_tls_ca_file`, `redis_tls_ca_file`, `sql_tls_ca_file`, `openbao.tls_ca_file`, `crl_chain.http_config.tls_config.ca_file` | the trust anchor of each backend, key-provider or upstream-fetch connection. Reserved for a different reason from the rest of this table: a certificate written over one of these is *trusted as an issuer*, so from then on any certificate signed by the CA certificate for that connection's host is accepted for it. The connection keeps working, which is what makes it worth refusing |
-| `sql_dsn` | the SQLite database — the inventory, the signed certificates and the CRL — when `storage_backend: sqlite`. A server-backed dialect names no file, and neither does an in-memory database, so neither is reserved |
-| the `--config` file | the configuration the server was started with, which a store writing over would not break until the next restart |
+| `sql_dsn` | the SQLite database (the inventory, the signed certificates and the CRL) when `storage_backend: sqlite`. A server-backed dialect names no file, and neither does an in-memory database, so neither is reserved |
+| the `--config` file | the configuration vx-cadno was started with, which a store writing over would not break until the next restart |
 
 The comparison is lexical, on the cleaned path, so it does not need any of these
-to exist yet — and a directory whose name merely starts with the `cadir`'s, such
-as `/var/lib/vx-cadno-components` beside a `cadir` of `/var/lib/vx-cadno`,
-is a different directory and is allowed.
+to exist yet. A directory whose name merely starts with the `cadir`'s, such as
+`/var/lib/vx-cadno-components` beside a `cadir` of `/var/lib/vx-cadno`, is a
+different directory and is allowed.
 
 This is a guard against a typo, not a sandbox. The store writes as vx-cadno's user
 and can reach anything that user can; the list above is the material that cannot
@@ -2416,17 +2487,17 @@ TLS material a storage backend, key provider or upstream fetch presents (`etcd_t
 `openbao.approle_role_id_file` and `openbao.approle_secret_id_file`, and the
 upstream-fetch credentials `crl_chain.http_config.basic_auth.password_file` and
 `crl_chain.http_config.authorization.credentials_file`.
-Overwriting one of those breaks a connection, which is loud — the upstream
-fetch credentials are re-read on every request and fail per URL, in the fetch
-metrics — and fixable by re-copying the file from wherever it was provisioned —
-a different class from the CA key, which is not reconstructible from anything.
+Overwriting one of those breaks a connection, which is loud (the upstream fetch
+credentials are re-read on every request and fail per URL, in the fetch metrics).
+It is also fixable by re-copying the file from wherever it was provisioned. That
+is a different class from the CA key, which is not reconstructible from
+anything.
 
-Note where that line falls, because it is not the `*_tls_*` prefix: the
-**anchor** of each of those connections *is* reserved, in the table above, while
-the **certificate and key** beside it are not. The anchor decides who vx-cadno
-will believe, so a store writing over it widens trust while the connection keeps
-working. The client pair only proves who vx-cadno is, and losing it stops the
-connection outright.
+What is reserved does not follow the `*_tls_*` prefix: the **anchor** of each of
+those connections *is* reserved, in the table above, while the **certificate and
+key** beside it are not. The anchor decides who vx-cadno will believe, so a store
+writing over it widens trust while the connection keeps working. The client pair
+only proves who vx-cadno is, and losing it stops the connection outright.
 `openbao.kubernetes_jwt_file` is excluded for a different reason again: the
 kubelet projects it, so it is not vx-cadno's to protect and replacing it is a pod
 restart.
@@ -2436,25 +2507,23 @@ Directory permissions remain what actually confines the store
 ### Watching managed certificates
 
 Each configured entry publishes `vx_cadno_managed_certificate_configured`,
-labelled with its `subject`, whether or not a certificate for it exists yet —
-that is the point, since there is no series at all for a certificate that was
-never issued. The shipped mixin turns it into
-`VxCadnoManagedCertificateNeverIssued`, which fires when an entry has had no
-certificate, or only revoked ones, for `managedCertNeverIssuedFor` (1h by
-default). Once a certificate
-does exist it has an inventory row like any other, so the ordinary expiry alerts
-cover it.
+labelled with its `subject`. It does so whether or not a certificate for it
+exists yet, because there is no series at all for a certificate that was never
+issued. The shipped mixin turns it into `VxCadnoManagedCertificateNeverIssued`,
+which fires when an entry has had no certificate, or only revoked ones, for
+`managedCertNeverIssuedFor` (1h by default). Once a certificate does exist it
+has an inventory row like any other, so the ordinary expiry alerts cover it.
 
-A [`serving_cert`](#vx-cadnos-own-serving-certificate) entry is one of the
-configured entries this metric and that alert cover, labelled with vx-cadno's own
-certname, and it reads differently from the others. vx-cadno refuses to start
-until its own certificate exists, so this entry firing does not mean the
-certificate never appeared — it means one that existed no longer has a live
-inventory row. The rule detects the absence of a non-revoked row rather than a
-revocation as such, so revocation is the likeliest cause and not the only one:
-check the CRL first, then whether the inventory row is readable at all. For a
-component certificate the same alert usually means the opposite — a store the
-reconcile pass cannot write — which is where to look instead.
+This metric and that alert also cover a
+[`serving_cert`](#vx-cadnos-own-serving-certificate) entry, labelled with
+vx-cadno's own certname. That entry reads differently from the others. vx-cadno
+refuses to start until its own certificate exists, so this entry firing does not
+mean the certificate never appeared. It means one that existed no longer has a
+live inventory row. The rule detects the absence of a non-revoked row rather
+than a revocation as such, so revocation is the likeliest cause and not the only
+one: check the CRL first, then whether the inventory row is readable at all. For
+a component certificate the same alert usually means the opposite: a store the
+reconcile pass cannot write. Look there instead.
 
 Neither that alert nor the expiry alerts sees a reissue that keeps failing
 while the previous certificate is still in service. Each entry also publishes
@@ -2478,19 +2547,19 @@ reconcile on that process failed, and the mixin's
 > That is the intended configuration for OpenVox Server, and it is not new
 > exposure: it is the same trust as OpenVox Server holding its certificate on
 > disk today. But it means the Secret's namespace and RBAC, or the file's
-> ownership and mode, deserve the care the CA key gets — and an operator
-> left to infer that a component store is ordinary would infer wrongly. vx-cadno
-> says so once at startup for each such entry.
+> ownership and mode, deserve the care the CA key gets. An operator left to
+> infer that a component store is ordinary would infer wrongly. vx-cadno says so
+> once at startup for each such entry.
 >
 > **Said once, at startup.** A SIGHUP that adds a certname to
 > `puppet_server_file` can create this condition at runtime, and the warning
-> does not repeat — the added CN in the `Reloaded admin allow list` line is the
+> does not repeat. The added CN in the `Reloaded admin allow list` line is the
 > signal to check against `managed_certs` and `serving_cert`.
 >
 > The listing is what grants the authority; `clientAuth` is what lets it be
 > presented. Neither alone is an admin credential, and narrowing an entry to
 > `usages: [serverAuth]` while leaving its certname in `puppet_server` grants
-> authority the certificate cannot use — which vx-cadno also warns about, because
+> authority the certificate cannot use. vx-cadno also warns about this, because
 > it is almost always a mistake in one setting or the other.
 
 ### When something goes wrong
@@ -2506,13 +2575,13 @@ it absent and writes a fresh certificate. That is what makes "delete the Secret"
 the answer to a stuck adoption, and it is why the chart keeps `create` in the
 grant.
 
-One case to know about. If vx-cadno holds a certificate at this certname that the
-entry's own store cannot account for — a Secret that was emptied, a file that
-will not parse — the issuance goes ahead and the replaced certificate **stays
-valid**, addressable by serial rather than by name, because `revoke --certname`
-now resolves to the new one. vx-cadno logs the displaced serial and the command
-that retires it, and the certificate keeps its own inventory row, so an operator
-who missed that line finds it as a second row under one certname:
+If vx-cadno holds a certificate at this certname that the entry's own store
+cannot account for (a Secret that was emptied, a file that will not parse), the
+issuance goes ahead and the replaced certificate **stays valid**. It is
+addressable by serial rather than by name, because `revoke --certname` now
+resolves to the new one. vx-cadno logs the displaced serial and the command that
+retires it. The certificate also keeps its own inventory row, so an operator who
+missed that line finds it as a second row under one certname:
 
 ```bash
 vx-cadno-ctl revoke --serial <hex>
@@ -2555,16 +2624,18 @@ serving_cert:
 own key and certificate.** The example above is written for a fresh install. On
 an existing deployment, narrowing `cadir` from `/var/lib/vx-cadno` to
 `/var/lib/vx-cadno/ca` points vx-cadno at a directory that does not contain the
-CA tree, and nothing notices: finding no CA there, it bootstraps a new one, and
-every agent that trusts the old CA stops trusting it. With `ca_cert_file` and
-`ca_key_file` set it keeps its key but starts from an empty inventory and an
-empty CRL, so every certificate revoked under the old `cadir`, administrator
-credentials included, authenticates again. Two ways round it:
+CA tree. Nothing notices: finding no CA there, it bootstraps a new one, and
+every agent that trusts the old CA stops trusting it.
+
+With `ca_cert_file` and `ca_key_file` set it keeps its key but starts from an
+empty inventory and an empty CRL, so every certificate revoked under the old
+`cadir`, administrator credentials included, authenticates again. Two ways round
+it:
 
 - **Move the tree.** Stop vx-cadno, `mv` the contents of the old `cadir` into the
   new one, then change the setting. Nothing rewrites paths inside the inventory,
   so the move must be complete before vx-cadno starts again.
-- **Leave `cadir` alone** and put the serving pair somewhere outside it instead —
+- **Leave `cadir` alone** and put the serving pair somewhere outside it instead:
   any directory vx-cadno can write that is not under `cadir`. Under systemd that
   means a `ReadWritePaths=` drop-in naming it, because `ProtectSystem=strict`
   makes the CA directory the only writable path; see [systemd](systemd.md). In
@@ -2583,9 +2654,9 @@ issuing.
 >    outside the one writable path. See [the store](#the-store), which
 >    describes the same constraint for a component certificate.
 > 2. **Outside the `cadir`.** vx-cadno reserves that whole subtree against every
->    file store, its own included. The example above therefore narrows
->    `cadir` to `/var/lib/vx-cadno/ca`, with the pair at `/var/lib/vx-cadno`
->    beside it — the layout of the Helm chart's persistent volume.
+>    file store, its own included. The example above therefore narrows `cadir`
+>    to `/var/lib/vx-cadno/ca`, with the pair at `/var/lib/vx-cadno` beside it.
+>    That is the layout of the Helm chart's persistent volume.
 > 3. **In a directory that already exists.** The store will not create one, and
 >    nothing creates a subdirectory for it. A `serving/` subdirectory is
 >    the obvious layout and it is the one that fails: vx-cadno starts, writes, and
@@ -2602,7 +2673,7 @@ issuing.
 > extra to create.
 
 **Every key is the one a `managed_certs` entry takes**, with the same meanings
-and the same inheritance — `certname`, `names`, `ip_addresses`,
+and the same inheritance: `certname`, `names`, `ip_addresses`,
 `email_addresses`, `uris`, `usages`, `ttl`, `renew_before`, `revoke_after`,
 `key_algo` / `key_size`, `reuse_key`, and the same `store` block with its
 `secret` and `files` flavours. See [The certificate](#the-certificate) and [The
@@ -2613,18 +2684,18 @@ has one listener, so its refusals name `serving_cert` with no index.
 
 ### Either store, chosen explicitly
 
-vx-cadno runs as a systemd unit or in a container, and *that* — not where the
-components it serves run — decides where its own serving material belongs. A
-systemd deployment wants a local `cert` / `key` pair; a pod wants a Secret.
+Where vx-cadno's own serving material belongs depends on whether vx-cadno runs
+as a systemd unit or in a container, not on where the components it serves run.
+A systemd deployment wants a local `cert` / `key` pair; a pod wants a Secret.
 
-Both work, and the choice is configuration rather than something vx-cadno infers.
-If it guessed it was in Kubernetes, it would surprise anybody running it in a
-container for their own reasons, so there is no arrangement of these keys that
-leaves it to guess: exactly one of `store.secret` and `store.files` is set.
+Both work, and you choose in configuration; vx-cadno does not infer it. Guessing
+that it was in Kubernetes would surprise anybody running it in a container for
+their own reasons. So no arrangement of these keys leaves it to guess: exactly
+one of `store.secret` and `store.files` is set.
 
 > **A file store on an ephemeral container filesystem is a trap.** The material
 > is lost at every restart, so vx-cadno issues a fresh serving certificate each
-> time and supersedes the previous one — accumulating CRL entries for
+> time and supersedes the previous one. CRL entries then accumulate for
 > certificates nothing ever presented. That is a legitimate choice, and it
 > should be a choice: put the file pair on a volume that survives a restart, or
 > use a Secret store. vx-cadno logs a line whenever it issues into a store that
@@ -2636,10 +2707,10 @@ The listener consults a holder on every handshake, so a renewal takes effect
 with no listener rebuild and no restart. A connection already established keeps
 the certificate it negotiated with; the next handshake gets the new one.
 
-Renewal is the ordinary reconcile pass — the same loop, on the same
-`managed_cert_interval_sec` timer, and it decides the same way. When another
-replica renews the certificate, the pass picks it up the same way: it reads the
-store, finds the peer's certificate current, and installs it.
+Renewal is the ordinary reconcile pass: the same loop on the same
+`managed_cert_interval_sec` timer, deciding the same way. When another replica
+renews the certificate, the pass picks it up the same way: it reads the store,
+finds the peer's certificate current, and installs it.
 
 `SIGHUP` does nothing for this certificate, and needs to do nothing: there is no
 configured path to re-read it from, and the reconcile loop already owns when it
@@ -2654,7 +2725,7 @@ the listener has nothing to present, so vx-cadno refuses to come up rather than
 binding and failing every handshake.
 
 The message says which store failed and why, because the two stores fail
-differently — a missing directory or an unreadable file is one thing; an
+differently. A missing directory or an unreadable file is one thing. An
 unreachable API server, a missing RBAC grant, or a service account without `get`
 on that Secret is another.
 
@@ -2665,21 +2736,21 @@ an outage.
 
 ### It is a client credential by default
 
-The serving certificate takes `serverAuth` **and** `clientAuth` — the pair every
-certificate vx-cadno issues — and an operator who knows they do not need the
-second can set `usages: [serverAuth]`.
+The serving certificate takes `serverAuth` **and** `clientAuth`, the pair every
+certificate vx-cadno issues. An operator who knows they do not need the second
+can set `usages: [serverAuth]`.
 
 That is the opposite of the least-privilege instinct, and deliberate. Running
 `vx-cadno` and OpenVox Server on one host sharing one serving certificate is a
-normal deployment: vx-cadno needs `serverAuth`, the Server needs `clientAuth`
+normal deployment. vx-cadno needs `serverAuth`. The Server needs `clientAuth`
 because it talks to OpenVoxDB, and `vx-cadno-ctl` and the `puppetserver` CLI
 authenticate with it. A `serverAuth`-only default would break that setup in a
-way that is hard to read — the listener works, and something else fails later.
+way that is hard to read: the listener works, and something else fails later.
 
 > **SECURITY.** `clientAuth` is what lets a certificate be *presented* as a
 > client; listing a certname in `puppet_server` is what grants it administrative
 > authority. Only the two together make an admin credential, and the listing is
-> the deliberate act — a `clientAuth` certificate for a name nobody has listed
+> the deliberate act. A `clientAuth` certificate for a name nobody has listed
 > authenticates as nobody in particular.
 >
 > So **adding vx-cadno's own certname to `puppet_server` makes its serving store
@@ -2694,7 +2765,7 @@ way that is hard to read — the listener works, and something else fails later.
 > to check against `serving_cert` as well as `managed_certs`.
 
 Narrowing takes effect at the next reconcile pass rather than at natural expiry,
-because vx-cadno treats a usage mismatch as grounds to reissue — the setting
+because vx-cadno treats a usage mismatch as grounds to reissue. The setting
 cannot be quietly decorative.
 
 **Narrowing away `serverAuth` is refused at startup.** `usages: [clientAuth]`
@@ -2711,10 +2782,10 @@ other for ever:
 - **The same certname.** There is one inventory slot per subject.
 - **The same Secret.** Every managed certificate applies under one field
   manager, so neither write ever raises a conflict and the two would overwrite
-  each other's material on every pass. An omitted namespace resolves to the vx-cadno
-  pod's own, which is not known before a Kubernetes client exists — so a pair
-  that omits it on either side is refused rather than risked, and the message
-  says so. Spell both namespaces out if they genuinely differ.
+  each other's material on every pass. An omitted namespace resolves to the
+  vx-cadno pod's own, which is not known before a Kubernetes client exists. A
+  pair that omits it on either side is therefore refused rather than risked, and
+  the message says so. Spell both namespaces out if they genuinely differ.
 - **A chain file over material.** Sharing `store.files.ca` with a managed
   entry's own `ca` is the ordinary shared-host layout and is allowed; pointing
   it at that entry's `cert` or `key` is not.
@@ -2730,18 +2801,18 @@ Self-provisioning never writes to the paths they name, and cannot be made to:
 the issuance decision reissues whenever the stored certificate is not signed by
 the CA certificate, so aiming it at an operator-supplied path would clobber a
 certificate from another CA. Those two paths are also reserved against
-`managed_certs`, and so is the serving store's own file pair — a component
+`managed_certs`, and so is the serving store's own file pair. A component
 certificate written over the one vx-cadno is presenting would replace the
 listener's certificate, and then the two would replace each other on every pass
 for ever.
 
 Enabling `serving_cert` enables TLS on its own. A deployment with neither it nor
 `tls_cert` / `tls_key` is still refused on a non-loopback address unless
-`no_tls_required` is set. The converse holds too: `no_tls_required` has no
-effect while TLS is configured, by either route, and the server warns at
-startup when it is set alongside it, because a proxy forwarding plain HTTP to
-an HTTPS listener fails every request. Running behind such a proxy is in
-[container images](container-images.md#configuring-the-container).
+`no_tls_required` is set. `no_tls_required` has no effect while TLS is
+configured, by either route. vx-cadno warns at startup when it is set alongside
+it, because a proxy forwarding plain HTTP to an HTTPS listener fails every
+request. For running behind such a proxy, see [container
+images](container-images.md#configuring-the-container).
 
 ### What this deliberately does not do
 
@@ -2750,10 +2821,10 @@ an HTTPS listener fails every request. Running behind such a proxy is in
   ([why](development/design-notes.md#no-cluster-wide-serving-key)).
 - **There is no option to encrypt the serving key.** `crypto/tls` accepts any
   PEM block whose type ends `" PRIVATE KEY"`, so an `ENCRYPTED PRIVATE KEY`
-  block passes its type check and then fails to parse — fatally, since a
+  block passes its type check and then fails to parse. That is fatal, because a
   serving-certificate failure at startup is. If an encrypted key reaches the
-  store by some other route, vx-cadno says so rather than reporting a parse error
-  that mentions nothing about encryption.
+  store by some other route, vx-cadno says so rather than reporting a parse
+  error that mentions nothing about encryption.
 
 ## Trusting client certificates from another CA
 
@@ -2761,9 +2832,10 @@ By default vx-cadno authenticates exactly one set of clients: those whose
 certificates are signed by the CA certificate. `client_ca` adds others.
 
 This is for the topology where the servers and operators administering vx-cadno
-hold certificates from a *different* CA — typically a sibling intermediate under
-a shared root, one issuing agent certificates and one issuing server
-certificates. Without it, those administrators cannot authenticate at all.
+hold certificates from a *different* CA. That is typically a sibling
+intermediate under a shared root, with one issuing agent certificates and one
+issuing server certificates. Without it, those administrators cannot
+authenticate at all.
 
 **Nothing below applies unless `client_ca` is set.** With it absent there is one
 trust domain, it is ours, and admin is `puppet_server` plus `pp_cli_auth`.
@@ -2786,25 +2858,24 @@ client_crl_refresh_interval_sec: 0               # re-read every crl_file this o
 `file` should contain the **issuing** CA, not the root above it.
 
 A trust anchor need not be self-signed. Anchoring on an intermediate accepts
-what that intermediate issued and nothing else — so two sibling CAs under a
-shared root stay separate, even when a client presents the shared root and the
-sibling CA in its own chain. Putting the root there instead silently extends
+what that intermediate issued and nothing else. Two sibling CAs under a shared
+root therefore stay separate, even when a client presents the shared root and
+the sibling CA in its own chain. Putting the root there instead silently extends
 this entry's authority, **including its `admin_cns`**, to every intermediate
 that root has issued or ever will.
 
 vx-cadno warns at startup when an entry's anchor is self-signed, naming the
 entry and the certificate. It warns rather than refuses, because anchoring on a
-root is legitimate when the root really is the intended boundary — but it is the
+root is legitimate when the root really is the intended boundary. But it is the
 natural mistake, since "the CA bundle" usually means the whole chain.
 
 Each entry's **`name` is required and must be unique**; startup refuses a
-duplicate. It is not decorative: it is the `client_ca` label on every metric
-series for the entry — `vx_cadno_client_crl_usable`,
-`vx_cadno_client_crl_refusals_total` and
-`vx_cadno_client_crl_last_reload_timestamp_seconds` — and the `client_ca` field
-on every log line about it. Two entries sharing a name would make both
-ambiguous, which is why it is refused rather than warned about. Choose something
-an operator will recognise in an alert.
+duplicate. It is the `client_ca` label on every metric series for the entry:
+`vx_cadno_client_crl_usable`, `vx_cadno_client_crl_refusals_total` and
+`vx_cadno_client_crl_last_reload_timestamp_seconds`. It is also the `client_ca`
+field on every log line about the entry. Two entries sharing a name would make
+both ambiguous, which is why it is refused rather than warned about. Choose
+something an operator will recognise in an alert.
 
 ### A name means something only within its issuer's namespace
 
@@ -2813,8 +2884,8 @@ outside the one it was issued in. So:
 
 | Grant | Certificates signed by the CA certificate | A `client_ca` entry |
 | --- | --- | --- |
-| Admin CNs | `puppet_server` / `puppet_server_file` — unchanged | that entry's `admin_cns` |
-| `pp_cli_auth` | honoured unless `no_pp_cli_auth` — unchanged | honoured only if that entry sets `allow_pp_cli_auth: true` |
+| Admin CNs | `puppet_server` / `puppet_server_file` (unchanged) | that entry's `admin_cns` |
+| `pp_cli_auth` | honoured unless `no_pp_cli_auth` (unchanged) | honoured only if that entry sets `allow_pp_cli_auth: true` |
 
 Both foreign grants default to off, so adding an entry authenticates an issuer
 without granting it anything.
@@ -2830,13 +2901,13 @@ on the CA certificate's own namespace: renewing a certificate (`POST /certificat
 and the self-match on `GET /certificate_request/{subject}`. A foreign
 certificate named `agent1.example.com` is not our `agent1.example.com`.
 
-> **The unit of scoping is the entry, not the anchor** — and the sentence
-> heading this section is what makes that worth spelling out, because read
-> literally it promises more than an entry can deliver. `admin_cns` and
-> `allow_pp_cli_auth` belong to the `client_ca` entry, while its `file` may hold
-> any number of anchors. Bundle two issuers into one entry and they share one
-> admin list: a name you meant for one of them is honoured from the other, and
-> the namespace separation this section describes stops at the entry boundary.
+> **The unit of scoping is the entry, not the anchor.** The heading of this
+> section, read literally, promises more than an entry can deliver. `admin_cns`
+> and `allow_pp_cli_auth` belong to the `client_ca` entry, while its `file` may
+> hold any number of anchors. Bundle two issuers into one entry and they share
+> one admin list: a name you meant for one of them is honoured from the other,
+> and the namespace separation this section describes stops at the entry
+> boundary.
 >
 > **Split the bundle, one `client_ca` entry per issuer**, wherever the grants are
 > meant to differ. Entries are cheap, and per-issuer scoping is exactly what
@@ -2845,11 +2916,11 @@ certificate named `agent1.example.com` is not our `agent1.example.com`.
 > it.
 >
 > This is a different warning from the [anchor on the issuing CA, not the
-> root](#anchor-on-the-issuing-ca-not-the-root) one, though the consequence
-> rhymes. That fires on a self-signed anchor and is about an anchor admitting
-> intermediates it will issue in future; this fires on a multi-anchor file and is
-> about issuers already in it. A single-anchor entry on a root trips the first
-> and not the second.
+> root](#anchor-on-the-issuing-ca-not-the-root) one, though the consequence is
+> similar. That fires on a self-signed anchor and is about an anchor admitting
+> intermediates it will issue in future; this fires on a multi-anchor file and
+> is about issuers already in it. A single-anchor entry on a root trips the
+> first and not the second.
 
 ### Revocation
 
@@ -2866,16 +2937,19 @@ Checking covers the **whole verified chain**, not just the leaf: a sibling CA
 revoked by the shared root must not go on authenticating its leaves.
 
 Under the default `require` policy, **`crl_file` is mandatory** for every entry:
-configuration validation rejects a block without one. Separately, and under
-*every* policy, the server refuses to start if a `crl_file` that is set cannot
-be read or holds a CRL that does not parse — so a stale path left behind on
-`skip` stops the server rather than being ignored. That is deliberate — the
-anchor bundle beside it already fails closed, and a server that starts here
-would reject every client of the domain while its readiness probe reported
-healthy. The check runs where the trust set is assembled, which is when TLS is
-configured; with no TLS at all — no `tls_cert`/`tls_key`, no environment
-equivalents and no [`serving_cert`](#vx-cadnos-own-serving-certificate) — there is
-no client authentication to set up and `client_ca` is not consulted. A
+configuration validation rejects a block without one.
+
+Separately, and under *every* policy, vx-cadno refuses to start if a `crl_file`
+that is set cannot be read or holds a CRL that does not parse. So a stale path
+left behind on `skip` stops vx-cadno rather than being ignored. That is
+deliberate: the anchor bundle beside it already fails closed, and a vx-cadno
+that started here would reject every client of the domain while its readiness
+probe reported healthy.
+
+The check runs where the trust set is assembled, which is when TLS is
+configured. With no TLS at all (no `tls_cert`/`tls_key`, no environment
+equivalents and no [`serving_cert`](#vx-cadnos-own-serving-certificate)), there
+is no client authentication to set up and `client_ca` is not consulted. A
 vx-cadno that self-provisions does consult it, and does refuse to start on an
 unreadable `crl_file`, exactly as one given a keypair does.
 
@@ -2883,32 +2957,37 @@ Every CRL in `crl_file` is signature-verified against an anchor in the same
 entry before it is used, and each is bound to the anchor whose key signed it.
 The CRL's own Authority Key Identifier is not consulted at all. RFC 5280
 [§5.2.1](https://www.rfc-editor.org/rfc/rfc5280#section-5.2.1) requires a
-conforming CRL issuer to include it, but not every issuer conforms, and there is
-no reason to refuse a CRL whose signature verifies over a field vx-cadno does
-not use — so an issuer that omits it is fully supported. Without verification, a
+conforming CRL issuer to include it, but not every issuer conforms. There is no
+reason to refuse a CRL whose signature verifies over a field vx-cadno does not
+use, so an issuer that omits it is fully supported. Without verification, a
 writable `crl_file` would be a way to *clear* revocations, not merely add them.
 
 **`client_crl_refresh_interval_sec`** is how often each entry's `crl_file` is
-re-read, defaulting to an hour. The file is refreshed by whatever mechanism
-already delivers it — a mounted Secret, a config-management run, a job fetching
-the issuer's CDP — and this only notices; nothing in vx-cadno writes it. A
-reload is refused, keeping the previous set, when it fails outright, when it
-would cover fewer anchors than the set already in use, when it would drop a partial CRL whose
-serials are enforced while that issuer's full CRL stays where it was, or when it
-would move any anchor *backwards* — an older CRL from the same issuer, or one
-that cannot be shown to be newer at all, which is the case when this server
-will not date what it already holds for that anchor and either side publishes no
-`cRLNumber`.
+re-read, defaulting to an hour. Whatever mechanism already delivers the file
+refreshes it: a mounted Secret, a config-management run, a job fetching the
+issuer's CDP. This setting only notices the change; nothing in vx-cadno writes
+the file.
 
-Refusing a backwards move is what stops a replayed file: it verifies, it is
-current, and it covers everything the installed set covers, so nothing else on
-the path would notice — while re-admitting every serial revoked since it was
-signed. Each anchor carries two high-water marks for the purpose — the highest
-`cRLNumber` seen for it, and the latest `thisUpdate` — and a candidate that is
-behind on **either** is refused.
+A reload is refused, and the previous set kept, in any of these cases:
+
+- It fails outright.
+- It would cover fewer anchors than the set already in use.
+- It would drop a partial CRL whose serials are enforced while that issuer's
+  full CRL stays where it was.
+- It would move any anchor *backwards*. That means an older CRL from the same
+  issuer, or one that cannot be shown to be newer at all. The latter is the case
+  when vx-cadno will not date what it already holds for that anchor and either
+  side publishes no `cRLNumber`.
+
+Refusing a backwards move is what stops a replayed file. Such a file verifies,
+is current and covers everything the installed set covers, so nothing else on
+the path would notice. It would nonetheless re-admit every serial revoked since
+it was signed. Each anchor carries two high-water marks for the purpose: the
+highest `cRLNumber` seen for it, and the latest `thisUpdate`. A candidate that
+is behind on **either** is refused.
 
 Either, rather than both, because an attacker who can write `crl_file` cannot
-forge a signature: they can only replay CRLs the issuer really published, at a
+forge a signature. They can only replay CRLs the issuer really published, at a
 time of their choosing. A replay is behind on at least one mark, and requiring
 both to regress would let them replay using whichever mark their target issuer
 keeps badly. `cRLNumber` is compared only where both sides publish one, so an
@@ -2918,43 +2997,48 @@ pinned.
 The order in which CRLs appear in the file does not change the outcome
 ([why two marks](development/design-notes.md#two-high-water-marks-for-crls)).
 
-The practical cost is that an issuer whose `thisUpdate` moves backwards while
-its numbers rise — two signers with a clock skew between them is the usual way —
-has reloads refused until it publishes something that is not behind on either
-mark — which here means a `thisUpdate` at or after the highest already seen,
-the number axis being ahead already. That normally resolves within a
+The practical cost falls on an issuer whose `thisUpdate` moves backwards while
+its numbers rise; two signers with a clock skew between them is the usual way.
+Its reloads are refused until it publishes something that is not behind on
+either mark. Here that means a `thisUpdate` at or after the highest already
+seen, the number axis being ahead already. That normally resolves within a
 publication interval.
 
 A CRL whose `thisUpdate` is more than five minutes ahead of this server's clock
 is treated as **not yet issued**, the same way a certificate's `notBefore` is.
-It cannot make an issuer **current**, and cannot move that anchor's
-`thisUpdate` high-water mark — so neither a forward-skewed signer nor a
-replayed CRL can pin an anchor against every later one.
+It cannot make an issuer **current**, and cannot move that anchor's `thisUpdate`
+high-water mark. So neither a forward-skewed signer nor a replayed CRL can pin
+an anchor against every later one.
 
 It does still count as revocation material the entry *holds*, and it does still
-raise the `cRLNumber` mark. Both are deliberate. What the server holds is a fact
-about the file rather than about its clock, and the guard that refuses a
-narrowing reload rests on it — suppressing it would empty that guard's view of
-the installed set and let an empty file install unchallenged. And `cRLNumber`
-sits inside the signed CRL, so only the issuer can mint one and its numbering
-runs forwards; a date this server will not believe is no reason to disbelieve a
-number, which leaves one ordering intact exactly when the other is suppressed. Five minutes because the signer and
-this server keep separate clocks and neither is authoritative; a small forward
-difference is ordinary rather than suspicious.
+raise the `cRLNumber` mark. Both are deliberate.
+
+What vx-cadno holds is a fact about the file rather than about its clock, and
+the guard that refuses a narrowing reload rests on it. Suppressing it would
+empty that guard's view of the installed set and let an empty file install
+unchallenged. `cRLNumber` sits inside the signed CRL, so only the issuer can
+mint one and its numbering runs forwards. A date vx-cadno will not believe is no
+reason to disbelieve a number, which leaves one ordering intact exactly when the
+other is suppressed.
+
+The tolerance is five minutes because the signer and vx-cadno keep separate
+clocks and neither is authoritative; a small forward difference is ordinary
+rather than suspicious.
 
 The serials such a CRL names **are** still enforced. Whether a CRL is current is
-a claim about the issuer's timeline, which this server cannot verify; whether it
+a claim about the issuer's timeline, which vx-cadno cannot verify. Whether it
 revokes a serial is a claim its signature already backs. Discarding the second
 would let a clock difference re-admit revoked clients, which is the outcome the
 whole setting exists to prevent.
 
-If the difference is larger than the tolerance the effect is loud rather than
-silent: that issuer loses coverage, and under `require` its clients are rejected
-while their revocations go on being honoured. A reload that would lose coverage
-is refused, so this happens at startup, or once the installed CRLs pass their
-`nextUpdate`. `vx_cadno_client_crl_usable` goes to 0 only when no anchor in the
-entry has a current CRL. Fix the clock on whichever side is wrong — that is a
-genuine fault, not something to tune the tolerance around.
+If the difference is larger than the tolerance, the effect is loud rather than
+silent. That issuer loses coverage, and
+under `require` its clients are rejected while their revocations go on being
+honoured. A reload that would lose coverage is refused, so this happens at
+startup, or once the installed CRLs pass their `nextUpdate`.
+`vx_cadno_client_crl_usable` goes to 0 only when no anchor in the entry has a
+current CRL. Fix the clock on whichever side is wrong. That is a genuine fault,
+not something to tune the tolerance around.
 
 The marks are held in memory and not persisted, so this is a ratchet for the
 life of the process rather than tamper-evidence across restarts. Restarting is
@@ -2965,9 +3049,9 @@ the file.
 A refusal costs freshness at once, and availability if it persists: the
 installed CRLs go on being served, but once they pass their own `nextUpdate`
 they stop counting as current, and under `require` every client of that issuer
-is then rejected. So a refusal that does not clear by the next publication is
-an incident, not a nuisance — which is what
-`vx_cadno_client_crl_last_reload_timestamp_seconds` going stale is for.
+is then rejected. So a refusal that does not clear by the next publication is an
+incident, not a nuisance. `vx_cadno_client_crl_last_reload_timestamp_seconds`
+going stale is there to show it.
 
 Every refusal is logged with the `client_ca` entry; the three that compare
 against the installed set also name the anchors concerned, while a read failure
@@ -2975,30 +3059,31 @@ has no parsed issuer to name and logs the error instead.
 
 A **delta CRL** or one scoped to an **issuing distribution point** does not
 count as coverage for its issuer, and is logged when one is seen. Either lists a
-fraction of what its issuer has revoked, and vx-cadno is handed a file rather
-than fetching distribution points, so it has no way to obtain the rest; treating
-a partial list as a full one would report a domain fully covered while
-consulting a list missing most of its revocations.
+fraction of what its issuer has revoked. vx-cadno is handed a file rather than
+fetching distribution points, so it has no way to obtain the rest. Treating a
+partial list as a full one would report a domain fully covered while consulting
+a list missing most of its revocations.
 
 The serials such a CRL *does* name are still enforced. Refusing to let it answer
 "is this issuer covered" is not a reason to stop believing it about the clients
-it revokes — a file holding a base CRL beside its delta is what concatenating an
+it revokes. A file holding a base CRL beside its delta is what concatenating an
 issuer's CDP and freshestCRL output gives you, and discarding the delta would
 re-admit everything revoked since the base was signed. So a partial CRL can deny
-a client and can never, on its own, satisfy `require`. If every CRL in an entry's file is partial, the
-result is a set covering nothing — and what happens next depends on when it
-arrives. At **startup** that is the entry's only set, so under `require` the
-domain refuses its clients and `vx_cadno_client_crl_usable` is 0 for it. On a
-**reload** it is refused like any other narrowing candidate, the previous CRLs
-stay in use, and the visible signal is instead
-`vx_cadno_client_crl_last_reload_timestamp_seconds` going stale while the log
-records the discard and the refusal.
+a client and can never, on its own, satisfy `require`.
+
+If every CRL in an entry's file is partial, the result is a set covering
+nothing, and what happens next depends on when it arrives. At **startup** that
+is the entry's only set, so under `require` the domain refuses its clients and
+`vx_cadno_client_crl_usable` is 0 for it. On a **reload** it is refused like any
+other narrowing candidate, and the previous CRLs stay in use. The visible signal
+is then instead `vx_cadno_client_crl_last_reload_timestamp_seconds` going stale,
+while the log records the discard and the refusal.
 
 The anchors themselves deliberately do not reload: re-reading them would mean
 re-parsing what a domain trusts while requests are being decided against it, and
 adding or removing an issuer is a restart-shaped change. `admin_cns` on a
 `client_ca` entry are startup configuration for the same reason. Only domain
-zero's admin allow list is reloadable, through `SIGHUP` — see [reloading
+zero's admin allow list is reloadable, through `SIGHUP`. See [reloading
 configuration](#reloading-configuration).
 
 A client certificate that is *itself* one of your anchors is rejected under
@@ -3008,68 +3093,69 @@ than by anything it presents. If you meant that certificate to authenticate as a
 client, issue it a leaf from the anchor instead.
 
 > **Anchoring on a shared root and using `require` locks everyone out.** The
-> walk needs a CRL for every issuer in the chain, **the anchor included** — what
+> walk needs a CRL for every issuer in the chain, **the anchor included**. What
 > is never checked is the anchor as a *subject*, which is a different question.
-> An intermediate's own CRL is signed by that intermediate — not by the root — so
-> it fails the verification above and is discarded, leaving the
-> `(leaf, intermediate)` pair with no CRL. Every client of the entry is then
-> rejected.
+> An intermediate's own CRL is signed by that intermediate, not by the root. So
+> it fails the verification above and is discarded, leaving the `(leaf,
+> intermediate)` pair with no CRL. Every client of the entry is then rejected.
 >
-> The server warns at startup when any anchor has no currently valid CRL, but it
-> **cannot** warn about this case: the root is an anchor and its own CRL does
+> vx-cadno warns at startup when any anchor has no currently valid CRL, but it
+> **cannot** warn about this case. The root is an anchor and its own CRL does
 > verify and is kept, so the entry looks covered from the outside. Nor can
-> `vx_cadno_client_crl_usable` see it — that gauge only reports whether the entry
+> `vx_cadno_client_crl_usable` see it: that gauge only reports whether the entry
 > holds *anything* current, which it does. What reports it is
 > `vx_cadno_client_crl_refusals_total`, which counts clients actually turned
 > away for want of a CRL, because by then the missing issuer is a fact rather
-> than a guess. Anchor on the issuing CA
-> and the problem does not arise: the chain is then `[leaf, anchor]` and the only
-> CRL `crl_file` needs is the one the anchor itself issued.
+> than a guess.
 >
 > The fix is to anchor on the issuing CA, which is what scopes the entry anyway.
-> **Do not reach for `client_revocation_policy: check`**: it restores service by
-> disabling leaf revocation checking for that domain entirely, and nothing
-> afterwards says so.
+> The problem then does not arise: the chain is `[leaf, anchor]` and the only
+> CRL `crl_file` needs is the one the anchor itself issued. **Do not reach for
+> `client_revocation_policy: check`**: it restores service by disabling leaf
+> revocation checking for that domain entirely, and nothing afterwards says so.
 
 An expired CRL is treated differently by the two policies, and deliberately.
-Under `require` an expired CRL counts as absent, so the policy does not quietly decay into
-`skip`. Under `check` it is still consulted — it is loaded, and the serials it
-names are still revoked — because `check` means "tolerate an issuer with no
-CRLs", not "stop reading the ones you were given".
+Under `require` an expired CRL counts as absent, so the policy does not quietly
+decay into `skip`. Under `check` it is still consulted: it is loaded, and the
+serials it names are still revoked. That is because `check` means "tolerate an
+issuer with no CRLs", not "stop reading the ones you were given".
 
 A CRL carrying **no `nextUpdate` at all** is treated as expired, and for the
 same reason: the policy must not quietly decay. The field is `OPTIONAL` in the
-`TBSCertList` ASN.1, which is why Go's parser leaves it zero, but RFC 5280
+`TBSCertList` ASN.1, which is why Go's parser leaves it zero. However, RFC 5280
 [§5.1.2.5](https://www.rfc-editor.org/rfc/rfc5280#section-5.1.2.5) requires a
 conforming CRL issuer to include it and declines to specify what a client should
-do when it is absent — so treating such a CRL as expired is a conforming choice,
-and the safe one: reading its absence as "never expires" would satisfy `require`
-forever from a snapshot that says nothing about revocations since. The fix is at
-the issuing CA, which should publish with a `nextUpdate` interval, not here.
+do when it is absent. Treating such a CRL as expired is therefore a conforming
+choice, and the safe one: reading its absence as "never expires" would satisfy
+`require` forever from a snapshot that says nothing about revocations since. The
+fix is at the issuing CA, which should publish with a `nextUpdate` interval, not
+here.
 
 > **`crl_file` does not cover the CA named in the same block.** The trust anchor
-> is never revocation-checked — it is trusted by configuration, not by anything
+> is never revocation-checked: it is trusted by configuration, not by anything
 > it presents. Revoking a trusted domain is an operator action: remove or
 > replace the `client_ca` entry. `crl_file` covers what that CA *issued*.
 
 `crl_file` is re-read on the interval set by `client_crl_refresh_interval_sec`,
-and a reload that cannot be trusted is refused rather than applied — see
-[Revocation](#revocation) above for which reloads those
-are. **`file` is not**: anchors are
-read once at startup, because a half-applied anchor reload locks out every
-client of a domain, where a half-applied CRL reload costs at most a stale
+and a reload that cannot be trusted is refused rather than applied. See
+[Revocation](#revocation) above for which reloads those are. **`file` is not**:
+anchors are read once at startup. A half-applied anchor reload locks out every
+client of a domain, whereas a half-applied CRL reload costs at most a stale
 revocation. To rotate an anchor, add the new one as a second `client_ca` entry,
 roll the fleet, then remove the old entry and roll again.
 
 `vx_cadno_client_crl_usable{client_ca}` reports whether a domain holds any
-currently valid revocation material, and is published **only under `require`** —
+currently valid revocation material, and is published **only under `require`**.
 `crl_file` is optional under `check` and `skip`, so a domain without CRLs is
-correct there and a 0 would alert on a healthy server. It does not report
-partial coverage; `vx_cadno_client_crl_refusals_total{client_ca}` counts clients
-actually refused for want of a CRL, and
+correct there and a 0 would alert on a healthy server.
+
+It does not report partial coverage;
+`vx_cadno_client_crl_refusals_total{client_ca}` counts clients actually refused
+for want of a CRL, and
 `vx_cadno_client_crl_last_reload_timestamp_seconds{client_ca}` goes stale when
-`crl_file` has stopped being applied. **Alert on all three**: under `require` a `0` rejects every client
-of that issuer, and the first symptom is otherwise an agent-side 403.
+`crl_file` has stopped being applied. **Alert on all three**: under `require` a
+`0` rejects every client of that issuer, and the first symptom is otherwise an
+agent-side 403.
 
 > Not to be confused with a CRL vx-cadno *publishes*: those carry the CA
 > certificate's own revocations and its ancestors' and are served to agents. `client_ca[].crl_file` is
@@ -3078,7 +3164,7 @@ of that issuer, and the first symptom is otherwise an agent-side 403.
 
 Under Kubernetes the anchor and its CRL are a mounted Secret and the entry is
 `config.client_ca`, with the same rule against `subPath` that `crl_chain.file`
-carries, and one further consequence: anchors are read only at startup, so
+carries. There is one further consequence: anchors are read only at startup, so
 editing that Secret in place changes nothing until the pods roll. See [trust and
 revocation across CAs](helm-chart/trust.md#trust-and-revocation-across-cas).
 
@@ -3158,24 +3244,26 @@ flowchart TD
   class refused,failed,pending sysF
 ```
 
-**What the executable is given.** Its only argument is the certname, and the
-CSR arrives in PEM form on standard input. Its environment is not vx-cadno's: it
-gets a fixed `PATH` (`/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`),
-vx-cadno's `HOME`, and `LANG` when it has one, and nothing else, so a script
-that needs settings or secrets of its own reads them from a file. That stops
-vx-cadno's credentials leaking by accident to a tool that logs or forwards its
-environment. It is not a sandbox: the executable runs as vx-cadno's own user, so
-it can read whatever vx-cadno can, its configuration, its key files and the
-environment of vx-cadno's own processes included. Trust it as you trust the CA
-key. It runs in vx-cadno's working directory, and whatever it writes to standard
-output or standard error is discarded. It has 30 seconds: one still running
-after that is killed, the CSR stays pending for an operator, the agent gets a
-`500` that ends its run, and vx-cadno logs the timeout at `ERROR`. On Linux and
-other Unix systems the executable runs in a process group of its own, and the
-timeout kills the whole group, so anything the script started goes with it
-unless it has left the group (with `setsid`, for instance). A script that exits
-by itself within the 30 seconds keeps anything it started in the background on
-purpose.
+**What the executable is given.** Its only argument is the certname, and the CSR
+arrives in PEM form on standard input. Its environment is not vx-cadno's: it
+gets a fixed `PATH`
+(`/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`), vx-cadno's
+`HOME`, and `LANG` when it has one, and nothing else. A script that needs
+settings or secrets of its own reads them from a file. That stops vx-cadno's
+credentials leaking by accident to a tool that logs or forwards its environment.
+It is not a sandbox: the executable runs as vx-cadno's own user, so it can read
+whatever vx-cadno can, its configuration, its key files and the environment of
+vx-cadno's own processes included. Trust it as you trust the CA key. It runs in
+vx-cadno's working directory, and whatever it writes to standard output or
+standard error is discarded.
+
+It has 30 seconds. One still running after that is killed: the CSR stays pending
+for an operator, the agent gets a `500` that ends its run, and vx-cadno logs the
+timeout at `ERROR`. On Linux and other Unix systems the executable runs in a
+process group of its own. The timeout kills the whole group, so anything the
+script started goes with it unless it has left the group (with `setsid`, for
+instance). A script that exits by itself within the 30 seconds keeps anything it
+started in the background on purpose.
 
 Read standard input to the end first, as the example's `csr_pem=$(cat)` does.
 A process the script starts can inherit standard input, and vx-cadno waits at
@@ -3187,21 +3275,21 @@ non-zero exit the request stays pending, and a timeout is still the timeout abov
 vx-cadno does not hold its in-memory lock while the executable runs, so
 authentication, readiness probes, metrics scrapes, `certificate_statuses` and
 OCSP do not wait for it. Only another request for the same certname does. Any
-CSR submission starts a run, and submitting one needs no authentication: the
+CSR submission starts a run, and submitting one needs no authentication. The
 per-address [`csr_rate_limit`](#rate-limit) bounds how often a client can start
-one, and runs for different certnames overlap, up to 8 at a time (see
-[concurrent autosign runs](#concurrent-autosign-runs)). So keep the script
-fast, and give anything whose duration an outside party can influence, such as a
-lookup keyed on the certname or a call to an external service, a short timeout
-of its own: a slow run holds one of the 8 for as long as it lasts.
+one. Runs for different certnames overlap, up to 8 at a time (see [concurrent
+autosign runs](#concurrent-autosign-runs)). So keep the script fast, and give
+anything whose duration an outside party can influence, such as a lookup keyed
+on the certname or a call to an external service, a short timeout of its own: a
+slow run holds one of the 8 for as long as it lasts.
 
 ### The autosign executable's path
 
 Whoever can replace the autosign executable decides which certificates vx-cadno
-signs, so it checks the path to it at startup and again before every run.
-It follows the configured path through every symlink, and checks each entry on
-the way — every directory it passes through, every symlink and the executable
-itself — with the rules of OpenSSH's `StrictModes`:
+signs, so it checks the path to it at startup and again before every run. It
+follows the configured path through every symlink, and applies the rules of
+OpenSSH's `StrictModes` to each entry on the way (every directory it passes
+through, every symlink and the executable itself):
 
 1. **Owned by root or by vx-cadno's own user.** An owner can change the mode of
    what it owns, or rename it, whatever the mode says now.
@@ -3221,16 +3309,17 @@ itself — with the rules of OpenSSH's `StrictModes`:
 
    vx-cadno recognises such a volume as the root of a read-only mount that holds
    a root-owned `..data` symlink with no other hard link, which the kubelet's
-   atomic writer leaves there. Both halves matter. Whether a mount is read-only is a property of the
-   mount as vx-cadno sees it, not of the directory: under the packaged systemd
-   unit's `ProtectSystem=strict`, every directory, and every separate host
-   mount point, is read-only to vx-cadno while host users can still write it
-   through their own view of it. None of those carries the kubelet's `..data`,
-   so they are judged on their mode bits like any other. What the exemption
-   does trust is that nobody but root writes the volume through another mount.
-   That holds for the kubelet's own volumes, and does not hold for an
-   `emptyDir` or host directory that another container or user mounts
-   read-write: keep the plugin in a ConfigMap or Secret.
+   atomic writer leaves there. Both halves matter. Whether a mount is read-only
+   is a property of the mount as vx-cadno sees it, not of the directory. Under
+   the packaged systemd unit's `ProtectSystem=strict`, every directory, and
+   every separate host mount point, is read-only to vx-cadno, while host users
+   can still write it through their own view of it. None of those carries the
+   kubelet's `..data`, so they are judged on their mode bits like any other.
+
+   What the exemption does trust is that nobody but root writes the volume
+   through another mount. That holds for the kubelet's own volumes, and does not
+   hold for an `emptyDir` or host directory that another container or user
+   mounts read-write: keep the plugin in a ConfigMap or Secret.
 
    Recognising a mount root needs Linux 5.8 or later. On an older kernel no
    volume is exempt and a plugin in a ConfigMap directory mount is refused.
@@ -3243,19 +3332,22 @@ always `rwxrwxrwx`.
 
 At startup a failure refuses to start, naming every entry at fault and what is
 wrong with it. Under `--daemon` the refusal comes before the fork, so it reaches
-the terminal. Before each run a failure refuses to run the executable: the CSR
-is saved but not signed, the agent gets a `500`, and vx-cadno logs an `ERROR`
-naming the entries. Fixing the path does not sign those requests: while one is
-pending, the agent's resubmission is refused as a
+the terminal.
+
+Before each run a failure refuses to run the executable: the CSR is saved but
+not signed, the agent gets a `500`, and vx-cadno logs an `ERROR` naming the
+entries. Fixing the path does not sign those requests: while one is pending, the
+agent's resubmission is refused as a
 [duplicate](#duplicate-certificate-requests) before autosigning is reached.
-Review them with `vx-cadno-ctl list` and sign or clean each one by certname.
-Do not reach for `sign --all`, which would also sign requests the plugin would
-have denied. The executable that runs is the file that was checked, so
-repointing a symlink — including the `..data` swap the kubelet makes when a
-ConfigMap changes — takes effect on the next CSR, after the new target is
-checked. A CSR that arrives in the moment of that swap, after its file was
-checked and before it ran, finds the file gone; vx-cadno then resolves, checks and
-runs the new one instead, once.
+Review them with `vx-cadno-ctl list` and sign or clean each one by certname. Do
+not reach for `sign --all`, which would also sign requests the plugin would have
+denied.
+
+The executable that runs is the file that was checked. So repointing a symlink
+takes effect on the next CSR, after the new target is checked; that includes the
+`..data` swap the kubelet makes when a ConfigMap changes. A CSR that arrives in
+the moment of that swap, after its file was checked and before it ran, finds the
+file gone; vx-cadno then resolves, checks and runs the new one instead, once.
 
 The executable's SHA-256 is logged at startup for change detection. It is not
 enforced; editing the script takes effect on the next CSR.
@@ -3283,8 +3375,8 @@ never overlap. The limit of 8 is fixed.
 
 A CSR that arrives while all 8 are busy waits for one to finish, but only while
 its request still has time to run the executable and be signed. One that cannot
-be served in time is turned away before anything is saved: the agent gets a
-`500`, which ends its run, and submits again on its next one, and vx-cadno logs a
+be served in time is turned away before anything is saved. The agent gets a
+`500`, which ends its run, and submits again on its next one. vx-cadno logs a
 `WARN` saying no autosign slot came free.
 
 Waiting for a slot does not take vx-cadno's in-memory lock, but it happens inside
@@ -3301,52 +3393,56 @@ Alternative Names of its own. It is **off by default**, matching OpenVox
 Server's `allow-subject-alt-names`.
 
 > **What you will see if your agents request alt names.** Any node whose CSR
-> asks for a name beyond its own certname — a `dns_alt_names` setting in its
-> `puppet.conf`, or a service enrolling under several hostnames — cannot enrol
-> while this is off. vx-cadno logs a `WARN` naming `allow_subject_alt_names`, and
-> the client gets a `400` (autosigned) or a `409` (manual signing). Set
-> `allow_subject_alt_names: true` if that is what your fleet needs. Either way
-> the refused request stays queued, and with
+> asks for a name beyond its own certname cannot enrol while this is off.
+> Examples are a `dns_alt_names` setting in its `puppet.conf`, or a service
+> enrolling under several hostnames. vx-cadno logs a `WARN` naming
+> `allow_subject_alt_names`, and the client gets a `400` (autosigned) or a `409`
+> (manual signing). Set `allow_subject_alt_names: true` if that is what your
+> fleet needs. Either way the refused request stays queued, and with
 > [`allow_duplicate_certs`](#duplicate-certificate-requests) off it refuses the
-> node's resubmissions, so after changing the setting sign that request (`sign
-> --certname`, or `sign --all`) or reject it (`vx-cadno-ctl clean
-> --certname`, or `DELETE /certificate_request/{subject}`) so the node can
-> submit afresh. Renewal is unaffected: a renewal, re-key included, keeps the
-> names of the certificate it renews, so only new registrations are.
+> node's resubmissions. So after changing the setting, sign that request (`sign
+> --certname`, or `sign --all`) or reject it (`vx-cadno-ctl clean --certname`,
+> or `DELETE /certificate_request/{subject}`) so the node can submit afresh.
+> Renewal is unaffected: a renewal, re-key included, keeps the names of the
+> certificate it renews, so only new registrations are.
 
 It matters most with autosigning. TLS peers match the name they dialled against
-a certificate's SAN set, not its Common Name, so a CSR that may name anything is
-a CSR that may ask to *be* anything: a node autosigned as `web01` could request
+a certificate's SAN set, not its Common Name. So a CSR that may name anything is
+a CSR that may ask to *be* anything. A node autosigned as `web01` could request
 `DNS:puppet.example.com` and be handed a certificate that impersonates vx-cadno
 itself to everything trusting this PKI. With the setting off, that request is
 refused at signing time.
 
 A CSR whose only SAN is a DNS entry equal to its own certname is always allowed,
 whatever the setting: agents send that to comply with RFC 2818, and it asks for
-nothing the certname does not already grant. That is distinct from
-`promote_cn_to_san`, which *adds* that entry when a CSR carries no DNS SAN —
-whether or not it carries IP, email or URI ones. That applies on first issuance
-only: a [renewal](api.md#certificate-renewal), re-key included, keeps the SANs
-its certificate already has, so a certificate issued without one gains it only
-by being cleaned and signed again.
+nothing the certname does not already grant.
 
-Turn it on when nodes legitimately need extra names — a load-balanced service
-answering to several hostnames, say — and prefer a narrow autosign policy
+That is distinct from `promote_cn_to_san`, which *adds* that entry when a CSR
+carries no DNS SAN, whether or not it carries IP, email or URI ones. That
+promotion applies on first issuance only: a
+[renewal](api.md#certificate-renewal), re-key included, keeps the SANs its
+certificate already has, so a certificate issued without one gains it only by
+being cleaned and signed again.
+
+Turn it on when nodes legitimately need extra names, such as a load-balanced
+service answering to several hostnames. Prefer a narrow autosign policy
 alongside it:
 
 ```yaml
 allow_subject_alt_names: true
 ```
 
-With the setting on, every SAN the CSR requests is issued as requested — DNS,
-IP, email and URI alike — as OpenVox Server issues them. With it off, a request
+With the setting on, every SAN the CSR requests (DNS, IP, email and URI alike)
+is issued as requested, as OpenVox Server issues them. With it off, a request
 for any of the four is refused, apart from the certname exemption above. There
-is nothing in between: to accept some names and not others, leave the setting
-on and decide in an [autosign policy executable](#autosigning), which receives
-the whole CSR on stdin. A CSR whose IP SAN is an IPv4-mapped IPv6 address
-(`::ffff:192.0.2.1`, 16 bytes on the wire) is refused when it is submitted,
-whatever the setting, because Go's X.509 parser rejects it; agents that write
-the address as plain IPv4 are unaffected.
+is nothing in between: to accept some names and not others, leave the setting on
+and decide in an [autosign policy executable](#autosigning), which receives the
+whole CSR on stdin.
+
+A CSR whose IP SAN is an IPv4-mapped IPv6 address (`::ffff:192.0.2.1`, 16 bytes
+on the wire) is refused when it is submitted, whatever the setting, because Go's
+X.509 parser rejects it; agents that write the address as plain IPv4 are
+unaffected.
 
 Before signing a request by hand, know that neither review view shows every
 name it will be issued with. `GET /certificate_status/{subject}` lists only its
@@ -3369,12 +3465,12 @@ The gate covers names carried on a *submitted CSR*. Four paths are treated
 differently, all deliberately:
 
 - **Renewal** takes its names from the certificate being renewed, as OpenVox
-  Server's renewal does, and none from a request — a re-key CSR contributes only
+  Server's renewal does, and none from a request. A re-key CSR contributes only
   its public key (see [certificate renewal](api.md#certificate-renewal)).
   - So the gate has nothing to judge, and the setting does not apply in either
     direction: a certificate that already carries SANs stays renewable after it
-    is turned off, and a re-key asking for a new name is renewed without it —
-    not refused with the setting off, and not granted with it on.
+    is turned off, and a re-key asking for a new name is renewed without it. It
+    is not refused with the setting off, and not granted with it on.
   - To add a name, clean the certificate and sign a new request.
 - **[Managed certificates](#managed-certificates)**, from `managed_certs` or
   `serving_cert`, carry the names an administrator wrote in the configuration,
@@ -3397,50 +3493,48 @@ pending CSR, a signed certificate or a revoked one. The check runs before
 autosigning, so it applies whatever `--autosign-config` says.
 
 With it off, `PUT /certificate_request/{subject}` refuses such a CSR with `400`
-and OpenVox Server's message — see [duplicate certificate
+and OpenVox Server's message. See [duplicate certificate
 requests](api.md#duplicate-certificate-requests) for the response, and for why
 agents keep waiting rather than failing. The subject has to be cleaned
-(`vx-cadno-ctl clean`, as `puppetserver ca clean` upstream) before it can
-enrol again. That includes a node whose certificate was revoked, a node that
-lost its private key while its certificate was still valid, and a node whose
-certificate has expired: expiry is not checked, so an expired certificate is
-refused as `signed` until the subject is cleaned, or until
-`enable_expired_cert_cleanup`, if enabled, removes it once
-`expired_cert_retention_sec` has passed.
+(`vx-cadno-ctl clean`, as `puppetserver ca clean` upstream) before it can enrol
+again. That includes a node whose certificate was revoked, a node that lost its
+private key while its certificate was still valid, and a node whose certificate
+has expired. Expiry is not checked, so an expired certificate is refused as
+`signed` until the subject is cleaned, or until `enable_expired_cert_cleanup`,
+if enabled, removes it once `expired_cert_retention_sec` has passed.
 
 Each refusal is counted in
 [`vx_cadno_csr_duplicate_refusals_total{state}`](metrics.md#csr-submissions),
 which is what to graph or alert on. `state="requested"` rises steadily on a
-healthy deployment with unsigned requests, since an agent waiting for manual signing
-resubmits on every poll; `signed` and `revoked` mean a node waiting until
-someone cleans it. The refusal is logged too, with `subject` and `state`, so the
-log says which node: at `INFO` for a pending CSR, and at `WARN`, with a
-`remedy`, for a signed or revoked certificate.
+healthy deployment with unsigned requests, since an agent waiting for manual
+signing resubmits on every poll. `signed` and `revoked` mean a node waiting
+until someone cleans it. The refusal is logged too, with `subject` and `state`,
+so the log says which node. The level is `INFO` for a pending CSR, and `WARN`,
+with a `remedy`, for a signed or revoked certificate.
 
 With it on, the CSR is accepted and logged at `INFO` as `Accepting a duplicate
 certificate request (allow_duplicate_certs)`, with `subject`, `state` and the
 `serial` of any certificate it leaves in place:
 
-- **A pending CSR is overwritten** by the newest submission.
-  `PUT /certificate_request` needs no client certificate, so any client that
-  can reach it can replace a node's pending request with one of its own, and
-  signing by name signs whichever request arrived last. Compare the request's
-  fingerprint (`GET /certificate_status/{subject}`) with the node's before
-  signing.
+- **A pending CSR is overwritten** by the newest submission. `PUT
+  /certificate_request` needs no client certificate, so any client that can
+  reach it can replace a node's pending request with one of its own. Signing by
+  name signs whichever request arrived last. Compare the request's fingerprint
+  (`GET /certificate_status/{subject}`) with the node's before signing.
 - **A signed or revoked certificate is left in place**, and is still what
   `GET /certificate/{subject}` serves, until the new request is signed over it.
 
-  That signing — immediate, if the request is autosigned — does not revoke the
+  That signing (immediate, if the request is autosigned) does not revoke the
   certificate it replaces, which stays valid until it expires or is revoked by
   serial (see [revocation by serial](api.md#revocation-by-serial)). OpenVox
   Server behaves the same way, and its documentation for the setting asks the
   operator to clean the old certificate before signing the new request.
 
-  The queued request may come from anyone, as above. Under autosign, any
-  request the policy admits is signed as soon as it arrives, so whoever submits
-  it gets a valid certificate for a node that is already enrolled, with a key of
-  their choosing, while the node's own certificate stays valid too. The server
-  logs a `WARN` at startup when the setting is combined with any autosign mode.
+  The queued request may come from anyone, as above. Under autosign, any request
+  the policy admits is signed as soon as it arrives, so whoever submits it gets
+  a valid certificate for a node that is already enrolled, with a key of their
+  choosing. The node's own certificate stays valid too. vx-cadno logs a `WARN`
+  at startup when the setting is combined with any autosign mode.
 
   While the certificate is there, the request queued beside it does not show:
   - `GET /certificate_status/{subject}` and `GET /certificate_statuses` report
@@ -3502,27 +3596,28 @@ hash. A fingerprint names a certificate and signs nothing, so the FIPS release
 builds compute a SHA-1 fingerprint like any other.
 
 On a backend with a certificate index (SQL, etcd, Redis), each fingerprint is
-stored with the certificate when it is signed, so listing statuses does not
-read every certificate. Turning on a digest after certificates exist is not
-free. The start that turns it on adds it to every stored certificate before it
-serves, as part of the index repair it already runs at startup: one
-certificate read and one index write per certificate, with progress logged
-(`Certificate index repair: backfill progress`). On a large fleet that start
-can take minutes, as the backfill after [a backend
+stored with the certificate when it is signed, so listing statuses does not read
+every certificate. Turning on a digest after certificates exist is not free. The
+start that turns it on adds it to every stored certificate before it serves, as
+part of the index repair it already runs at startup. That is one certificate
+read and one index write per certificate, with progress logged (`Certificate
+index repair: backfill progress`). On a large fleet that start can take minutes,
+as the backfill after [a backend
 migration](storage-backends/migrating.md#migrating-between-backends) does.
-Under the Helm chart, raise
-`startupProbe.failureThreshold` for that start, or the kubelet restarts the pod
-before it finishes; the rows it has written are kept, so it still completes,
-but only across restarts. In the default topology, with or without a
-supervisor, the frontend waits [`sql_migration_timeout_sec`](storage-backends/sql.md#how-long-startup-may-wait)
-plus 60 seconds for the signer to finish it, 11 minutes by default; raise that
+
+Under the Helm chart, raise `startupProbe.failureThreshold` for that start, or
+the kubelet restarts the pod before it finishes. The rows it has written are
+kept, so it still completes, but only across restarts. In the default topology,
+with or without a supervisor, the frontend waits
+[`sql_migration_timeout_sec`](storage-backends/sql.md#how-long-startup-may-wait)
+plus 60 seconds for the signer to finish it, 11 minutes by default. Raise that
 setting, and the unit's `TimeoutStartSec`, for this start if it may need longer.
 That holds on etcd and Redis too, where the setting bounds no migration and only
 sizes this wait.
 
-Each digest also stays in the signer's memory while it starts: with `SHA1` and
-`SHA512` both listed, its startup peak grows from about 420 to about 1,000
-bytes per certificate, so a fleet past roughly 16,000 certificates should raise
+Each digest also stays in the signer's memory while it starts. With `SHA1` and
+`SHA512` both listed, its startup peak grows from about 420 to about 1,000 bytes
+per certificate. A fleet past roughly 16,000 certificates should therefore raise
 [`memory_reserve_signer`](#memory-budget) (40,000 without them).
 
 A status is never missing a digest: one for a certificate stored without it is
@@ -3541,20 +3636,20 @@ in.
   ca_crl.pem          Certificate Revocation List
   inventory.txt       Signed certificate log (hex serial, dates, subject per line)
   superseded.json     Certificates awaiting delayed revocation (mode 0600; absent until
-                      the first supersession) — see "Delayed supersession" above
+                      the first supersession); see "Delayed supersession" above
   signed/             Issued certificates
   requests/           Pending CSRs
   locks/              Same-host lock files (mode 0660; empty but for the store-wide
-                      instance lock, which records its holder) — see below
+                      instance lock, which records its holder); see below
   private/
     {subject}_key.pem       Server-side generated private keys (mode 0600)
 ```
 
 > **Note:** Serial numbers are cryptographically random (128-bit). vx-cadno
-> never reads the `serial` file older Puppet CAs track sequential serials in.
-> It writes `0001` there only if the file is absent when it imports a CA, or
-> loads an existing CA that has no CRL, so a freshly bootstrapped cadir has no
-> such file. It writes it because OpenVox Server issues from it if the cadir is
+> never reads the `serial` file older Puppet CAs track sequential serials in. It
+> writes `0001` there only if the file is absent when it imports a CA, or loads
+> an existing CA that has no CRL. So a freshly bootstrapped cadir has no such
+> file. It writes it because OpenVox Server issues from it if the cadir is
 > handed back.
 
 The full on-disk layout, including the inventory HMAC files, is documented in
@@ -3573,14 +3668,13 @@ store the same logical state elsewhere.
 | Lock files under `locks/` | `0660` |
 | Public data (certs, CSRs, CA certificate, CRL) | `0644` |
 
-Blob modes — the private keys, the CRL, the supersession list, the inventory
-and the public data — are set on each file as it is created and your umask
-cannot widen them. The inventory is `0600` because it names every certificate
-signed by the CA certificate.
-Directories and the lock files under `locks/` are created at the modes above and
-a tighter umask narrows them further. The shipped systemd unit sets `UMask=0077`,
-so under it the directories `vx-cadno` creates are `0700`; see
-[systemd](systemd.md#hardening).
+Blob modes (the private keys, the CRL, the supersession list, the inventory and
+the public data) are set on each file as it is created and your umask cannot
+widen them. The inventory is `0600` because it names every certificate signed by
+the CA certificate. Directories and the lock files under `locks/` are created at
+the modes above and a tighter umask narrows them further. The shipped systemd
+unit sets `UMask=0077`, so under it the directories `vx-cadno` creates are
+`0700`; see [systemd](systemd.md#hardening).
 
 `vx-cadno` never changes the mode of an existing file in place, so a file it
 does not rewrite stays as you have it. A file it rewrites is replaced by a new
@@ -3593,30 +3687,34 @@ per-subject keys in `<cadir>/private/`, so the `Directories` and `Private keys`
 rows bind whichever one you run. The remaining rows describe the filesystem
 backend: on SQLite the CA key, the CRL, the pending-supersession list, the
 inventory and the public data are rows in the database instead, and the
-same-host lock files sit in `.<database>.locks/` beside it. The database and its `-wal`, `-shm` and
-`-journal` sidecars are created without world access and otherwise follow your
-umask — see [storage backends](storage-backends/sql.md#sqlite-backend).
+same-host lock files sit in `.<database>.locks/` beside it. The database and its
+`-wal`, `-shm` and `-journal` sidecars are created without world access and
+otherwise follow your umask. See [storage
+backends](storage-backends/sql.md#sqlite-backend).
 
-The user running `vx-cadno` must own (or have write access to) `--cadir` —
-and so must anything else that touches the store. `vx-cadno-ctl setup`, `import`
-and `migrate` and the offline `vx-cadno` subcommands take the same locks the
-vx-cadno server does, so run them as that user rather than under `sudo`: a
-root-owned lock file left in `locks/` will fail the vx-cadno server's next
-acquisition of that name. They also require the vx-cadno server to be stopped
-before they write, because the filesystem backend supports a single running
-instance. Every other `vx-cadno-ctl` subcommand works through the running
-server's admin API and never opens the store.
-`rebuild-inventory-hmac` is the one exception, and only in its reporting mode,
-which takes no store-wide instance lock, so the store can be inspected while
-vx-cadno is running. See [running a second process against a live
+The user running `vx-cadno` must own (or have write access to) `--cadir`. So
+must anything else that touches the store. `vx-cadno-ctl setup`, `import` and
+`migrate` and the offline `vx-cadno` subcommands take the same locks the running
+vx-cadno does, so run them as that user rather than as root: a root-owned
+lock file left in `locks/` will fail vx-cadno's next acquisition of that name.
+They also require vx-cadno to be stopped before they write, because the
+filesystem backend supports a single running instance.
+
+Every other `vx-cadno-ctl` subcommand works through the running vx-cadno's admin
+API and never opens the store.
+
+The one exception to stopping vx-cadno first is the offline `vx-cadno` subcommand
+`rebuild-inventory-hmac`, and only in its reporting mode. That mode takes no
+store-wide instance lock, so the store can be inspected while vx-cadno is
+running. See [running a second process against a live
 store](storage-backends.md#running-a-second-process-against-a-live-store).
 
 ## Memory budget
 
-In the default deployment `vx-cadno` runs as **three processes** — a launcher
+In the default deployment `vx-cadno` runs as **three processes**: a launcher
 supervising an isolated signer that holds the CA key, and a frontend that serves
 the API (see [CA key security](ca-key-security.md#process-isolation)).
-`GOMEMLIMIT` is a per-process knob, so left to inherit it all three would apply
+`GOMEMLIMIT` is a per-process knob. Left to inherit it, all three would apply
 the operator's whole value independently and the aggregate soft limit would be
 three times what was asked for. The launcher therefore treats one budget as
 belonging to the **whole tree** and divides it.
@@ -3625,9 +3723,9 @@ The budget comes from `GOMEMLIMIT` when set, and otherwise from this process's
 cgroup v2 memory ceiling (`memory.max`, resolved through `/proc/self/cgroup`, so
 a systemd unit's `MemoryMax=` is honoured as well as a container limit). An
 explicit `GOMEMLIMIT` always takes precedence over the derived figure, and is
-taken at face value; a derived ceiling has `memory_budget_percent` of it claimed
-(default 90%), because `GOMEMLIMIT` bounds Go runtime memory only and the
-binary's resident text, kernel memory charged to the cgroup and any
+taken at face value. A derived ceiling has `memory_budget_percent` of it claimed
+(default 90%). That is because `GOMEMLIMIT` bounds Go runtime memory only, while
+the binary's resident text, kernel memory charged to the cgroup and any
 memory-backed state directory count against the same ceiling from outside it.
 `GOMEMLIMIT=off` disables the whole mechanism, as it disables the runtime's own
 limit.
@@ -3635,32 +3733,34 @@ limit.
 The launcher and signer take fixed shares (`memory_reserve_launcher`,
 `memory_reserve_signer`, byte counts such as `24MiB` or `24Mi`; the exact
 grammar is below) and the frontend takes the remainder, because in steady state
-the frontend is the process whose footprint grows with the fleet. The signer's share
-is the one an operator can outgrow: its startup peak is fleet-proportional at
-roughly 420 bytes per certificate, or about 1,000 with
+the frontend is the process whose footprint grows with the fleet. The signer's
+share is the one an operator can outgrow: its startup peak is fleet-proportional
+at roughly 420 bytes per certificate, or about 1,000 with
 [`status_fingerprint_algorithms`](#status-fingerprints) listing `SHA1` and
-`SHA512`, and **raising the container limit does not reach it**. The share
-also has to carry the Go runtime's own footprint, a few MiB before any
-inventory, so the usable headroom in the 24MiB default is nearer 16MiB: raise
+`SHA512`, and **raising the container limit does not reach it**.
+
+The share also has to carry the Go runtime's own footprint, a few MiB before any
+inventory, so the usable headroom in the 24MiB default is nearer 16MiB. Raise
 `memory_reserve_signer` beyond roughly 40,000 certificates, or 16,000 with both
 those digests. To see how close the signer runs to its share, compare
 `go_memstats_heap_inuse_bytes{role="signer"}` and
 `process_resident_memory_bytes{role="signer"}` with
-`go_gc_gomemlimit_bytes{role="signer"}`; see
-[one series per process](metrics.md#one-series-per-process).
+`go_gc_gomemlimit_bytes{role="signer"}`; see [one series per
+process](metrics.md#one-series-per-process).
 
 `memory_reserve_launcher` and `memory_reserve_signer` take an integer with an
 optional IEC suffix, with or without the trailing `B`. Leaving either empty, or
-`memory_budget_percent` at `0`, selects the built-in default and is not reported
-— those are the unset sentinels, not rejected values. `24MiB` and `24Mi` are
-both accepted, as is a bare `25165824`. SI spellings are not — `64MB`, `64M`,
-`64 MiB` and `1.5GiB` are all rejected, because SI and IEC differ by 5% and
-guessing which was meant is worse than refusing. Neither may be below 8MiB: a
-share under the Go runtime's own footprint is arithmetically valid and
-operationally a process that collects continuously. A `memory_budget_percent`
-over 100 is likewise rejected. In each of these cases
-the built-in default is used and **the launcher logs a warning naming the key and
-the value it ignored**, so a mistyped reservation does not pass unnoticed. A
+`memory_budget_percent` at `0`, selects the built-in default and is not
+reported. Those are the unset sentinels, not rejected values. `24MiB` and `24Mi`
+are both accepted, as is a bare `25165824`. SI spellings are not: `64MB`, `64M`,
+`64 MiB` and `1.5GiB` are all rejected. That is because SI and IEC differ by 5%,
+and guessing which was meant is worse than refusing.
+
+Neither may be below 8MiB: a share under the Go runtime's own footprint is
+arithmetically valid and operationally a process that collects continuously. A
+`memory_budget_percent` over 100 is likewise rejected. In each of these cases
+the built-in default is used and **the launcher logs a warning naming the key
+and the value it ignored**, so a mistyped reservation does not pass unnoticed. A
 negative `memory_budget_percent`, or a `VX_CADNO_MEMORY_BUDGET_PERCENT` that is
 not an integer at all, never reaches the launcher: like every other integer
 setting, it refuses startup (see [config file](#config-file) and [environment
@@ -3673,22 +3773,23 @@ between them and a derived ceiling is scaled to 90% first, so under the default
 reservations the exact floor is 65244729 bytes and 63Mi is the smallest whole
 MiB that divides. The frontend's own floor is **24MiB**, which is what a raised
 `memory_reserve_signer` has to leave room for.
+
 Splitting a very small total would trade a visible OOMKill for a silent GC death
 spiral, so it is left undivided. What that leaves depends on where the ceiling
 came from. On the derived path no process gets a limit at all. Where the
 too-small ceiling was an explicit `GOMEMLIMIT`, it is still in the environment
-and all three processes inherit and apply the whole of it — the triple-counted
-aggregate this section opens by describing — so raise such a value to one that
-divides rather than lowering it further.
+and all three processes inherit and apply the whole of it. That is the
+triple-counted aggregate this section opens by describing, so raise such a value
+to one that divides rather than lowering it further.
 
 The other two are logged at **debug** level, since there is nothing to act on:
-no ceiling stated anywhere — which includes every cgroup v1 host, because
-`memory.limit_in_bytes` is deliberately not read — and `GOMEMLIMIT=off`. On
+`GOMEMLIMIT=off`, and no ceiling stated anywhere. The latter includes every
+cgroup v1 host, because `memory.limit_in_bytes` is deliberately not read. On
 cgroup v1, set `GOMEMLIMIT` explicitly.
 
 A `GOMEMLIMIT` that is not a byte count is not one of these cases. The Go
 runtime parses it during startup, before any of this runs, and aborts with
-`fatal error: malformed GOMEMLIMIT` — so the symptom is a process that does not
+`fatal error: malformed GOMEMLIMIT`. So the symptom is a process that does not
 start, not a division that did not happen.
 
 `--single-process` divides nothing either, because there is no tree to divide;
@@ -3772,23 +3873,22 @@ time=2026-11-17T10:00:00.000Z level=WARN msg="Issued certificate carrying a Pupp
 ```
 
 Alert on these records directly, for example with a Loki
-`| logfmt | event="signer.request_refused"`. Neither has a metric, by design:
-`vx-cadno generate` runs offline with no `/metrics`, and the signer has no
-listener and is the process that judges the frontend, so the frontend cannot
-be trusted to count its refusals. Most other conditions the documentation tells
-you to watch for have a [metric](metrics.md); where one has none, such as the
-stored CRL chain length, watch the log. A future audit event follows the
-same `<subject>.<action>` form.
+`| logfmt | event="signer.request_refused"`. Neither has a metric, by design. `vx-cadno
+generate` runs offline with no `/metrics`. The signer has no listener and is the
+process that judges the frontend, so the frontend cannot be trusted to count its
+refusals. Most other conditions the documentation tells you to watch for have a
+[metric](metrics.md); where one has none, such as the stored CRL chain length,
+watch the log. A future audit event follows the same `<subject>.<action>` form.
 
 ## Graceful shutdown
 
-On `SIGTERM` or `SIGINT`, the frontend HTTP server calls `http.Server.Shutdown()` with a drain context (wired via `signal.NotifyContext`) so in-flight requests (signing, CRL, OCSP) drain cleanly before the process exits. The signal cancels the command's own context, not the contexts of requests in flight, and deferred storage and signer cleanup always runs. Before it does, the command stops its background jobs (CRL refresh and sync, the managed-certificate reconcile, the superseded-certificate sweep, the Kubernetes export and the rest) and waits for each to finish, so none of them is still writing to the store when it closes. Connections get the drain budget below: a request still running when it runs out is not waited for.
+On `SIGTERM` or `SIGINT`, the frontend HTTP server calls `http.Server.Shutdown()` with a drain context (wired via `signal.NotifyContext`) so in-flight requests (signing, CRL, OCSP) drain cleanly before the process exits. The signal cancels the command's own context, not the contexts of requests in flight, and deferred storage and signer cleanup always runs. Before it does, the command stops its background jobs (CRL refresh and sync, the managed-certificate reconcile, the superseded-certificate sweep, the Kubernetes export and the rest) and waits for each to finish. That way none of them is still writing to the store when it closes. Connections get the drain budget below: a request still running when it runs out is not waited for.
 
 The drain budget defaults to **25 seconds** and is configurable via `shutdown_timeout_sec` (config file) or `VX_CADNO_SHUTDOWN_TIMEOUT_SEC` (environment); `0` selects the default.
 
 In the default isolated-process deployment, the supervisor gives its child processes the drain budget **plus a 3-second headroom** (28 seconds by default) before force-killing anything that has not exited, so the drain is never truncated.
 
-This is particularly important for **Kubernetes rolling updates**: pods receive `SIGTERM` with a configurable grace period (`terminationGracePeriodSeconds`, default 30 seconds). The defaults (25s drain, 28s supervisor) nest under that 30-second grace so the server drains and exits cleanly before the platform `SIGKILL`s the pod. If you raise `shutdown_timeout_sec`, raise `terminationGracePeriodSeconds` to at least the drain budget plus 3 seconds. Under systemd, raise `TimeoutStopSec` instead — see [running under systemd](systemd.md).
+This is particularly important for **Kubernetes rolling updates**: pods receive `SIGTERM` with a configurable grace period (`terminationGracePeriodSeconds`, default 30 seconds). The defaults (25s drain, 28s supervisor) nest under that 30-second grace so vx-cadno drains and exits cleanly before the platform `SIGKILL`s the pod. If you raise `shutdown_timeout_sec`, raise `terminationGracePeriodSeconds` to at least the drain budget plus 3 seconds. Under systemd, raise `TimeoutStopSec` instead. See [running under systemd](systemd.md).
 
 ## Reloading configuration
 
@@ -3799,13 +3899,13 @@ This is particularly important for **Kubernetes rolling updates**: pods receive 
 | `--tls-cert` / `--tls-key` | The renewed keypair is served to new TLS handshakes; connections in flight keep the certificate they negotiated with |
 | `--puppet-server-file` | The admin allow list is rebuilt from the current file contents, merged with the `--puppet-server` value the process started with, and swapped atomically with respect to in-flight requests |
 
-A `client_ca` entry's `crl_file` is re-read too, but **on its own timer rather than on `SIGHUP`** — every `client_crl_refresh_interval_sec`, by the job that reloads the client CRL. It needs no signal and is not listed above because nothing an operator does triggers it. The entry's *anchors* are not re-read at all: changing `file` needs a restart, deliberately, since a trust anchor changing under a running server is not a reload but a different trust configuration.
+A `client_ca` entry's `crl_file` is re-read too, but **on its own timer rather than on `SIGHUP`**. The job that reloads the client CRL does so every `client_crl_refresh_interval_sec`. It needs no signal and is not listed above because nothing an operator does triggers it. The entry's *anchors* are not re-read at all: changing `file` needs a restart, deliberately, since a trust anchor changing under a running vx-cadno is not a reload but a different trust configuration.
 
 `--puppet-server` (config key `puppet_server`) itself is frozen at startup: a CN removed from it stays an admin until the server restarts. Reload only re-reads the *file*.
 
 Withdrawing admin access has a second caveat: a certificate carrying the `pp_cli_auth` extension is an admin regardless of the allow list (see [admin credential resolution](api.md#admin-credential-resolution)). Revoke that certificate, or run with `--no-pp-cli-auth`, if the reload is meant to decommission a host.
 
-Everything else — the listen address, the storage backend, CA key custody, CA properties, which autosign configuration is in use, and every `client_ca` field except `crl_file` — requires a restart.
+Everything else requires a restart: the listen address, the storage backend, CA key custody, CA properties, which autosign configuration is in use, and every `client_ca` field except `crl_file`.
 
 Some file-backed inputs are consulted live, with no signal needed at all:
 
@@ -3817,15 +3917,15 @@ Editing those takes effect on the next request; only the settings naming them ar
 
 **A self-provisioned serving certificate also changes without a restart, and
 needs no signal either.** With
-[`serving_cert`](#vx-cadnos-own-serving-certificate) the certificate is renewed by
-the reconcile loop and installed on the listener from there, so `SIGHUP` is a
-no-op for it and the table above does not apply — `tls_cert` / `tls_key` keep
+[`serving_cert`](#vx-cadnos-own-serving-certificate) the certificate is renewed
+by the reconcile loop and installed on the listener from there, so `SIGHUP` is a
+no-op for it and the table above does not apply. `tls_cert` / `tls_key` keep
 their reload behaviour unchanged, and the two are mutually exclusive.
 Connections in flight keep the certificate they negotiated with, exactly as on a
 reload.
 
 A reload that fails (an unreadable keypair, a missing allow-list file) is logged and leaves the previous configuration in place; the server keeps serving. Each input is applied independently, so a broken allow list does not block a certificate rotation.
 
-In the default isolated-process deployment, send `SIGHUP` to the supervisor (the process you started); it forwards the signal to the frontend. Under systemd this is `systemctl reload vx-cadno` — see [running under systemd](systemd.md#reloading).
+In the default isolated-process deployment, send `SIGHUP` to the supervisor (the process you started); it forwards the signal to the frontend. Under systemd this is `systemctl reload vx-cadno`. See [running under systemd](systemd.md#reloading).
 
 Under `--daemon` the process you started has already forked and exited, so there is nothing left to signal by job control; find the supervisor with `pgrep -f vx-cadno` (the parent of the two child processes) and send `SIGHUP` to that. Running in the foreground under a service manager avoids the question entirely.

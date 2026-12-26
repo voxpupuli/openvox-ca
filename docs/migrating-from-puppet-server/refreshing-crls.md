@@ -9,17 +9,19 @@ does it without a stop, so prefer that. Re-importing has these limits.
 > **The bundle replaces the stored ancestor set wholesale.** Only *the CA
 > certificate's own* CRL is recovered from storage; ancestors are taken solely
 > from what you supply. So a refresh bundle must contain **every** ancestor
-> CRL, not just the one that changed — supplying a new root CRL alone drops
+> CRL, not just the one that changed. Supplying a new root CRL alone drops
 > the intermediate's.
 >
 > **Ancestor CRLs age in place.** vx-cadno cannot re-sign another CA's list,
 > so whatever was imported stays until something replaces it, and it must be
 > replaced before its own `nextUpdate` lapses.
 > `vx_cadno_crl_chain_next_update_timestamp_seconds{issuer}` reports each
-> ancestor's deadline and the shipped mixin alerts on it, once a tenth of each
-> CRL's life is left (raise its `upstreamCRLExpiryWarningSeconds` floor if a
-> re-import needs more notice than that) — see
-> [the metrics reference](../metrics.md#upstream-crl-chain). Configuring the
+> ancestor's deadline. The shipped mixin alerts on it once a tenth of each
+> CRL's life is left. Raise its `upstreamCRLExpiryWarningSeconds` floor if a
+> re-import needs more notice than that. See
+> [the metrics reference](../metrics.md#upstream-crl-chain).
+>
+> Configuring the
 > [`crl_chain`](../configuration.md#publishing-an-upstream-crl-chain) block
 > (`crl_chain.urls` or `crl_chain.file`) is what keeps them current without an
 > operator acting before each lapse.
@@ -38,7 +40,7 @@ does it without a stop, so prefer that. Re-importing has these limits.
 > `level=` or `msg=` keys.
 >
 > Like everything `vx-cadno-ctl` logs, the line carries no `role`: that
-> attribute names the server's own processes (see
+> attribute names vx-cadno's own processes (see
 > [log output](../configuration.md#log-output)).
 >
 > Running `import` with no `--crl-chain` leaves the stored CRL chain as it is
@@ -47,17 +49,17 @@ does it without a stop, so prefer that. Re-importing has these limits.
 > stored ones, and it runs only while vx-cadno is stopped.
 >
 > **`import` writes to a local filesystem directory only.** It takes `--cadir` and
-> constructs filesystem storage directly; unlike `migrate` it has no
-> `--source-config`/`--dest-config`. If vx-cadno runs on **sqlite, postgres,
-> mysql, etcd or redis**, re-importing writes to a directory vx-cadno never
+> constructs filesystem storage directly. Unlike `migrate` it has no
+> `--source-config`/`--dest-config`. If vx-cadno runs on sqlite, postgres,
+> mysql, etcd or redis, re-importing writes to a directory vx-cadno never
 > reads, prints `CA certificate and key imported into <dir>`, and changes
-> nothing — the live chain expires anyway. (SQLite is in that list: it keeps the
+> nothing. The live chain expires anyway. (SQLite is in that list: it keeps the
 > CRL in its database file, so a cadir-based import misses it exactly as a
 > networked backend does. See [storage backends](../storage-backends.md).)
 
 On those backends the refresh is a round trip with vx-cadno stopped, and the
 return leg needs `--force` because the destination still holds a CA
-certificate. **Back up the destination first** — `migrate` is not
+certificate. **Back up the destination first.** `migrate` is not
 transactional, and to refresh one CRL it rewrites all of this:
 
 - the CA certificate, key and public key;
@@ -69,23 +71,22 @@ transactional, and to refresh one CRL it rewrites all of this:
 Before you start, stop vx-cadno and prepare the two configuration files.
 
 `scratch.yaml` must describe a **filesystem** backend whose `cadir` is the same
-directory step 2 passes to `--cadir`. `migrate` resolves its destination
+directory `import` (step 2) is given as `--cadir`. `migrate` resolves its destination
 from that file; `import` resolves its own from the flag.
 
-If the two disagree,
-every command exits 0 and prints success while step 2 writes
-somewhere step 4 never reads — the same silent no-op described above,
-reintroduced inside the workaround for it.
+If the two disagree, every command can still exit 0 and print success while
+`import` writes somewhere the final `migrate` (step 4) never reads. That
+is the silent no-op described above.
 
-Use a **fresh, empty** scratch directory
-every time — `mktemp -d` — because `migrate` copies and never deletes: anything
-left from a previous run is pushed back into the live backend on the return leg,
-including signed certificates that have since been cleaned, which reappear with
-no inventory row and are then invisible to the expiry cleanup. Remove the
-directory afterwards; it holds a copy of the CA key.
+Use a **fresh, empty** scratch directory every time (`mktemp -d`), because
+`migrate` copies and never deletes. Anything left from a previous run is pushed
+back into the live backend on the return leg. That includes signed certificates
+that have since been cleaned, which reappear with no inventory row and are then
+invisible to the expiry cleanup. Remove the directory afterwards; it holds a
+copy of the CA key.
 
 Under `encrypt_ca_key` the key stays encrypted all the way round, and every leg
-needs the passphrase: give `scratch.yaml` and `backup.yaml` the same
+needs the passphrase. Give `scratch.yaml` and `backup.yaml` the same
 `ca_key_passphrase_file` as `live.yaml`, and pass it to `import` as
 `--ca-key-passphrase-file` (or set `VX_CADNO_KEY_PASSPHRASE` for all four
 commands). `migrate` refuses an end that has none rather than write the key
@@ -191,8 +192,8 @@ Once you no longer need it, delete it, because it also holds a copy of the CA ke
 rm -rf "$BACKUP"
 ```
 
-On the **filesystem** backend `import` does write where vx-cadno reads, so
-vx-cadno must be stopped: that backend supports one running instance, so
+On the filesystem backend `import` does write where vx-cadno reads, so
+vx-cadno must be stopped. That backend supports one running instance, so
 `import` is refused while a server holds the store and tells you which process
 does (see
 [running a second process against a live store](../storage-backends.md#running-a-second-process-against-a-live-store)).
@@ -203,13 +204,14 @@ does (see
 > decrypts the key to check it against the certificate and writes it back
 > encrypted. A plaintext key over the encrypted one is refused unless you pass
 > `--encrypt-ca-key`, which encrypts it, or `--allow-plaintext-ca-key`, which
-> stores it in plaintext. Under `ca_key_provider: openbao` there is no
-> exportable key at all, so re-import is unavailable outright, and the
-> [`crl_chain`](../configuration.md#publishing-an-upstream-crl-chain) block is not
-> an alternative to re-import but the only ancestor-refresh mechanism there is:
-> `crl_chain.urls` fetches each ancestor's CRL and `crl_chain.file` reads a PEM
-> bundle, and either republishes it touching neither the CA key nor the import
-> path.
+> stores it in plaintext.
+>
+> Under `ca_key_provider: openbao` there is no exportable key at all, so
+> re-import is unavailable outright. The
+> [`crl_chain`](../configuration.md#publishing-an-upstream-crl-chain) block is
+> then the only ancestor-refresh mechanism there is. `crl_chain.urls` fetches
+> each ancestor's CRL and `crl_chain.file` reads a PEM bundle. Either
+> republishes it touching neither the CA key nor the import path.
 
 Re-import is also not signalled to consumers: the Kubernetes exporter republishes
 on CRL notifications, which the import path deliberately does not send. After a

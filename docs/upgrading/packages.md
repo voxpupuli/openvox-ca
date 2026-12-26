@@ -29,8 +29,8 @@ For operators upgrading a `.deb` or `.rpm` install from v1.0.0-beta1. Back to [U
   vx-cadno starts without it.
   - On the rpm, vx-cadno reads whether `openvox-ca-first-boot.service` is
     enabled.
-  - On the deb it cannot, since removing openvox-ca has already disabled it, so
-    it reads the backend instead: from `storage_backend` in `config.yaml`, from
+  - On the deb it cannot, since removing openvox-ca has already disabled it.
+    It reads the backend instead: from `storage_backend` in `config.yaml`, from
     `VX_CADNO_STORAGE_BACKEND` in `/etc/default/vx-cadno`, or from a drop-in
     that sets that variable or `OPENVOX_CA_STORAGE_BACKEND`.
   - Anything but the filesystem, or a value it cannot read, leaves the oneshot

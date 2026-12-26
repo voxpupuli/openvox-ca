@@ -47,7 +47,7 @@ shows.
 `--client-cert` and `--client-key` must be supplied together; giving only one is
 an error.
 
-Subcommands that contact the server write their advisory output to **stderr**,
+Subcommands that contact the server write their advisory output to stderr,
 not stdout:
 
 - with `--insecure` and no `--ca-cert`, two lines: a `WARNING:` about MITM
@@ -86,15 +86,15 @@ built from a git checkout) and exits. Unlike the global flags above,
 | `24` | There was nothing for it to act on: `sign --all` found no request waiting, or `revoke --certname` named a subject that holds only an unsigned request. |
 
 These follow `puppetserver ca`, so a script ported from it keeps telling "did
-nothing" apart from both "did it" and "failed", with one exception: `clean` of a
+nothing" apart from both "did it" and "failed". The one exception: `clean` of a
 subject that holds only a request exits `0`, because the request is deleted.
 `puppetserver ca clean` exits `24` for it.
 
 Two cases that might look like `24` are `1`. `sign --all` exits `1` whenever
-the server left a request it found waiting unsigned, refused by policy or gone
-by the time it was signed, even if it signed none at all, and still lists on
-stdout any it did sign. `revoke` refused for any other reason exits `1`, including the
-`409 Conflict` the server returns when its stored CRL was not signed by its CA
+the server left a request it found waiting unsigned (refused by policy, or gone
+by the time it was signed), even if it signed none at all. It still lists on
+stdout any it did sign. `revoke` refused for any other reason exits `1`,
+including the `409 Conflict` the server returns when its stored CRL was not signed by its CA
 certificate (see [docs/api.md](api.md#certificate-status)), because then nothing
 can be revoked at all. A `409` from `revoke --certname` is `24` only when the
 subject's status, read back from the server, is `requested`.
@@ -111,7 +111,7 @@ The config file is located by checking, in order:
 3. `/etc/vx-cadno/ctl.yaml` (auto-detected if the file exists)
 
 As for the server, only a default path that does not exist means "no config
-file": one the CLI cannot reach, such as a `ctl.yaml` in a directory your user
+file". One the CLI cannot reach, such as a `ctl.yaml` in a directory your user
 cannot enter, is refused with `reading config file /etc/vx-cadno/ctl.yaml`
 and the reason, rather than ignored. Pass `--config` or set
 `VX_CADNO_CTL_CONFIG` to use another file.
@@ -154,7 +154,7 @@ verbose:     false
 | `--verbose` | `VX_CADNO_CTL_VERBOSE` |
 
 As with the server, a key `ctl.yaml` does not recognise is refused, naming the
-key and its line, and so is a boolean variable set to anything other than `1`,
+key and its line. So is a boolean variable set to anything other than `1`,
 `t`, `T`, `true`, `TRUE`, `True` or their `0`/`f`/`false` counterparts.
 
 ## Subcommands
@@ -162,11 +162,13 @@ key and its line, and so is a boolean variable set to anything other than `1`,
 No subcommand takes positional arguments: every value goes in a flag, and a
 stray word is refused rather than ignored. `sign node1.example.com` is refused
 with a pointer to `--certname node1.example.com`. A mistake on the command line
-(a stray argument, an unknown flag, a required flag left out, other than
-`import --private-key`, which is checked once the command runs so that it can
-point at `vx-cadno import-ca-cert`) prints the
-subcommand's usage on stderr after the error, as `puppetserver ca` does. A
-failure once the subcommand is running prints the error alone. In `--help`, on
+(a stray argument, an unknown flag, a required flag left out) prints the
+subcommand's usage on stderr after the error, as `puppetserver ca` does. The
+exception is a missing `import --private-key`, which is checked once the command
+runs so that it can point at `vx-cadno import-ca-cert`. A
+failure once the subcommand is running prints the error alone.
+
+In `--help`, on
 this binary and on `vx-cadno`, the flags a subcommand requires are
 marked `(required)`, or `(required unless --other is given)` when either of two
 will do.
@@ -427,13 +429,14 @@ vx-cadno-ctl migrate \
 
 `setup`, `import` and `migrate` operate directly on storage, and each requires
 the server to be **stopped**, on every backend. On a backend that supports one
-running instance (`filesystem`, `sqlite`), run one beside a live server and it is
-refused, naming the process holding the store — not left waiting for a lock it
-was never going to get. `setup` and `import` take a filesystem cadir only;
+running instance (`filesystem`, `sqlite`), a subcommand run beside a live server
+is refused, naming the process holding the store. It is not left waiting for a lock
+it was never going to get. `setup` and `import` take a filesystem cadir only.
 `migrate` can also reach a backend with distributed locking, where nothing
-detects a running server, so stopping every replica first is up to you. Because
-they reach storage directly they take the same locks a running server takes,
-so run them as the user the server runs as rather than under `sudo` (see the
+detects a running server, so stopping every replica first is up to you.
+
+All three reach storage directly and take the same locks a running server takes,
+so run them as the user vx-cadno runs as rather than as root (see the
 link below for why). See [running a second process against a
 live store](storage-backends.md#running-a-second-process-against-a-live-store).
 See [storage backends](storage-backends/migrating.md#migrating-between-backends) for migration details.
@@ -453,24 +456,28 @@ The name is quoted because it is whatever the server returned, so a control
 character in it cannot forge a line. Unlike `puppetserver ca list`, it prints
 no fingerprints, subject alternative names or authorisation extensions, does
 not group the lines under headings, and has no `--format json`
-([#648](https://github.com/voxpupuli/vx-cadno/issues/648)). A script that
-needs those reads them from `GET /puppet-ca/v1/certificate_statuses/all`
-instead (see [docs/api.md](api.md#certificate-statuses-list)), which lists a
-certificate's DNS and IP SANs but not its email or URI ones: those are only in
-the certificate or request itself (see [subject alternative names requested by a
+([#648](https://github.com/voxpupuli/vx-cadno/issues/648)).
+
+A script that needs those reads them from
+`GET /puppet-ca/v1/certificate_statuses/all` instead (see
+[docs/api.md](api.md#certificate-statuses-list)). That lists a certificate's DNS
+and IP SANs but not its email or URI ones. Those are only in the certificate or
+request itself (see [subject alternative names requested by a
 CSR](configuration.md#subject-alternative-names-requested-by-a-csr)).
 
 ## Offline subcommands on the server binary
 
 Four subcommands live on `vx-cadno` rather than `vx-cadno-ctl`, because they
-must reach the storage backend named in the *server's* configuration — and for
-`csr`, `import-ca-cert` and `generate`, its CA key provider too.
+must reach the storage backend named in the *server's* configuration. `csr`,
+`import-ca-cert` and `generate` must reach its CA key provider too.
 `rebuild-inventory-hmac` is the exception: the inventory and its HMAC key both
 live in storage, so it never opens a session to the key backend.
-`vx-cadno-ctl` reads a different configuration file, its offline `setup` and
-`import` address only a local filesystem directory, and `migrate`, which can
-reach any backend, only copies a store. Nothing in it reaches a key provider, so
-it cannot use a key held in OpenBao Transit.
+
+`vx-cadno-ctl`, by contrast, reads a different configuration file, and its
+offline `setup` and `import` address only a local filesystem directory.
+`migrate` can reach any backend but only copies a store. Nothing in
+`vx-cadno-ctl` reaches a key provider, so it cannot use a key held in OpenBao
+Transit.
 
 None of them needs a running server, and on a backend that supports one running
 instance none of them will *write* beside one: each is refused before it acts,
@@ -479,12 +486,15 @@ naming the process holding the store. Stop the server first.
 direction: it reports without taking the instance lock, so vx-cadno can be
 inspected while it is running, and takes it only with `--yes-re-bless`.
 
-Within an instance they take vx-cadno's locks while they work —
-`csr --create-key` and `import-ca-cert` take `bootstrap`, `import-ca-cert` the
-CRL lock too, and `generate` takes
-`subject:<name>` for the name it is minting, plus the CRL lock when `--force`
-revokes the certificate it replaces. `rebuild-inventory-hmac` takes none of
-them, and takes `hmac-key` only in the one case where it has to mint a key.
+Within an instance they take vx-cadno's locks while they work:
+
+- `csr --create-key` and `import-ca-cert` take `bootstrap`, and `import-ca-cert`
+  takes the CRL lock too.
+- `generate` takes `subject:<name>` for the name it is minting, plus the CRL
+  lock when `--force` revokes the certificate it replaces.
+- `rebuild-inventory-hmac` takes none of these. It takes `hmac-key` only in the
+  one case where it has to mint a key.
+
 See [running a second process against a live
 store](storage-backends.md#running-a-second-process-against-a-live-store).
 
@@ -493,9 +503,9 @@ All four read the **server's** configuration, not `vx-cadno-ctl`'s: `--config`, 
 `ctl.yaml` has no effect on them. `--cadir` overrides the configured storage
 directory for a one-off run.
 
-They refuse what the server refuses: a configuration that sets another
+They refuse what the server refuses. A configuration that sets another
 backend's settings, such as `sql_dsn`, while the backend resolves to filesystem
-is refused before anything is opened — see the [filesystem
+is refused before anything is opened. See the [filesystem
 backend](storage-backends.md#filesystem-backend-default).
 
 ```bash
@@ -524,17 +534,17 @@ vx-cadno generate --certname admin-cli --ttl 8760h --pp-cli-auth \
   --key-out admin-cli_key.pem > admin-cli.crt
 ```
 
-`csr` reuses an existing CA certificate's subject verbatim — the encoded DN is
+`csr` reuses an existing CA certificate's subject verbatim. The encoded DN is
 carried across byte for byte, so re-issuance reproduces the established name
 exactly, including attributes the `ca_subject_*` settings cannot express. When
-no certificate exists yet it builds the name from `hostname` and those settings —
-the same name a self-signed bootstrap would use — and refuses if `hostname` is
-unset rather than guessing, because the request is about to be signed by a third
-party.
+no certificate exists yet it builds the name from `hostname` and those settings,
+giving the same name a self-signed bootstrap would use. It refuses if `hostname`
+is unset rather than guessing, because the request is about to be signed by a
+third party.
 
 `--create-key` creates the CA key when it does not exist, and never replaces one
 that does. Between `csr --create-key` and `import-ca-cert` there is a CA key but
-no CA certificate, and **vx-cadno will refuse to start** in that window rather
+no CA certificate. **vx-cadno will refuse to start** in that window rather
 than bootstrap over the key your parent CA is in the middle of signing. This
 holds for every `ca_key_provider`, including the default. Run the two steps
 together, or stop the service while you do.
@@ -542,14 +552,16 @@ together, or stop the service while you do.
 > **These subcommands read the config file and `VX_CADNO_*` environment only.**
 > The server's storage and key-provider flags (`--storage-backend`, `--sql-dsn`,
 > `--ca-key-provider`, `--openbao-*`, `--encrypt-ca-key`, …) belong to the server
-> command itself and are not available here, so a server configured entirely by
-> flags — including the container image's own `CMD` — is invisible to them. That
-> matters: with no config file, `csr --create-key` would resolve
+> command itself and are not available here. A server configured entirely by
+> flags, including by the container image's own `CMD`, is therefore invisible to
+> them.
+>
+> With no config file, `csr --create-key` would resolve
 > `ca_key_provider: file`, mint a **local** CA key, and emit a request bound to a
-> key a Transit-backed server will never use, so the parent would sign the wrong
-> key. All four commands therefore print the config file, storage backend and
-> key provider they resolved before doing anything — check those lines match the
-> server. If your server is configured by flags, mirror the storage and
+> key a Transit-backed server will never use. The parent would then sign the
+> wrong key. All four commands therefore print the config file, storage backend
+> and key provider they resolved before doing anything. Check that those lines
+> match the server. If your server is configured by flags, mirror the storage and
 > key-provider settings into the config file or `VX_CADNO_*` environment for
 > these commands.
 >
@@ -560,14 +572,14 @@ together, or stop the service while you do.
 > administrator credential was created. Mirror those too.
 >
 > `rebuild-inventory-hmac` needs `logfile` for the same reason and a sharper
-> one: its log record of the rebuild is the only lasting evidence that the
-> inventory's integrity baseline was re-asserted, and without the setting
-> mirrored the command says "the log record of this rebuild is terminal-only"
-> and that evidence dies with the shell. On a flag-configured server — the
-> shipped container `CMD` included — mirror `logfile` before running it.
+> one. Its log record of the rebuild is the only lasting evidence that the
+> inventory's integrity baseline was re-asserted. Without the setting mirrored,
+> the command says "the log record of this rebuild is terminal-only" and that
+> evidence dies with the shell. On a flag-configured server, the shipped
+> container `CMD` included, mirror `logfile` before running it.
 >
-> `promote_cn_to_san` needs no mirroring: it has no flag, so the config file and
-> `VX_CADNO_*` are its only sources — the same two this command reads, and it
+> `promote_cn_to_san` needs no mirroring. It has no flag, so its only sources
+> are the config file and `VX_CADNO_*`, the same two this command reads, and it
 > cannot diverge from the server. It is still printed in the pre-flight, because
 > it decides what a run without `--dns` produces.
 >
@@ -583,16 +595,16 @@ file is stored world-readable and served to every agent.
 
 > [!IMPORTANT]
 > **This bundle is what every agent trusts.** It is served by
-> `GET /certificate/ca`, so each certificate in it is a CA the fleet accepts —
-> and ending at a root admits every sibling sub-CA beneath that root, present
+> `GET /certificate/ca`, so each certificate in it is a CA the fleet accepts.
+> Ending at a root admits every sibling sub-CA beneath that root, present
 > and future, not only the CA certificate's own ancestors.
 >
 > That is the price of Puppet's default `certificate_revocation = chain`, not
-> something to design around: under it a shorter bundle does not check less, it
-> stops agents connecting. With OpenSSL 3.6.3 on a `root → intermediate →
-> leaf` PKI, it fails twice over: path building ends at a non-self-signed
-> anchor only with `PARTIAL_CHAIN`, which Puppet does not set, and with that
-> forced, `-crl_check_all` then demands a CRL for the anchor itself:
+> something to design around. Under it a shorter bundle stops agents
+> connecting. With OpenSSL 3.6.3 on a `root → intermediate → leaf` PKI, it fails
+> twice over. Path building ends at a non-self-signed anchor only with
+> `PARTIAL_CHAIN`, which Puppet does not set. With that forced,
+> `-crl_check_all` then demands a CRL for the anchor itself:
 >
 > ```bash
 > openssl verify -CAfile intermediate.pem -crl_check_all -CRLfile crls.pem leaf.pem
@@ -603,24 +615,25 @@ file is stored world-readable and served to every agent.
 
 **Ancestor CRLs are part of the same decision.** Whatever issuers this bundle
 carries, their CRLs must be published too or agents running `chain` fail
-verification — and a CRL for an issuer *not* in the bundle is discarded and
-alerts, because nothing here can verify it. `vx-cadno-ctl import --crl-chain`
-seeds them where the key is a file; where the key is held by a provider there is
-no `--private-key` to pass, so use the `crl_chain` block in the server
-configuration instead — `crl_chain.urls` to fetch the ancestors' CRLs, or
-`crl_chain.file` to re-read a bundle — which keeps them current on a timer and
-needs no key at all. See
+verification. A CRL for an issuer *not* in the bundle is discarded and alerts,
+because nothing here can verify it.
+
+Where the key is a file, `vx-cadno-ctl import --crl-chain` seeds them. Where the
+key is held by a provider there is no `--private-key` to pass. Use the
+`crl_chain` block in the server configuration instead: `crl_chain.urls` to fetch
+the ancestors' CRLs, or `crl_chain.file` to re-read a bundle. That block keeps
+them current on a timer and needs no key at all. See
 [Publishing an upstream CRL chain](configuration.md#publishing-an-upstream-crl-chain).
 
-Three further rules are all checked before anything is written. Read them
+Three further rules are checked before anything is written. Read them
 before you ask the parent to sign:
 
 - **The leading certificate must carry a CA profile.**
   - If a KeyUsage extension is present it must include `keyCertSign` and
     `cRLSign`; without them the certificate installs cleanly and then cannot
-    issue certificates or publish a CRL. A parent signing through a narrowed
-    role — an OpenBao PKI role with a restricted `key_usage`, say — is the usual
-    cause.
+    issue certificates or publish a CRL. The usual cause is a parent signing
+    through a narrowed role, such as an OpenBao PKI role with a restricted
+    `key_usage`.
   - An absent KeyUsage extension is unconstrained by RFC 5280 and is accepted.
   - `pathlen:0` is correct here, not a fault: it permits end-entity
     certificates and forbids further CAs, which is exactly what vx-cadno issues.
@@ -629,10 +642,10 @@ before you ask the parent to sign:
   rather than discovered as chain-verification failures across the fleet, after
   the bundle has been written and served.
 - **The leading certificate must bind an RSA or ECDSA key.** `csr --create-key`
-  only creates those, but a key placed in storage by hand can be anything, an
+  only creates those. A key placed in storage by hand can be anything, an
   Ed25519 key included, and `csr` refuses to build a request for one. The
-  isolated signer signs only with SHA-256, SHA-384 and SHA-512, and an Ed25519
-  key signs with no hash, so such a CA could not sign at all in the default
+  isolated signer signs only with SHA-256, SHA-384 and SHA-512, while an Ed25519
+  key signs with no hash. Such a CA could not sign at all in the default
   topology; see [CA key security](ca-key-security.md#process-isolation).
   `--out` applies this rule too.
 
@@ -640,26 +653,26 @@ An ECDSA P-256 key is accepted, with a warning: P-384 or P-521 is the stronger
 choice for a CA in long service, and a CA key cannot be changed in place.
 vx-cadno repeats the warning at every start. `--out` warns too.
 
-The command never needs the private key *material*: it proves the certificate
+The command never needs the private key *material*. It proves the certificate
 binds the key the configured `ca_key_provider` holds, which is what makes
 importing without a key file safe. With the default `file` provider that means
 reading the key from storage (and decrypting it, if `encrypt_ca_key` is set);
 with OpenBao Transit the key never leaves the vault and only its public
 component is compared.
 
-Use `--force` to replace an existing CA certificate — it re-signs the stored
+Use `--force` to replace an existing CA certificate. It re-signs the stored
 CRL, which the replacement would otherwise invalidate, and reminds you to
 restart every replica afterwards.
 
-When the CA certificate is mounted read-only from outside (`ca_cert_file`
-pointing at a Kubernetes Secret, say), `--out` validates the bundle — including
-the key-binding proof — and writes it to a file instead of to storage, for
-loading into the Secret out of band.
+The CA certificate may be mounted read-only from outside, for example with
+`ca_cert_file` pointing at a Kubernetes Secret. In that case `--out` validates
+the bundle, including the key-binding proof, and writes it to a file instead of
+to storage, for loading into the Secret out of band.
 
 See [running under an external root CA](openbao-transit/external-root.md#running-under-an-external-root-ca)
-— written against OpenBao Transit, but the procedure is identical for every
-`ca_key_provider`, including the default file provider —
-for the end-to-end procedure.
+for the end-to-end procedure. It is written against OpenBao Transit, but the
+procedure is identical for every `ca_key_provider`, including the default file
+provider.
 
 `vx-cadno healthcheck` is on the server binary as well, but is not one of the
 four: it reaches no storage, only a running server's health endpoint. See
@@ -678,19 +691,19 @@ This command exists for the two cases the API cannot serve:
   construction (see [Auth-arc OID stripping](migrating-from-puppet-server/differences.md#auth-arc-oid-stripping));
 - minting before a server exists. `vx-cadno-ctl generate` can only reach that
   by starting vx-cadno temporarily on loopback with TLS disabled, where every
-  endpoint is unauthenticated — which is what this command exists to make
-  unnecessary.
+  endpoint is unauthenticated. This command exists to make that unnecessary.
   See [the first credential on a new CA](#the-first-credential-on-a-new-ca).
 
 `--dns` adds subject alternative names, repeatable or comma-separated. Supplying
-it **suppresses CN promotion**: with no `--dns`, the certname is added as a DNS
-SAN automatically (RFC 2818 clients match SANs, not the CN) — unless
-`promote_cn_to_san: false` is set, in which case a run with no `--dns` mints a
-certificate with **no SANs at all**, which is the same unusable outcome by
-configuration rather than by flag. Check the value the pre-flight prints. As
-soon as you supply any `--dns`, the list is taken verbatim, whatever
+it **suppresses CN promotion**. With no `--dns`, the certname is added as a DNS
+SAN automatically (RFC 2818 clients match SANs, not the CN). The exception is
+`promote_cn_to_san: false`: a run with no `--dns` then mints a certificate with
+**no SANs at all**, which is the same unusable outcome by configuration rather
+than by flag. Check the value the pre-flight prints.
+
+As soon as you supply any `--dns`, the list is taken verbatim, whatever
 [`allow_subject_alt_names`](configuration.md#subject-alternative-names-requested-by-a-csr)
-is set to: that setting governs names a *submitted CSR* asks for, and these come
+is set to. That setting governs names a *submitted CSR* asks for, and these come
 from an operator on the vx-cadno host rather than from a request. So a serving
 certificate that must answer to both its own name and an alias has to list
 both:
@@ -706,10 +719,10 @@ Omitting the certname there yields a certificate no client will accept for it.
 way is usually long-lived and privileged, and inheriting a multi-year built-in
 silently is the wrong failure. One year is `8760h`.
 
-What you get is a certificate vx-cadno can see. It takes a serial from
-vx-cadno's own generator, is written to the inventory, appears in
+vx-cadno can see the resulting certificate. It takes a serial from vx-cadno's
+own generator, is written to the inventory, appears in
 `vx-cadno-ctl list --all`, is swept by the expiry job, and can be revoked by
-name — none of which is true of a certificate signed out of band with `openssl`.
+name. None of that is true of a certificate signed out of band with `openssl`.
 
 **Autosign policy is not consulted.** This is an operator action rather than a
 request, and it has to work when there is no policy configured and no server
@@ -736,8 +749,8 @@ certificate for a new name does, and as OpenVox Server 8.19.0 and later do.
 Without it the key goes to the cadir's `private/` directory, which has two
 consequences. Nothing sweeps that directory, so the key persists
 there until you remove it. And it is written to the **local filesystem whatever
-the storage backend**, so on an ephemeral cadir — a container with no persistent
-volume — it is lost at the next restart while its certificate stays live in the
+the storage backend**. On an ephemeral cadir (a container with no persistent
+volume) it is lost at the next restart while its certificate stays live in the
 shared inventory.
 
 `--key-out` is therefore **required** with `--pp-cli-auth` (an administrator
@@ -750,8 +763,8 @@ see [server-side key generation and the
 uid](storage-backends/server-side-keys.md#server-side-key-generation-and-the-uid).
 
 Both `--key-out` and `--cert-out` refuse a path that already exists rather than
-overwriting it, and they refuse before anything is issued — a mint cannot be
-undone, so a path collision has to be caught first. There is no `--overwrite`:
+overwriting it. They refuse before anything is issued, because a mint cannot be
+undone and a path collision has to be caught first. There is no `--overwrite`:
 move the previous file aside, which re-minting for a name you already hold will
 require you to do.
 
@@ -773,35 +786,37 @@ alongside a live server only when a backend has **both**:
 
 The last two rows are not advice. A backend without cross-node locking supports
 one running instance, so the server holds the store while it runs and `generate`
-is refused outright, naming the process holding it — see [running a second
+is refused outright, naming the process holding it. See [running a second
 process against a live
 store](storage-backends.md#running-a-second-process-against-a-live-store).
 `redis` coordinates across nodes and appends atomically, so several instances
 are supported and this command is safe beside them.
 
-Note which lock the first column measures: the **cross-node** one, the only one
-that helps when the other writer is on another host. `filesystem` and `sqlite`
-also take an `flock(2)` between processes on one host, but that is a different
-and weaker guarantee — the column deliberately does not count it, and it is what
-the single-instance rule is enforced with rather than a substitute for it.
+The first column measures the **cross-node** lock, the only one that helps when
+the other writer is on another host. `filesystem` and `sqlite` also take an
+`flock(2)` between processes on one host, but that is a different and weaker
+guarantee. The column deliberately does not count it: it is how the
+single-instance rule is enforced, not a substitute for a cross-node lock.
 
 What each missing capability costs is different. Without cross-node locking, two
 writers on different hosts can each decide a subject has no certificate and both
-issue one. Without an atomic inventory append — `filesystem` alone — the
-integrity record is recomputed from a snapshot, so an interleaved append leaves
-an HMAC covering a state that never existed, after which the server refuses to
-start. One recovery is a cutover: `migrate` rebuilds the integrity value on the
+issue one. Without an atomic inventory append (`filesystem` alone), the
+integrity record is recomputed from a snapshot. An interleaved append then
+leaves an HMAC covering a state that never existed, after which the server
+refuses to start.
+
+One recovery is a cutover: `migrate` rebuilds the integrity value on the
 destination, so it needs a second store, and it refuses such a source unless
-given `--allow-unverified-source`. There is an in-place repair as
-well — see
-[`rebuild-inventory-hmac`](#rebuild-inventory-hmac-re-asserting-inventory-integrity),
-which re-asserts integrity over the inventory as it stands rather than repairing
-anything, and which is the only route open to an operator with no second store.
+given `--allow-unverified-source`. There is an in-place route as well,
+[`rebuild-inventory-hmac`](#rebuild-inventory-hmac-re-asserting-inventory-integrity).
+It re-asserts integrity over the inventory as it stands rather than repairing
+anything, and is the only route open to an operator with no second store.
+
 That second failure is the reason to take this seriously. It does not apply to
-`sqlite`, which is single-node but appends atomically, nor to `etcd` and
-`redis`, whose inventories are decomposed into per-entry keys and fields and
-whose appends commit the entry and the integrity head together. The threat model
-is in
+`sqlite`, which is single-node but appends atomically. Nor does it apply to
+`etcd` and `redis`, whose inventories are decomposed into per-entry keys and
+fields and whose appends commit the entry and the integrity head together. The
+threat model is in
 [inventory-store.md](development/inventory-store/integrity.md#inventory-integrity-threat-model-and-rationale).
 
 On a fresh install this costs nothing, because there is no server running yet.
@@ -810,10 +825,11 @@ It is re-minting on an established deployment that forces a real outage.
 In containers, pass `--cadir` explicitly: the shipped image sets it in the
 image's `CMD` rather than in a config file, so the bare command cannot find it.
 Where the backend does coordinate, `podman exec` or `kubectl exec` into the
-running vx-cadno container is fine; in a pod the Helm chart runs,
-`VX_CADNO_CONFIG` already names the server's configuration file. Where the
-backend does not coordinate, stop the service and run a one-shot container
-against the same volume, mounting somewhere for `--key-out` to land that
+running vx-cadno container is fine. In a pod the Helm chart runs,
+`VX_CADNO_CONFIG` already names the server's configuration file.
+
+Where the backend does not coordinate, stop the service and run a one-shot
+container against the same volume. Mount somewhere for `--key-out` to land that
 outlives the container:
 
 ```bash
@@ -837,54 +853,60 @@ then stops for want of a CA. Under [`compose.yml`](../compose.yml) the volume's
 name carries the project name as a prefix, as [upgrading](upgrading/kubernetes.md#container-images-renamed-to-vx-cadno)
 shows; the [container images](container-images.md) examples use `vx-cadno-ssl`.
 
-Five details that are easy to get wrong. **Pin the image to the version the
-stopped server was running**, as shown, rather than taking `:latest`: this
+Five details are easy to get wrong. **Pin the image to the version the
+stopped server was running**, as shown, rather than taking `:latest`. This
 container writes on-disk state that the server wrote and will read again when it
-restarts, the inventory and its integrity record among it, so a version
-difference here is between two writers of the same data rather than between a
-client and a server. The image must be fully qualified — an unqualified name
-resolves only where registry search is configured. The images run as uid
-65532, so under rootless podman a bind mount owned by your host user is not
-writable inside the container — the mint then fails at the key write, cleanly
-but confusingly. Hence the `podman unshare chown`: it sets the directory's owner
-to whatever container uid 65532 maps to on the host, which is what vx-cadno
-runs as.
+restarts, the inventory and its integrity record among it. A version difference
+here is therefore between two writers of the same data, not between a client and
+a server.
+
+The image must be fully qualified, because an unqualified name resolves only
+where registry search is configured.
+
+The images run as uid 65532, so under rootless podman a bind mount owned by your
+host user is not writable inside the container. The mint then fails at the key
+write, cleanly but confusingly. Hence the `podman unshare chown`: it sets the
+directory's owner to whatever container uid 65532 maps to on the host, which is
+what vx-cadno runs as.
 
 That mapping has to be undone afterwards, which is the last line of the recipe.
 The key is written `0600` as uid 65532, so on the host it belongs to a subuid you
-are not, and reading it back as yourself gives `Permission denied` — a key you
-cannot open is the same as no key at all, which is the standard this section
-already sets for the Kubernetes path. Inside `podman unshare` you *are* uid 0,
-so `chown 0:0` hands it back; do not reach for `$(id -u)`, which the shell
-expands outside the namespace and would hand the file to a different subuid
+are not, and reading it back as yourself gives `Permission denied`. A key you
+cannot open is the same as no key at all. Inside `podman unshare` you *are* uid
+0, so `chown 0:0` hands it back. Do not reach for `$(id -u)`: the shell expands
+it outside the namespace, which would hand the file to a different subuid
 again.
 
 Resist fixing that with `--userns` instead. A remap applies to every path the
-container touches, the CA volume included, so mapping yourself onto uid 65532 shifts
-the CA files the server left behind out from under it — and the failure moves
-from the key write to the CA directory, which is a worse place to discover it.
+container touches, the CA volume included. Mapping yourself onto uid 65532
+therefore shifts the CA files the server left behind out from under it. The
+failure then moves from the key write to the CA directory, which is a worse
+place to discover it.
+
 Pinning an older release can also mean another uid: the unsuffixed tags up to
 v1.0.0-alpha1 are a CentOS image that runs as 1000. Read the uid of the image
 you are using with
 `podman image inspect --format '{{.Config.User}}' <image>:<tag>`, where
 `<image>` is `ghcr.io/voxpupuli/openvox-ca` for a release up to 1.0.0-beta1
-and `ghcr.io/voxpupuli/vx-cadno` after it, and put it in the first `podman unshare chown` in place of `65532:65532`.
+and `ghcr.io/voxpupuli/vx-cadno` after it. Put that uid in the first `podman
+unshare chown` in place of `65532:65532`.
 The images set an entrypoint, which is why the recipe above appends
-`generate ...` rather than a shell command. And the mount
-is a dedicated directory with `:Z` rather than `$PWD` with `:z`, because `:Z`
-relabels its target private to the container — pointing that at a whole project
-or home directory would relabel unrelated files with it.
+`generate ...` rather than a shell command.
+
+The mount is a dedicated directory with `:Z` rather than `$PWD` with `:z`.
+`:Z` relabels its target private to the container, so pointing it at a whole
+project or home directory would relabel unrelated files with it.
 
 On Kubernetes the equivalent is scaling the Deployment to zero and running a Job
-that mounts the same PVC, pinned for the reason above to the digest the
-Deployment was running — the subsection below has how to read that back — and
-with a retrieval step for the key: a `--key-out` path inside a Job pod that is
-then reaped is the same as having no key at all.
+that mounts the same PVC. For the reason above, pin it to the digest the
+Deployment was running (the subsection below has how to read that back). Add a
+retrieval step for the key: a `--key-out` path inside a Job pod that is then
+reaped is the same as having no key at all.
 
-One more asymmetry to expect: a running server that serves OCSP
+A running server that serves OCSP
 ([`enable_ocsp`](configuration.md#serving-ocsp)) answers `unknown` for a
-certificate minted this way until it next reloads its serial index, which it
-does within `ocsp_index_sync_interval_sec` (5 minutes by default). It needs no
+certificate minted this way until it next reloads its serial index. It does so
+within `ocsp_index_sync_interval_sec` (5 minutes by default). It needs no
 restart: see [OCSP status across
 replicas](configuration.md#ocsp-status-across-replicas). The CRL and the
 inventory are correct immediately.
@@ -893,7 +915,7 @@ inventory are correct immediately.
 
 Pin the *version*, not whatever tag the deployment names. `compose.yml` ships a
 floating tag deliberately, so copying the tag from a deployment that floats would
-reintroduce exactly the skew this avoids.
+reintroduce the version skew that pinning avoids.
 
 **Under Podman or Compose.** Take the digest off the **running container, before you stop it**. Inspecting
 the tag instead would resolve to whatever it points at now, which is the one
@@ -904,20 +926,20 @@ podman inspect --format '{{index .RepoDigests 0}}' \
   "$(podman inspect --format '{{.Image}}' vx-cadno)"
 ```
 
-`vx-cadno` is the container name — `compose.yml` sets none, so under compose
+`vx-cadno` is the container name. `compose.yml` sets none, so under compose
 it is named for the project and service; `podman ps` will tell you. The command
 prints `ghcr.io/voxpupuli/vx-cadno@sha256:…`, which goes into the `podman run`
-above in place of the tag. Prefer that digest to the
-`org.opencontainers.image.version` label: the label is stamped from the git ref
-and the variant's tag suffix, so on a release it reads `v1.2.3` (or
-`v1.2.3-alpine`) while the published tag is `1.2.3`, and
-pasting it back gives `manifest unknown` at the point you have already stopped
-vx-cadno.
+above in place of the tag.
+
+Prefer that digest to the `org.opencontainers.image.version` label. The label is
+stamped from the git ref and the variant's tag suffix, so on a release it reads
+`v1.2.3` (or `v1.2.3-alpine`) while the published tag is `1.2.3`. Pasting it
+back gives `manifest unknown` at the point you have already stopped vx-cadno.
 
 An image built locally rather than pulled has no repo digest, and the command
 errors rather than printing one. Pin such a build by the image id the inner
-command prints, which `podman run` also accepts — not by the tag you gave it,
-which the next `podman build -t` moves.
+command prints, which `podman run` also accepts. Do not pin it by the tag you
+gave it, which the next `podman build -t` moves.
 
 **On Kubernetes.** Take the resolved digest from the running pod, again before
 scaling the Deployment down:
@@ -928,7 +950,7 @@ kubectl get pod -l app=vx-cadno \
 ```
 
 `app=vx-cadno` is only an example, so use whatever selector your Deployment
-carries — the [Helm chart](helm-chart.md)'s is
+carries. The [Helm chart](helm-chart.md)'s is
 `app.kubernetes.io/name=vx-cadno,app.kubernetes.io/instance=<release>`, or
 `app.kubernetes.io/name=openvox-ca` for a release that kept
 `nameOverride: openvox-ca` when it moved from the old chart. The Deployment you
@@ -948,24 +970,27 @@ skopeo inspect --format '{{.Digest}}' \
   docker://ghcr.io/voxpupuli/vx-cadno:<tag>
 ```
 
-Two caveats. This asks the registry what the tag means *now*, which is the very
-thing the top of this subsection says not to trust: it is the running image only
-if nothing has re-pointed the tag since the pod started, and from a bare config
-id that is awkward to confirm — these are multi-arch tags, so `--raw` returns an
-image index with no `config` object to compare against, and getting one means
-selecting the platform entry and inspecting that digest in turn. If you are in
-this branch, treat the result as a best effort and take the digest properly next
-time. Second, without `--raw` skopeo resolves the index for your workstation's
-platform, so an arm64 laptop returns an arm64 digest for an amd64 cluster; pass
-`--override-os`/`--override-arch` to match the nodes. Once the pod is gone the
-tag is all there is — which is the whole reason to take the digest before
-scaling down.
+Two caveats apply:
+
+- This asks the registry what the tag means *now*. It is the running image only
+  if nothing has re-pointed the tag since the pod started, and from a bare
+  config id that is awkward to confirm. These are multi-arch tags, so `--raw`
+  returns an image index with no `config` object to compare against. Getting one
+  means selecting the platform entry and inspecting that digest in turn. If you
+  are in this branch, treat the result as a best effort and take the digest
+  properly next time.
+- Without `--raw`, skopeo resolves the index for your workstation's platform, so
+  an arm64 laptop returns an arm64 digest for an amd64 cluster. Pass
+  `--override-os`/`--override-arch` to match the nodes.
+
+Once the pod is gone the tag is all there is, so take the digest before scaling
+down.
 
 #### Replacing a certificate
 
 By default a live certificate for the name blocks re-issuance with `certificate
 already exists`. A name whose certificate was previously cleaned or revoked
-re-issues freely — the block is on a live certificate, not on a name that
+re-issues freely: the block is on a live certificate, not on a name that
 appears in the inventory.
 
 `--force` revokes the existing certificate and issues a replacement. The old
@@ -975,34 +1000,42 @@ default). If the name is vx-cadno's own hostname, the command
 says so: you may be revoking the certificate vx-cadno is currently serving.
 
 `--force` revokes the serial of the certificate in storage, which is not
-necessarily every live serial for the name — see the withdrawal note below.
+necessarily every live serial for the name. See the withdrawal note below.
 
 **To replace a certificate while the server runs, use `vx-cadno-ctl renew`
 instead** (see [subcommands](#subcommands)). The two are not alternatives:
-`renew` is online, keeps the certificate's names and extensions, and leaves the
-old certificate valid for the server's overlap window; `--force` is offline,
-issues whatever this invocation asks for, and revokes the old certificate at
-once. On the filesystem and SQLite backends `generate` already refuses while a
-server holds the store, and under `--force` that refusal names `renew`. A
-backend with distributed locking has no such lock, so nothing can tell whether
-a server is running: there `--force` goes ahead and prints a note naming
-`renew`, for the case where one is.
+
+- `renew` is online, keeps the certificate's names and extensions, and leaves
+  the old certificate valid for the server's overlap window.
+- `--force` is offline, issues whatever this invocation asks for, and revokes
+  the old certificate at once.
+
+On the filesystem and SQLite backends `generate` already refuses while a server
+holds the store, and under `--force` that refusal names `renew`. A backend with
+distributed locking has no such lock, so nothing can tell whether a server is
+running. There `--force` goes ahead and prints a note naming `renew`, for the
+case where one is.
 
 #### Administrator credentials
 
 `--pp-cli-auth` stamps the `pp_cli_auth` extension, which grants the holder the
-entire admin tier. Among other things that is signing any request, signing all
-of them, generating or renewing for any name, revoking, cleaning, importing,
-re-signing the CRL, reading certificate statuses and CSRs, and deleting pending
-CSRs. The full list is under [authorization tiers](api.md#authorization-tiers).
+entire admin tier. Among other things, that tier covers:
+
+- signing any request, or all of them
+- generating or renewing for any name
+- revoking, cleaning and importing
+- re-signing the CRL
+- reading certificate statuses and CSRs
+- deleting pending CSRs
+
+The full list is under [authorization tiers](api.md#authorization-tiers).
 
 The command prints a warning about the grant and how to withdraw it before it
 issues, and requires `--key-out`.
 
-**Withdrawing the grant is not one step**, and this is the part that is easy to
-get wrong:
+**Withdrawing the grant is not one step:**
 
-1. `vx-cadno-ctl revoke --certname <name>` — revokes the newest serial.
+1. `vx-cadno-ctl revoke --certname <name>` revokes the newest serial.
 2. **Wait for every replica to reload the CRL.** Each holds its own CRL cache,
    so a revocation made elsewhere takes effect only once the process reloads it,
    which it does within `crl_sync_interval_sec` (60 seconds by default). A
@@ -1014,55 +1047,57 @@ get wrong:
    `revoke_on_auto_renew: false`, or after a renewal whose best-effort revoke
    failed, more than one can be valid. Step 1 retires only the newest; retire
    each of the others with `vx-cadno-ctl revoke --serial <serial>` (as the
-   inventory writes it, `0x` prefix and all, or as bare hex), which
-   needs `--force` where the serial is still the certificate stored for its
+   inventory writes it, `0x` prefix and all, or as bare hex). That needs
+   `--force` where the serial is still the certificate stored for its
    subject. Step 2 applies to each of them: a replica honours a revocation
    only once it reloads.
 
 Choose `--ttl` with that in mind even so. Every extra live serial is another
 round of the three steps above, and the operator retiring the credential has to
-find them all — a short lifetime bounds the damage of missing one.
+find them all. A short lifetime bounds the damage of missing one.
 
 `no_pp_cli_auth: true` makes the extension grant nothing, and the command
 refuses rather than minting an inert certificate. Treat that as a convenience
 check rather than a security boundary: it reads the configuration *this command*
-resolved, so it cannot see `--no-pp-cli-auth` passed as a server flag, and it
-can refuse when a shared config file sets it but the running server does not.
+resolved. It cannot see `--no-pp-cli-auth` passed as a server flag, and it can
+refuse when a shared config file sets it but the running server does not.
 
-Note also what is *not* recorded. The inventory line is the Puppet-compatible
-format — serial, dates, subject — with nothing about the grant, so the audit
-record this command emits is the only record distinguishing an administrator
-credential from a node one. It is written by whoever ran the command, and it
-only lands somewhere durable if `logfile` is configured, in a file this command
-can read or in `VX_CADNO_LOGFILE`, **and that logfile already exists**. `generate` deliberately never creates
-it: run before the server has ever started, and as root, it would leave a
-root-owned logfile the unprivileged server then cannot open, and the service
-would fail to start. In the flagship case — minting before the first start —
-that means the record is terminal-only unless you create the file first with the
-server's runtime ownership, or capture stderr.
+The inventory line does *not* record the grant. It is the Puppet-compatible
+format (serial, dates, subject), so the audit record this command emits is the
+only record distinguishing an administrator credential from a node one. It is
+written by whoever ran the command. It only lands somewhere durable if `logfile`
+is configured, in a file this command can read or in `VX_CADNO_LOGFILE`, **and
+that logfile already exists**.
+
+`generate` deliberately never creates the logfile. If it did, running it as root
+before the server had ever started would leave a root-owned logfile that the
+unprivileged server cannot open, and the service would fail to start. So when you mint before
+the first start, the record is terminal-only unless you create the file first
+with the server's runtime ownership, or capture stderr.
 
 The record to alert on is the [audit record](configuration.md#audit-events)
 `event=certificate.auth_grant_issued`, with attributes `subject` and `grant`.
-There is no metric for it: this command runs offline, with no `/metrics`. The
-server writes the same record whenever it
+There is no metric for it: this command runs offline, with no `/metrics`.
+
+The server writes the same record whenever it
 [renews](api.md#certificate-renewal) a certificate carrying a grant, with a
-third attribute, `renewal`: `same key` when the renewed certificate keeps the
-original's key (an auto-renewal, or a renewal CSR over that key), or `re-key`
-when a renewal CSR moved the grant onto a new key. `--force` emits a second
-record for the certificate it retired: `Revoked a certificate to make room for
-its replacement`, at `INFO`, with `subject` and `serial`. That one is an
-ordinary log record, with no `event`.
+third attribute, `renewal`. Its value is `same key` when the renewed certificate
+keeps the original's key (an auto-renewal, or a renewal CSR over that key), or
+`re-key` when a renewal CSR moved the grant onto a new key.
+
+`--force` emits a second record for the certificate it retired: `Revoked a
+certificate to make room for its replacement`, at `INFO`, with `subject` and
+`serial`. That one is an ordinary log record, with no `event`.
 
 Match on `event` and the attribute names, not on the message or a copied line:
 the message may be reworded in any release, and the two sinks use different
-encodings. With no `logfile`, logging goes to stderr as logfmt —
+encodings. With no `logfile`, logging goes to stderr as logfmt:
 
 ```text
 level=WARN msg="Issued certificate carrying a Puppet authorisation extension" role=generate event=certificate.auth_grant_issued subject=openvox-admin grant="pp_cli_auth=true"
 ```
 
-— while a configured `logfile`, which is what reaches a log aggregator, gets
-JSON:
+A configured `logfile`, which is what reaches a log aggregator, gets JSON:
 
 ```json
 {"level":"WARN","msg":"Issued certificate carrying a Puppet authorisation extension","role":"generate","event":"certificate.auth_grant_issued","subject":"openvox-admin","grant":"pp_cli_auth=true"}
@@ -1073,7 +1108,7 @@ Both are worth a rule wherever these logs are aggregated; see
 
 **Who can do this.** Signing with `openssl` by hand needs the raw CA key file.
 This command needs the ability to run the binary with the server's
-configuration — which under `ca_key_provider: openbao` means Transit sign
+configuration. Under `ca_key_provider: openbao` that means Transit sign
 permission plus write access to the cadir, rather than the key itself. That is a
 deliberate widening; weigh it when deciding who gets a shell on the vx-cadno host.
 
@@ -1084,9 +1119,8 @@ of the above.
 
 #### The first credential on a new CA
 
-A CA that has just been stood up — self-signed, or a Transit-backed sub-CA whose
-chain has only now been imported — has a deadlock in it. It is easy to walk into
-and hard to reason about from inside, so it is worth meeting on paper first:
+A newly stood up CA has a deadlock in it, whether it is self-signed or a
+Transit-backed sub-CA whose chain has only now been imported:
 
 - signing a pending request is an admin-tier operation;
 - admin membership is the `--puppet-server` allow list, or `pp_cli_auth`;
@@ -1100,8 +1134,8 @@ default.
 
 The allow list is a list of names, and it survives the change perfectly well.
 What does not survive is the certificates behind those names: they were issued
-by the CA you have just replaced, so they no longer verify, and an allow-listed
-name whose certificate does not verify never reaches the tier check. The first
+by the CA you have just replaced, so they no longer verify. An allow-listed name
+whose certificate does not verify never reaches the tier check. The first
 agent to check in leaves a pending CSR that nothing in existence can sign.
 
 Nothing is broken at that point. There is no credential yet that
@@ -1128,7 +1162,7 @@ vx-cadno-ctl sign --certname agent01.example.com \
 Minting **before** the first start, rather than after, is also what keeps step 1
 in the case that needs no coordination: no server is running, so none of
 [Running alongside a live server](#running-alongside-a-live-server) applies. If
-the server is already up, read that section first — the answer depends on your
+the server is already up, read that section first: the answer depends on your
 storage backend.
 
 **Step 3 names the server rather than using the default `--server-url`.** The
@@ -1164,7 +1198,7 @@ What a server already running does depends on the backend:
 This is the supported way out.
 
 Read the warning in the command's own output before using it. Rebuilding does
-not verify or repair the inventory — it re-asserts integrity over whatever the
+not verify or repair the inventory. It re-asserts integrity over whatever the
 inventory now contains, so any tampering present is signed over and becomes
 valid. Establish why verification failed first.
 
@@ -1181,10 +1215,10 @@ is the one preparation step for returning to vx-cadno:
    OpenVox Server only appends, so:
    - if you kept a copy of `inventory.txt` when you stopped vx-cadno, it must be
      a byte prefix of the current file
-     (`cmp -n "$(stat -c %s saved.txt)" saved.txt inventory.txt`), and the lines
+     (`cmp -n "$(stat -c %s saved.txt)" saved.txt inventory.txt`). The lines
      after it must account for the certificates OpenVox Server signed while it
      held the directory, and nothing else;
-   - the value covers the whole file, not the lines after the copy: without a
+   - the value covers the whole file, not the lines after the copy. Without a
      copy, the earlier lines cannot be checked this way, so compare them with
      the backup from [Step 1 of the migration
      guide](migrating-from-puppet-server.md#step-1-back-up-the-existing-ca) or
@@ -1249,11 +1283,13 @@ flowchart TD
 
 One caveat when vx-cadno is still running, on the `filesystem` backend (scheme
 `whole-blob-hmac`). Reporting takes no store-wide instance lock, and there it
-reads the inventory and the stored integrity value as two separate operations —
-so an append committing between them leaves `computed` covering one set of
-entries and `stored` covering another, and a `verifies: NO` seen against a live
-server can be a false alarm. Re-check with the server stopped before believing
-it; the report says so beside the verdict. The other backends (scheme
+reads the inventory and the stored integrity value as two separate operations.
+An append committing between them leaves `computed` covering one set of entries
+and `stored` covering another, so a `verifies: NO` seen against a live server
+can be a false alarm. Re-check with the server stopped before believing it; the
+report says so beside the verdict.
+
+The other backends (scheme
 `hash-chain`) read the rows and the stored value from one snapshot, so a NO
 there is a real mismatch even against a live server. Either way nothing acts on
 the reading in the meantime, because `--yes-re-bless` refuses while a server
@@ -1285,11 +1321,12 @@ The report is on stdout; that last line is on stderr, which is why the capture
 recipe below redirects both.
 
 An `unparseable:` line appears between `entries:` and `HMAC key:` when the
-inventory blob holds lines that are not entry-shaped — only on the blob
-backends, since a structured inventory has rows rather than lines. Those lines
+inventory blob holds lines that are not entry-shaped. This happens only on the
+`filesystem` backend, since the others hold the inventory as entries rather than
+lines. Those lines
 are covered by the value a rebuild re-asserts while being absent from
 `entries:`, so read them in `inventory.txt` before confirming. Treat the count
-as a floor rather than an audit: a line counts only when it has fewer than four
+as a floor rather than an audit. A line counts only when it has fewer than four
 whitespace-separated fields, so trailing content appended to an otherwise valid
 entry is signed over without appearing here.
 
@@ -1301,20 +1338,20 @@ below.
 `scheme` names the integrity scheme this backend computes under, whole-blob
 HMAC or hash chain, which is the one the `computed:` line uses.
 
-What it cannot tell you is **which** entry diverged. The backends persist a
+It cannot tell you which entry diverged. The backends persist a
 single integrity head and no per-entry value, so nothing records what any
 prefix of the inventory should have hashed to.
 
-Add `--yes-re-bless` to act. On a backend that supports one running instance the
-command refuses to rebuild beside a live server, naming the process holding the
-store — where the store offers a lock to hold. Where it does not (an in-memory
-SQLite store, a platform without `flock(2)`, a read-only mount) nothing can
-exclude a second writer, and the command refuses for that reason instead, asking
-for `--replicas-stopped` exactly as it does on a backend that coordinates across
-hosts.
+Add `--yes-re-bless` to act. On a backend that supports one running instance,
+where the store offers a lock to hold, the command refuses to rebuild beside a
+live server, naming the process holding the store. Some stores offer no such
+lock: an in-memory SQLite store, a platform without `flock(2)`, a read-only
+mount. There nothing can exclude a second writer, and the command refuses for
+that reason instead. It asks for `--replicas-stopped` exactly as it does on a
+backend that coordinates across hosts.
 
-On backends that coordinate locks across hosts — etcd, redis, and the server
-SQL dialects — it refuses for a different reason. Those support many replicas,
+On backends that coordinate locks across hosts (etcd, redis, and the server
+SQL dialects) it refuses for a different reason. Those support many replicas,
 so the single-instance check does not apply to them and this command has no way
 to tell whether a replica is appending right now. That is precisely when a
 rebuild writes a *fresh* incorrect value, because the integrity head is computed
@@ -1328,63 +1365,69 @@ The same applies when the backend's locking capability cannot be determined at
 all: a failed probe is a third answer, not a "no", and the command treats not
 knowing as not enforced.
 
-**Run it as the user vx-cadno runs as**, not under `sudo`. On the filesystem
-backend the rebuild replaces `.inventory.hmac` by writing a new file and
-renaming it over the old one, and it does no `chown`: the replacement is owned
-by whoever ran the command. Repair it as root and vx-cadno, running
-unprivileged, may be unable to rewrite or even read it on the next append, so
-vx-cadno still does not work and now fails for a second, unrelated reason. In
-the wrong-length-key state it writes a second file the same way —
-`private/.inventory_hmac_key`, mode `0600` — which vx-cadno cannot even read if
-it is root-owned. And
-`--yes-re-bless` takes the store's instance lock, which creates a lock file
-under `<cadir>/locks/` (and `locks/` itself if absent) owned by whoever ran the
-command and deliberately never removes it. The file is named for a digest of the
-lock name, so `ls` shows only `<hex>.lock` and there is nothing to match by eye.
-A root-owned lock file makes vx-cadno's next start fail on the lock rather
-than on integrity. Prefer the
-positive form — `sudo -u puppet vx-cadno rebuild-inventory-hmac …` under
-the shipped systemd unit. If you have already run it as root, `chown` both files
-and `chown -R` the `locks/` directory back to the user vx-cadno runs as.
+**Run it as the user vx-cadno runs as**, not as root. Under the shipped
+systemd unit, that is `sudo -u puppet vx-cadno rebuild-inventory-hmac …`.
+Running it as another user such as root affects these files:
 
-In containers the command's own premise gets in the way: a pod that will not
-start is a crash-loop under the shipped Deployment, so there is no healthy pod
-to `kubectl exec` into — and on a distributed backend you have been told to stop
-every replica first, after which there is no pod at all. Use the same one-shot
-Job recipe the [OpenBao intermediate-CA
+- On the filesystem backend the rebuild replaces `.inventory.hmac` by writing a
+  new file and renaming it over the old one. It does no `chown`, so the
+  replacement is owned by whoever ran the command. Repair it as root and
+  vx-cadno, running unprivileged, may be unable to rewrite or even read it on the
+  next append. vx-cadno then still does not work, and now fails for a second,
+  unrelated reason.
+- In the wrong-length-key state it writes a second file the same way,
+  `private/.inventory_hmac_key`, mode `0600`. vx-cadno cannot even read that
+  file if it is root-owned.
+- `--yes-re-bless` takes the store's instance lock, which creates a lock file
+  under `<cadir>/locks/` (and `locks/` itself if absent) owned by whoever ran
+  the command, and deliberately never removes it. The file is named for a digest
+  of the lock name, so `ls` shows only `<hex>.lock` and there is nothing to
+  match by eye. A root-owned lock file makes vx-cadno's next start fail on the
+  lock rather than on integrity.
+
+If you have already run it as root, `chown` both files and `chown -R` the
+`locks/` directory back to the user vx-cadno runs as.
+
+In containers there is no healthy pod to `kubectl exec` into: a pod that will
+not start is a crash-loop under the shipped Deployment. On a
+distributed backend you have also been told to stop every replica first, after
+which there is no pod at all.
+
+Use the same one-shot Job recipe the [OpenBao intermediate-CA
 flow](openbao-transit/external-root.md#running-under-an-external-root-ca) uses: the same
 image, ServiceAccount and volumes as the Deployment, with the command replaced.
 Mount the configuration at `/etc/vx-cadno`, as that recipe does: a subcommand
 reads `/etc/vx-cadno/config.yaml` by default, which is also the chart's default
 `configMount`. A release that kept `configMount: /etc/openvox-ca` when it moved
 from the old chart needs the same mount in the Job, with `VX_CADNO_CONFIG`
-naming the file there, because a subcommand refuses a file at that retired
-path unless `--config` or `VX_CADNO_CONFIG` names it. Substitute the chart's own
-names before applying it — that recipe hardcodes a `vx-cadno` ConfigMap and a
-cadir under `/etc/puppetlabs/puppet/ssl/ca`, while the chart renders those from
-`vx-cadno.fullname` and `persistence.mountPath` (`/var/lib/vx-cadno` by
-default), as [the Helm chart guide](helm-chart.md) sets out. Mounting the PVC
-somewhere the configured cadir is not gives this command an empty store, which
-it reports as a store that never initialised integrity — advice that is false
-about the real store. On a ReadWriteOnce PVC, scale the Deployment to zero
+naming the file there. That is because a subcommand refuses a file at that
+retired path unless `--config` or `VX_CADNO_CONFIG` names it.
+
+Substitute the chart's own names before applying the recipe. It hardcodes a
+`vx-cadno` ConfigMap and a cadir under `/etc/puppetlabs/puppet/ssl/ca`, while
+the chart renders those from `vx-cadno.fullname` and `persistence.mountPath`
+(`/var/lib/vx-cadno` by default), as [the Helm chart guide](helm-chart.md) sets
+out. Mounting the PVC somewhere the configured cadir is not gives this command
+an empty store. It reports that as a store that never initialised integrity,
+advice that is false about the real store. On a ReadWriteOnce PVC, scale the Deployment to zero
 before the Job can mount the cadir.
 
 Set `backoffLimit: 0` on that Job when running the report. Report-only mode
-exits non-zero when it refuses to act — on a mismatch and on both no-key
-states — and zero when the value verifies or when no baseline is stored, so a
-Job left at the default retries the pod six more times on exactly the runs worth
+exits non-zero when it refuses to act (on a mismatch and on both no-key states).
+It exits zero when the value verifies or when no baseline is stored. A Job left
+at the default therefore retries the pod six more times on exactly the runs worth
 reading, and `kubectl logs job/...` then has several pods to choose between.
-Note also that every failure exits 1, so the status distinguishes "something is
-wrong" from "nothing is", not one cause from another.
+Every failure exits 1, so the status distinguishes "something is wrong" from
+"nothing is", not one cause from another.
 
 The whole report goes to stdout, including the resolved-configuration header.
-The verdict — the refusal, or an error — goes to stderr, as does the log
+The verdict (the refusal, or an error) goes to stderr, as does the log
 record of the rebuild when no `logfile` is configured, so capture both for a
 support ticket: `vx-cadno rebuild-inventory-hmac > integrity.txt 2>&1`.
 
-Four states it treats differently, and **none of them is the ordinary
-mismatch** the transcript above shows — that one is a usable key with a stored
-value the inventory no longer matches.
+It treats four states differently. **None of them is the ordinary mismatch**
+the transcript above shows, which is a usable key with a stored value the
+inventory no longer matches.
 
 If **no HMAC key is stored and no integrity value is either**, there is nothing
 to rebuild and the command refuses. This store never initialised integrity;
@@ -1392,26 +1435,28 @@ starting the server establishes a baseline, at `WARN` unless the store is brand
 new (an empty inventory and no CRL).
 
 If **no HMAC key is stored but an integrity value still is**, the command
-refuses differently, and the difference matters: no key can reproduce that
+refuses differently, and the difference matters. No key can reproduce that
 value, so starting vx-cadno would mint a fresh key, disagree with the retained
 value, and refuse with an integrity error for something vx-cadno itself just
 did. Acknowledge the lost baseline by removing the stored integrity value first,
-then start vx-cadno. Where that value lives depends on the backend —
-`.inventory.hmac` in a filesystem cadir, the `inventory/hmac` key under etcd, the
-`inventory:hmac` key under Redis, and the `inventory_hmac` blob row on the SQL
-backends.
+then start vx-cadno. Where that value lives depends on the backend:
+
+- `.inventory.hmac` in a filesystem cadir
+- the `inventory/hmac` key under etcd
+- the `inventory:hmac` key under Redis
+- the `inventory_hmac` blob row on the SQL backends
 
 If **no integrity value is stored** under a usable key, the command reports that
 and stops. Nothing has been written that could disagree with the inventory, so
-this is not tampering. Note what happens next, though: the server's next start
+this is not tampering. However, the server's next start
 establishes a baseline over the inventory **as it then stands, without verifying
-it**, which is the same act `--yes-re-bless` gates behind an explicit
-acknowledgement, and logs `No inventory HMAC found on an established store` at
-`WARN` as it does. If you are investigating an integrity failure, inspect the
+it**, and logs `No inventory HMAC found on an established store` at `WARN` as it
+does. That is the same act `--yes-re-bless` gates behind an explicit
+acknowledgement. If you are investigating an integrity failure, inspect the
 entries before starting the server.
 
 If the stored key is the **wrong length**, every existing value was computed
-under a key that no longer exists and none can be reproduced; this is the one
+under a key that no longer exists and none can be reproduced. This is the one
 state where `--yes-re-bless` mints a new key as well as a new value, and the
 report says so before you confirm. If no integrity value is stored alongside the
 unusable key, the previous state applies instead and nothing is minted.

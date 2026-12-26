@@ -69,24 +69,23 @@ etcd_tls_key_file:  /etc/vx-cadno/etcd-client-key.pem
   import a CA into an etcd-backed cluster, run them against a scratch
   filesystem cadir first, then copy it into etcd with `vx-cadno-ctl migrate`
   (see [migrating between backends](migrating.md#migrating-between-backends)). Pointing an
-  etcd-backed `vx-cadno` at the scratch cadir does not import it: the cadir
-  holds only `private/` on this backend, so the server finds an empty store and
+  etcd-backed `vx-cadno` at the scratch cadir does not import it. The cadir
+  holds only `private/` on this backend, so vx-cadno finds an empty store and
   bootstraps a new CA.
 - **The certificate inventory is stored as one etcd key per issued
-  certificate**, not as a single ever-growing text blob, so signing cost does
-  not grow with the size of the inventory and duplicate serial numbers are
+  certificate**, not as a single ever-growing text blob. Signing cost therefore
+  does not grow with the size of the inventory, and duplicate serial numbers are
   rejected atomically across all replicas (see
   [the inventory internals](../development/inventory-store.md)).
 - **The etcd backend also maintains the certificate index**: `GET
   /certificate_statuses` (`puppetserver ca list`) is answered from the
   decomposed inventory entries instead of reading and parsing every stored
-  certificate, with the same rebuildable-projection semantics as the SQL
-  backends.
+  certificate. The index is a rebuildable projection, as on the SQL backends.
   - After migrating from another backend the display fields are backfilled
     automatically on the next server start.
   - The first start after a migration therefore backfills the per-certificate
-    projection before serving; on a large fleet expect it to take a while
-    (progress is logged), and see [how long startup may
+    projection before serving. On a large fleet expect it to take a while
+    (progress is logged). See [how long startup may
     wait](sql.md#how-long-startup-may-wait).
 - **Bulk inventory rewrites are batched.**
   - Imports and prunes larger than one etcd transaction are split into multiple
@@ -94,7 +93,7 @@ etcd_tls_key_file:  /etc/vx-cadno/etcd-client-key.pem
     (128), so no cluster tuning is needed. Every *prune* transaction leaves the
     inventory and its integrity head consistent.
   - The expired-certificate cleanup prunes in steps of at most 100 entries, each
-    its own hold on the CRL lock with a second's pause between them, and a pass
+    its own hold on the CRL lock with a second's pause between them. A pass
     keeps stepping until the backlog is gone, so the cleanup interval does not
     limit how fast a backlog drains.
   - Each step reads the whole inventory, though, so a first pass over a backlog

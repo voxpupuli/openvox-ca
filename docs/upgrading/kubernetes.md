@@ -17,7 +17,7 @@ For operators upgrading a container or Helm deployment from v1.0.0-beta1. Back t
   - Until the first pass has run, and for those leftovers, select on both
     values: `-l 'app.kubernetes.io/managed-by in (vx-cadno,openvox-ca)'`.
   - Before you update any selector, policy or dashboard that matches the old
-    value, check that the move has finished:
+    value, check that the move has finished.
     `kubectl get secret,configmap -A -l app.kubernetes.io/managed-by=openvox-ca`
     should list only objects nothing applies to any more. A Secret the move
     could not reach is logged with a warning, "Could not move a managed
@@ -35,7 +35,7 @@ For operators upgrading a container or Helm deployment from v1.0.0-beta1. Back t
     unchanged, and nothing is released under it.
   - If another exporter still applies as `openvox-ca` to an object this one
     exports to with the default manager, its fields are released at every
-    export, so give one of them a `field_manager` of its own.
+    export. Give one of them a `field_manager` of its own.
 
 ## Container images: renamed to vx-cadno
 
@@ -43,19 +43,27 @@ The images are now published as `ghcr.io/voxpupuli/vx-cadno`, with the same
 tags and variants as before. Releases up to 1.0.0-beta1 stay at
 `ghcr.io/voxpupuli/openvox-ca`, and nothing new is published there: its
 `latest`, `edge` and version tags stop moving. A reference to the old name does
-not fail, it just never updates, so change it wherever you name the image: a
-Compose `image:`, a `docker run` or `podman run`, a Quadlet or systemd unit, a
-manifest of your own, and an image policy in Flux, Argo CD Image Updater or
-Renovate. For the Helm chart, see the next section.
+not fail; it never updates. Change it wherever you name the image:
+
+- a Compose `image:`;
+- a `docker run` or `podman run`;
+- a Quadlet or systemd unit;
+- a manifest of your own;
+- an image policy in Flux, Argo CD Image Updater or Renovate.
+
+For the Helm chart, see the next section.
 
 The examples in [container images](../container-images.md) now name the container
 and its volume `vx-cadno` and `vx-cadno-ssl`. A deployment that followed them
 before keeps its CA in `openvox-ca-ssl`, so keep naming that volume: a new name
-starts a new, empty CA. The [`compose.yml`](../../compose.yml) keeps its old
-names too: the project name, because it prefixes the volume's name
-(`openvox-ca_ca-ssl`), and the service name, because renaming it would make
-`docker compose up` start a second container beside the running one,
-contending for port 8140.
+starts a new, empty CA.
+
+The [`compose.yml`](../../compose.yml) keeps its old names too:
+
+- the project name, because it prefixes the volume's name
+  (`openvox-ca_ca-ssl`);
+- the service name, because renaming it would make `docker compose up` start a
+  second container beside the running one, contending for port 8140.
 
 ## Helm chart: renamed to vx-cadno
 
@@ -67,25 +75,25 @@ contending for port 8140.
   is published under the old names.
 - **Set `nameOverride: openvox-ca` when you upgrade a release the old chart
   installed without a `nameOverride`.** The chart's name is part of every
-  object name and of the Deployment's selector, and `nameOverride` keeps both
+  object name and of the Deployment's selector. `nameOverride` keeps both
   as they are.
   - Without it the release gets a new Deployment, Service and
-    PersistentVolumeClaim, and vx-cadno starts on the new, empty volume: on the
-    filesystem backend, with a new CA certificate and key of its own, or with
-    `ca.existingSecret`, with its key but an empty inventory and an empty CRL,
-    so every certificate revoked before, administrator credentials included,
-    authenticates again.
+    PersistentVolumeClaim, and vx-cadno starts on the new, empty volume. On the
+    filesystem backend it has a new CA certificate and key of its own or, with
+    `ca.existingSecret`, that Secret's key but an empty inventory and an empty
+    CRL. In the second case every certificate revoked before, administrator
+    credentials included, authenticates again.
   - With `fullnameOverride` alone the names stay but the selector does not, and
     the upgrade fails, because a Deployment's selector cannot change.
   - A release that already set `nameOverride` keeps its names as long as it
-    keeps that `nameOverride`: changing it to `openvox-ca` moves the release to
+    keeps that `nameOverride`. Changing it to `openvox-ca` moves the release to
     new names in the same way, and the chart cannot tell.
   - `nameOverride` also sets the pods' `app.kubernetes.io/name` label, so a
     selector of your own on `app.kubernetes.io/name=openvox-ca` stops matching
-    without it. One that lives beside something else is easy to miss: a
-    NetworkPolicy by your database that admits vx-cadno's pods on that label
-    lets vx-cadno start and then time out reaching storage, which does not look
-    like a rename. Search your manifests for selectors on
+    without it. One that lives beside something else is easy to miss. One
+    example is a NetworkPolicy by your database that admits vx-cadno's pods on
+    that label: vx-cadno then starts and times out reaching storage, which does
+    not look like a rename. Search your manifests for selectors on
     `app.kubernetes.io/name` and `app.kubernetes.io/instance` that point at the
     release before you upgrade.
 - **Do not upgrade with `--reuse-values` alone.** It keeps the release's
@@ -105,22 +113,22 @@ contending for port 8140.
   value you set yourself, so an `image.repository` you set to the old image is
   kept too: change it as well, keeping any mirror prefix.
 
-  The chart refuses a
+  While there is no `image.tag` or `image.digest`, the chart refuses a
   repository that ends in `voxpupuli/openvox-ca`, on any registry and behind
-  a cache's project prefix, while it has no `image.tag` or `image.digest`,
-  since the version it would pull was never published there.
-- The chart also refuses an upgrade that gets `nameOverride` wrong, naming the
-  setting: when it finds the
-  release's Deployment, under the name the old chart gave it, labelled
-  `app.kubernetes.io/name=openvox-ca`, and `nameOverride` is unset or names
-  anything but `openvox-ca`. It can look only when Helm
+  a cache's project prefix. The version it would pull was never published
+  there.
+- The chart also refuses an upgrade that gets `nameOverride` wrong, and names
+  the setting. It does so when it finds the release's Deployment, under the name
+  the old chart gave it, labelled `app.kubernetes.io/name=openvox-ca`, and
+  `nameOverride` is unset or names anything but `openvox-ca`. It can look only
+  when Helm
   can reach the cluster, as `helm upgrade` can. A tool that renders the chart
   with `helm template`, as Argo CD does, sees nothing and is not stopped, so
   set it before you upgrade.
 - **Reinstalling a release the old chart installed needs the same
   `nameOverride`.** `helm uninstall` keeps the PersistentVolumeClaim while
-  `persistence.retain` is set, as it is by default, and the old chart named it
-  as it named the Deployment. Installed again without `nameOverride:
+  `persistence.retain` is set, as it is by default. The old chart named that
+  claim as it named the Deployment. Installed again without `nameOverride:
   openvox-ca`, the release gets a claim of its own under the new name, and
   vx-cadno starts on that empty volume as above. The chart cannot see the old
   claim, since the Deployment it looks for is gone. Set `nameOverride:
@@ -131,7 +139,7 @@ contending for port 8140.
     ([`chartNameChangeStrategy`](https://fluxcd.io/flux/components/helm/helmreleases/#upgrade-configuration),
     `Reinstall` unless set).
   - The old Deployment is gone before the new chart renders, so the refusal
-    above cannot fire, and your own review of the change is the only check: set
+    above cannot fire, and your own review of the change is the only check. Set
     `nameOverride: openvox-ca` in the HelmRelease's values in the same change as
     its chart, or the release starts on a new, empty volume as above.
   - The uninstall stops every replica, which is the stop [the SQL backends
@@ -145,24 +153,27 @@ contending for port 8140.
 - `configMount` and `persistence.mountPath` now default to `/etc/vx-cadno` and
   `/var/lib/vx-cadno`. The volume is the same one, mounted in a new place, and
   the chart points `cadir` at it, so a release that leaves these to the chart
-  needs nothing. A path you wrote yourself under either old directory, such as
-  an SQLite `sql_dsn`, a `cadir` or an `autosign_config`, would point at the
-  read-only root filesystem or at nothing, and a store there would be a new,
-  empty one. The chart refuses to render while `config`, `env`, `extraEnv`,
-  `command`, `args`, `extraArgs`, `extraConfigFiles`, `lifecycle` or a probe
-  names one, written plainly, with doubled slashes or `.` and `..` segments,
-  or in a `file:` URI with or without a host. It does not decode a
-  percent-encoded path. Change the path, keep the old mount point with
-  `persistence.mountPath: /var/lib/openvox-ca` or
-  `configMount: /etc/openvox-ca`, or mount a volume at the path or above it
-  with `extraVolumeMounts`. A path that reaches the pod another way, from
-  `envFrom` or a ConfigMap you supply, the chart cannot see. Nor does it
-  check `initContainers` or `extraContainers`, which have mounts of their
-  own: if one names a path under an old directory, change that yourself.
+  needs nothing.
+  - A path you wrote yourself under either old directory, such as an SQLite
+    `sql_dsn`, a `cadir` or an `autosign_config`, would point at the read-only
+    root filesystem or at nothing. A store there would be a new, empty one.
+  - The chart refuses to render while `config`, `env`, `extraEnv`, `command`,
+    `args`, `extraArgs`, `extraConfigFiles`, `lifecycle` or a probe names such
+    a path. This covers a path written plainly, with doubled slashes or `.` and
+    `..` segments, or in a `file:` URI with or without a host. It does not
+    decode a percent-encoded path.
+  - To fix it, change the path, keep the old mount point with
+    `persistence.mountPath: /var/lib/openvox-ca` or
+    `configMount: /etc/openvox-ca`, or mount a volume at the path or above it
+    with `extraVolumeMounts`.
+  - The chart cannot see a path that reaches the pod another way, from
+    `envFrom` or a ConfigMap you supply. Nor does it check `initContainers` or
+    `extraContainers`, which have mounts of their own: if one names a path
+    under an old directory, change that yourself.
 - **With `existingConfigMap`, keep `persistence.mountPath` or edit your
   ConfigMap first.** Your own `config.yaml` sets `cadir` to the volume's
   mount point, which for a release on the old default is
-  `/var/lib/openvox-ca`, and the chart cannot read it to check. Upgraded to
+  `/var/lib/openvox-ca`. The chart cannot read your file to check. Upgraded to
   the new default, the volume moves to `/var/lib/vx-cadno` while `cadir`
   stays behind, on the read-only root filesystem. Set
   `persistence.mountPath: /var/lib/openvox-ca` (and `configMount`, if you
@@ -172,9 +183,9 @@ contending for port 8140.
   `/run/secrets/openvox-ca-*` to `/run/secrets/vx-cadno-*`. The chart writes
   the paths into the configuration itself, so only a path you set yourself
   needs changing. The chart refuses one it can see, as above, and names the
-  `tls`, `ca` or `caKeyPassphrase` `mountPath` that keeps the old directory,
-  which counts only while that block's `existingSecret` is set: without it
-  nothing is mounted there.
+  `tls`, `ca` or `caKeyPassphrase` `mountPath` that keeps the old directory.
+  That `mountPath` counts only while the block's `existingSecret` is set:
+  without it nothing is mounted there.
 - The pod's container is now named `vx-cadno`, after the chart, and
   `nameOverride` does not change it. Change anything of yours that names the
   container: `kubectl logs -c`, `kubectl debug --target`, the `kill -HUP`
@@ -183,6 +194,6 @@ contending for port 8140.
 - The pods' `app.kubernetes.io/component` label is now `certificates` rather
   than `certificate-authority`. The chart does not select on it; change
   anything of yours that does before you upgrade. A NetworkPolicy of your own
-  whose `podSelector` matches the old value stops selecting the pods, and
-  unless another policy selects them they then accept traffic from anywhere:
-  widen it first, for example to `operator: In` with both values.
+  whose `podSelector` matches the old value stops selecting the pods. Unless
+  another policy selects them, they then accept traffic from anywhere. Widen
+  yours first, for example to `operator: In` with both values.

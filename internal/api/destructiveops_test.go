@@ -22,7 +22,9 @@ import (
 	"context"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -132,6 +134,42 @@ var _ = Describe("OnDestructiveOperation", func() {
 		Expect(serve("PUT", "/puppet-ca/v1/clean",
 			`{"certnames":["node1.test","node2.test","absent.test"]}`)).To(Equal(http.StatusOK))
 		Expect(reported).To(Equal(map[string]int{"bulk-clean": 2}))
+	})
+
+	It("counts a bulk clean as one request towards the per-client warning", func() {
+		// The alert description, the metric help and docs/ca-key-security.md
+		// tell a responder that a single bulk clean does not log the warning.
+		names := make([]string, 6)
+		for i := range names {
+			names[i] = fmt.Sprintf("node%d.test", i)
+			issue(names[i])
+		}
+		body, err := json.Marshal(map[string][]string{"certnames": names})
+		Expect(err).NotTo(HaveOccurred())
+		var logs bytes.Buffer
+		orig := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		DeferCleanup(func() { slog.SetDefault(orig) })
+		const warning = "High rate of destructive operations detected"
+
+		Expect(serve("PUT", "/puppet-ca/v1/clean", string(body))).To(Equal(http.StatusOK))
+		Expect(reported).To(Equal(map[string]int{"bulk-clean": 6}))
+		Expect(logs.String()).NotTo(ContainSubstring(warning))
+
+		// Five more requests make six, which is what trips it. Each removes a
+		// subject, so this does not depend on how an empty clean counts.
+		cleanOne := func(name string) {
+			issue(name)
+			Expect(serve("PUT", "/puppet-ca/v1/clean", fmt.Sprintf(`{"certnames":[%q]}`, name))).
+				To(Equal(http.StatusOK))
+		}
+		for i := range 4 {
+			cleanOne(fmt.Sprintf("later%d.test", i))
+		}
+		Expect(logs.String()).NotTo(ContainSubstring(warning))
+		cleanOne("later4.test")
+		Expect(reported).To(Equal(map[string]int{"bulk-clean": 11}))
+		Expect(logs.String()).To(ContainSubstring(warning))
 	})
 
 	It("counts a clean that revoked the certificate and could not delete it", func() {
