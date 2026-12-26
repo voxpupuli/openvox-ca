@@ -1105,6 +1105,12 @@ func (s *StorageService) HasCAKey(ctx context.Context) (bool, error) {
 	return s.backend.Exists(ctx, KeyCAKey)
 }
 
+func (s *StorageService) GetCAPubKey(ctx context.Context) ([]byte, error) {
+	s.fileMu.RLock()
+	defer s.fileMu.RUnlock()
+	return s.backend.Get(ctx, KeyCAPubKey)
+}
+
 func (s *StorageService) SaveCAPubKey(ctx context.Context, data []byte) error {
 	s.fileMu.Lock()
 	defer s.fileMu.Unlock()

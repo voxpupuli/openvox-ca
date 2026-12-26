@@ -1870,7 +1870,8 @@ type tbsCertList struct {
 	Signature  pkix.AlgorithmIdentifier
 	Issuer     asn1.RawValue
 	ThisUpdate time.Time
-	NextUpdate time.Time `asn1:"optional"`
+	NextUpdate time.Time                 `asn1:"optional"`
+	Revoked    []pkix.RevokedCertificate `asn1:"optional"`
 }
 
 type certificateList struct {
@@ -1925,7 +1926,8 @@ func handRolledCRLNoNextUpdate(cert *x509.Certificate, key *ecdsa.PrivateKey) []
 // A numberless CRL that is also the *later* of the two is what separates "a
 // numbered block wins" from "the later block wins" -- with the fixed -1h stamp,
 // both rules give the same answer whichever order the bundle arrives in.
-func handRolledCRLAt(cert *x509.Certificate, key *ecdsa.PrivateKey, thisUpdate time.Time) []byte {
+// It revokes serials.
+func handRolledCRLAt(cert *x509.Certificate, key *ecdsa.PrivateKey, thisUpdate time.Time, serials ...int64) []byte {
 	GinkgoHelper()
 	// ecdsa-with-SHA256
 	algo := pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{1, 2, 840, 10045, 4, 3, 2}}
@@ -1936,6 +1938,9 @@ func handRolledCRLAt(cert *x509.Certificate, key *ecdsa.PrivateKey, thisUpdate t
 		Issuer:     asn1.RawValue{FullBytes: cert.RawSubject},
 		ThisUpdate: thisUpdate,
 		NextUpdate: thisUpdate.Add(30 * 24 * time.Hour),
+	}
+	for _, serial := range serials {
+		tbs.Revoked = append(tbs.Revoked, pkix.RevokedCertificate{SerialNumber: big.NewInt(serial), RevocationTime: thisUpdate})
 	}
 	tbsDER, err := asn1.Marshal(tbs)
 	Expect(err).NotTo(HaveOccurred())

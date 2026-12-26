@@ -302,10 +302,10 @@ var _ = Describe("CA bundle parsing and ordering", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(myCA.Revoke(ctx, "node1.example.com")).To(Succeed())
 
-			out, err := ca.ResignStoredCRL(ctx, store, myCA.CACert, myCA.CAKey, time.Hour)
+			out, err := ca.ResignStoredCRL(ctx, store, []*x509.Certificate{myCA.CACert}, myCA.CAKey, time.Hour)
 			Expect(err).NotTo(HaveOccurred())
 
-			block, _ := pem.Decode(out)
+			block, _ := pem.Decode(out.PEM)
 			Expect(block).NotTo(BeNil())
 			crl, err := x509.ParseRevocationList(block.Bytes)
 			Expect(err).NotTo(HaveOccurred())
@@ -320,9 +320,9 @@ var _ = Describe("CA bundle parsing and ordering", func() {
 			old, err := x509.ParseRevocationList(beforeBlock.Bytes)
 			Expect(err).NotTo(HaveOccurred())
 
-			out, err := ca.ResignStoredCRL(ctx, store, myCA.CACert, myCA.CAKey, 90*time.Minute)
+			out, err := ca.ResignStoredCRL(ctx, store, []*x509.Certificate{myCA.CACert}, myCA.CAKey, 90*time.Minute)
 			Expect(err).NotTo(HaveOccurred())
-			block, _ := pem.Decode(out)
+			block, _ := pem.Decode(out.PEM)
 			crl, err := x509.ParseRevocationList(block.Bytes)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -332,20 +332,53 @@ var _ = Describe("CA bundle parsing and ordering", func() {
 
 		It("returns nil when storage holds no CRL, leaving the caller to generate one", func() {
 			empty := storage.New(GinkgoT().TempDir())
-			out, err := ca.ResignStoredCRL(ctx, empty, myCA.CACert, myCA.CAKey, time.Hour)
+			out, err := ca.ResignStoredCRL(ctx, empty, []*x509.Certificate{myCA.CACert}, myCA.CAKey, time.Hour)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(out).To(BeNil())
+			Expect(out.PEM).To(BeNil())
+		})
+
+		It("re-signs a stored CRL that has no CRL number", func() {
+			key, ok := myCA.CAKey.(*ecdsa.PrivateKey)
+			Expect(ok).To(BeTrue())
+			thisUpdate := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+			Expect(store.UpdateCRL(ctx, handRolledCRLAt(myCA.CACert, key, thisUpdate, 111))).To(Succeed())
+
+			out, err := ca.ResignStoredCRL(ctx, store, []*x509.Certificate{myCA.CACert}, myCA.CAKey, time.Hour)
+			Expect(err).NotTo(HaveOccurred())
+			block, _ := pem.Decode(out.PEM)
+			Expect(block).NotTo(BeNil())
+			crl, err := x509.ParseRevocationList(block.Bytes)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(crl.Number.Int64()).To(Equal(int64(1)))
+			Expect(crl.RevokedCertificateEntries).To(HaveLen(1))
+			Expect(crl.RevokedCertificateEntries[0].SerialNumber.Int64()).To(Equal(int64(111)))
+		})
+
+		// Neither the CRL nor a signer known only by its public key has a key
+		// identifier, and two absent ones must not count as the same.
+		It("drops another CA's CRL that has no key identifier", func() {
+			Expect(store.GetCAPubKey(ctx)).NotTo(BeEmpty())
+			own, err := store.GetCRL(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			otherKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+			Expect(err).NotTo(HaveOccurred())
+			other := handRolledCRL(myCA.CACert, otherKey)
+			Expect(store.UpdateCRL(ctx, append(own, other...))).To(Succeed())
+
+			out, err := ca.ResignStoredCRL(ctx, store, []*x509.Certificate{myCA.CACert}, myCA.CAKey, time.Hour)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(out.Dropped).To(HaveLen(1))
 		})
 
 		It("fails rather than discarding a stored CRL it cannot parse", func() {
 			Expect(store.UpdateCRL(ctx, []byte("not PEM at all\n"))).To(Succeed())
-			_, err := ca.ResignStoredCRL(ctx, store, myCA.CACert, myCA.CAKey, time.Hour)
+			_, err := ca.ResignStoredCRL(ctx, store, []*x509.Certificate{myCA.CACert}, myCA.CAKey, time.Hour)
 			Expect(err).To(MatchError(ContainSubstring("not PEM-encoded")))
 		})
 
 		It("fails on a PEM block that is not a parseable CRL", func() {
 			Expect(store.UpdateCRL(ctx, []byte("-----BEGIN X509 CRL-----\nZm9v\n-----END X509 CRL-----\n"))).To(Succeed())
-			_, err := ca.ResignStoredCRL(ctx, store, myCA.CACert, myCA.CAKey, time.Hour)
+			_, err := ca.ResignStoredCRL(ctx, store, []*x509.Certificate{myCA.CACert}, myCA.CAKey, time.Hour)
 			Expect(err).To(MatchError(ContainSubstring("parsing the existing CRL")))
 		})
 	})

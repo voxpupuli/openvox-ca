@@ -91,6 +91,7 @@ type importBackend struct {
 	beforeCRLLock func() // run once, as the crl lock is first asked for
 	refuseCRLLock error
 	failCRLWrite  error
+	failRead      map[string]error // by storage key
 
 	touched []touch
 }
@@ -123,6 +124,9 @@ func (b *importBackend) record(what string) {
 func (b *importBackend) Get(ctx context.Context, key string) ([]byte, error) {
 	if key == storage.KeyCRL {
 		b.record("read the CRL")
+	}
+	if err := b.failRead[key]; err != nil {
+		return nil, err
 	}
 	return b.lockOrderObserver.Get(ctx, key)
 }

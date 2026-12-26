@@ -28,8 +28,9 @@ does it without a stop, so prefer that. Re-importing has these limits.
 >
 > `vx-cadno-ctl import` also checks the chain at the moment of import, so read
 > its output. It warns when a supplied ancestor is already past its
-> `nextUpdate`, and when the chain carries more than one CRL for the same
-> ancestor:
+> `nextUpdate`, when the chain carries more than one CRL for the same
+> ancestor, and when a CA above the CA certificate in `--cert-bundle` has no CRL
+> in the chain. The first of those looks like this:
 >
 > ```text
 > level=WARN msg="Ancestor CRL has already expired; agents doing full-chain revocation checking will reject the published chain" issuer="CN=Root CA" next_update=2026-01-01T00:00:00Z
@@ -44,7 +45,7 @@ does it without a stop, so prefer that. Re-importing has these limits.
 > [log output](../configuration.md#log-output)).
 >
 > Running `import` with no `--crl-chain` leaves the stored CRL chain as it is
-> and still performs both checks on it. It is not read-only: it rewrites the CA
+> and still performs all three checks on it. It is not read-only: it rewrites the CA
 > key and certificate from `--private-key` and `--cert-bundle`, so give it the
 > stored ones, and it runs only while vx-cadno is stopped.
 >

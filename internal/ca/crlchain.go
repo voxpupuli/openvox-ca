@@ -348,6 +348,22 @@ func warnAboutAncestors(others []*x509.RevocationList) {
 	}
 }
 
+// warnAboutMissingAncestors reports each CA in ancestors that signed no CRL in
+// chain. An agent on Puppet's default certificate_revocation = chain needs one
+// from every CA above ours, the root included, and rejects the chain without it.
+//
+// A warning, not a refusal: crl_chain may supply the CRL at the next start, and
+// an import has no way to know that.
+func warnAboutMissingAncestors(ancestors []*x509.Certificate, chain []*x509.RevocationList) {
+	for _, cert := range ancestors {
+		if ownCRLIn(chain, cert) == nil {
+			slog.Warn("No CRL is stored for a CA above the CA certificate; agents doing full-chain "+
+				"revocation checking will reject the published chain until crl_chain or an import's --crl-chain supplies one",
+				"issuer", cert.Subject.String())
+		}
+	}
+}
+
 // newerCRL reports whether a supersedes b: by CRL number where both carry one, by
 // the presence of a number where only one does, and by ThisUpdate otherwise.
 //

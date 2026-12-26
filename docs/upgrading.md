@@ -77,14 +77,41 @@ nothing, back up the CA directory as [step
 1](migrating-from-puppet-server.md#step-1-back-up-the-existing-ca) now shows,
 and keep that copy as safe as the CA key it holds.
 
-### If you replaced the CA certificate while openvox-ca was running
+### If you replaced the CA certificate on beta1
 
-This applies only if you ran `openvox-ca import-ca-cert --force` on PostgreSQL,
-MySQL, etcd or Redis while openvox-ca was still running. The documentation says
-to stop it first. A certificate revoked, cleaned or replaced by a renewal while
-that command ran could be left off the CRL
-([#881](https://github.com/voxpupuli/vx-cadno/issues/881)). Agents and servers
-then still accept it, and upgrading does not put it back.
+This applies only if you ran `openvox-ca import-ca-cert --force`. On beta1 it
+could damage the stored CRLs in the ways below, and upgrading repairs none of
+them.
+
+**The CRLs of the CAs above yours are missing.** The command dropped them on every
+backend ([#882](https://github.com/voxpupuli/vx-cadno/issues/882)). If you set
+`crl_chain`, the next refresh put them back. Otherwise, agents on Puppet's default
+`certificate_revocation = chain` reject the chain. Compare how many CRLs and how
+many CA certificates are published. The port in these commands is 8141 on a `.deb` or
+`.rpm` install:
+
+```bash
+for path in certificate_revocation_list/ca certificate/ca; do
+  curl -fsS --cacert /etc/puppetlabs/puppet/ssl/certs/ca.pem \
+    "https://vx-cadno.example.com:8140/puppet-ca/v1/$path" | grep -c BEGIN
+done
+```
+
+Both numbers must be at least 1: a 0 usually means that the request failed. If the
+first number is lower than the second, set
+[`crl_chain`](configuration.md#publishing-an-upstream-crl-chain) to supply the
+missing CRLs.
+
+**Some of your revocations are missing.** Agents and servers then still accept
+those certificates. It could happen in either of these cases:
+
+- You ran the command on PostgreSQL, MySQL, etcd or Redis while openvox-ca was
+  still running, which the documentation says not to do. A certificate revoked,
+  cleaned or replaced by a renewal while it ran could be left off the CRL
+  ([#881](https://github.com/voxpupuli/vx-cadno/issues/881)).
+- The first CRL in the store was another CA's, on any backend. The command then
+  kept that CA's revocations instead of yours, so check every certificate you
+  revoked before you ran it.
 
 Look for the serial of each such certificate in the published CRL. Do not rely
 on `list --all`, which can go on showing a lost revocation as `revoked` until
@@ -96,22 +123,28 @@ curl -fsS --cacert /etc/puppetlabs/puppet/ssl/certs/ca.pem \
   openssl crl -noout -text | grep 'Serial Number'
 ```
 
-The port is 8141 on a `.deb` or `.rpm` install.
-
 If you still have the certificate, `openssl x509 -noout -serial -in <file>`
 prints its serial. If it was cleaned or replaced, read the serial from the
 inventory, which records every certificate issued with its name and dates:
 
 | Backend | Where the inventory is |
 | --- | --- |
-| PostgreSQL, MySQL | the `serial`, `subject` and `not_before` columns of the `puppet_ca_inventory` table |
+| filesystem | `inventory.txt` under the cadir |
+| SQLite, PostgreSQL, MySQL | the `serial`, `subject` and `not_before` columns of the `puppet_ca_inventory` table |
 | etcd | `etcdctl get --prefix <etcd_key_prefix>/inventory/entries/` |
 | Redis | `redis-cli HVALS <redis_key_prefix>:inventory:entries` |
 
-The inventory leaves out a leading zero that `openssl` prints.
+The inventory leaves out a leading zero that `openssl` prints. On the filesystem
+backend it puts `0x` in front of each serial.
 
 Revoke any that is missing [by its
 serial](operator-cli.md#revoking-and-cleaning).
+
+**The command failed part-way while you were changing the CA key.** The store may
+then hold a CRL signed by the old key beside the new certificate. If so, running
+the command again on vx-cadno refuses, and tells you that no stored CRL was signed
+by either certificate. Do not delete the CRL. [Restore the old public
+key](operator-cli.md#import-ca-cert---force-replacing-the-ca-certificate) first.
 
 ### PostgreSQL and MySQL: stop every replica before you upgrade
 

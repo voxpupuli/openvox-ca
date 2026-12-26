@@ -625,6 +625,22 @@ the ancestors' CRLs, or `crl_chain.file` to re-read a bundle. That block keeps
 them current on a timer and needs no key at all. See
 [Publishing an upstream CRL chain](configuration.md#publishing-an-upstream-crl-chain).
 
+Every `import-ca-cert` that writes to storage, with or without `--force`, warns
+about each CA above the CA certificate that has no stored CRL:
+
+```text
+WARN No CRL is stored for a CA above the CA certificate; agents doing full-chain revocation checking will reject the published chain until crl_chain or an import's --crl-chain supplies one issuer="CN=Root CA"
+```
+
+Expect it on a first import and after a change of parent, because the command
+takes no CRLs. Supply the missing CRL through `crl_chain`. If `crl_chain` is not
+set, set it before you start vx-cadno, because agents running `chain` reject the
+published chain until the CRL is there. With `crl_chain.urls`,
+[check that every URL was fetched](configuration.md#fetching-upstream-crls)
+once vx-cadno is running. `vx_cadno_crl_chain_fetch_last_success_timestamp_seconds`
+is non-zero for each URL that was. vx-cadno itself reports ready without waiting for a new parent's CRL
+when another parent's is already stored.
+
 Three further rules are checked before anything is written. Read them
 before you ask the parent to sign:
 
@@ -660,9 +676,8 @@ reading the key from storage (and decrypting it, if `encrypt_ca_key` is set);
 with OpenBao Transit the key never leaves the vault and only its public
 component is compared.
 
-Use `--force` to replace an existing CA certificate. It re-signs the stored
-CRL, which the replacement would otherwise invalidate, and reminds you to
-restart every replica afterwards.
+To replace an existing CA certificate, use `--force`: see [replacing the CA
+certificate](#import-ca-cert---force-replacing-the-ca-certificate).
 
 The CA certificate may be mounted read-only from outside, for example with
 `ca_cert_file` pointing at a Kubernetes Secret. In that case `--out` validates
@@ -677,6 +692,65 @@ provider.
 `vx-cadno healthcheck` is on the server binary as well, but is not one of the
 four: it reaches no storage, only a running server's health endpoint. See
 [health check](container-images.md#health-check).
+
+### `import-ca-cert --force`: replacing the CA certificate
+
+Use `--force` to replace an existing CA certificate, and restart every replica
+afterwards. The replacement would invalidate the CA certificate's own CRL, so
+`--force` re-signs that CRL under the new certificate, with every revocation in
+it. It treats the other stored CRLs by who signed them:
+
+- **Signed by a CA in the new bundle:** kept as they are.
+- **Signed by any other CA, such as a parent you have moved away from:** dropped,
+  with a warning that names each one.
+
+`--force` refuses, and changes nothing, if none of the stored CRLs is the CA
+certificate's own, or if a damaged one might be. It cannot tell then which
+revocations to carry over. Back up the store, fix the CRL in one of these ways with
+vx-cadno stopped, and run the import again:
+
+- **Restore the CRL from a backup.** This keeps your revocations, up to the date
+  of the backup. A copy of what vx-cadno published at
+  `/puppet-ca/v1/certificate_revocation_list/ca` will do. Put it in place as
+  `ca_crl.pem`.
+- **Restore the old public key, if an older CA key signed the CRL.** This applies to
+  a backup from before a change of key, and to a change of key that failed part-way
+  on beta1. A stored CRL that is not damaged can stay as it is. Make the public key
+  from the CA certificate that was in use when the CRL was signed, and put it in
+  place as `ca_pub.pem`. The import replaces it with the new one.
+
+  ```bash
+  openssl x509 -in old-ca.pem -noout -pubkey > ca_pub.pem
+  ```
+
+  If the change of key failed part-way on a later version, run the import again.
+  `--force` still recognises the old CRL.
+
+- **Delete the stored CRL.** The import then starts an empty one, and **every
+  revoked certificate is accepted again** until you revoke it again.
+
+On `filesystem`, both files go in the cadir. On any other backend, follow the
+[round trip through a scratch
+directory](migrating-from-puppet-server/refreshing-crls.md), with two differences:
+
+- At step 2, put the files in the scratch directory, over the ones there, instead of
+  running `import`.
+- Run `import-ca-cert --force` again before you start vx-cadno.
+
+Do not write either file to an etcd or Redis key yourself: vx-cadno stores more than
+the PEM there, and would read it back as damaged.
+
+To delete the CRL instead:
+
+| Backend | Where the CRL is |
+| --- | --- |
+| `filesystem` (default) | `ca_crl.pem` under the cadir |
+| `sqlite`, `postgres`, `mysql` | table `puppet_ca_blobs`, in the row whose `blob_key` is `crl` |
+| `etcd` | `<prefix>/ca/crl` |
+| `redis` / `valkey` | `<prefix>:ca:crl` |
+
+`etcdctl del` and `redis-cli DEL` exit successfully when the name is wrong, so
+check the count they report.
 
 ### `generate`: minting a certificate offline
 
