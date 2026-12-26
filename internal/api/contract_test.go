@@ -179,7 +179,6 @@ func degradedMapped(at string) []contractException {
 		{at + ".dns_alt_names: 0 entries, upstream 1", reason},
 		{at + ".not_after: missing", reason},
 		{at + ".not_before: missing", reason},
-		{at + ".serial_number: missing", reason},
 		{at + ".subject_alt_names: 0 entries, upstream 2", reason},
 	}
 }

@@ -1415,7 +1415,7 @@ func certStatusFromCert(subject string, certPEM []byte, state string, timeFmt st
 	cert, err := parseCert(certPEM)
 	if err != nil {
 		slog.Warn("Failed to parse cert for status response", "subject", subject, "error", err)
-		return CertStatusResponse{
+		resp := CertStatusResponse{
 			Name:                    subject,
 			State:                   state,
 			Fingerprint:             fp,
@@ -1424,6 +1424,11 @@ func certStatusFromCert(subject string, certPEM []byte, state string, timeFmt st
 			SubjectAltNames:         []string{},
 			AuthorizationExtensions: map[string]string{},
 		}
+		// The serial, which the state rests on, is readable even so.
+		if serial := ca.SerialFromPEM(certPEM); serial != nil {
+			resp.SerialNumber = newCertSerial(serial, serialFmt)
+		}
+		return resp
 	}
 	nb := cert.NotBefore.UTC().Format(timeFmt)
 	na := cert.NotAfter.UTC().Format(timeFmt)
@@ -1452,15 +1457,15 @@ func normaliseSerial(serial string) (string, bool) {
 	return fmt.Sprintf("%X", n), true
 }
 
-// certSerialIs reports whether cert is the certificate the given inventory
-// serial names. Serials are compared through big.Int so a legacy zero-padded
+// certSerialIs reports whether certSerial is the one the given inventory serial
+// names. Serials are compared through big.Int so a legacy zero-padded
 // form still matches, exactly as the index repair compares them.
-func certSerialIs(cert *x509.Certificate, serial string) bool {
+func certSerialIs(certSerial *big.Int, serial string) bool {
 	want := new(big.Int)
 	if _, ok := want.SetString(serial, 16); !ok {
 		return false
 	}
-	return want.Cmp(cert.SerialNumber) == 0
+	return want.Cmp(certSerial) == 0
 }
 
 // certStatusFromRecord builds a CertStatusResponse from a certificate-index
@@ -1650,9 +1655,9 @@ func (s *Server) handleGetStatuses(w http.ResponseWriter, r *http.Request) {
 				// Omitting instead would drop a real certificate from the listing,
 				// which is the divergence from the scan path this branch exists to
 				// avoid.
-				if cert, perr := parseCert(certPEM); perr == nil && !certSerialIs(cert, rec.Serial) {
+				if served := ca.SerialFromPEM(certPEM); served != nil && !certSerialIs(served, rec.Serial) {
 					state = storage.CertStateSigned
-					if _, inCRL := revoked[fmt.Sprintf("%X", cert.SerialNumber)]; inCRL {
+					if _, inCRL := revoked[fmt.Sprintf("%X", served)]; inCRL {
 						state = storage.CertStateRevoked
 					}
 					slog.Warn("statuses: stored certificate does not match the index record's serial; "+

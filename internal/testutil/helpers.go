@@ -24,11 +24,14 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha1"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/pem"
+	"errors"
 	"math/big"
+	"net"
 	"time"
 
 	"golang.org/x/crypto/ocsp"
@@ -350,4 +353,43 @@ func issueTestCert(cn string, parent *x509.Certificate, parentKey crypto.Signer,
 		return nil, nil, nil, err
 	}
 	return cert, key, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), nil
+}
+
+// UnparseableCert returns a PEM certificate for cn, signed by the CA certificate
+// and key given in PEM, that crypto/x509 refuses to parse: its SAN holds an
+// IPv4-mapped IPv6 address, which OpenVox Server signs. Its serial is serial.
+func UnparseableCert(cn string, serial *big.Int, caCertPEM, caKeyPEM []byte) ([]byte, error) {
+	pair, err := tls.X509KeyPair(caCertPEM, caKeyPEM)
+	if err != nil {
+		return nil, err
+	}
+	caCert, err := x509.ParseCertificate(pair.Certificate[0])
+	if err != nil {
+		return nil, err
+	}
+	// Built by hand, because CreateCertificate would write the address as 4 bytes.
+	san, err := asn1.Marshal([]asn1.RawValue{{
+		Class: asn1.ClassContextSpecific, Tag: 7, Bytes: net.ParseIP("::ffff:192.0.2.1").To16(),
+	}})
+	if err != nil {
+		return nil, err
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
+		SerialNumber:    serial,
+		Subject:         pkix.Name{CommonName: cn},
+		NotBefore:       time.Now().Add(-time.Hour),
+		NotAfter:        time.Now().Add(24 * time.Hour),
+		ExtraExtensions: []pkix.Extension{{Id: asn1.ObjectIdentifier{2, 5, 29, 17}, Value: san}},
+	}, caCert, key.Public(), pair.PrivateKey)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := x509.ParseCertificate(der); err == nil {
+		return nil, errors.New("crypto/x509 now parses an IPv4-mapped IPv6 SAN; this fixture needs another defect")
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), nil
 }

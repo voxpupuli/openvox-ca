@@ -668,9 +668,12 @@ func (c *CA) IsRevoked(ctx context.Context, subject string) bool {
 
 // IsRevokedCert is IsRevoked for subject's certificate as already read from
 // storage. Like it, it is for display and not for authentication decisions.
+//
+// It answers for a certificate crypto/x509 refuses to parse too, by its serial:
+// see SerialFromPEM. A stored file with no serial to read answers false.
 func (c *CA) IsRevokedCert(subject string, certPEM []byte) bool {
-	cert := parseCertPEM(certPEM)
-	if cert == nil {
+	serial := SerialFromPEM(certPEM)
+	if serial == nil {
 		return false
 	}
 
@@ -683,5 +686,5 @@ func (c *CA) IsRevokedCert(subject string, certPEM []byte) bool {
 		return false
 	}
 
-	return serialInCRL(crl, cert.SerialNumber)
+	return serialInCRL(crl, serial)
 }

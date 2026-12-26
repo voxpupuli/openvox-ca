@@ -290,9 +290,9 @@ var _ = Describe("SaveRequest duplicate-certificate policy", func() {
 			Expect(store.HasCSR(ctx, subject)).To(BeFalse())
 		})
 
-		It("refuses as signed when the stored certificate cannot be parsed", func() {
+		It("refuses as signed when the stored file is not a certificate", func() {
 			// Unreadable is not absent: the subject still holds something, and
-			// only the revoked/signed word depends on parsing it.
+			// only the revoked/signed word depends on reading its serial.
 			_, err := myCA.SaveRequest(ctx, subject, csr())
 			Expect(err).NotTo(HaveOccurred())
 			_, err = myCA.Sign(ctx, subject)
@@ -518,7 +518,7 @@ var _ = Describe("SaveRequest duplicate-certificate policy", func() {
 			Expect(line).To(ContainSubstring(fmt.Sprintf("serial=%X", cert.SerialNumber)))
 		})
 
-		It("accepts the CSR and logs no serial when the stored certificate cannot be parsed", func() {
+		It("accepts the CSR and logs no serial when the stored file is not a certificate", func() {
 			myCA := newCA("off")
 			myCA.AllowDuplicateCerts = true
 			_, err := myCA.SaveRequest(ctx, subject, csr())

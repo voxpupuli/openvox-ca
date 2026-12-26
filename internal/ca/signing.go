@@ -229,8 +229,9 @@ var ErrNotInitialized = errors.New("CA certificate and key not initialised")
 //   - Cert exists and is NOT revoked → returns ErrCertExists (block issuance).
 //   - Cert exists and IS revoked → deletes it and returns nil (allow re-issuance).
 //
-// A certificate that cannot be parsed counts as not revoked, and so blocks
-// issuance. One that cannot be read is returned as the storage error: read as
+// A stored file with no serial to read (see SerialFromPEM) counts as not
+// revoked, and so blocks issuance. A certificate that cannot be read from
+// storage is returned as the storage error: read as
 // absence it would let a second live certificate be issued for the subject, and
 // read as a conflict it would report a decision nothing had measured.
 //
@@ -247,7 +248,7 @@ func (c *CA) evictRevokedLocked(ctx context.Context, subject string) error {
 	if err != nil {
 		return fmt.Errorf("checking for an existing certificate for %s: %w", subject, err)
 	}
-	if !c.revokedLocked(parseCertPEM(certPEM)) {
+	if !c.revokedLocked(SerialFromPEM(certPEM)) {
 		return fmt.Errorf("certificate already exists for %s: %w", subject, ErrCertExists)
 	}
 	slog.Debug("Removing revoked certificate", "subject", subject)
@@ -280,14 +281,14 @@ func (c *CA) evictRevokedLocked(ctx context.Context, subject string) error {
 // have been refused.
 func (c *CA) checkDuplicateLocked(ctx context.Context, subject string) error {
 	state := ""
-	var held *x509.Certificate
+	var held *big.Int
 	hasCert, err := c.Storage.CertExists(ctx, subject)
 	if err != nil {
 		return fmt.Errorf("checking for an existing certificate for %s: %w", subject, err)
 	}
 	if hasCert {
 		state = DuplicateSigned
-		held = c.storedCertLocked(ctx, subject)
+		held = c.storedSerialLocked(ctx, subject)
 		if c.revokedLocked(held) {
 			state = DuplicateRevoked
 		}
@@ -306,7 +307,7 @@ func (c *CA) checkDuplicateLocked(ctx context.Context, subject string) error {
 	if c.AllowDuplicateCerts {
 		attrs := []any{"subject", subject, "state", state}
 		if held != nil {
-			attrs = append(attrs, "serial", serialHexStr(held.SerialNumber))
+			attrs = append(attrs, "serial", serialHexStr(held))
 		}
 		slog.Info("Accepting a duplicate certificate request (allow_duplicate_certs)", attrs...)
 		return nil
@@ -322,14 +323,14 @@ func (c *CA) checkDuplicateLocked(ctx context.Context, subject string) error {
 	return &DuplicateCertError{Subject: subject, State: state}
 }
 
-// storedCertLocked returns subject's stored certificate, or nil when it cannot
-// be read or parsed. c.mu must be held by the caller.
-func (c *CA) storedCertLocked(ctx context.Context, subject string) *x509.Certificate {
+// storedSerialLocked returns the serial of subject's stored certificate, or nil
+// when it cannot be read. c.mu must be held by the caller.
+func (c *CA) storedSerialLocked(ctx context.Context, subject string) *big.Int {
 	certPEM, err := c.Storage.GetCert(ctx, subject)
 	if err != nil {
 		return nil
 	}
-	return parseCertPEM(certPEM)
+	return SerialFromPEM(certPEM)
 }
 
 // parseCertPEM returns the certificate certPEM holds, or nil when it holds none
@@ -346,10 +347,10 @@ func parseCertPEM(certPEM []byte) *x509.Certificate {
 	return cert
 }
 
-// revokedLocked reports whether cert is on the cached CRL. A nil cert counts as
-// not revoked. c.mu must be held by the caller.
-func (c *CA) revokedLocked(cert *x509.Certificate) bool {
-	return cert != nil && c.cachedCRL != nil && serialInCRL(c.cachedCRL, cert.SerialNumber)
+// revokedLocked reports whether serial is on the cached CRL. A nil serial counts
+// as not revoked. c.mu must be held by the caller.
+func (c *CA) revokedLocked(serial *big.Int) bool {
+	return serial != nil && c.cachedCRL != nil && serialInCRL(c.cachedCRL, serial)
 }
 
 // subjectRegex forbids a leading '-' so a certname can never be misread as a

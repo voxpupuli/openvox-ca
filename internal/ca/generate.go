@@ -435,8 +435,8 @@ func (c *CA) storedCertSerialLocked(ctx context.Context, subject string) (string
 	}
 	block, _ := pem.Decode(certPEM)
 	if block == nil {
-		// Do not fall through to issuance. evictRevokedLocked also fails an
-		// unparseable certificate, but it does so with ErrCertExists, whose
+		// Do not fall through to issuance. evictRevokedLocked also fails a file
+		// with no serial to read, but it does so with ErrCertExists, whose
 		// remedy is "pass --force" -- which is what the operator just did. Say
 		// something they can act on instead.
 		return "", fmt.Errorf("the stored certificate for %s cannot be decoded; remove it from the "+
@@ -445,6 +445,12 @@ func (c *CA) storedCertSerialLocked(ctx context.Context, subject string) (string
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
+		// Already revoked, so there is nothing left for the replacement to
+		// revoke: evictRevokedLocked accepts it, and refusing it here would
+		// make --force fail where a plain generate succeeds.
+		if serial := SerialFromPEM(certPEM); c.revokedLocked(serial) {
+			return serialHexStr(serial), nil
+		}
 		return "", fmt.Errorf("the stored certificate for %s cannot be parsed (%v); remove it from "+
 			"the cadir (or with 'vx-cadno-ctl clean --certname %s', which needs a running server) "+
 			"and retry", subject, err, subject)
