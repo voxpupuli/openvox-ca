@@ -247,19 +247,18 @@ func (c *CA) crlChainLocked(ctx context.Context, ourCRL *x509.RevocationList, st
 		}
 	}
 
-	// Every block that is not ours is kept, so on a healthy CA the length never
-	// changes here: it can only move by collapsing duplicates of our own CRL,
-	// which import already drops. That makes any change worth a Warn rather than
-	// an Info — it means the stored blob held something orderCRLChain would have
-	// rejected, and the operator has no other signal for it. Every CRL metric
-	// derives from block 0, so a chain going 2 -> 1 moves crl_number upward and
-	// looks healthy on every dashboard.
+	// Every block that is not ours is kept, so the length changes only when the
+	// stored blob held more than one CRL of ours: the extras collapse into the one
+	// just signed, which continues from the newest of them (see parseStoredCRL).
+	// Import already drops extras, so on a healthy CA this never logs, and it is a
+	// Warn rather than an Info because something else must have written the blob.
+	// The line is diagnostic only: docs/metrics.md tells operators not to alert on
+	// it, so it has no metric.
 	//
-	// Loss caused by a writer that does not preserve the chain at all is
-	// invisible even here: it writes a single block, and the next re-sign reads
-	// one block and writes one block, with nothing to compare against. No build
-	// since v1.0.0-alpha1 writes that way; this line covers only what is
-	// observable in-process.
+	// It never reports a lost ancestor. A writer that does not preserve the chain
+	// at all is invisible here: it writes a single block, and the next re-sign
+	// reads one block and writes one block, with nothing to compare against. No
+	// build since v1.0.0-alpha1 writes that way.
 	if before, after := len(stored), len(chain); after != before {
 		slog.Warn("Stored CRL chain length changed while re-signing",
 			"blocks_read", before, "blocks_written", after)

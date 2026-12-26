@@ -488,17 +488,19 @@ current by itself". The warning comes when a tenth of the CRL's life is left,
 three days on a 30-day CRL; if a re-import needs more lead time than that, raise
 the mixin's `upstreamCRLExpiryWarningSeconds` floor.
 
-> **No series tracks the chain's length either, so watch the log.** Keep the
-> imported bundle, so that a chain which loses its ancestors can be re-imported.
-> A re-sign that sees the stored chain change length says so, at `WARN`:
+> **No series tracks the chain's length.** Keep the imported bundle, so that a
+> chain which loses its ancestors can be re-imported.
 >
-> ```text
-> level=WARN msg="Stored CRL chain length changed while re-signing" role=frontend blocks_read=2 blocks_written=1
-> ```
+> A re-sign can log a warning that the stored chain's length changed. It is there
+> to help you diagnose a problem, not to alert on. It means the stored chain held
+> more than one CRL signed by the CA certificate. The re-sign continued from the
+> newest and dropped the others, so the next one finds nothing to report. Import
+> never stores more than one, so if you see the warning, find out what else has
+> written to the store.
 >
-> On a healthy deployment that line never appears: every block not signed by the
-> CA certificate is carried across, and import discards duplicates of the CA
-> certificate's own. Treat one as a chain to inspect.
+> That warning does not mean an ancestor was lost: the re-sign that logs it keeps
+> every ancestor's CRL. `vx_cadno_crl_chain_removed_total` counts the ancestors
+> that `crl_chain.file` or `crl_chain.urls` drops.
 
 ### CA-key signing bound
 
