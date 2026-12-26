@@ -31,24 +31,24 @@ import (
 var _ = Describe("destructiveOpTracker", func() {
 	It("returns false when under threshold", func() {
 		t := newDestructiveOpTracker(3, time.Minute)
-		Expect(t.Record("admin")).To(BeFalse())
-		Expect(t.Record("admin")).To(BeFalse())
-		Expect(t.Record("admin")).To(BeFalse())
+		Expect(t.Record("admin", 1)).To(BeFalse())
+		Expect(t.Record("admin", 1)).To(BeFalse())
+		Expect(t.Record("admin", 1)).To(BeFalse())
 	})
 
 	It("returns true when threshold is exceeded", func() {
 		t := newDestructiveOpTracker(2, time.Minute)
-		Expect(t.Record("admin")).To(BeFalse()) // count=1
-		Expect(t.Record("admin")).To(BeFalse()) // count=2
-		Expect(t.Record("admin")).To(BeTrue())  // count=3 > threshold
+		Expect(t.Record("admin", 1)).To(BeFalse()) // count=1
+		Expect(t.Record("admin", 1)).To(BeFalse()) // count=2
+		Expect(t.Record("admin", 1)).To(BeTrue())  // count=3 > threshold
 	})
 
 	It("tracks identities independently", func() {
 		t := newDestructiveOpTracker(1, time.Minute)
-		Expect(t.Record("alice")).To(BeFalse()) // alice count=1
-		Expect(t.Record("bob")).To(BeFalse())   // bob count=1
-		Expect(t.Record("alice")).To(BeTrue())  // alice count=2 > threshold
-		Expect(t.Record("bob")).To(BeTrue())    // bob count=2 > threshold
+		Expect(t.Record("alice", 1)).To(BeFalse()) // alice count=1
+		Expect(t.Record("bob", 1)).To(BeFalse())   // bob count=1
+		Expect(t.Record("alice", 1)).To(BeTrue())  // alice count=2 > threshold
+		Expect(t.Record("bob", 1)).To(BeTrue())    // bob count=2 > threshold
 	})
 
 	It("resets after the window expires", func() {
@@ -58,11 +58,33 @@ var _ = Describe("destructiveOpTracker", func() {
 		t := newDestructiveOpTracker(1, 10*time.Millisecond)
 		t.now = func() time.Time { return clock }
 
-		Expect(t.Record("admin")).To(BeFalse())
-		Expect(t.Record("admin")).To(BeTrue())
+		Expect(t.Record("admin", 1)).To(BeFalse())
+		Expect(t.Record("admin", 1)).To(BeTrue())
 
-		clock = clock.Add(15 * time.Millisecond) // advance past the window
-		Expect(t.Record("admin")).To(BeFalse())  // window reset
+		clock = clock.Add(15 * time.Millisecond)   // advance past the window
+		Expect(t.Record("admin", 1)).To(BeFalse()) // window reset
+	})
+
+	It("can exceed the threshold in a single call, the first one included", func() {
+		t := newDestructiveOpTracker(5, time.Minute)
+		Expect(t.Record("at", 5)).To(BeFalse())
+		Expect(t.Record("over", 6)).To(BeTrue())
+	})
+
+	It("restarts a minute after an identity's first operation, not its latest", func() {
+		// docs/ca-key-security.md publishes both numbers and the fixed window.
+		// New is what the server runs with.
+		t := New(nil).destructiveOps
+		clock := time.Now()
+		t.now = func() time.Time { return clock }
+
+		Expect(t.Record("admin", 3)).To(BeFalse())
+		clock = clock.Add(59 * time.Second)
+		Expect(t.Record("admin", 2)).To(BeFalse())
+		Expect(t.Record("admin", 1)).To(BeTrue(), "the sixth inside the window")
+		clock = clock.Add(time.Second)
+		Expect(t.Record("admin", 5)).To(BeFalse(), "the window opened a minute ago")
+		Expect(t.Record("admin", 1)).To(BeTrue())
 	})
 })
 

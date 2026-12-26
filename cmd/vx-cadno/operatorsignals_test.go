@@ -25,7 +25,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
+	"regexp"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -59,16 +61,33 @@ var _ = Describe("vx_cadno_destructive_operations_total", func() {
 		// after a restart would go unseen.
 		reg := prometheus.NewRegistry()
 		newDestructiveOperationsCounter(reg)
-		Expect(values(reg)).To(Equal(map[string]float64{"revoke": 0, "clean": 0, "bulk-clean": 0}))
+		Expect(values(reg)).To(Equal(map[string]float64{"revoke": 0, "clean": 0}))
 	})
 
-	It("adds each report's subjects to its operation", func() {
+	It("publishes every operation the shipped alert filters on", func() {
+		// internal/metrics checks this for the series its collector emits, and
+		// leaves this one to us. An alert on a value nothing publishes never
+		// fires, without a word.
+		raw, err := os.ReadFile(filepath.Join("..", "..", "mixin", "alerts.libsonnet"))
+		Expect(err).NotTo(HaveOccurred())
+		filters := regexp.MustCompile(`vx_cadno_destructive_operations_total\{[^}]*\boperation="([^"]+)"[^}]*\}`).
+			FindAllStringSubmatch(string(raw), -1)
+		Expect(filters).NotTo(BeEmpty(), "the alert counts revocations only")
+
+		reg := prometheus.NewRegistry()
+		newDestructiveOperationsCounter(reg)
+		for _, f := range filters {
+			Expect(values(reg)).To(HaveKey(f[1]))
+		}
+	})
+
+	It("adds each report's nodes to its operation", func() {
 		reg := prometheus.NewRegistry()
 		report := newDestructiveOperationsCounter(reg)
-		report("bulk-clean", 3)
+		report("clean", 3)
 		report("revoke", 1)
-		report("bulk-clean", 2)
-		Expect(values(reg)).To(Equal(map[string]float64{"revoke": 1, "clean": 0, "bulk-clean": 5}))
+		report("clean", 2)
+		Expect(values(reg)).To(Equal(map[string]float64{"revoke": 1, "clean": 5}))
 	})
 })
 
@@ -159,7 +178,6 @@ var _ = Describe("the serve command's operator-signal series", func() {
 		Eventually(scrape).Should(SatisfyAll(
 			ContainSubstring(`vx_cadno_destructive_operations_total{operation="revoke"} 0`),
 			ContainSubstring(`vx_cadno_destructive_operations_total{operation="clean"} 0`),
-			ContainSubstring(`vx_cadno_destructive_operations_total{operation="bulk-clean"} 0`),
 		))
 	})
 

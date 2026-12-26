@@ -1390,7 +1390,7 @@ func revokedClientCert(ctx context.Context, myCA *ca.CA) *x509.Certificate {
 	cn := fmt.Sprintf("revoked%d", time.Now().UnixNano())
 	res, err := myCA.Generate(ctx, cn, nil)
 	Expect(err).NotTo(HaveOccurred())
-	Expect(myCA.Revoke(ctx, cn)).To(Succeed())
+	Expect(myCA.Revoke(ctx, cn)).Error().To(Succeed())
 
 	block, _ := pem.Decode(res.CertificatePEM)
 	Expect(block).NotTo(BeNil())

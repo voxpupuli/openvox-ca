@@ -152,7 +152,7 @@ var _ = Describe("A filesystem inventory written by OpenVox Server", func() {
 		leaf := issuedByOVS(2, "agent.example.com", lastYear, nextYear, true)
 		Expect(myCA.Init(ctx)).To(Succeed())
 
-		Expect(myCA.Revoke(ctx, "agent.example.com")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "agent.example.com")).Error().To(Succeed())
 		Expect(myCA.IsRevokedSerial(ctx, leaf.SerialNumber)).To(BeTrue())
 	})
 
@@ -163,7 +163,7 @@ var _ = Describe("A filesystem inventory written by OpenVox Server", func() {
 		current := issuedByOVS(4, "web.example.com", lastYear.AddDate(0, 1, 0), nextYear, true)
 		Expect(myCA.Init(ctx)).To(Succeed())
 
-		Expect(myCA.Revoke(ctx, "web.example.com")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "web.example.com")).Error().To(Succeed())
 		Expect(myCA.IsRevokedSerial(ctx, current.SerialNumber)).To(BeTrue())
 	})
 
@@ -174,7 +174,7 @@ var _ = Describe("A filesystem inventory written by OpenVox Server", func() {
 		issuedByOVS(4, "web.example.com", lastYear.AddDate(0, 1, 0), nextYear, true)
 		Expect(myCA.Init(ctx)).To(Succeed())
 
-		Expect(myCA.RevokeSerial(ctx, "3", false)).To(Succeed())
+		Expect(myCA.RevokeSerial(ctx, "3", false)).Error().To(Succeed())
 		Expect(myCA.IsRevokedSerial(ctx, old.SerialNumber)).To(BeTrue())
 	})
 
@@ -185,7 +185,7 @@ var _ = Describe("A filesystem inventory written by OpenVox Server", func() {
 		Expect(myCA.Init(ctx)).To(Succeed())
 
 		Expect(ocspStatusFor(myCA, leaf)).To(Equal(xocsp.Good))
-		Expect(myCA.Revoke(ctx, "agent.example.com")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "agent.example.com")).Error().To(Succeed())
 		Expect(ocspStatusFor(myCA, leaf)).To(Equal(xocsp.Revoked))
 	})
 

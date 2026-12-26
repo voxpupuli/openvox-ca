@@ -294,7 +294,7 @@ var _ = Describe("CA signing through the isolated signer", func() {
 
 			By("signing a CRL that revokes it")
 			before = key.calls.Load()
-			Expect(frontend.Revoke(ctx, "agent.test")).To(Succeed())
+			Expect(frontend.Revoke(ctx, "agent.test")).Error().To(Succeed())
 			Expect(key.calls.Load()).To(BeNumerically(">", before))
 			crlPEM, err := store.GetCRL(ctx)
 			Expect(err).NotTo(HaveOccurred())

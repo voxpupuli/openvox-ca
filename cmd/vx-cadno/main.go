@@ -824,25 +824,25 @@ func newOCSPRateLimitedCounter(reg prometheus.Registerer) prometheus.Counter {
 // on reg and returns the hook api.Server.OnDestructiveOperation reports to.
 // Every operation is published at zero from the start, because an increase()
 // over a series that does not exist yet never fires.
-func newDestructiveOperationsCounter(reg prometheus.Registerer) func(operation string, subjects int) {
+func newDestructiveOperationsCounter(reg prometheus.Registerer) func(operation string, nodes int) {
 	c := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Namespace: constants.MetricsNamespace,
 		Name:      "destructive_operations_total",
-		Help: "Total subjects revoked or cleaned through the API, by operation: revoke (by " +
-			"subject or by serial), clean, or bulk-clean, which counts each subject. " +
-			"Counted once the certificate is out of service, so a clean that revoked it and " +
-			"could not delete it counts too. A burst means many credentials taken out of service at " +
+		Help: "Total nodes revoked or cleaned through the API, by operation: revoke when a " +
+			"certificate of the node's was newly revoked, clean when its certificate or pending request was " +
+			"deleted. A clean that revokes the certificate counts one of each, whichever route it uses. " +
+			"A burst of revoke means many credentials taken out of service at " +
 			"once, which can be a compromised administrator credential, an operational mistake " +
-			"or a routine bulk clean. The 'High rate of destructive operations detected' warning names a " +
-			"client that sent one replica many separate requests in a short time; a single bulk clean does not log it. " +
+			"or a routine clean-up of old nodes. The 'High rate of destructive operations detected' warning names a " +
+			"client that revoked many nodes through one replica in a short time. " +
 			"See docs/ca-key-security.md.",
 	}, []string{"operation"})
 	for _, op := range api.DestructiveOperations {
 		c.WithLabelValues(op)
 	}
 	reg.MustRegister(c)
-	return func(operation string, subjects int) {
-		c.WithLabelValues(operation).Add(float64(subjects))
+	return func(operation string, nodes int) {
+		c.WithLabelValues(operation).Add(float64(nodes))
 	}
 }
 

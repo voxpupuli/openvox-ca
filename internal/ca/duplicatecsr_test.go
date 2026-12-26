@@ -237,7 +237,7 @@ var _ = Describe("SaveRequest duplicate-certificate policy", func() {
 			Expect(err).NotTo(HaveOccurred())
 			certPEM, err := myCA.Sign(ctx, subject)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(myCA.Revoke(ctx, subject)).To(Succeed())
+			Expect(myCA.Revoke(ctx, subject)).Error().To(Succeed())
 
 			_, err = myCA.SaveRequest(ctx, subject, csr())
 			expectRefused(err, ca.DuplicateRevoked)
@@ -265,7 +265,7 @@ var _ = Describe("SaveRequest duplicate-certificate policy", func() {
 				Expect(stored(store.GetCSR)).To(Equal(next))
 			},
 			Entry("by rejecting it", func(c *ca.CA) error { return c.DeleteRequest(ctx, subject) }),
-			Entry("by cleaning the subject", func(c *ca.CA) error { return c.Clean(ctx, subject) }),
+			Entry("by cleaning the subject", func(c *ca.CA) error { _, err := c.Clean(ctx, subject); return err }),
 		)
 
 		It("refuses as signed when the stored certificate has expired", func() {
@@ -309,11 +309,11 @@ var _ = Describe("SaveRequest duplicate-certificate policy", func() {
 			Expect(err).NotTo(HaveOccurred())
 			_, err = myCA.Sign(ctx, subject)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(myCA.Revoke(ctx, subject)).To(Succeed())
+			Expect(myCA.Revoke(ctx, subject)).Error().To(Succeed())
 			_, err = myCA.SaveRequest(ctx, subject, csr())
 			expectRefused(err, ca.DuplicateRevoked)
 
-			Expect(myCA.Clean(ctx, subject)).To(Succeed())
+			Expect(myCA.Clean(ctx, subject)).Error().To(Succeed())
 
 			next := csr()
 			_, err = myCA.SaveRequest(ctx, subject, next)
@@ -468,7 +468,7 @@ var _ = Describe("SaveRequest duplicate-certificate policy", func() {
 			Expect(err).NotTo(HaveOccurred())
 			certPEM, err := myCA.Sign(ctx, subject)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(myCA.Revoke(ctx, subject)).To(Succeed())
+			Expect(myCA.Revoke(ctx, subject)).Error().To(Succeed())
 
 			next := csr()
 			_, err = myCA.SaveRequest(ctx, subject, next)

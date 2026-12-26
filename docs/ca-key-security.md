@@ -537,27 +537,28 @@ Contributions welcome.
 
 ## Monitoring destructive operations
 
-vx-cadno counts every subject revoked or cleaned through the API in
+vx-cadno counts the nodes revoked and cleaned through the API in
 [`vx_cadno_destructive_operations_total{operation}`](metrics.md#revocation-and-cleaning),
 and the shipped mixin's `VxCadnoDestructiveOperationsHigh` warns when more than
-25 are taken out of service across the replicas of one vx-cadno deployment in
-five minutes. That is the signal to alert on.
+25 nodes have a certificate revoked across the replicas of one vx-cadno
+deployment in five minutes. A clean counts when it revokes the certificate. That
+is the signal to alert on.
 
-To say *who*, vx-cadno also tracks the rate per authenticated client, and when a
-single client exceeds **5 destructive operations per minute** on one replica, it
-logs a warning naming it:
+To say *who*, vx-cadno also tracks the rate per authenticated client. When a
+single client revokes the certificates of **more than 5 nodes in a minute**
+through one replica, it logs a warning naming it:
 
 ```text
 level=WARN msg="High rate of destructive operations detected" role=frontend client.cn=admin.example.com client.domain="this CA" operation=revoke
 ```
 
-A bulk clean (`PUT /clean`) counts as one operation here, however many subjects
-it names, while the metric counts each subject. A single large bulk clean can
-therefore raise the alert without logging this warning. vx-cadno then names the
-client only at debug level, which has to be on beforehand
-([`verbosity: 1`](configuration.md#flags)).
+It counts nodes as the metric's `revoke` does, so one bulk clean (`PUT /clean`)
+that revokes six nodes logs it, once. Below that, vx-cadno names the client of a
+successful revocation or clean only at debug level, which has to be on
+beforehand ([`verbosity: 1`](configuration.md#flags)). The exception is a forced
+revocation by serial, which is always logged with its client.
 
-The count restarts a minute after a client's first operation, so a burst that
+The count restarts a minute after a client's first revocation, so a burst that
 spans a restart can pass 5 without a warning. A missing warning does not prove
 that no client was that busy.
 
@@ -591,11 +592,12 @@ operators to potentially anomalous administrative activity. Operators should:
   Elasticsearch, Splunk)
 - Alert on `vx_cadno_destructive_operations_total`, as the shipped mixin's
   `VxCadnoDestructiveOperationsHigh` does, and use the warnings above to find
-  the client; a single bulk clean logs none. Its default, more than 25 across
-  the replicas of one vx-cadno deployment in five minutes, matches the warning's
-  rate on average but not a short burst. One client revoking up to 25 subjects
-  within a minute and stopping stays under it, where the warning fires at that
-  client's sixth request to one replica. Lower
+  the client. Match `operation="revoke"` in a rule of your own, since a clean
+  that revokes a certificate also counts one `clean`. The alert's default, more
+  than 25 nodes across the replicas of one vx-cadno deployment in five minutes,
+  matches the warning's rate on average but not a short burst. One client
+  revoking up to 25 nodes within a minute and stopping stays under it, where the
+  warning fires at the sixth node that client revokes through one replica. Lower
   `destructiveOpsThreshold` or shorten `destructiveOpsWindow` in the mixin's
   `_config` if a burst that size matters to you
 - Alert on the [audit record](configuration.md#audit-events)
@@ -615,7 +617,8 @@ operators to potentially anomalous administrative activity. Operators should:
   has a metric: the offline `generate` has no `/metrics`, and the frontend is
   the party a refusal is about
 - Investigate any alerts promptly. A burst of revocations may indicate a
-  compromised admin certificate, an operational error or a routine bulk clean
+  compromised admin certificate, an operational error or a routine clean-up of
+  old nodes
 - Consider whether the allow list that granted the client should be tightened if
   unexpected clients appear in these warnings. Read `client.domain` first,
   because it names which list. Tightening the wrong one changes nothing and
@@ -627,8 +630,8 @@ operators to potentially anomalous administrative activity. Operators should:
   - `client_ca "<name>"` means that entry's own `admin_cns`, or its
     `allow_pp_cli_auth` if the certificate carries the extension.
 
-The threshold (5 ops/minute) is a sensible default for environments where
-bulk revocation is uncommon. Future versions may make this configurable.
+The threshold (more than 5 nodes a minute) is a sensible default for environments
+where bulk revocation is uncommon. Future versions may make this configurable.
 
 ## Inventory integrity, and the key that protects it
 

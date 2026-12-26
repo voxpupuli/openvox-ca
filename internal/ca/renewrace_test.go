@@ -250,7 +250,7 @@ var _ = Describe("A revocation racing a renewal", func() {
 			// namespace: Revoke takes the per-subject lock now, so one sharing
 			// this store would queue behind the lock held above rather than
 			// commit here.
-			Expect(unlockedReplica().Revoke(ctx, "node1.test")).To(Succeed())
+			Expect(unlockedReplica().Revoke(ctx, "node1.test")).Error().To(Succeed())
 
 			// Nothing decided yet: the renewal is still parked, so the revocation
 			// did land during the wait this spec is named for.
@@ -306,7 +306,8 @@ var _ = Describe("A revocation racing a renewal", func() {
 		go func() {
 			defer GinkgoRecover()
 			defer close(finished)
-			revoked <- myCA.Revoke(ctx, "node1.test")
+			_, err := myCA.Revoke(ctx, "node1.test")
+			revoked <- err
 		}()
 		DeferCleanup(func() {
 			releaseOnce.Do(func() { close(release) })
@@ -406,7 +407,7 @@ var _ = Describe("A revocation racing a renewal", func() {
 			Expect(isRevoked).To(BeTrue(),
 				"the operation must have reached the CRL lock it is being checked for")
 		},
-		Entry("Clean", func() error { return myCA.Clean(ctx, "node1.test") }),
+		Entry("Clean", func() error { _, err := myCA.Clean(ctx, "node1.test"); return err }),
 		Entry("Renew", func() error { _, err := myCA.Renew(ctx, "node1.test", csrPEM, ownCrt); return err }),
 		Entry("AutoRenew", func() error { _, err := myCA.AutoRenew(ctx, ownCrt); return err }),
 	)
@@ -434,7 +435,7 @@ var _ = Describe("A revocation racing a renewal", func() {
 		renewed := servedSerial()
 		Expect(renewed.Cmp(ownCrt.SerialNumber)).NotTo(Equal(0), "the renewal must have issued a fresh serial")
 
-		Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
 
 		isRevoked, err := myCA.IsRevokedSerial(ctx, renewed)
 		Expect(err).NotTo(HaveOccurred())

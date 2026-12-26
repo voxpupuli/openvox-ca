@@ -300,7 +300,7 @@ var _ = Describe("CA bundle parsing and ordering", func() {
 			certBlock, _ := pem.Decode(res.CertificatePEM)
 			issued, err := x509.ParseCertificate(certBlock.Bytes)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(myCA.Revoke(ctx, "node1.example.com")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "node1.example.com")).Error().To(Succeed())
 
 			out, err := ca.ResignStoredCRL(ctx, store, myCA.CACert, myCA.CAKey, time.Hour)
 			Expect(err).NotTo(HaveOccurred())

@@ -581,7 +581,7 @@ var _ = Describe("CA Revocation", func() {
 
 		Expect(myCA.IsRevoked(context.Background(), "revoke-node")).To(BeFalse())
 
-		Expect(myCA.Revoke(context.Background(), "revoke-node")).To(Succeed())
+		Expect(myCA.Revoke(context.Background(), "revoke-node")).Error().To(Succeed())
 		Expect(myCA.IsRevoked(context.Background(), "revoke-node")).To(BeTrue())
 	})
 
@@ -605,7 +605,7 @@ var _ = Describe("CA Revocation", func() {
 		// Pinned to the sentinel, not merely to "an error": ErrSubjectUnknown
 		// is what the API layer turns into a 404, so an opaque assertion here
 		// would let the status code regress without a red test.
-		Expect(myCA.Revoke(context.Background(), "never-signed")).
+		Expect(myCA.Revoke(context.Background(), "never-signed")).Error().
 			To(MatchError(ca.ErrSubjectUnknown))
 
 		var line string
@@ -671,7 +671,7 @@ var _ = Describe("CA Revocation", func() {
 		// read fails verification rather than reporting absence.
 		Expect(os.Remove(store.InventoryPath())).To(Succeed())
 
-		err = myCA.Revoke(context.Background(), "tampered-node")
+		_, err = myCA.Revoke(context.Background(), "tampered-node")
 		Expect(err).To(MatchError(storage.ErrInventoryTampered))
 		Expect(err).NotTo(MatchError(ca.ErrSubjectUnknown),
 			"a failed verification is not a subject the inventory does not list")
@@ -697,7 +697,7 @@ var _ = Describe("CA Revocation", func() {
 
 		Expect(os.Remove(store.CRLPath())).To(Succeed())
 
-		err = myCA.Revoke(context.Background(), "crl-missing-node")
+		_, err = myCA.Revoke(context.Background(), "crl-missing-node")
 		Expect(err).To(HaveOccurred())
 		Expect(err).To(MatchError(fs.ErrNotExist),
 			"the premise: an absent CRL blob still reaches the caller as fs.ErrNotExist")
@@ -720,7 +720,7 @@ var _ = Describe("CA Revocation", func() {
 		Expect(myCA.CRLUpdateFailures()).To(BeNumerically("==", 0))
 		Expect(store.UpdateCRL(context.Background(), []byte("not a valid CRL"))).To(Succeed())
 
-		Expect(myCA.Revoke(context.Background(), "revoke-count-node")).To(HaveOccurred())
+		Expect(myCA.Revoke(context.Background(), "revoke-count-node")).Error().To(HaveOccurred())
 		Expect(myCA.CRLUpdateFailures()).To(BeNumerically("==", 1),
 			"a failed CRL amendment must be counted regardless of the caller")
 	})
@@ -748,7 +748,7 @@ var _ = Describe("CA Revocation", func() {
 		expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 		defer cancel()
 
-		Expect(myCA.Revoke(expired, "revoke-deadline-node")).To(MatchError(context.DeadlineExceeded),
+		Expect(myCA.Revoke(expired, "revoke-deadline-node")).Error().To(MatchError(context.DeadlineExceeded),
 			"a spent deadline must fail the revocation rather than commit it late")
 		Expect(myCA.IsRevoked(context.Background(), "revoke-deadline-node")).To(BeFalse(),
 			"nothing may be written when the deadline is already gone")
@@ -796,7 +796,7 @@ var _ = Describe("CA Revocation", func() {
 		// against the pre-branch Revoke, which took only the CRL lock. The
 		// subject lock is the acquisition this change added, and it is the
 		// outer one, so it is the one that must refuse first.
-		Expect(remoteCA.Revoke(context.Background(), "crossnode-node")).
+		Expect(remoteCA.Revoke(context.Background(), "crossnode-node")).Error().
 			To(SatisfyAll(
 				MatchError(context.DeadlineExceeded),
 				MatchError(ContainSubstring(`subject:crossnode-node`)),
@@ -853,7 +853,7 @@ var _ = Describe("CA Revocation", func() {
 		expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 		defer cancel()
 
-		Expect(sqliteish.Revoke(expired, "unsupported-node")).To(MatchError(context.DeadlineExceeded),
+		Expect(sqliteish.Revoke(expired, "unsupported-node")).Error().To(MatchError(context.DeadlineExceeded),
 			"the fall-through grants the lock, so the deadline is not noticed until the read")
 		Expect(sqliteish.IsRevoked(context.Background(), "unsupported-node")).To(BeFalse())
 		Expect(sqliteish.CRLUpdateFailures()).To(BeNumerically("==", 1),
@@ -904,7 +904,7 @@ var _ = Describe("CA Revocation", func() {
 		bounded, cancel := context.WithTimeout(context.Background(), 750*time.Millisecond)
 		defer cancel()
 
-		Expect(localCA.Revoke(bounded, "samehost-node")).To(SatisfyAll(
+		Expect(localCA.Revoke(bounded, "samehost-node")).Error().To(SatisfyAll(
 			MatchError(context.DeadlineExceeded),
 			MatchError(ContainSubstring("another process on this host holds the vx-cadno lock")),
 		), "the refusal must come from the same-host acquisition")
@@ -932,7 +932,7 @@ var _ = Describe("CA Revocation", func() {
 		Expect(revoked).To(BeFalse())
 
 		// After revocation: serial appears in CRL.
-		Expect(myCA.Revoke(context.Background(), "serial-revoke-node")).To(Succeed())
+		Expect(myCA.Revoke(context.Background(), "serial-revoke-node")).Error().To(Succeed())
 		revoked, err = myCA.IsRevokedSerial(context.Background(), cert.SerialNumber)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(revoked).To(BeTrue())
@@ -965,7 +965,7 @@ var _ = Describe("CA Revocation", func() {
 		Expect(err).NotTo(HaveOccurred())
 		_, err = myCA.Sign(context.Background(), "cache-source-node")
 		Expect(err).NotTo(HaveOccurred())
-		Expect(myCA.Revoke(context.Background(), "cache-source-node")).To(Succeed())
+		Expect(myCA.Revoke(context.Background(), "cache-source-node")).Error().To(Succeed())
 
 		Expect(store.Backend().Delete(context.Background(), storage.KeyCRL)).To(Succeed())
 		Expect(myCA.IsRevoked(context.Background(), "cache-source-node")).To(BeTrue(),
@@ -1427,7 +1427,7 @@ var _ = Describe("Issued certificate properties (issue #8)", func() {
 		Expect(err).NotTo(HaveOccurred())
 		_, err = myCA.Sign(context.Background(), "crl-validity-node")
 		Expect(err).NotTo(HaveOccurred())
-		Expect(myCA.Revoke(context.Background(), "crl-validity-node")).To(Succeed())
+		Expect(myCA.Revoke(context.Background(), "crl-validity-node")).Error().To(Succeed())
 
 		crlPEM, err := store.GetCRL(context.Background())
 		Expect(err).NotTo(HaveOccurred())
@@ -1640,7 +1640,7 @@ var _ = Describe("CA Clean", func() {
 		cert, err := x509.ParseCertificate(block.Bytes)
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(myCA.Clean(context.Background(), "clean-cert-node")).To(Succeed())
+		Expect(myCA.Clean(context.Background(), "clean-cert-node")).Error().To(Succeed())
 
 		// Cert file must be gone.
 		Expect(store.HasCert(context.Background(), "clean-cert-node")).To(BeFalse())
@@ -1657,13 +1657,13 @@ var _ = Describe("CA Clean", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(store.HasCSR(context.Background(), "clean-csr-node")).To(BeTrue())
 
-		Expect(myCA.Clean(context.Background(), "clean-csr-node")).To(Succeed())
+		Expect(myCA.Clean(context.Background(), "clean-csr-node")).Error().To(Succeed())
 
 		Expect(store.HasCSR(context.Background(), "clean-csr-node")).To(BeFalse())
 	})
 
 	It("returns ErrNotFound when the subject has neither a cert nor a CSR", func() {
-		err := myCA.Clean(context.Background(), "ghost-node")
+		_, err := myCA.Clean(context.Background(), "ghost-node")
 		Expect(errors.Is(err, ca.ErrNotFound)).To(BeTrue())
 	})
 })
@@ -1973,7 +1973,9 @@ var _ = Describe("Concurrent SaveRequest", func() {
 // looks like from storage.
 type cleanFailBackend struct {
 	storage.Backend
+	// failPut fails once putsLeft more writes of it have worked.
 	failPut    string
+	putsLeft   int
 	failDelete string
 	failAppend string
 	// failGet fails once getsLeft more reads of it have worked.
@@ -2000,7 +2002,10 @@ func (b *cleanFailBackend) AppendLine(ctx context.Context, key string, data []by
 
 func (b *cleanFailBackend) Put(ctx context.Context, key string, data []byte, kind storage.BlobKind) error {
 	if b.failPut != "" && key == b.failPut {
-		return errors.New("simulated backend failure writing " + key)
+		if b.putsLeft == 0 {
+			return errors.New("simulated backend failure writing " + key)
+		}
+		b.putsLeft--
 	}
 	return b.Backend.Put(ctx, key, data, kind)
 }
@@ -2064,7 +2069,7 @@ var _ = Describe("CA Clean when part of it fails", func() {
 		Expect(store.SaveCSR(ctx, "doomed-node", csrPEM)).To(Succeed())
 		backend.failPut = storage.KeyCRL
 
-		Expect(myCA.Clean(ctx, "doomed-node")).To(MatchError(And(
+		Expect(myCA.Clean(ctx, "doomed-node")).Error().To(MatchError(And(
 			ContainSubstring("simulated backend failure writing "+storage.KeyCRL),
 			ContainSubstring("which has been kept"))))
 		Expect(store.HasCert(ctx, "doomed-node")).To(BeTrue())
@@ -2077,7 +2082,7 @@ var _ = Describe("CA Clean when part of it fails", func() {
 		}))
 
 		backend.failPut = ""
-		Expect(myCA.Clean(ctx, "doomed-node")).To(Succeed())
+		Expect(myCA.Clean(ctx, "doomed-node")).Error().To(Succeed())
 		Expect(store.HasCert(ctx, "doomed-node")).To(BeFalse())
 		Expect(store.HasCSR(ctx, "doomed-node")).To(BeFalse())
 		Expect(revoked()).To(BeTrue())
@@ -2089,7 +2094,9 @@ var _ = Describe("CA Clean when part of it fails", func() {
 		Expect(store.SaveCSR(ctx, "doomed-node", csrPEM)).To(Succeed())
 		backend.failDelete = storage.CertKey("doomed-node")
 
-		Expect(myCA.Clean(ctx, "doomed-node")).To(MatchError(ContainSubstring("deleting the revoked certificate")))
+		outcome, err := myCA.Clean(ctx, "doomed-node")
+		Expect(err).To(MatchError(ContainSubstring("deleting the revoked certificate")))
+		Expect(outcome).To(Equal(ca.CleanOutcome{Revoked: true, Deleted: true}), "what it did, beside the error")
 		Expect(store.HasCert(ctx, "doomed-node")).To(BeTrue())
 		Expect(store.HasCSR(ctx, "doomed-node")).To(BeFalse(), "the other delete is still tried")
 		Expect(revoked()).To(BeTrue())
@@ -2098,7 +2105,7 @@ var _ = Describe("CA Clean when part of it fails", func() {
 		}), "only the failed delete counts")
 
 		backend.failDelete = ""
-		Expect(myCA.Clean(ctx, "doomed-node")).To(Succeed())
+		Expect(myCA.Clean(ctx, "doomed-node")).Error().To(Succeed())
 		Expect(store.HasCert(ctx, "doomed-node")).To(BeFalse())
 	})
 
@@ -2109,7 +2116,7 @@ var _ = Describe("CA Clean when part of it fails", func() {
 		Expect(err).NotTo(HaveOccurred())
 		backend.failDelete = storage.CSRKey("pending-node")
 
-		Expect(myCA.Clean(ctx, "pending-node")).To(MatchError(ContainSubstring("deleting the pending CSR")))
+		Expect(myCA.Clean(ctx, "pending-node")).Error().To(MatchError(ContainSubstring("deleting the pending CSR")))
 		Expect(store.HasCSR(ctx, "pending-node")).To(BeTrue())
 		Expect(myCA.CleanFailures()).To(Equal(map[string]uint64{
 			ca.CleanStepRevoke: 0, ca.CleanStepDeleteCert: 0, ca.CleanStepDeleteCSR: 1,
@@ -2123,7 +2130,7 @@ var _ = Describe("CA Clean when part of it fails", func() {
 	DescribeTable("counts no failed step when every step succeeds",
 		func(subject string, prepare func()) {
 			prepare()
-			Expect(myCA.Clean(ctx, subject)).To(Succeed())
+			Expect(myCA.Clean(ctx, subject)).Error().To(Succeed())
 			Expect(myCA.CleanFailures()).To(Equal(map[string]uint64{
 				ca.CleanStepRevoke: 0, ca.CleanStepDeleteCert: 0, ca.CleanStepDeleteCSR: 0,
 			}))

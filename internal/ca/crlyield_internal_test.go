@@ -319,7 +319,7 @@ var _ = Describe("Background sweeps on the CRL lock (#347)", func() {
 		Expect(store.AppendInventory(ctx, fmt.Sprintf("%s %s %s /%s", tmpl.SerialNumber.Text(16),
 			tmpl.NotBefore.Format(storage.InventoryTimeFormat), notAfter.Format(storage.InventoryTimeFormat),
 			subject))).To(Succeed())
-		Expect(myCA.Revoke(ctx, subject)).To(Succeed())
+		Expect(myCA.Revoke(ctx, subject)).Error().To(Succeed())
 		return tmpl.SerialNumber
 	}
 
@@ -364,7 +364,7 @@ var _ = Describe("Background sweeps on the CRL lock (#347)", func() {
 		Eventually(backed.stalled).Should(BeClosed(), "the sweep never reached its prune")
 
 		revokeDone := make(chan error, 1)
-		go func() { revokeDone <- myCA.Revoke(ctx, "victim.test") }()
+		go func() { _, err := myCA.Revoke(ctx, "victim.test"); revokeDone <- err }()
 		Eventually(revokeDone, step+step/2).Should(Receive(BeNil()),
 			"the revocation waited behind the sweep for longer than one step's budget")
 		Expect(revoked(victim)).To(BeTrue())
@@ -906,7 +906,7 @@ var _ = Describe("Background sweeps on the CRL lock (#347)", func() {
 			Eventually(backed.supersededStalled).Should(BeClosed(), "the sweep never reached its write-back")
 
 			revokeDone := make(chan error, 1)
-			go func() { revokeDone <- myCA.Revoke(ctx, "victim.test") }()
+			go func() { _, err := myCA.Revoke(ctx, "victim.test"); revokeDone <- err }()
 			Eventually(revokeDone, step+step/2).Should(Receive(BeNil()),
 				"the revocation waited behind the sweep for longer than one step's budget")
 			Expect(revoked(victim)).To(BeTrue())

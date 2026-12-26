@@ -569,5 +569,5 @@ func revokeInDir(dir, subject string) {
 	Expect(myCA.Init(context.Background())).To(Succeed())
 	_, err := myCA.Generate(context.Background(), subject, nil)
 	Expect(err).NotTo(HaveOccurred())
-	Expect(myCA.Revoke(context.Background(), subject)).To(Succeed())
+	Expect(myCA.Revoke(context.Background(), subject)).Error().To(Succeed())
 }

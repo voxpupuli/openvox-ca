@@ -346,7 +346,7 @@ var _ = Describe("OCSP response signing and the CA lock", func() {
 		// those reports a failure here rather than deadlocking the suite until
 		// go test's default timeout.
 		revoked := make(chan error, 1)
-		go func() { revoked <- myCA.Revoke(ctx, subject) }()
+		go func() { _, err := myCA.Revoke(ctx, subject); revoked <- err }()
 		Eventually(revoked, 5*time.Second).Should(Receive(BeNil()),
 			"a revocation should not wait on the OCSP signature")
 		Expect(signer.Parked()).To(Equal(int64(1)),

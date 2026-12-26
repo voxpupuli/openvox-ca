@@ -420,7 +420,7 @@ var _ = Describe("crl_chain.file", func() {
 		res, err := myCA.Generate(ctx, "node1.test", nil)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(res).NotTo(BeNil())
-		Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
 
 		chain := crlBlocks(mustGetCRL(ctx, store))
 		Expect(chain).To(HaveLen(2))
@@ -743,7 +743,7 @@ var _ = Describe("crl_chain.file: absent versus empty", func() {
 		res, err := myCA.Generate(ctx, "node1.test", nil)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(res).NotTo(BeNil())
-		Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
 
 		chain := crlBlocks(mustGetCRL(ctx, store))
 		Expect(chain).To(HaveLen(2), "a revocation truncated the published chain")
@@ -782,7 +782,7 @@ var _ = Describe("crl_chain.file: absent versus empty", func() {
 		res, err := myCA.Generate(ctx, "node1.test", nil)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(res).NotTo(BeNil())
-		Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
 
 		Expect(crlBlocks(mustGetCRL(ctx, store))).To(HaveLen(1))
 	})
@@ -1082,7 +1082,7 @@ var _ = Describe("crl_chain.file: what makes a CRL acceptable", func() {
 		res, err := myCA.Generate(ctx, "node1.test", nil)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(res).NotTo(BeNil())
-		Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
 
 		chain = crlBlocks(mustGetCRL(ctx, store))
 		Expect(chain).To(HaveLen(2))
@@ -1141,7 +1141,7 @@ var _ = Describe("crl_chain.file: what makes a CRL acceptable", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(res).NotTo(BeNil())
 
-		Expect(myCA.Revoke(ctx, "node1.test")).NotTo(Succeed(),
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().NotTo(Succeed(),
 			"a corrupt chain file must not be published, and must not pass silently")
 	})
 })
@@ -1275,7 +1275,7 @@ var _ = Describe("crl_chain.file: size and duplicates", func() {
 		res, err := myCA.Generate(ctx, "node1.test", nil)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(res).NotTo(BeNil())
-		Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
 
 		chain := crlBlocks(mustGetCRL(ctx, store))
 		Expect(chain).To(HaveLen(2))
@@ -1379,7 +1379,7 @@ var _ = Describe("crl_chain.file: size and duplicates", func() {
 		Expect(res).NotTo(BeNil())
 
 		Expect(myCA.CRLChainFailures()).To(BeZero())
-		Expect(myCA.Revoke(ctx, "node1.test")).NotTo(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().NotTo(Succeed())
 		Expect(myCA.CRLChainFailures()).NotTo(BeZero(),
 			"the file is what failed, so the file's counter must move")
 	})

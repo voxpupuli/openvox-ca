@@ -159,7 +159,7 @@ var _ = Describe("ImportCertificate", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(serial).To(Equal(strings.ToUpper(leaf.SerialNumber.Text(16))))
 
-		Expect(myCA.Revoke(ctx, "imported-node")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "imported-node")).Error().To(Succeed())
 		revoked, err := myCA.IsRevokedSerial(ctx, leaf.SerialNumber)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(revoked).To(BeTrue())
@@ -236,7 +236,7 @@ var _ = Describe("ImportCertificate", func() {
 
 	It("evicts a revoked certificate and imports the replacement", func() {
 		original := issue("revoked-node")
-		Expect(myCA.Revoke(ctx, "revoked-node")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "revoked-node")).Error().To(Succeed())
 
 		replacement := signLeaf(caKey, caCert, leafOpts{cn: "revoked-node", dnsNames: []string{"revoked-node"}})
 		result, err := myCA.ImportCertificate(ctx, "revoked-node", replacement)

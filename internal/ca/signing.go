@@ -1193,11 +1193,17 @@ func (c *CA) reissueLeafLocked(ctx context.Context, subject string, original *x5
 // nothing to clean while the certificate was still there and still valid.
 var ErrNotFound = fmt.Errorf("certificate or CSR not found")
 
-// ErrRevokedNotDeleted is wrapped by the error Clean returns when it revoked the
-// certificate and a delete then failed. The clean has to be repeated, but the
-// certificate is already out of service, which a caller accounting for
-// destructive operations must not miss.
-var ErrRevokedNotDeleted = errors.New("the certificate was revoked, but not everything was deleted")
+// CleanOutcome is what one Clean changed, whether or not it finished. A caller
+// counting operations counts from this and not from the error: a clean always
+// tries to revoke, so success does not mean that it revoked anything, and one
+// that failed may have revoked the certificate first.
+type CleanOutcome struct {
+	// Revoked reports that at least one of the subject's certificates was added
+	// to the CRL. It is false when they were all there already.
+	Revoked bool
+	// Deleted reports that the certificate or a pending CSR was deleted.
+	Deleted bool
+}
 
 // Clean revokes (if signed) and removes both the certificate and any pending CSR
 // for subject. It is the "puppet cert clean" equivalent: the subject must have at
@@ -1206,10 +1212,12 @@ var ErrRevokedNotDeleted = errors.New("the certificate was revoked, but not ever
 // Any other error means the clean is not complete and can be repeated. Nothing
 // is deleted unless the certificate was revoked, and a delete that failed leaves
 // what it was deleting, so a retry finds whatever is left and finishes the job.
-// Each failed step is counted (CleanFailures).
-func (c *CA) Clean(ctx context.Context, subject string) error {
+// Each failed step is counted (CleanFailures). The outcome is valid beside an
+// error.
+func (c *CA) Clean(ctx context.Context, subject string) (CleanOutcome, error) {
+	var outcome CleanOutcome
 	if err := ValidateSubject(subject); err != nil {
-		return err
+		return outcome, err
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, LockTimeout)
@@ -1257,7 +1265,7 @@ func (c *CA) Clean(ctx context.Context, subject string) error {
 				c.mu.Lock()
 				defer c.mu.Unlock()
 				var err error
-				recorded, err = c.revokeStoredLocked(ctx, subject, certPEM, &unknownCause)
+				recorded, outcome.Revoked, err = c.revokeStoredLocked(ctx, subject, certPEM, &unknownCause)
 				return err
 			}); err != nil {
 				c.cleanFailures.revoke.Add(1)
@@ -1269,20 +1277,26 @@ func (c *CA) Clean(ctx context.Context, subject string) error {
 		// is left is still there for a retry to find.
 		var certErr, csrErr error
 		if hasCert {
-			if err := c.Storage.DeleteCert(ctx, subject); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			switch err := c.Storage.DeleteCert(ctx, subject); {
+			case err == nil:
+				outcome.Deleted = true
+			case !errors.Is(err, fs.ErrNotExist):
 				c.cleanFailures.deleteCert.Add(1)
 				certErr = fmt.Errorf("deleting the revoked certificate for %s: %w", subject, err)
 			}
 		}
 		if hasCSR {
-			if err := c.Storage.DeleteCSR(ctx, subject); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			switch err := c.Storage.DeleteCSR(ctx, subject); {
+			case err == nil:
+				outcome.Deleted = true
+			case !errors.Is(err, fs.ErrNotExist):
 				c.cleanFailures.deleteCSR.Add(1)
 				csrErr = fmt.Errorf("deleting the pending CSR for %s: %w", subject, err)
 			}
 		}
 		err = errors.Join(certErr, csrErr)
 		if err != nil && hasCert {
-			return fmt.Errorf("%w: %w", ErrRevokedNotDeleted, err)
+			return fmt.Errorf("the certificate was revoked, but not everything was deleted: %w", err)
 		}
 		return err
 	})
@@ -1296,11 +1310,11 @@ func (c *CA) Clean(ctx context.Context, subject string) error {
 	}
 
 	if lockErr != nil {
-		return lockErr
+		return outcome, lockErr
 	}
 
 	slog.Debug("Certificate cleaned", "subject", subject)
-	return nil
+	return outcome, nil
 }
 
 // SignResult holds the outcome of a bulk signing operation.
@@ -1360,9 +1374,11 @@ type CleanResult struct {
 	NotFound    []string `json:"not-found"`
 	CleanErrors []string `json:"clean-errors"`
 
-	// RevokedNotDeleted counts the CleanErrors whose certificate was revoked all
-	// the same (ErrRevokedNotDeleted). It is not part of the response body.
-	RevokedNotDeleted int `json:"-"`
+	// Revoked and Deleted count the subjects whose CleanOutcome says so,
+	// CleanErrors included. A subject counts once in each however often the
+	// request named it. They are not part of the response body.
+	Revoked int `json:"-"`
+	Deleted int `json:"-"`
 }
 
 // CleanMultiple revokes and removes the cert and CSR for each subject.
@@ -1373,21 +1389,27 @@ func (c *CA) CleanMultiple(ctx context.Context, subjects []string) CleanResult {
 		NotFound:    []string{},
 		CleanErrors: []string{},
 	}
+	revoked, deleted := map[string]bool{}, map[string]bool{}
 	for _, subject := range subjects {
-		if err := c.Clean(ctx, subject); err != nil {
+		outcome, err := c.Clean(ctx, subject)
+		if outcome.Revoked {
+			revoked[subject] = true
+		}
+		if outcome.Deleted {
+			deleted[subject] = true
+		}
+		if err != nil {
 			if errors.Is(err, ErrNotFound) {
 				result.NotFound = append(result.NotFound, subject)
 			} else {
 				slog.Warn("Bulk clean failed", "subject", subject, "error", err)
 				result.CleanErrors = append(result.CleanErrors, subject)
-				if errors.Is(err, ErrRevokedNotDeleted) {
-					result.RevokedNotDeleted++
-				}
 			}
 		} else {
 			result.Cleaned = append(result.Cleaned, subject)
 		}
 	}
+	result.Revoked, result.Deleted = len(revoked), len(deleted)
 	return result
 }
 

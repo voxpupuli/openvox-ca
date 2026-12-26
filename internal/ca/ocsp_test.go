@@ -109,7 +109,7 @@ var _ = Describe("OCSP Responder", func() {
 		certPEM, err := myCA.Sign(context.Background(), "ocsp-revoke-node")
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(myCA.Revoke(context.Background(), "ocsp-revoke-node")).To(Succeed())
+		Expect(myCA.Revoke(context.Background(), "ocsp-revoke-node")).Error().To(Succeed())
 
 		cert := decodeCert(certPEM)
 		reqDER, err := testutil.BuildOCSPRequest(cert, myCA.CACert)
@@ -240,7 +240,7 @@ var _ = Describe("OCSP Responder", func() {
 		resp1, _ := xocsp.ParseResponse(respDER1, myCA.CACert)
 		Expect(resp1.Status).To(Equal(xocsp.Good))
 
-		Expect(myCA.Revoke(context.Background(), "ocsp-revoke-cache-node")).To(Succeed())
+		Expect(myCA.Revoke(context.Background(), "ocsp-revoke-cache-node")).Error().To(Succeed())
 
 		respDER2, err := myCA.OCSPResponse(context.Background(), reqDER)
 		Expect(err).NotTo(HaveOccurred())
@@ -626,7 +626,7 @@ var _ = Describe("OCSP Responder", func() {
 				primeCache(requestFor(myCA.CACert, hash))
 			}
 
-			Expect(myCA.Revoke(context.Background(), "ocsp-issuer-node")).To(Succeed())
+			Expect(myCA.Revoke(context.Background(), "ocsp-issuer-node")).Error().To(Succeed())
 
 			for _, hash := range hashes {
 				respDER, err := myCA.OCSPResponse(context.Background(), requestFor(myCA.CACert, hash))

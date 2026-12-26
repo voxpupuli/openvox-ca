@@ -588,7 +588,7 @@ var _ = Describe("Delayed supersession", func() {
 			replacement := parseCert(replacementPEM)
 			Expect(pending()).To(HaveLen(1), "precondition: the predecessor is inside its window")
 
-			Expect(myCA.Revoke(ctx, "node-v")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "node-v")).Error().To(Succeed())
 
 			Expect(revoked(replacement.SerialNumber)).To(BeTrue(),
 				"the subject's current certificate must be revoked, as it always was")
@@ -607,7 +607,7 @@ var _ = Describe("Delayed supersession", func() {
 			_, err = myCA.AutoRenew(ctx, theirs)
 			Expect(err).NotTo(HaveOccurred())
 
-			Expect(myCA.Revoke(ctx, "node-w")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "node-w")).Error().To(Succeed())
 
 			Expect(revoked(theirs.SerialNumber)).To(BeFalse(),
 				"revoking one subject must not retire another's superseded certificate")
@@ -630,7 +630,7 @@ var _ = Describe("Delayed supersession", func() {
 			// Partial containment beats none: turning the read failure into a
 			// returned error would make `revoke --certname` fail outright during
 			// a storage blip.
-			Expect(failing.Revoke(ctx, "node-ac")).To(Succeed(),
+			Expect(failing.Revoke(ctx, "node-ac")).Error().To(Succeed(),
 				"an unreadable pending list must not stop the subject being revoked")
 			Expect(revoked(original.SerialNumber)).To(BeTrue())
 			Expect(failing.SupersedeFailures()).To(Equal(before + 1))
@@ -661,7 +661,9 @@ var _ = Describe("Delayed supersession", func() {
 			fb.failGet = storage.KeyInventory
 
 			// Revoke itself fails: it could not find the subject's certificate.
-			Expect(failing.Revoke(ctx, "node-af")).NotTo(Succeed())
+			retired, err := failing.Revoke(ctx, "node-af")
+			Expect(err).To(HaveOccurred())
+			Expect(retired).To(BeTrue(), "it still says that it revoked the predecessor")
 
 			Expect(revoked(original.SerialNumber)).To(BeTrue(),
 				"the superseded predecessor must be retired even though the revocation that "+
@@ -704,7 +706,7 @@ var _ = Describe("Delayed supersession", func() {
 				filepath.Dir(store.InventoryPath()), ".inventory.hmac"))).To(Succeed())
 
 			before := myCA.CRLUpdateFailures()
-			err = myCA.Revoke(ctx, "node-counted-404")
+			_, err = myCA.Revoke(ctx, "node-counted-404")
 			Expect(err).To(MatchError(ca.ErrSubjectUnknown),
 				"this is the error the API layer answers 404")
 			Expect(myCA.CRLUpdateFailures()).To(BeNumerically(">", before),
@@ -724,7 +726,7 @@ var _ = Describe("Delayed supersession", func() {
 			// is the one state nothing recovers from.
 			Expect(store.UpdateCRL(ctx, []byte("not a valid CRL"))).To(Succeed())
 			before := myCA.SupersedeFailures()
-			Expect(myCA.Revoke(ctx, "node-ad")).NotTo(Succeed())
+			Expect(myCA.Revoke(ctx, "node-ad")).Error().NotTo(Succeed())
 
 			entries := pending()
 			Expect(entries).To(HaveLen(1),
@@ -751,7 +753,7 @@ var _ = Describe("Delayed supersession", func() {
 			Expect(failing.Init(ctx)).To(Succeed())
 			before := failing.SupersedeFailures()
 
-			Expect(failing.Revoke(ctx, "node-ae")).To(Succeed(),
+			Expect(failing.Revoke(ctx, "node-ae")).Error().To(Succeed(),
 				"a list that cannot be pruned must not fail the revocation the caller asked for")
 			Expect(revoked(original.SerialNumber)).To(BeTrue(),
 				"the predecessor must still be retired; the unprunable list is the lesser problem")

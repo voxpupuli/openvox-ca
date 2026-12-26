@@ -111,7 +111,7 @@ var _ = Describe("SyncSerialIndex", func() {
 	// permission to look.
 	It("lets the responder say revoked about a peer's certificate", func() {
 		cert := signedCert(signer, "peer-revoked.example.com")
-		Expect(signer.Revoke(context.Background(), "peer-revoked.example.com")).To(Succeed())
+		Expect(signer.Revoke(context.Background(), "peer-revoked.example.com")).Error().To(Succeed())
 
 		_, err := replica.SyncCRLCache(context.Background())
 		Expect(err).NotTo(HaveOccurred())

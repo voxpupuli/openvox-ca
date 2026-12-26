@@ -306,7 +306,7 @@ var _ = Describe("Collector", func() {
 		// A clean whose revocation fails: the inventory is lost, but not its
 		// MAC, so the serial lookup fails verification.
 		Expect(os.Remove(store.InventoryPath())).To(Succeed())
-		Expect(myCA.Clean(ctx, "enrolled")).To(MatchError(storage.ErrInventoryTampered))
+		Expect(myCA.Clean(ctx, "enrolled")).Error().To(MatchError(storage.ErrInventoryTampered))
 		Expect(store.HasCert(ctx, "enrolled")).To(BeTrue(), "nothing is deleted unless it was revoked")
 
 		g = gather(metrics.NewCollector(myCA))
@@ -326,7 +326,8 @@ var _ = Describe("Collector", func() {
 	// for that series, against a CA holding every state. A rename on either
 	// side fails here: one in the exporter needs a major release, one in the
 	// mixin breaks the alert. Filters on another exporter's series, or on a
-	// series this collector does not emit, fail too, and want their own spec.
+	// series this collector does not emit, fail too, and want their own spec:
+	// elsewhere names the ones that have it.
 	It("emits every label value the shipped alerts filter on", func() {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "mixin", "alerts.libsonnet"))
 		Expect(err).NotTo(HaveOccurred())
@@ -356,11 +357,19 @@ var _ = Describe("Collector", func() {
 
 		signCert("signed-node")
 		signCert("revoked-node")
-		Expect(myCA.Revoke(ctx, "revoked-node")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "revoked-node")).Error().To(Succeed())
 		requestCert("pending-node")
 		g := gather(metrics.NewCollector(myCA))
 
+		elsewhere := map[string]bool{
+			// Registered by the server, which counts it per request. Its spec is
+			// in cmd/vx-cadno/operatorsignals_test.go.
+			"vx_cadno_destructive_operations_total": true,
+		}
 		for _, f := range filters {
+			if elsewhere[f.metric] {
+				continue
+			}
 			Expect(g.findByLabels(f.metric, map[string]string{f.label: f.value})).NotTo(BeNil(),
 				"mixin/alerts.libsonnet filters %s on %s=%q, and the exporter emits no such series: "+
 					"the alert can never match it", f.metric, f.label, f.value)
@@ -425,7 +434,7 @@ var _ = Describe("Collector", func() {
 		peer := ca.New(storage.New(store.CADir()), ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		Expect(peer.Init(ctx)).To(Succeed())
 
-		Expect(myCA.Revoke(ctx, "divergent-node")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "divergent-node")).Error().To(Succeed())
 
 		g := gather(metrics.NewCollector(peer))
 		stored := gaugeValue(g.findByLabels("vx_cadno_crl_number", nil))
@@ -972,7 +981,7 @@ var _ = Describe("Collector", func() {
 		signCert("signed-node")
 		signCert("revoked-node")
 		requestCert("pending-node")
-		Expect(myCA.Revoke(ctx, "revoked-node")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "revoked-node")).Error().To(Succeed())
 
 		g := gather(metrics.NewCollector(myCA))
 
@@ -1197,7 +1206,7 @@ var _ = Describe("Collector", func() {
 		BeforeEach(func() {
 			signCert("stale-node")
 			signCert("revoked-node")
-			Expect(myCA.Revoke(ctx, "revoked-node")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "revoked-node")).Error().To(Succeed())
 			requestCert("pending-node")
 
 			// An upstream CRL after ours, so the chain series is in the snapshot.
@@ -1420,7 +1429,7 @@ var _ = Describe("Collector", func() {
 	It("excludes cleaned (deleted) certificates from the live set", func() {
 		signCert("keep-node")
 		signCert("clean-node")
-		Expect(myCA.Clean(ctx, "clean-node")).To(Succeed())
+		Expect(myCA.Clean(ctx, "clean-node")).Error().To(Succeed())
 
 		g := gather(metrics.NewCollector(myCA))
 

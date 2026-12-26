@@ -480,11 +480,13 @@ var _ = Describe("Authorisation across trust domains", func() {
 			handler := build(map[string]bool{}, true)
 
 			// Six, because the rate-limit warning -- the site whose two siblings
-			// were fixed and which was left raw -- only fires once the tracker
-			// trips, and a single request never reaches it.
-			for range 6 {
+			// were fixed and which was left raw -- only fires once the caller has
+			// revoked more than five nodes.
+			names := nodeNames("node", 6)
+			storeNodeCerts(ctx, myCA, names...)
+			for _, name := range names {
 				req := httptest.NewRequest("PUT", "/clean",
-					strings.NewReader(`{"certnames":["node1.test"]}`))
+					strings.NewReader(bulkCleanBody(name)))
 				req.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{hostile}}
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
@@ -671,7 +673,7 @@ var _ = Describe("Authorisation across trust domains", func() {
 			// ops-admin from our CA and ops-admin from the partner's are different
 			// principals, and keyed on the bare name they shared a rate-limit
 			// bucket. Five destructive operations from the partner left ours one
-			// request away from an alert it had not earned -- and, read the other
+			// node away from an alert it had not earned -- and, read the other
 			// way, either could spend the other's allowance to keep its own bulk
 			// clean below the threshold.
 			var buf bytes.Buffer
@@ -694,10 +696,19 @@ var _ = Describe("Authorisation across trust domains", func() {
 			}
 			handler := server.Routes()
 
-			clean := func(cert *x509.Certificate) {
+			names := nodeNames("node", 6)
+			storeNodeCerts(ctx, myCA, names...)
+			revoked := 0
+			server.OnDestructiveOperation = func(operation string, nodes int) {
+				if operation == api.OperationRevoke {
+					revoked += nodes
+				}
+			}
+
+			clean := func(cert *x509.Certificate, name string) {
 				GinkgoHelper()
 				req := httptest.NewRequest("PUT", "/clean",
-					strings.NewReader(`{"certnames":["node1.test"]}`))
+					strings.NewReader(bulkCleanBody(name)))
 				req.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{cert}}
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
@@ -705,13 +716,14 @@ var _ = Describe("Authorisation across trust domains", func() {
 					"both are administrators of the domain that named them")
 			}
 
-			// The threshold is five in a minute, so a sixth request in one bucket
-			// warns. Five from theirs and one from ours is six requests across two
-			// principals, neither of which has reached its own threshold.
-			for range 5 {
-				clean(foreignLeaf("ops-admin", false))
+			// The threshold is five in a minute, so a sixth node revoked in one
+			// bucket warns. Five by theirs and one by ours is six across two
+			// principals, neither of which has passed its own threshold.
+			for _, name := range names[:5] {
+				clean(foreignLeaf("ops-admin", false), name)
 			}
-			clean(issueClientCert("ops-admin", caCert, caKey))
+			clean(issueClientCert("ops-admin", caCert, caKey), names[5])
+			Expect(revoked).To(Equal(6), "a clean that revokes nothing would not count at all")
 
 			Expect(buf.String()).NotTo(ContainSubstring("High rate of destructive operations"),
 				"one domain's traffic must not raise the alarm against another's administrator")
@@ -746,6 +758,9 @@ var _ = Describe("Authorisation across trust domains", func() {
 			}
 
 			// Both domains grant ops-admin, so the name alone cannot say who acted.
+			// revokedNodes is what the server reported revoking.
+			var revokedNodes int
+			BeforeEach(func() { revokedNodes = 0 })
 			twoDomainMux := func() http.Handler {
 				GinkgoHelper()
 				domain := api.NewForeignTrustDomain("server-ca", poolOf(foreignCA),
@@ -758,6 +773,11 @@ var _ = Describe("Authorisation across trust domains", func() {
 						api.OwnTrustDomain(caCert, map[string]bool{"ops-admin": true}, true),
 						domain,
 					},
+				}
+				server.OnDestructiveOperation = func(operation string, nodes int) {
+					if operation == api.OperationRevoke {
+						revokedNodes += nodes
+					}
 				}
 				return server.Routes()
 			}
@@ -820,24 +840,24 @@ var _ = Describe("Authorisation across trust domains", func() {
 
 			It("keys its destructive-op bucket on the principal, not the bare name", func() {
 				handler := twoDomainMux()
-				serial := supersededSerial("by-serial-bucket")
+				serials := storeNodeCerts(ctx, myCA, nodeNames("by-serial-bucket", 6)...)
 
 				var buf bytes.Buffer
 				orig := slog.Default()
 				slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
 				defer slog.SetDefault(orig)
 
-				// Revoking the same serial again is idempotent, so this counts
-				// six requests across two principals without needing six
-				// certificates. Five in one bucket is under the threshold; six
+				// Only a serial newly revoked counts, hence six of them, across two
+				// principals. Five in one bucket is under the threshold; six
 				// would warn, which is what a shared bucket would produce.
-				for range 5 {
+				for _, serial := range serials[:5] {
 					Expect(revokeSerialAs(handler, foreignLeaf("ops-admin", false), serial,
 						`{"desired_state":"revoked","force":true}`)).To(Equal(http.StatusNoContent))
 				}
-				Expect(revokeSerialAs(handler, issueClientCert("ops-admin", caCert, caKey), serial,
+				Expect(revokeSerialAs(handler, issueClientCert("ops-admin", caCert, caKey), serials[5],
 					`{"desired_state":"revoked","force":true}`)).To(Equal(http.StatusNoContent))
 
+				Expect(revokedNodes).To(Equal(6), "a serial already revoked would not count at all")
 				Expect(buf.String()).NotTo(ContainSubstring("High rate of destructive operations"),
 					"the partner's ops-admin and ours must not share a rate-limit bucket here either")
 			})

@@ -494,7 +494,7 @@ var _ = Describe("The CA's own serving certificate", func() {
 			// realistic trigger that is also deterministic: the decision step
 			// treats revoked material as grounds to reissue, and it re-keys
 			// while doing so.
-			Expect(myCA.Revoke(ctx, "ca.test")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "ca.test")).Error().To(Succeed())
 			issued, err := myCA.ReconcileManaged(ctx)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(issued).To(Equal(1), "the reconcile pass must have reissued")
@@ -599,7 +599,7 @@ var _ = Describe("The CA's own serving certificate", func() {
 			before, err := sc.holder.GetCertificate(&tls.ClientHelloInfo{})
 			Expect(err).NotTo(HaveOccurred())
 
-			Expect(myCA.Revoke(ctx, "ca.test")).To(Succeed())
+			Expect(myCA.Revoke(ctx, "ca.test")).Error().To(Succeed())
 
 			doomed := filesEntry()
 			doomed.Store.Files.CA = filepath.Join(servingDir, "absent", "ca.crt")

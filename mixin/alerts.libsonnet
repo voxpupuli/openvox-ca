@@ -49,20 +49,24 @@
         rules: [
           {
             alert: 'VxCadnoDestructiveOperationsHigh',
-            // Subjects revoked or cleaned through the API, summed across
-            // vx-cadno's replicas: a compromised administrator credential
-            // spreads across them as easily as across one. By job and
-            // namespace so that two deployments under one selector are judged
-            // apart. The log line naming the client is vx-cadno's "High rate
-            // of destructive operations detected" warning, which works per
-            // client per replica; this works on the whole deployment, because
-            // a label per client would be unbounded.
+            // Nodes whose certificate was revoked through the API, by a
+            // revocation or by a clean, summed across vx-cadno's replicas: a
+            // compromised administrator credential spreads across them as
+            // easily as across one. operation="clean" is left out. A clean
+            // that takes a working certificate away counts a revoke as well,
+            // so adding it would count that node twice, and any other clean
+            // takes no credential out of service. By job and namespace so that
+            // two deployments under one selector are judged apart. The log
+            // line naming the client is vx-cadno's "High rate of destructive
+            // operations detected" warning, which works per client per
+            // replica; this works on the whole deployment, because a label per
+            // client would be unbounded.
             //
             // No `for`: a burst is an event, and increase() over the window
             // keeps it up for as long as the burst is in range.
             expr: |||
               sum by (job, namespace) (
-                increase(vx_cadno_destructive_operations_total{%(selector)s}[%(window)s])
+                increase(vx_cadno_destructive_operations_total{%(selector)s,operation="revoke"}[%(window)s])
               ) > %(threshold)d
             ||| % {
               selector: $._config.vxCadnoSelector,
@@ -71,8 +75,8 @@
             },
             labels: { severity: 'warning' } + $._config.alertLabels,
             annotations: {
-              summary: 'Many certificates are being revoked or cleaned.',
-              description: 'vx-cadno ({{ $labels.job }}) revoked or cleaned {{ $value | humanize }} subjects in the last %(window)s (vx_cadno_destructive_operations_total). That can be a compromised administrator credential, an operational mistake or a routine bulk clean. A "High rate of destructive operations detected" warning in the vx-cadno log names a client that made more than 5 such requests to one replica in a minute. A single bulk clean does not log one, and a missing warning does not rule a client out. See docs/ca-key-security.md.' % {
+              summary: 'Many certificates are being revoked.',
+              description: 'vx-cadno ({{ $labels.job }}) revoked the certificates of {{ $value | humanize }} nodes in the last %(window)s (vx_cadno_destructive_operations_total). That can be a compromised administrator credential, an operational mistake or a routine clean-up of old nodes, so check first whether one was planned. A "High rate of destructive operations detected" warning in the vx-cadno log names a client that revoked the certificates of more than 5 nodes through one replica in a minute, whether in one bulk clean or in separate requests. A missing warning does not rule a client out. See docs/ca-key-security.md.' % {
                 window: $._config.destructiveOpsWindow,
               },
             },

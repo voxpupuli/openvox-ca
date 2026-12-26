@@ -92,7 +92,7 @@ var _ = Describe("SyncCRLCache", func() {
 		ctx := context.Background()
 		cert := signedCert(signer, "crlsync-revoked-node")
 
-		Expect(signer.Revoke(ctx, "crlsync-revoked-node")).To(Succeed())
+		Expect(signer.Revoke(ctx, "crlsync-revoked-node")).Error().To(Succeed())
 
 		// The bug: the replica that did not revoke keeps admitting the
 		// certificate, because it answers from a CRL cache only its own
@@ -113,7 +113,7 @@ var _ = Describe("SyncCRLCache", func() {
 
 	It("reports no change when the stored CRL has not advanced", func() {
 		ctx := context.Background()
-		Expect(signer.Revoke(ctx, "crlsync-noop-node")).NotTo(Succeed(), "no such certificate")
+		Expect(signer.Revoke(ctx, "crlsync-noop-node")).Error().NotTo(Succeed(), "no such certificate")
 
 		updated, err := replica.SyncCRLCache(ctx)
 		Expect(err).NotTo(HaveOccurred())
@@ -125,7 +125,7 @@ var _ = Describe("SyncCRLCache", func() {
 		first := signedCert(signer, "crlsync-first-node")
 		second := signedCert(signer, "crlsync-second-node")
 
-		Expect(signer.Revoke(ctx, "crlsync-first-node")).To(Succeed())
+		Expect(signer.Revoke(ctx, "crlsync-first-node")).Error().To(Succeed())
 		updated, err := replica.SyncCRLCache(ctx)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(updated).To(BeTrue())
@@ -137,7 +137,7 @@ var _ = Describe("SyncCRLCache", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(updated).To(BeFalse())
 
-		Expect(signer.Revoke(ctx, "crlsync-second-node")).To(Succeed())
+		Expect(signer.Revoke(ctx, "crlsync-second-node")).Error().To(Succeed())
 		updated, err = replica.SyncCRLCache(ctx)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(updated).To(BeTrue())
@@ -157,7 +157,7 @@ var _ = Describe("SyncCRLCache", func() {
 		// to both replicas.
 		beforePEM, err := signer.Storage.GetCRL(ctx)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(signer.Revoke(ctx, "crlsync-rollback-node")).To(Succeed())
+		Expect(signer.Revoke(ctx, "crlsync-rollback-node")).Error().To(Succeed())
 		_, err = replica.SyncCRLCache(ctx)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -179,7 +179,7 @@ var _ = Describe("SyncCRLCache", func() {
 	It("refuses a stored CRL this CA did not sign", func() {
 		ctx := context.Background()
 		cert := signedCert(signer, "crlsync-foreign-node")
-		Expect(signer.Revoke(ctx, "crlsync-foreign-node")).To(Succeed())
+		Expect(signer.Revoke(ctx, "crlsync-foreign-node")).Error().To(Succeed())
 		_, err := replica.SyncCRLCache(ctx)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -209,7 +209,7 @@ var _ = Describe("SyncCRLCache", func() {
 	It("does not launder a foreign CRL into a signed one when revoking", func() {
 		ctx := context.Background()
 		cert := signedCert(signer, "crlsync-launder-node")
-		Expect(signer.Revoke(ctx, "crlsync-launder-node")).To(Succeed())
+		Expect(signer.Revoke(ctx, "crlsync-launder-node")).Error().To(Succeed())
 		_ = signedCert(signer, "crlsync-launder-other-node")
 
 		// Someone with write access to the backend replaces the stored CRL with
@@ -217,7 +217,7 @@ var _ = Describe("SyncCRLCache", func() {
 		poison := foreignCRLPEM(9999)
 		Expect(signer.Storage.UpdateCRL(ctx, poison)).To(Succeed())
 
-		Expect(signer.Revoke(ctx, "crlsync-launder-other-node")).NotTo(Succeed(),
+		Expect(signer.Revoke(ctx, "crlsync-launder-other-node")).Error().NotTo(Succeed(),
 			"revoking against a CRL this CA did not sign must fail rather than re-sign it")
 
 		// The stored blob must still be theirs — unsigned by us and therefore
@@ -352,7 +352,7 @@ var _ = Describe("SyncCRLCache", func() {
 			Expect(second.MaxAge).To(BeNumerically("<", first.MaxAge), "%v's Good must be cached", hash)
 		}
 
-		Expect(signer.Revoke(ctx, "crlsync-ocsp-node")).To(Succeed())
+		Expect(signer.Revoke(ctx, "crlsync-ocsp-node")).Error().To(Succeed())
 		updated, err := replica.SyncCRLCache(ctx)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(updated).To(BeTrue())
@@ -371,7 +371,7 @@ var _ = Describe("SyncCRLCache", func() {
 		ctx := context.Background()
 		cert := signedCert(signer, "crlsync-renew-node")
 
-		Expect(signer.Revoke(ctx, "crlsync-renew-node")).To(Succeed())
+		Expect(signer.Revoke(ctx, "crlsync-renew-node")).Error().To(Succeed())
 
 		// The replica's cached CRL still predates the revocation, so the auth
 		// middleware would admit this certificate. Renewal is the one request
@@ -393,7 +393,7 @@ var _ = Describe("SyncCRLCache", func() {
 		csrPEM, err := testutil.GenerateCSR("crlsync-rekey-node")
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(signer.Revoke(ctx, "crlsync-rekey-node")).To(Succeed())
+		Expect(signer.Revoke(ctx, "crlsync-rekey-node")).Error().To(Succeed())
 
 		stale, err := replica.IsRevokedSerial(ctx, cert.SerialNumber)
 		Expect(err).NotTo(HaveOccurred())
@@ -409,7 +409,7 @@ var _ = Describe("SyncCRLCache", func() {
 		ctx := context.Background()
 		cert := signedCert(signer, "crlsync-renew-degraded-node")
 
-		Expect(signer.Revoke(ctx, "crlsync-renew-degraded-node")).To(Succeed())
+		Expect(signer.Revoke(ctx, "crlsync-renew-degraded-node")).Error().To(Succeed())
 		updated, err := replica.SyncCRLCache(ctx)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(updated).To(BeTrue())
@@ -460,7 +460,7 @@ var _ = Describe("SyncCRLCache", func() {
 		before, err := replica.OCSPResponse(ctx, bystanderReq)
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(signer.Revoke(ctx, "crlsync-ocsp-target-node")).To(Succeed())
+		Expect(signer.Revoke(ctx, "crlsync-ocsp-target-node")).Error().To(Succeed())
 		updated, err := replica.SyncCRLCache(ctx)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(updated).To(BeTrue())
@@ -490,7 +490,7 @@ var _ = Describe("SyncCRLCache", func() {
 		before, ok := replica.CachedCRLNumber()
 		Expect(ok).To(BeTrue())
 
-		Expect(signer.Revoke(ctx, "crlsync-number-node")).To(Succeed())
+		Expect(signer.Revoke(ctx, "crlsync-number-node")).Error().To(Succeed())
 		unmoved, ok := replica.CachedCRLNumber()
 		Expect(ok).To(BeTrue())
 		Expect(unmoved.Cmp(before)).To(BeZero(),
@@ -517,7 +517,7 @@ func weakRevokedCert(c *ca.CA, subject string) *x509.Certificate {
 	GinkgoHelper()
 	ctx := context.Background()
 	issued := signedCert(c, subject)
-	Expect(c.Revoke(ctx, subject)).To(Succeed())
+	Expect(c.Revoke(ctx, subject)).Error().To(Succeed())
 
 	weakKey, err := rsa.GenerateKey(rand.Reader, 1024)
 	Expect(err).NotTo(HaveOccurred())

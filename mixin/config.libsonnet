@@ -167,17 +167,16 @@
 
     // --- Destructive operations ---
     // VxCadnoDestructiveOperationsHigh fires when more than
-    // destructiveOpsThreshold subjects are revoked or cleaned across the
-    // replicas of one vx-cadno deployment within destructiveOpsWindow. The
-    // defaults carry vx-cadno's own per-client warning (more than 5 in a
-    // minute) over to the whole deployment at the same average rate, but not
-    // the same sensitivity to a short burst: up to 25 in one minute and then
-    // nothing stays under this, where the warning fires at the sixth. Shorten
-    // the window or lower the threshold if a burst that size matters to you;
-    // the warning still names a client that makes separate requests. A bulk
-    // clean counts every subject it removes here but is one request to the
-    // warning, so a single request that cleans every node fires this and logs
-    // no warning.
+    // destructiveOpsThreshold nodes have their certificate revoked across the
+    // replicas of one vx-cadno deployment within destructiveOpsWindow, however
+    // they were revoked: by a revocation, a clean or a bulk clean. Deleting a
+    // pending request, or a certificate that was already revoked, does not
+    // count. The defaults carry vx-cadno's own per-client warning (more than 5
+    // nodes in a minute) over to the whole deployment at the same average
+    // rate, but not the same sensitivity to a short burst: up to 25 in one
+    // minute and then nothing stays under this, where the warning fires at the
+    // sixth. Shorten the window or lower the threshold if a burst that size
+    // matters to you.
     // Raise the threshold on a deployment whose routine work cleans nodes in
     // bulk, such as autoscaled fleets.
     destructiveOpsWindow: '5m',

@@ -164,7 +164,7 @@ var _ = Describe("CRL chain preservation", func() {
 		res, err := myCA.Generate(ctx, "node1.test", nil)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(res).NotTo(BeNil())
-		Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
 
 		blob, err := store.GetCRL(ctx)
 		Expect(err).NotTo(HaveOccurred())
@@ -266,7 +266,7 @@ var _ = Describe("CRL chain preservation", func() {
 		res, err := myCA.Generate(ctx, "node1.test", nil)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(res).NotTo(BeNil())
-		Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
 
 		before := crlBlocks(mustGetCRL(ctx, store))
 		Expect(before[0].RevokedCertificateEntries).To(HaveLen(1))
@@ -339,7 +339,7 @@ var _ = Describe("CRL chain read failures", func() {
 
 		_, err = myCA.Generate(ctx, "doomed.example.com", nil)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(myCA.Revoke(ctx, "doomed.example.com")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "doomed.example.com")).Error().To(Succeed())
 		current := crlBlocks(mustGetCRL(ctx, store))[0]
 		serial := current.RevokedCertificateEntries[0].SerialNumber
 
@@ -384,7 +384,7 @@ var _ = Describe("CRL chain read failures", func() {
 
 		_, err = myCA.Generate(ctx, "doomed.example.com", nil)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(myCA.Revoke(ctx, "doomed.example.com")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "doomed.example.com")).Error().To(Succeed())
 		current := crlBlocks(mustGetCRL(ctx, store))[0]
 		serial := current.RevokedCertificateEntries[0].SerialNumber
 
@@ -464,14 +464,14 @@ var _ = Describe("CRL chain read failures", func() {
 		Expect(store.UpdateCRL(ctx, upsCRL)).To(Succeed())
 		before := mustGetCRL(ctx, store)
 
-		err = myCA.Clean(ctx, "doomed.example.com")
+		_, err = myCA.Clean(ctx, "doomed.example.com")
 		Expect(err).To(MatchError(ca.ErrForeignStoredCRL))
 		Expect(err).To(MatchError(ContainSubstring(doomedSerial)), "the log line names the serial")
 		Expect(store.GetCert(ctx, "doomed.example.com")).To(Equal(gen.CertificatePEM))
 		Expect(mustGetCRL(ctx, store)).To(Equal(before))
 
 		Expect(store.UpdateCRL(ctx, ours)).To(Succeed())
-		Expect(myCA.Clean(ctx, "doomed.example.com")).To(Succeed(), "and a retry finishes the job")
+		Expect(myCA.Clean(ctx, "doomed.example.com")).Error().To(Succeed(), "and a retry finishes the job")
 		Expect(myCA.IsRevokedSerial(ctx, doomed.SerialNumber)).To(BeTrue())
 	})
 
@@ -542,7 +542,7 @@ var _ = Describe("CRL chain read failures", func() {
 		Expect(err).To(HaveOccurred())
 		Expect(myCA.CRLUpdateFailures()).To(Equal(before+2), "RefreshCRLIfDue")
 
-		Expect(myCA.Revoke(ctx, "node1.test")).NotTo(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().NotTo(Succeed())
 		Expect(myCA.CRLUpdateFailures()).To(Equal(before+3), "Revoke")
 
 		// The fourth writer, and the one whose omission was invisible: cleanup
@@ -559,7 +559,7 @@ var _ = Describe("CRL chain read failures", func() {
 		// one. The serial need not exist: the lock is refused before the closure
 		// runs, which is the arm under test, so anything NormaliseSerial accepts
 		// gets there.
-		Expect(myCA.RevokeSerial(ctx, "DEADBEEF", false)).NotTo(Succeed())
+		Expect(myCA.RevokeSerial(ctx, "DEADBEEF", false)).Error().NotTo(Succeed())
 		Expect(myCA.CRLUpdateFailures()).To(Equal(before+5), "RevokeSerial")
 	})
 
@@ -583,7 +583,7 @@ var _ = Describe("CRL chain read failures", func() {
 		myCA.Storage = storage.NewWithBackend(refusing, filepath.Join(dir, "private"))
 
 		before := myCA.CRLUpdateFailures()
-		Expect(myCA.Clean(ctx, "doomed.test")).NotTo(Succeed())
+		Expect(myCA.Clean(ctx, "doomed.test")).Error().NotTo(Succeed())
 		Expect(refusing.refused).To(BeNumerically(">", 0),
 			"the fixture must actually have refused the CRL lock; if lockNameCRL is "+
 				"renamed it grants everything and the assertions below mean nothing")
@@ -756,7 +756,7 @@ var _ = Describe("CRL chain read failures", func() {
 		myCA.CRLChainFile = path
 
 		before := myCA.CRLUpdateFailures()
-		Expect(myCA.Revoke(ctx, "node1.test")).NotTo(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().NotTo(Succeed())
 
 		Expect(myCA.CRLUpdateFailures()).To(Equal(before),
 			"the file is what failed; the storage counter must not move on this path either")
@@ -883,7 +883,8 @@ var _ = Describe("CRL chain read failures", func() {
 			if _, err := c.Generate(ctx, "doomed.example.com", nil); err != nil {
 				return err
 			}
-			return c.Revoke(ctx, "doomed.example.com")
+			_, err := c.Revoke(ctx, "doomed.example.com")
+			return err
 		}),
 		// The cleanup path is not driven here: dropCRLEntriesLocked only reaches
 		// readStoredCRL once there are expired inventory entries to remove, so
@@ -1554,7 +1555,7 @@ var _ = Describe("CRL chain ordering at import", func() {
 		Expect(myCA.Init(ctx)).To(Succeed())
 		_, err := myCA.Generate(ctx, "node1.test", nil)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
 
 		revoked := crlBlocks(mustGetCRL(ctx, store))[0]
 		Expect(revoked.RevokedCertificateEntries).To(HaveLen(1))
@@ -1591,7 +1592,7 @@ var _ = Describe("CRL chain ordering at import", func() {
 		Expect(myCA.Init(ctx)).To(Succeed())
 		_, err := myCA.Generate(ctx, "node1.test", nil)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
 
 		current := crlBlocks(mustGetCRL(ctx, store))[0]
 		Expect(current.RevokedCertificateEntries).To(HaveLen(1))
@@ -1653,7 +1654,7 @@ var _ = Describe("CRL chain ordering at import", func() {
 		Expect(myCA.Init(ctx)).To(Succeed())
 		_, err := myCA.Generate(ctx, "node1.test", nil)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(myCA.Revoke(ctx, "node1.test")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "node1.test")).Error().To(Succeed())
 
 		current := crlBlocks(mustGetCRL(ctx, store))[0]
 		serial := current.RevokedCertificateEntries[0].SerialNumber
@@ -1801,7 +1802,7 @@ var _ = Describe("CRL cache loading", func() {
 		Expect(myCA.Init(ctx)).To(Succeed())
 		_, err := myCA.Generate(ctx, "doomed.example.com", nil)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(myCA.Revoke(ctx, "doomed.example.com")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "doomed.example.com")).Error().To(Succeed())
 
 		ourCRL := mustGetCRL(ctx, store)
 		revoked := crlBlocks(ourCRL)[0].RevokedCertificateEntries
@@ -1850,7 +1851,7 @@ var _ = Describe("CRL cache loading", func() {
 		Expect(myCA.Init(ctx)).To(Succeed())
 		_, err := myCA.Generate(ctx, "doomed.example.com", nil)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(myCA.Revoke(ctx, "doomed.example.com")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "doomed.example.com")).Error().To(Succeed())
 		revoked := crlBlocks(mustGetCRL(ctx, store))[0].RevokedCertificateEntries
 		Expect(revoked).To(HaveLen(1))
 		serial := revoked[0].SerialNumber
@@ -2063,7 +2064,7 @@ var _ = Describe("CRL cache loading: a corrupt ancestor block", func() {
 		Expect(myCA.Init(ctx)).To(Succeed())
 		_, err := myCA.Generate(ctx, "doomed.example.com", nil)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(myCA.Revoke(ctx, "doomed.example.com")).To(Succeed())
+		Expect(myCA.Revoke(ctx, "doomed.example.com")).Error().To(Succeed())
 
 		ours := mustGetCRL(ctx, store)
 		serial := crlBlocks(ours)[0].RevokedCertificateEntries[0].SerialNumber
