@@ -363,10 +363,19 @@ var _ = Describe("PUT certificate_status_by_serial", func() {
 	// no verification and reports it as unattributed,
 	// so a bare certificate value is enough — withClientCert in auth_test.go
 	// clones the request and sets that field, and nothing on the path checks it.
-	// Revoking the same serial is idempotent, so repeated successful calls
-	// exercise the counter without needing a certificate or an orphan per call.
+	// Only a serial newly added to the CRL counts, so each call needs one of its
+	// own: revoking the same serial again would never move the counter.
 	Describe("the destructive-op tracker", func() {
 		var caller *x509.Certificate
+
+		orphans := func(prefix string, n int) []string {
+			names := nodeNames(prefix, n)
+			serials := storeNodeCerts(ctx, myCA, names...)
+			for _, name := range names {
+				Expect(store.DeleteCert(ctx, name)).To(Succeed())
+			}
+			return serials
+		}
 
 		revokeAs := func(cert *x509.Certificate, serial string) *httptest.ResponseRecorder {
 			req := httptest.NewRequest("PUT",
@@ -383,7 +392,7 @@ var _ = Describe("PUT certificate_status_by_serial", func() {
 		})
 
 		It("warns once a caller crosses the threshold", func() {
-			serial := superseded("api-destructive")
+			serials := orphans("api-destructive", 6)
 
 			var buf bytes.Buffer
 			orig := slog.Default()
@@ -392,7 +401,7 @@ var _ = Describe("PUT certificate_status_by_serial", func() {
 
 			// Record warns above 5 in the window, so the sixth call is the one
 			// that trips it.
-			for i := 0; i < 6; i++ {
+			for _, serial := range serials {
 				Expect(revokeAs(caller, serial).Code).To(Equal(http.StatusNoContent))
 			}
 
@@ -413,14 +422,14 @@ var _ = Describe("PUT certificate_status_by_serial", func() {
 		})
 
 		It("stays quiet below the threshold", func() {
-			serial := superseded("api-destructive-quiet")
+			serials := orphans("api-destructive-quiet", 5)
 
 			var buf bytes.Buffer
 			orig := slog.Default()
 			slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
 			defer slog.SetDefault(orig)
 
-			for i := 0; i < 5; i++ {
+			for _, serial := range serials {
 				Expect(revokeAs(caller, serial).Code).To(Equal(http.StatusNoContent))
 			}
 
@@ -428,7 +437,7 @@ var _ = Describe("PUT certificate_status_by_serial", func() {
 		})
 
 		It("counts per caller, so one client cannot trip another's threshold", func() {
-			serial := superseded("api-destructive-per-caller")
+			serials := orphans("api-destructive-per-caller", 6)
 			other := &x509.Certificate{Subject: pkix.Name{CommonName: "other-user"}}
 
 			var buf bytes.Buffer
@@ -436,11 +445,25 @@ var _ = Describe("PUT certificate_status_by_serial", func() {
 			slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
 			defer slog.SetDefault(orig)
 
-			for i := 0; i < 5; i++ {
+			for _, serial := range serials[:5] {
 				Expect(revokeAs(caller, serial).Code).To(Equal(http.StatusNoContent))
 			}
-			Expect(revokeAs(other, serial).Code).To(Equal(http.StatusNoContent))
+			Expect(revokeAs(other, serials[5]).Code).To(Equal(http.StatusNoContent))
 
+			Expect(buf.String()).NotTo(ContainSubstring("High rate of destructive operations"))
+		})
+
+		It("does not count revoking the same serial again", func() {
+			serial := orphans("api-destructive-repeat", 1)[0]
+
+			var buf bytes.Buffer
+			orig := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
+			defer slog.SetDefault(orig)
+
+			for range 7 {
+				Expect(revokeAs(caller, serial).Code).To(Equal(http.StatusNoContent))
+			}
 			Expect(buf.String()).NotTo(ContainSubstring("High rate of destructive operations"))
 		})
 	})

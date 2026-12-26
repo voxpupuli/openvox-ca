@@ -167,38 +167,57 @@ func rateLimitKey(r *http.Request, prefixLen int) string {
 }
 
 // The destructive operations, as vx_cadno_destructive_operations_total's
-// operation label and the high-rate warning's operation attribute both spell
-// them. They are one spelling so an alert on the series can be joined to the
-// record naming the client. Label values the documentation names are public
-// API: renaming one needs a major release.
+// operation label spells them. The high-rate warning's operation attribute
+// spells OperationRevoke the same way, so an alert on the series can be joined
+// to the record naming the client. They say what happened to a node, never which
+// route asked for it. Label values the documentation names are public API:
+// renaming one needs a major release.
 const (
-	OperationRevoke    = "revoke"
-	OperationClean     = "clean"
-	OperationBulkClean = "bulk-clean"
+	OperationRevoke = "revoke"
+	OperationClean  = "clean"
 )
 
 // DestructiveOperations lists every operation label value, so the counter can
 // publish each at zero before the first one happens: an increase() over a
 // series that does not exist yet never fires.
-var DestructiveOperations = []string{OperationRevoke, OperationClean, OperationBulkClean}
+var DestructiveOperations = []string{OperationRevoke, OperationClean}
 
-// recordDestructive accounts for one destructive request by p that took n
-// subjects out of service. Each subject counts towards OnDestructiveOperation,
-// so a bulk clean of five hundred nodes reads as five hundred, not one; the
-// request counts once towards the per-client tracker, whose warning names the
-// client, which a metric label cannot without unbounded cardinality.
-func (s *Server) recordDestructive(p clientPrincipal, operation string, n int) {
-	if s.OnDestructiveOperation != nil && n > 0 {
-		s.OnDestructiveOperation(operation, n)
+// recordDestructive accounts for one request by p that newly revoked a
+// certificate of each of revoked nodes, and deleted the certificate or pending
+// request of deleted nodes. Both come from what the CA layer changed and not
+// from what was asked for: a clean always tries to revoke, so counting the
+// attempt would count a node again on every route that revokes it first.
+//
+// Only revocations count towards the per-client tracker, since a clean that
+// takes a working credential away is one too. Its warning names the client,
+// which a metric label cannot without unbounded cardinality, and is logged at
+// most once per request however many nodes that request revoked.
+func (s *Server) recordDestructive(p clientPrincipal, revoked, deleted int) {
+	if s.OnDestructiveOperation != nil {
+		if revoked > 0 {
+			s.OnDestructiveOperation(OperationRevoke, revoked)
+		}
+		if deleted > 0 {
+			s.OnDestructiveOperation(OperationClean, deleted)
+		}
 	}
-	if p.cn != "" && s.destructiveOps != nil && s.destructiveOps.Record(p.Key()) {
+	if revoked > 0 && p.cn != "" && s.destructiveOps != nil && s.destructiveOps.Record(p.Key(), revoked) {
 		slog.Warn("High rate of destructive operations detected",
-			"client", p, "operation", operation)
+			"client", p, "operation", OperationRevoke)
 	}
 }
 
-// destructiveOpTracker is a fixed-window per-identity counter for destructive
-// operations (revoke, clean). When a single identity exceeds the threshold
+// nodeCount is what a request for a single node adds to a count: one if it
+// changed the node, and nothing otherwise.
+func nodeCount(changed bool) int {
+	if changed {
+		return 1
+	}
+	return 0
+}
+
+// destructiveOpTracker is a fixed-window per-identity counter of nodes whose
+// certificate was revoked. When a single identity exceeds the threshold
 // within the window, a warning is logged for operational awareness. It is the
 // log record behind an alert, not the alert: vx_cadno_destructive_operations_total
 // is what to alert on, and the warning says who.
@@ -222,18 +241,19 @@ func newDestructiveOpTracker(threshold int, window time.Duration) *destructiveOp
 	}
 }
 
-// Record increments the counter for the given identity (typically a client CN)
-// and returns true if the threshold has been exceeded.
-func (t *destructiveOpTracker) Record(identity string) bool {
+// Record adds n to the counter for the given identity (typically a client CN)
+// and returns true if the threshold has been exceeded, which a single call can
+// do on its own.
+func (t *destructiveOpTracker) Record(identity string, n int) bool {
 	now := t.now()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
 	e, ok := t.entries[identity]
 	if !ok || now.Sub(e.start) >= t.window {
-		t.entries[identity] = &rlEntry{start: now, count: 1}
-		return false
+		e = &rlEntry{start: now}
+		t.entries[identity] = e
 	}
-	e.count++
+	e.count += n
 	return e.count > t.threshold
 }

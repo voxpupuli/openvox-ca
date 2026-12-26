@@ -655,22 +655,44 @@ for a mismatch, and `Inventory verification failed` for a failed read.
 
 | Metric | Description |
 | --- | --- |
-| `vx_cadno_destructive_operations_total{operation}` | Counter of subjects revoked or cleaned through the API, by `operation`: `revoke` (by subject or by serial), `clean`, or `bulk-clean` (`PUT /clean`), which counts each subject rather than the request. An operation that failed is not counted, except a clean that revoked the certificate and then could not delete everything; the repeat that finishes it counts again. All three series are always present. Resets to `0` on process restart. |
+| `vx_cadno_destructive_operations_total{operation}` | Counter of nodes revoked or cleaned through the API. `revoke` counts nodes that had a certificate newly revoked, and `clean` counts nodes that had a certificate or pending request deleted. Each request counts a node at most once in each, whichever route it uses. Both series are always present. Resets to `0` on process restart. |
 | `vx_cadno_clean_failures_total{step}` | Counter of failed steps of a clean, single or bulk, by `step`: `revoke`, `delete_cert` or `delete_csr`. All three series are always present. Resets to `0` on process restart. |
 
-A burst of destructive operations can be a compromised administrator credential,
-an operational mistake or a routine bulk clean.
-`VxCadnoDestructiveOperationsHigh` warns when more than 25 subjects are revoked or cleaned across the replicas of one vx-cadno
-deployment in five minutes; a shorter burst stays under that. If one matters to
-you, see `destructiveOpsWindow` and `destructiveOpsThreshold` in the [mixin
+`vx_cadno_destructive_operations_total` counts what a request changed, not what
+it asked for:
+
+| What was done | `revoke` | `clean` |
+| --- | --- | --- |
+| Revoke a certificate, by subject or by serial | 1 | 0 |
+| Clean a node whose certificate is not revoked yet | 1 | 1 |
+| Clean a node whose certificate is already revoked | 0 | 1 |
+| Clean or reject a pending request | 0 | 1 |
+| Revoke a certificate that is already revoked | 0 | 0 |
+
+A bulk clean counts each node this way, so cleaning 13 nodes that each have a
+signed certificate counts 13 of each with `puppetserver ca clean`, `vx-cadno-ctl
+clean` or `PUT /clean`. A node counts one `revoke` per request even if the
+request revoked two of its certificates, such as one a renewal had replaced. A
+clean that revokes the certificate and then fails to delete it counts its
+`revoke` at once, and its `clean` when a retry deletes it. Renewals are not
+counted, although they can revoke the certificate they replace.
+
+A burst of revocations can be a compromised administrator credential, an
+operational mistake or a routine clean-up of old nodes.
+`VxCadnoDestructiveOperationsHigh` warns when `revoke` rises by more than 25
+across the replicas of one vx-cadno deployment in five minutes. A burst of up to
+25 stays under that, however short. If one that size matters to you, see
+`destructiveOpsWindow` and `destructiveOpsThreshold` in the [mixin
 README](../mixin/README.md#configurable-thresholds).
 
 vx-cadno also logs `High rate of destructive operations detected` when one
-client passes 5 operations in a minute on one replica, with `client.cn`,
-`client.domain` and `operation`. A bulk clean is one operation here however many
-subjects it names, so a single one does not log it. That record says who; the
-counter is what to alert on, since a label per client would be unbounded. See
-[monitoring destructive operations](ca-key-security.md#monitoring-destructive-operations).
+client revokes the certificates of more than 5 nodes in a minute through one
+replica, in one bulk clean or in separate requests. The record names the client,
+as `client.cn` and `client.domain`. Alert on the counter rather than on the
+record: a missing warning does not rule a client out, because the count restarts
+a minute after it began. The counter cannot name the client itself, since a
+label per client would be unbounded. See [monitoring destructive
+operations](ca-key-security.md#monitoring-destructive-operations).
 
 A failed step fails the clean, which answers `503` (a bulk clean lists the
 subject under `clean-errors`), and cleaning the subject again finishes the job.
@@ -1129,7 +1151,7 @@ instructions for rendering or importing it. All its thresholds are
 configurable. It alerts on:
 
 - exporter availability;
-- subjects revoked or cleaned in bulk
+- certificates revoked in bulk
   (`vx_cadno_destructive_operations_total`), and a clean that
   failed (`vx_cadno_clean_failures_total`);
 - an OpenBao signer that cannot log in (`vx_cadno_openbao_authenticated`), and a

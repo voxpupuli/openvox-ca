@@ -268,6 +268,28 @@ before you upgrade.
   still `openvox-ca`, set `vxCadnoSelector: 'job="openvox-ca"'`, or rename the
   job. Miss this and the only alert that still works is
   `VxCadnoExporterDown`, which fires because it finds no matching target.
+- `vx_cadno_destructive_operations_total` (`openvoxca_destructive_operations_total`
+  in beta1) now [counts what happened to each
+  node](metrics.md#revocation-and-cleaning), whichever route asked for it
+  ([#883](https://github.com/voxpupuli/vx-cadno/issues/883)). `revoke` counts
+  nodes whose certificate was newly revoked, by a clean included, and `clean`
+  counts nodes whose certificate or pending request was deleted. Cleaning a node
+  with a signed certificate therefore counts one of each. In beta1 it counted one
+  `clean` with `openvox-ca-ctl clean`, one `bulk-clean` with `PUT /clean`, and a
+  `revoke` and a `clean` with `puppetserver ca clean`. Rejecting a request with
+  `DELETE /certificate_request/{subject}`, which beta1 did not count, now counts
+  one `clean`. The `bulk-clean` value of `operation` is gone. If you have your own
+  rule or dashboard on this metric, or a copy of the mixin's rule:
+  - Add `operation="revoke"` to a rule that counts every operation, as the
+    mixin's `VxCadnoDestructiveOperationsHigh` now does. Without it, each node
+    cleaned with `vx-cadno-ctl clean` or `PUT /clean` counts twice, so the rule
+    fires at half as many nodes as before.
+  - Replace `operation="bulk-clean"`. That series no longer exists, so a rule on
+    it never fires. No value tells a bulk clean from any other clean.
+  - Check your threshold. It is now a number of nodes, so one that you raised to
+    allow for `puppetserver ca clean` counting twice can come down. Deleting a
+    pending request, or a certificate that was already revoked, no longer counts
+    towards the mixin's alert.
 
 ### Log messages and error responses
 
@@ -275,6 +297,13 @@ Log messages, command output and HTTP error bodies say vx-cadno where they
 said openvox-ca: a replica that is not ready yet answers
 `503 vx-cadno not ready`, for example, rather than `openvox-ca not ready`.
 Update any log alert, saved search or probe that matches on the old text.
+
+The `High rate of destructive operations detected` warning now counts nodes whose
+certificate one client newly revoked, not its requests
+([#883](https://github.com/voxpupuli/vx-cadno/issues/883)). One bulk clean of
+more than 5 nodes logs it, and cleaning 3 nodes with `puppetserver ca clean` no
+longer does. Its `operation` attribute is now always `revoke`, so stop matching
+on `clean` or `bulk-clean`.
 
 A storage failure is no longer reported as something else
 ([#830](https://github.com/voxpupuli/vx-cadno/issues/830)). Update any

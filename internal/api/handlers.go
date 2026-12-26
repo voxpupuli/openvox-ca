@@ -155,12 +155,12 @@ type Server struct {
 	// CSRRateLimit refuses, so that the caller can count them. When nil, a
 	// refusal is only logged.
 	OnCSRRateLimited func()
-	// OnDestructiveOperation, when set, is called after each revoke or clean
-	// that took a subject out of service, with the operation (one of
-	// DestructiveOperations) and how many subjects. That includes a clean that
-	// revoked the certificate and could not delete it. The server points it at
-	// vx_cadno_destructive_operations_total.
-	OnDestructiveOperation func(operation string, subjects int)
+	// OnDestructiveOperation, when set, is called once for each operation (one
+	// of DestructiveOperations) that a request carried out, with how many nodes
+	// it changed. A clean that revoked the certificate is both operations, and
+	// one that then could not delete it is a revoke alone. The server points it
+	// at vx_cadno_destructive_operations_total.
+	OnDestructiveOperation func(operation string, nodes int)
 
 	// OCSPEnabled registers the OCSP responder's routes, POST /ocsp and
 	// GET /ocsp/{request}. The zero value leaves them unregistered, so a
@@ -422,7 +422,9 @@ func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 
 	case "revoked":
-		_, err := s.CA.Revoke(r.Context(), subject)
+		revoked, err := s.CA.Revoke(r.Context(), subject)
+		// Before the error, which a revocation can come with; see CA.Revoke.
+		s.recordDestructive(clientOf(r), nodeCount(revoked), 0)
 		if err != nil {
 			slog.Warn("Revoke failed", "subject", subject, "error", err)
 			// This is the boundary an operator reaches first and most often, so
@@ -506,7 +508,6 @@ func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, unservicedBody, http.StatusServiceUnavailable)
 			return
 		}
-		s.recordDestructive(clientOf(r), OperationRevoke, 1)
 		w.WriteHeader(http.StatusNoContent)
 
 	default:
@@ -676,7 +677,7 @@ func (s *Server) handlePutStatusBySerial(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	_, err = s.CA.RevokeSerial(r.Context(), normalised, body.Force)
+	revoked, err := s.CA.RevokeSerial(r.Context(), normalised, body.Force)
 	if err != nil {
 		slog.Warn("RevokeSerial failed", "serial", normalised, "force", body.Force, "error", err)
 		switch {
@@ -735,7 +736,7 @@ func (s *Server) handlePutStatusBySerial(w http.ResponseWriter, r *http.Request)
 	// may each have an "ops-admin", and a bare CN would put them in one bucket
 	// and one audit identity. This route was missed when the rest of the handler
 	// set moved to principals.
-	s.recordDestructive(clientOf(r), OperationRevoke, 1)
+	s.recordDestructive(clientOf(r), nodeCount(revoked), 0)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -1087,6 +1088,8 @@ func (s *Server) handleDeleteRequest(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, unservicedBody, http.StatusServiceUnavailable)
 		return
 	}
+	// The same thing a clean of a pending request does, so it counts the same.
+	s.recordDestructive(clientOf(r), 0, 1)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -1542,11 +1545,11 @@ func (s *Server) handleDeleteStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Debug("DELETE certificate_status", "subject", subject, "client", clientOf(r))
 
-	if _, err := s.CA.Clean(r.Context(), subject); err != nil {
+	outcome, err := s.CA.Clean(r.Context(), subject)
+	// Before the error: a clean that failed may have revoked the certificate.
+	s.recordDestructive(clientOf(r), nodeCount(outcome.Revoked), nodeCount(outcome.Deleted))
+	if err != nil {
 		slog.Warn("Clean failed", "subject", subject, "client", clientOf(r), "error", err)
-		if errors.Is(err, ca.ErrRevokedNotDeleted) {
-			s.recordDestructive(clientOf(r), OperationClean, 1)
-		}
 		if errors.Is(err, ca.ErrNotFound) {
 			http.Error(w, "not found", http.StatusNotFound)
 		} else {
@@ -1560,7 +1563,6 @@ func (s *Server) handleDeleteStatus(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	s.recordDestructive(clientOf(r), OperationClean, 1)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -2222,7 +2224,7 @@ func (s *Server) handlePutClean(w http.ResponseWriter, r *http.Request) {
 	slog.Debug("Cleaning certificates", "count", len(body.Certnames),
 		"subjects", sanitiseAllForLog(body.Certnames), "client", client)
 	result := s.CA.CleanMultiple(r.Context(), body.Certnames)
-	s.recordDestructive(client, OperationBulkClean, len(result.Cleaned)+result.RevokedNotDeleted)
+	s.recordDestructive(client, result.Revoked, result.Deleted)
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(result); err != nil {
 		slog.Warn("encode response failed", "error", err)

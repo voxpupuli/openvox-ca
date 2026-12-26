@@ -6,11 +6,11 @@ alerting rules for the vx-cadno exporter. It alerts on:
 - the exporter being down or unable to read from storage, and vx-cadno not
   being ready;
 - **administrative activity**:
-  - more than 25 subjects revoked or cleaned across the replicas of one vx-cadno
-    deployment in five minutes, which can be a compromised administrator
-    credential, an operational mistake or a routine bulk clean
-    (`VxCadnoDestructiveOperationsHigh`, a warning; a bulk clean counts every
-    subject it removes);
+  - the certificates of more than 25 nodes revoked across the replicas of one
+    vx-cadno deployment in five minutes, which can be a compromised
+    administrator credential, an operational mistake or a routine clean-up of
+    old nodes (`VxCadnoDestructiveOperationsHigh`, a warning; a clean counts
+    when it revokes the certificate);
   - a clean that failed (`VxCadnoCleanIncomplete`, a warning, by step);
 - an **OpenBao Transit** signer that has been unable to log in for five minutes
   (`VxCadnoOpenBaoUnauthenticated`, critical, and only where the CA key is in
@@ -327,8 +327,8 @@ jsonnet -J vendor -m . mixin.jsonnet
 | `leafExpiryWarningSeconds` | 7 days | Leaf certificate expiry warning threshold. A managed certificate with no `renew_before` and a lifetime under 21 days, whether from its `ttl` or inherited, renews inside it; see [configuration.md](../docs/configuration.md#the-certificate). |
 | `leafExpiryCriticalSeconds` | 1 day | Leaf certificate expiry critical threshold. |
 | `pendingFor` | `1h` | How long a request may stay pending before alerting. |
-| `destructiveOpsWindow` | `5m` | Window over which `VxCadnoDestructiveOperationsHigh` sums revocations and cleans across the replicas of one vx-cadno deployment. |
-| `destructiveOpsThreshold` | `25` | Subjects revoked or cleaned within `destructiveOpsWindow` above which `VxCadnoDestructiveOperationsHigh` fires: vx-cadno's per-client warning rate (more than 5 a minute) carried over to the whole deployment on average. A burst of up to 25 in one minute stays under it, where the per-client warning fires at a client's sixth request to one replica; lower it, or shorten `destructiveOpsWindow`, if that matters. A bulk clean counts every subject it removes here, but is one request to that warning. Raise it where routine work cleans nodes in bulk. |
+| `destructiveOpsWindow` | `5m` | Window over which `VxCadnoDestructiveOperationsHigh` counts nodes whose certificate was revoked across the replicas of one vx-cadno deployment. |
+| `destructiveOpsThreshold` | `25` | Nodes whose certificate was revoked within `destructiveOpsWindow` above which `VxCadnoDestructiveOperationsHigh` fires. Each request counts a node at most once, whether it revoked the node with `PUT /certificate_status`, `PUT /certificate_status_by_serial`, `DELETE /certificate_status` or `PUT /clean`, so `puppetserver ca clean` and `vx-cadno-ctl clean` count the same. Deleting a pending request, or a certificate that was already revoked, does not count. The default is vx-cadno's per-client warning rate (more than 5 nodes a minute) carried over to the whole deployment on average. A burst of up to 25 in one minute stays under it, where the per-client warning fires at the sixth node one client revokes through one replica; lower it, or shorten `destructiveOpsWindow`, if that matters. Raise it where routine work cleans nodes in bulk. |
 | `cleanFailureWindow` | `1h` | How long one failed clean step keeps `VxCadnoCleanIncomplete` firing. |
 | `signerUnresponsiveFor` | `5m` | `for:` dwell for `VxCadnoSignerUnresponsive`. The frontend asks the signer once per scrape and waits five seconds, so one slow answer costs one scrape; this keeps that from paging. |
 | `openBaoUnauthenticatedFor` | `5m` | `for:` dwell for `VxCadnoOpenBaoUnauthenticated`. The signer retries a failed login every five seconds, whether the login was its own or one a request prompted, so this is about sixty attempts. |

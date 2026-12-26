@@ -58,6 +58,9 @@ type storageFaultBackend struct {
 	get, put, exists, list, del map[string]error
 	// getOnce lets this many reads of a key succeed before get applies to it.
 	getOnce map[string]int
+	// before, when set, runs ahead of every Put and Delete and fails the ones it
+	// returns an error for: a fault that comes and goes within one request.
+	before func(op, key string) error
 }
 
 func newStorageFaultBackend(b storage.Backend) *storageFaultBackend {
@@ -75,6 +78,11 @@ func (b *storageFaultBackend) Get(ctx context.Context, key string) ([]byte, erro
 }
 
 func (b *storageFaultBackend) Put(ctx context.Context, key string, data []byte, kind storage.BlobKind) error {
+	if b.before != nil {
+		if err := b.before("put", key); err != nil {
+			return err
+		}
+	}
 	if err := b.put[key]; err != nil {
 		return err
 	}
@@ -82,6 +90,11 @@ func (b *storageFaultBackend) Put(ctx context.Context, key string, data []byte, 
 }
 
 func (b *storageFaultBackend) Delete(ctx context.Context, key string) error {
+	if b.before != nil {
+		if err := b.before("delete", key); err != nil {
+			return err
+		}
+	}
 	if err := b.del[key]; err != nil {
 		return err
 	}

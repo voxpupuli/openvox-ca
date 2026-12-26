@@ -1193,12 +1193,6 @@ func (c *CA) reissueLeafLocked(ctx context.Context, subject string, original *x5
 // nothing to clean while the certificate was still there and still valid.
 var ErrNotFound = fmt.Errorf("certificate or CSR not found")
 
-// ErrRevokedNotDeleted is wrapped by the error Clean returns when it revoked the
-// certificate and a delete then failed. The clean has to be repeated, but the
-// certificate is already out of service, which a caller accounting for
-// destructive operations must not miss.
-var ErrRevokedNotDeleted = errors.New("the certificate was revoked, but not everything was deleted")
-
 // CleanOutcome is what one Clean changed, whether or not it finished. A caller
 // counting operations counts from this and not from the error: a clean always
 // tries to revoke, so success does not mean that it revoked anything, and one
@@ -1302,7 +1296,7 @@ func (c *CA) Clean(ctx context.Context, subject string) (CleanOutcome, error) {
 		}
 		err = errors.Join(certErr, csrErr)
 		if err != nil && hasCert {
-			return fmt.Errorf("%w: %w", ErrRevokedNotDeleted, err)
+			return fmt.Errorf("the certificate was revoked, but not everything was deleted: %w", err)
 		}
 		return err
 	})
@@ -1380,10 +1374,6 @@ type CleanResult struct {
 	NotFound    []string `json:"not-found"`
 	CleanErrors []string `json:"clean-errors"`
 
-	// RevokedNotDeleted counts the CleanErrors whose certificate was revoked all
-	// the same (ErrRevokedNotDeleted). It is not part of the response body.
-	RevokedNotDeleted int `json:"-"`
-
 	// Revoked and Deleted count the subjects whose CleanOutcome says so,
 	// CleanErrors included. A subject counts once in each however often the
 	// request named it. They are not part of the response body.
@@ -1414,9 +1404,6 @@ func (c *CA) CleanMultiple(ctx context.Context, subjects []string) CleanResult {
 			} else {
 				slog.Warn("Bulk clean failed", "subject", subject, "error", err)
 				result.CleanErrors = append(result.CleanErrors, subject)
-				if errors.Is(err, ErrRevokedNotDeleted) {
-					result.RevokedNotDeleted++
-				}
 			}
 		} else {
 			result.Cleaned = append(result.Cleaned, subject)

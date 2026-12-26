@@ -67,9 +67,9 @@
 #     but only while they stay ungated on scrape_success.
 #   * VxCadnoDestructiveOperationsHigh, VxCadnoCleanIncomplete and
 #     VxCadnoOpenBaoUnauthenticated, which replace log lines the docs used
-#     to tell operators to alert on (#666). The cases pin that a bulk clean
-#     counts per subject, that the destructive-operations threshold is more
-#     than 25 and judged across replicas and per job and namespace, that one
+#     to tell operators to alert on (#666). The cases pin that the
+#     destructive-operations threshold is more than 25 revoked nodes, judged
+#     across replicas and per job and namespace and leaving cleans out, that one
 #     failed clean step fires, names its step and holds for the hour, and that
 #     the OpenBao alert waits out its dwell and stays silent on a CA with no
 #     OpenBao key.
@@ -227,13 +227,16 @@ tests:
               summary: "A certificate request has been pending too long."
               description: "The request for node1.example.com on ca-1:9140 has been awaiting signing for more than 1h."
 
-  # A bulk clean of thirty subjects is thirty destructive operations, not one,
-  # and over the threshold of 25 in 5m. It fires while the burst is in the
-  # window and clears once the window has rolled past it, with no dwell.
+  # Thirty nodes cleaned, each counting one revoke and one clean whichever
+  # route was used, is thirty and not sixty. Over the threshold of 25 in 5m, it
+  # fires while the burst is in the window and clears once the window has rolled
+  # past it, with no dwell.
   - interval: 1m
     name: a burst of destructive operations fires, then clears
     input_series:
-      - series: 'vx_cadno_destructive_operations_total{job="vx-cadno",instance="ca-1:9140",operation="bulk-clean"}'
+      - series: 'vx_cadno_destructive_operations_total{job="vx-cadno",instance="ca-1:9140",operation="revoke"}'
+        values: "0x10 30+0x30"
+      - series: 'vx_cadno_destructive_operations_total{job="vx-cadno",instance="ca-1:9140",operation="clean"}'
         values: "0x10 30+0x30"
     alert_rule_test:
       - eval_time: 9m
@@ -246,9 +249,23 @@ tests:
               severity: warning
               job: vx-cadno
             exp_annotations:
-              summary: "Many certificates are being revoked or cleaned."
-              description: "vx-cadno (vx-cadno) revoked or cleaned 30 subjects in the last 5m (vx_cadno_destructive_operations_total). That can be a compromised administrator credential, an operational mistake or a routine bulk clean. A \"High rate of destructive operations detected\" warning in the vx-cadno log names a client that made more than 5 such requests to one replica in a minute. A single bulk clean does not log one, and a missing warning does not rule a client out. See docs/ca-key-security.md."
+              summary: "Many certificates are being revoked."
+              description: "vx-cadno (vx-cadno) revoked the certificates of 30 nodes in the last 5m (vx_cadno_destructive_operations_total). That can be a compromised administrator credential, an operational mistake or a routine clean-up of old nodes, so check first whether one was planned. A \"High rate of destructive operations detected\" warning in the vx-cadno log names a client that revoked the certificates of more than 5 nodes through one replica in a minute, whether in one bulk clean or in separate requests. A missing warning does not rule a client out. See docs/ca-key-security.md."
       - eval_time: 20m
+        alertname: VxCadnoDestructiveOperationsHigh
+        exp_alerts: []
+
+  # Pending requests and certificates that were already revoked: cleaning them
+  # takes no working credential away, so any number of them stays silent.
+  - interval: 1m
+    name: cleans that revoked nothing are not destructive operations
+    input_series:
+      - series: 'vx_cadno_destructive_operations_total{job="vx-cadno",instance="ca-1:9140",operation="revoke"}'
+        values: "0x40"
+      - series: 'vx_cadno_destructive_operations_total{job="vx-cadno",instance="ca-1:9140",operation="clean"}'
+        values: "0x10 500+0x30"
+    alert_rule_test:
+      - eval_time: 12m
         alertname: VxCadnoDestructiveOperationsHigh
         exp_alerts: []
 
@@ -263,7 +280,7 @@ tests:
         values: "0x10 15+0x30"
       - series: 'vx_cadno_destructive_operations_total{job="vx-cadno",namespace="pki",instance="ca-2:9140",operation="revoke"}'
         values: "0x10 15+0x30"
-      - series: 'vx_cadno_destructive_operations_total{job="vx-cadno",namespace="lab",instance="ca-3:9140",operation="clean"}'
+      - series: 'vx_cadno_destructive_operations_total{job="vx-cadno",namespace="lab",instance="ca-3:9140",operation="revoke"}'
         values: "0x10 20+0x30"
     alert_rule_test:
       - eval_time: 12m
@@ -274,8 +291,8 @@ tests:
               job: vx-cadno
               namespace: pki
             exp_annotations:
-              summary: "Many certificates are being revoked or cleaned."
-              description: "vx-cadno (vx-cadno) revoked or cleaned 30 subjects in the last 5m (vx_cadno_destructive_operations_total). That can be a compromised administrator credential, an operational mistake or a routine bulk clean. A \"High rate of destructive operations detected\" warning in the vx-cadno log names a client that made more than 5 such requests to one replica in a minute. A single bulk clean does not log one, and a missing warning does not rule a client out. See docs/ca-key-security.md."
+              summary: "Many certificates are being revoked."
+              description: "vx-cadno (vx-cadno) revoked the certificates of 30 nodes in the last 5m (vx_cadno_destructive_operations_total). That can be a compromised administrator credential, an operational mistake or a routine clean-up of old nodes, so check first whether one was planned. A \"High rate of destructive operations detected\" warning in the vx-cadno log names a client that revoked the certificates of more than 5 nodes through one replica in a minute, whether in one bulk clean or in separate requests. A missing warning does not rule a client out. See docs/ca-key-security.md."
 
   # The threshold is "more than 25", which docs/metrics.md and the mixin's
   # README publish: exactly 25 stays silent and 26 fires.
@@ -295,8 +312,8 @@ tests:
               job: vx-cadno
               namespace: over
             exp_annotations:
-              summary: "Many certificates are being revoked or cleaned."
-              description: "vx-cadno (vx-cadno) revoked or cleaned 26 subjects in the last 5m (vx_cadno_destructive_operations_total). That can be a compromised administrator credential, an operational mistake or a routine bulk clean. A \"High rate of destructive operations detected\" warning in the vx-cadno log names a client that made more than 5 such requests to one replica in a minute. A single bulk clean does not log one, and a missing warning does not rule a client out. See docs/ca-key-security.md."
+              summary: "Many certificates are being revoked."
+              description: "vx-cadno (vx-cadno) revoked the certificates of 26 nodes in the last 5m (vx_cadno_destructive_operations_total). That can be a compromised administrator credential, an operational mistake or a routine clean-up of old nodes, so check first whether one was planned. A \"High rate of destructive operations detected\" warning in the vx-cadno log names a client that revoked the certificates of more than 5 nodes through one replica in a minute, whether in one bulk clean or in separate requests. A missing warning does not rule a client out. See docs/ca-key-security.md."
 
   # One failed step is enough, since nothing says the caller tried again. The
   # step is kept, because the remedy depends on it, and a step that has not

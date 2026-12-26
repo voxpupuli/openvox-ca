@@ -326,7 +326,8 @@ var _ = Describe("Collector", func() {
 	// for that series, against a CA holding every state. A rename on either
 	// side fails here: one in the exporter needs a major release, one in the
 	// mixin breaks the alert. Filters on another exporter's series, or on a
-	// series this collector does not emit, fail too, and want their own spec.
+	// series this collector does not emit, fail too, and want their own spec:
+	// elsewhere names the ones that have it.
 	It("emits every label value the shipped alerts filter on", func() {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "mixin", "alerts.libsonnet"))
 		Expect(err).NotTo(HaveOccurred())
@@ -360,7 +361,15 @@ var _ = Describe("Collector", func() {
 		requestCert("pending-node")
 		g := gather(metrics.NewCollector(myCA))
 
+		elsewhere := map[string]bool{
+			// Registered by the server, which counts it per request. Its spec is
+			// in cmd/vx-cadno/operatorsignals_test.go.
+			"vx_cadno_destructive_operations_total": true,
+		}
 		for _, f := range filters {
+			if elsewhere[f.metric] {
+				continue
+			}
 			Expect(g.findByLabels(f.metric, map[string]string{f.label: f.value})).NotTo(BeNil(),
 				"mixin/alerts.libsonnet filters %s on %s=%q, and the exporter emits no such series: "+
 					"the alert can never match it", f.metric, f.label, f.value)
