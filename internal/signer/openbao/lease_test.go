@@ -90,7 +90,7 @@ type lifecycleFake struct {
 	released    chan struct{}
 
 	revoke  revokeMode
-	unblock chan struct{} // closed to free a revokeHang handler
+	unblock chan struct{} // closed to free a revokeHang or holdRenewals handler
 
 	// shortLived makes logins issue a token with a 1-second lease, renewable
 	// or not as shortRenewable says. A non-renewable one's watcher ends on its
@@ -104,6 +104,9 @@ type lifecycleFake struct {
 	// slowRenewalRefusals makes renew-self wait longer than a short lease
 	// before refusing, so the watcher gives up with an error.
 	slowRenewalRefusals bool
+
+	// holdRenewals makes renew-self wait for unblock.
+	holdRenewals bool
 
 	// refuseLogins makes every login fail; holdLogins makes each one wait
 	// until releaseLogins is called. These, like every switch on the fake,
@@ -192,6 +195,14 @@ func (f *lifecycleFake) refuseRenewalsSlowly() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.slowRenewalRefusals = true
+}
+
+// holdRenewalsFromNow makes every later renew-self wait until the spec ends, so
+// a watcher that is stopped does not end.
+func (f *lifecycleFake) holdRenewalsFromNow() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.holdRenewals = true
 }
 
 // holdRefusedSigns makes refused signs wait until n of them are outstanding.
@@ -306,8 +317,14 @@ func (f *lifecycleFake) server() *httptest.Server {
 		tok := r.Header.Get("X-Vault-Token")
 		f.mu.Lock()
 		f.renewed = append(f.renewed, tok)
-		ok, slow := f.valid[tok], f.slowRenewalRefusals
+		ok, slow, hold := f.valid[tok], f.slowRenewalRefusals, f.holdRenewals
 		f.mu.Unlock()
+		if hold {
+			select {
+			case <-f.unblock:
+			case <-r.Context().Done():
+			}
+		}
 		if slow {
 			select {
 			case <-time.After(1500 * time.Millisecond):
@@ -413,8 +430,8 @@ var _ = Describe("OpenBao token lifecycle", func() {
 		fake = newLifecycleFake()
 		srv = fake.server()
 		// Registered before any TokenManager's Close, so it runs after them:
-		// a hung revoke or login handler is freed before the server waits for
-		// it.
+		// a hung revoke, renewal or login handler is freed before the server
+		// waits for it.
 		DeferCleanup(func() {
 			close(fake.unblock)
 			fake.releaseLogins()
@@ -753,9 +770,81 @@ var _ = Describe("OpenBao token lifecycle", func() {
 				"the background loop's next retry must recover it")
 		})
 
-		// run() drops a hand-over left from before the watcher it is about to
-		// start: the loop has logged in since, so acting on it would end a
-		// healthy watcher and log in again for nothing.
+		// The specs from here to "does not end a fresh watcher" are about a
+		// hand-over made while the loop is not watching the current watcher. It
+		// must still retry that login, and must drop a hand-over that a later
+		// login has answered.
+		It("retries a request-path login that failed before the loop first ran", func() {
+			fake.refuseEverySign()
+			tm, startLoop, err := openbao.NewUnstartedTokenManagerForTest(context.Background(), configFor(openbao.AuthAppRole))
+			Expect(err).NotTo(HaveOccurred())
+			startLoop = sync.OnceFunc(startLoop)
+			DeferCleanup(func() {
+				startLoop() // Close waits for the loop, even if the spec failed before starting it.
+				Expect(tm.Close()).To(Succeed())
+			})
+			signer := load(tm)
+
+			fake.refuseLoginsFromNow()
+			openbao.ExpireReauthThrottleForTest(tm)
+			_, err = signer.Sign(nil, digest, crypto.SHA256)
+			Expect(err).To(MatchError(ContainSubstring("invalid credentials")), "the re-login should have failed")
+			Expect(fake.loginCount()).To(Equal(2))
+
+			startLoop()
+			Eventually(fake.loginCount).WithTimeout(2*time.Second).Should(Equal(3),
+				"the loop dropped the hand-over and never retried")
+		})
+
+		It("retries a request-path login that failed while the loop waited to start the next watcher", func() {
+			fake.refuseEverySign()
+			tm := start(openbao.AuthAppRole)
+			signer := load(tm)
+
+			fake.refuseLoginsFromNow()
+			openbao.ExpireReauthThrottleForTest(tm)
+			_, err := signer.Sign(nil, digest, crypto.SHA256)
+			Expect(err).To(MatchError(ContainSubstring("invalid credentials")), "the re-login should have failed")
+			Eventually(fake.loginCount).WithTimeout(2*time.Second).Should(Equal(3),
+				"the background loop retries at once, is refused, and waits")
+
+			fake.acceptLoginsFromNow()
+			openbao.WakeForTest(tm)
+			Eventually(func() float64 { return gauge(tm) }).WithTimeout(2*time.Second).Should(Equal(1.0), "the retry logs in")
+
+			// The loop now waits minReauthInterval before the new watcher.
+			fake.refuseLoginsFromNow()
+			openbao.ExpireReauthThrottleForTest(tm)
+			_, err = signer.Sign(nil, digest, crypto.SHA256)
+			Expect(err).To(MatchError(ContainSubstring("invalid credentials")), "the second re-login should have failed")
+			Expect(fake.loginCount()).To(Equal(5))
+
+			openbao.WakeForTest(tm)
+			Eventually(fake.loginCount).WithTimeout(2*time.Second).Should(Equal(6),
+				"the loop dropped the hand-over and never retried")
+		})
+
+		It("retries a request-path login that failed while the replaced watcher was slow to stop", func() {
+			fake.holdRenewalsFromNow()
+			tm := start(openbao.AuthAppRole)
+			first := tm.Client().Token()
+			Eventually(fake.renewedTokens).WithTimeout(2*time.Second).Should(ContainElement(first),
+				"the first watcher should be waiting for its renewal")
+
+			openbao.ExpireReauthThrottleForTest(tm)
+			Expect(tm.Reauth(context.Background(), first)).To(Succeed())
+			second := tm.Client().Token()
+
+			fake.refuseLoginsFromNow()
+			openbao.ExpireReauthThrottleForTest(tm)
+			Expect(tm.Reauth(context.Background(), second)).To(MatchError(ContainSubstring("invalid credentials")))
+
+			// The loop is still on the first watcher, so that is what takes the
+			// hand-over about the second.
+			Eventually(fake.loginCount).WithTimeout(2*time.Second).Should(Equal(4),
+				"the loop dropped the hand-over and never retried")
+		})
+
 		It("does not end a fresh watcher over a hand-over the loop has already answered", func() {
 			tm := start(openbao.AuthAppRole)
 			signer := load(tm)
@@ -773,6 +862,9 @@ var _ = Describe("OpenBao token lifecycle", func() {
 			fake.acceptLoginsFromNow()
 			openbao.WakeForTest(tm)
 			Eventually(fake.loginCount).WithTimeout(2*time.Second).Should(Equal(4), "the retry logs in")
+			// The count goes up when the login arrives, so wait for it to finish:
+			// until then the client still holds the old token.
+			Eventually(func() float64 { return gauge(tm) }).WithTimeout(2 * time.Second).Should(Equal(1.0))
 
 			// Bring forward the spacing before the loop starts the new watcher.
 			openbao.WakeForTest(tm)

@@ -17,7 +17,10 @@
 
 package openbao
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // ExpireReauthThrottleForTest backdates tm's last login attempt to beyond
 // minReauthInterval, so the next Reauth is allowed to log in.
@@ -30,6 +33,17 @@ func ExpireReauthThrottleForTest(tm *TokenManager) {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
 	tm.lastLogin = time.Now().Add(-minReauthInterval - time.Second)
+}
+
+// NewUnstartedTokenManagerForTest is NewTokenManager with the background loop
+// left for the returned start to run, so a spec can put a request ahead of the
+// loop's first pass. Close waits for the loop, so call start before it.
+func NewUnstartedTokenManagerForTest(ctx context.Context, cfg Config) (tm *TokenManager, start func(), err error) {
+	tm, err = newTokenManager(ctx, cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	return tm, func() { go tm.run() }, nil
 }
 
 // ErrTokenManagerClosedForTest exposes the error Reauth returns after Close,
@@ -48,7 +62,8 @@ func WakeForTest(tm *TokenManager) {
 }
 
 // QueueReloginForTest leaves a hand-over in tm's relogin channel, as a
-// request-path Reauth whose failed login the loop has not yet seen would.
+// request-path Reauth whose failed login the loop has not yet seen would. It
+// leaves Authenticated as it is, where a real failed login makes it false.
 func QueueReloginForTest(tm *TokenManager) {
 	select {
 	case tm.relogin <- struct{}{}:

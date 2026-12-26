@@ -126,17 +126,21 @@ type TokenManager struct {
 	// authenticated reports whether the most recent login attempt, of any
 	// kind, succeeded: true from the initial login, false from the first
 	// re-authentication that fails until one succeeds. Written under mu,
-	// read without it by Authenticated, which a metrics scrape calls.
+	// read without it by Authenticated, which a metrics scrape calls. run
+	// reads it under mu, to tell whether the watcher it starts is owed a retry.
 	authenticated atomic.Bool
 
 	doneCh chan struct{} // closed once the background loop has exited
 
-	// relogin carries a request-path Reauth's failed login to the background
-	// loop, which then retries every reauthRetryInterval as it does when a
+	// relogin tells the background loop that a request-path Reauth's login
+	// failed, so that it retries every reauthRetryInterval as it does when a
 	// watcher ends. Without it a failed request-path login was retried only
-	// by the next 403 past the throttle, so on a quiet CA Authenticated could
-	// read false long after OpenBao had recovered. Buffered 1: one pending
-	// hand-over is all the loop needs, and Reauth must never block on it.
+	// by the next 403 past the throttle, so with no requests Authenticated
+	// could read false long after OpenBao had recovered. It only interrupts
+	// watchOne: authenticated is what says whether a retry is owed, and run
+	// drops or queues a hand-over to match before each watcher. Buffered 1:
+	// one pending hand-over is all the loop needs, and neither sender may
+	// block on it.
 	relogin chan struct{}
 
 	// wake cuts short whichever wait the background loop is in: the retry
@@ -152,6 +156,17 @@ type TokenManager struct {
 // loop. The manager's internal context is derived from ctx but outlives the
 // call to NewTokenManager; callers must call Close when done to release it.
 func NewTokenManager(ctx context.Context, cfg Config) (*TokenManager, error) {
+	tm, err := newTokenManager(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	go tm.run()
+	return tm, nil
+}
+
+// newTokenManager is NewTokenManager without starting the background loop, so
+// that a spec can act on the manager before the loop first runs.
+func newTokenManager(ctx context.Context, cfg Config) (*TokenManager, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -195,8 +210,6 @@ func NewTokenManager(ctx context.Context, cfg Config) (*TokenManager, error) {
 	}
 	tm.watcher = watcher
 	tm.authenticated.Store(true)
-
-	go tm.run()
 	return tm, nil
 }
 
@@ -307,12 +320,23 @@ func (tm *TokenManager) run() {
 
 		tm.mu.Lock()
 		watcher := tm.watcher
-		// A hand-over from before this watcher was picked is about an older
-		// one, and the loop has logged in since; acting on it would end a
-		// healthy watcher.
-		select {
-		case <-tm.relogin:
-		default:
+		// Go by how the last login ended, not by whether a hand-over is
+		// queued. If it succeeded, one still queued is about an older watcher,
+		// and acting on it would end a healthy one. If it failed, the retry is
+		// owed to this watcher (#884): the hand-over may have been queued
+		// before this goroutine first ran or while the loop waited above, or
+		// the last watchOne may have taken it while its watcher, already
+		// replaced, was slow to stop.
+		if tm.authenticated.Load() {
+			select {
+			case <-tm.relogin:
+			default:
+			}
+		} else {
+			select {
+			case tm.relogin <- struct{}{}:
+			default:
+			}
 		}
 		tm.mu.Unlock()
 
