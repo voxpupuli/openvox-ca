@@ -228,9 +228,14 @@ func BuildOCSPRequestWithNonce(cert, issuer *x509.Certificate, nonce []byte) ([]
 	})
 }
 
-// GenerateCSR generates a standard CSR for testing.
+// GenerateCSR generates a standard CSR for testing, over a new ECDSA P-256 key.
+//
+// Not RSA, although that is what a Puppet agent sends by default: specs call
+// this hundreds of times, and generating an RSA key for each was over 40% of
+// the CPU time internal/api used (#869). A spec about RSA requests builds its
+// own.
 func GenerateCSR(commonName string) ([]byte, error) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +244,7 @@ func GenerateCSR(commonName string) ([]byte, error) {
 		Subject: pkix.Name{
 			CommonName: commonName,
 		},
-		SignatureAlgorithm: x509.SHA256WithRSA,
+		SignatureAlgorithm: x509.ECDSAWithSHA256,
 	}
 
 	csrBytes, err := x509.CreateCertificateRequest(rand.Reader, template, key)
