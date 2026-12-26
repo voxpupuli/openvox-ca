@@ -117,7 +117,9 @@ one `ocsp_rate_limit` budget on each vx-cadno replica it reaches, 300 a minute b
 default. Size it for the whole fleet behind the Gateway, or set it to `0` and
 limit at the Gateway. Agents submitting CSRs share one `csr_rate_limit` budget in
 the same way, 60 a minute by default, so a fleet enrolling at once is refused
-past the 60th request. See [rate limit](../configuration.md#rate-limit):
+past the 60th request. See [rate limit](../configuration.md#rate-limit).
+
+This HTTPRoute serves only the CRL endpoint:
 
 ```yaml
 gateway:
