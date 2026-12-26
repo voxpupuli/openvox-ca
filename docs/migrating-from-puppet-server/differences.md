@@ -257,16 +257,23 @@ Do not leave the key where `puppet` can read it. OpenVox Server runs as that
 user, so anyone who can run code in OpenVox Server would get full admin access.
 `generate` still has to run as `puppet`: run as root, it leaves files in the
 cadir that vx-cadno cannot read. These commands therefore write the key to a
-temporary directory, then move it to your current directory, readable only by
-you:
+temporary directory, then copy it to your current directory, readable only by
+you. The temporary directory is removed even if a command fails. If one fails
+after `generate` prints `Issued`, the certificate exists but its key is gone. Fix
+the cause, then run the commands again with `--force` added to `generate`, which
+revokes that certificate and issues another:
 
 ```bash
-keydir=$(sudo -u puppet mktemp -d)
-sudo -u puppet vx-cadno generate --cadir "$NEW_CADIR" --certname admin-cli \
-  --ttl 8760h --pp-cli-auth \
-  --key-out "$keydir/admin-cli_key.pem" > admin-cli.crt
-sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" \
-  "$keydir/admin-cli_key.pem" admin-cli_key.pem && sudo rm -r "$keydir"
+(
+  set -e
+  keydir=$(sudo -u puppet mktemp -d)
+  trap 'sudo rm -rf "$keydir"' EXIT
+  sudo -u puppet vx-cadno generate --cadir "$NEW_CADIR" --certname admin-cli \
+    --ttl 8760h --pp-cli-auth \
+    --key-out "$keydir/admin-cli_key.pem" > admin-cli.crt
+  sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" \
+    "$keydir/admin-cli_key.pem" admin-cli_key.pem
+)
 ```
 
 Run it on the vx-cadno host, against vx-cadno's own configuration. No
@@ -338,13 +345,18 @@ vx-cadno-ctl revoke --certname admin-tool \
 systemctl stop vx-cadno
 
 # As above, the key does not stay where puppet can read it.
-keydir=$(sudo -u puppet mktemp -d)
-sudo -u puppet vx-cadno generate --cadir "$NEW_CADIR" --certname admin-tool \
-  --ttl 8760h --pp-cli-auth \
-  --key-out "$keydir/admin-tool_key.pem" > admin-tool.crt
-sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" \
-  "$keydir/admin-tool_key.pem" admin-tool_key.pem && sudo rm -r "$keydir"
+(
+  set -e
+  keydir=$(sudo -u puppet mktemp -d)
+  trap 'sudo rm -rf "$keydir"' EXIT
+  sudo -u puppet vx-cadno generate --cadir "$NEW_CADIR" --certname admin-tool \
+    --ttl 8760h --pp-cli-auth \
+    --key-out "$keydir/admin-tool_key.pem" > admin-tool.crt
+  sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" \
+    "$keydir/admin-tool_key.pem" admin-tool_key.pem
+)
 
+# Outside the parentheses, so that vx-cadno starts again even if that failed.
 systemctl start vx-cadno
 ```
 

@@ -515,13 +515,19 @@ vx-cadno rebuild-inventory-hmac
 # ... and re-assert integrity over the inventory as it stands
 vx-cadno rebuild-inventory-hmac --yes-re-bless
 
-# Mint a certificate with no running server and no API
-vx-cadno generate --certname web01.example.com --ttl 8760h \
-  --key-out web01_key.pem > web01.crt
+# Mint a certificate with no running server and no API. generate runs as
+# puppet, and the key ends up in a file only you can read.
+(
+  set -e
+  keydir=$(sudo -u puppet mktemp -d)
+  trap 'sudo rm -rf "$keydir"' EXIT
+  sudo -u puppet vx-cadno generate --certname web01.example.com --ttl 8760h \
+    --key-out "$keydir/web01_key.pem" > web01.crt
+  sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" \
+    "$keydir/web01_key.pem" web01_key.pem
+)
 
-# ... and make it an administrator credential
-vx-cadno generate --certname admin-cli --ttl 8760h --pp-cli-auth \
-  --key-out admin-cli_key.pem > admin-cli.crt
+# ... and for an administrator credential, add --pp-cli-auth to generate
 ```
 
 `csr` reuses an existing CA certificate's subject verbatim — the encoded DN is
@@ -669,6 +675,12 @@ four: it reaches no storage, only a running server's health endpoint. See
 
 `generate` issues a certificate directly against the configured storage backend
 and CA key provider. No running server, no API, and no admin client certificate.
+
+Run it as the user vx-cadno runs as, which is `puppet` with the packages. Run as
+root, it leaves files in the cadir that vx-cadno cannot read. An administrator's
+key must not stay readable by `puppet`, so the recipes on this page copy it out:
+see [why, and what to do if a command
+fails](migrating-from-puppet-server/differences.md#auth-arc-oid-stripping).
 
 **Use the API for ordinary node certificates.** `POST /generate/{subject}`, or
 an agent submitting a CSR, needs no outage and no shell on the vx-cadno host.
@@ -1112,8 +1124,16 @@ one.
 
 ```bash
 # 1. Mint the first administrator credential, offline, against the new CA.
-vx-cadno generate --certname openvox-admin --ttl 8760h --pp-cli-auth \
-  --key-out openvox-admin_key.pem > openvox-admin.crt
+(
+  set -e
+  keydir=$(sudo -u puppet mktemp -d)
+  trap 'sudo rm -rf "$keydir"' EXIT
+  sudo -u puppet vx-cadno generate --certname openvox-admin \
+    --ttl 8760h --pp-cli-auth \
+    --key-out "$keydir/openvox-admin_key.pem" > openvox-admin.crt
+  sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" \
+    "$keydir/openvox-admin_key.pem" openvox-admin_key.pem
+)
 
 # 2. Start the server. It indexes the new serial as it comes up.
 
