@@ -974,11 +974,10 @@ expire.
 
 What displacement does leave is not a metrics problem. The displaced
 certificate stays valid and is no longer what `revoke --certname` resolves to,
-so retiring it early needs its serial. vx-cadno logs that serial at the time,
-with the remedy, and the certificate keeps its own inventory row. An operator
-who missed the line therefore finds it as a second row under one subject. Grep
-for `is replacing a different certificate stored for its name` and retire what
-it names with `vx-cadno-ctl revoke --serial`.
+so retiring it early needs its serial. It keeps its own inventory row, so look
+there for another serial under the same subject, and retire it with
+`vx-cadno-ctl revoke --serial`. If vx-cadno could read the certificate it was
+replacing, it also logged the serial at the time, as `displaced_serial`.
 
 ### Kubernetes export
 
