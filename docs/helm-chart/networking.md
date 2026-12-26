@@ -119,6 +119,21 @@ limit at the Gateway. Agents submitting CSRs share one `csr_rate_limit` budget i
 the same way, 60 a minute by default, so a fleet enrolling at once is refused
 past the 60th request. See [rate limit](../configuration.md#rate-limit).
 
+**The Gateway has to connect to vx-cadno over HTTPS.** While a certificate is
+configured, port 443 of the Service accepts only HTTPS, so every request the
+Gateway sends it as plain HTTP fails. Where your implementation supports it, a
+`BackendTLSPolicy` in vx-cadno's namespace makes the Gateway use TLS:
+
+- `targetRefs` names the vx-cadno Service;
+- `validation.hostname` is a name in the certificate vx-cadno serves;
+- `validation.caCertificateRefs` names a ConfigMap with the CA certificate that
+  signed it under the key `ca.crt`. [Kubernetes
+  export](certificates.md#kubernetes-export) can write one.
+
+See the Gateway API's [TLS guide](https://gateway-api.sigs.k8s.io/guides/tls/).
+Some implementations read the Service's `appProtocol` instead. Set that with
+`service.appProtocol`, to the value yours documents.
+
 This HTTPRoute serves only the CRL endpoint:
 
 ```yaml

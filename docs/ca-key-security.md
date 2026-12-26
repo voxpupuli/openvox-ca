@@ -138,8 +138,9 @@ Nor does it stop code running in the frontend from reading a key held in the
 store; see [What the split does not cover](#what-the-split-does-not-cover). With
 [OpenBao Transit custody](#openbao-transit-engine-key-custody) the key cannot be
 copied out, but an attacker who has reached the signer's OpenBao credentials can
-sign until those credentials are revoked. Anything signed in that time stays
-valid until it is revoked or expires.
+sign until those credentials, and any token already issued from them, are revoked
+or expire. Anything signed in that time stays valid until it is revoked or
+expires.
 
 The CA key must therefore be RSA or ECDSA. An Ed25519 key signs with no hash,
 which this signer refuses. Such a key is therefore refused at startup, at import
@@ -193,8 +194,9 @@ Two things change that:
 1. **OpenBao Transit custody (recommended).** The key is created inside OpenBao
    and never leaves it, so there is nothing in the store or on the host to copy.
    Code running as the service user can still reach the signer's OpenBao
-   credentials and sign with the key until they are revoked, but it cannot take
-   the key away. See [OpenBao Transit-engine key
+   credentials and sign with the key until they, and any token already issued
+   from them, are revoked or expire, but it cannot take the key away.
+   See [OpenBao Transit-engine key
    custody](#openbao-transit-engine-key-custody).
 2. **[Encryption at rest](#ca-key-encryption-at-rest).** The stored key is
    unusable without the passphrase wherever it travels on its own: backups,
@@ -244,7 +246,8 @@ That deadline is a backstop, not a tuning, and it bounds *this caller's wait
 rather than the signer's work*. The RPC layer has no cancellation, so an
 abandoned call leaves the child still signing and its reply is discarded. The
 signer child's own OpenBao call is bounded at roughly twice that 10-second
-limit, well inside two minutes.
+limit, because a re-authentication can wait on a login already in progress. That
+is still well inside two minutes.
 
 While a signer is wedged rather than dead, abandoned calls also make the
 frontend's memory grow slowly, by roughly a megabyte a day. `ca_signing_concurrency`
@@ -602,12 +605,11 @@ operators to potentially anomalous administrative activity. Operators should:
   `event=certificate.auth_grant_issued`. It is written by
   `vx-cadno generate --pp-cli-auth` (see
   [operator-cli.md](operator-cli.md#administrator-credentials)) and marks the
-  minting of an administrator credential. It is the only record that
-  distinguishes one from an ordinary node certificate, since the inventory line
-  keeps the Puppet-compatible format and says nothing about the grant. A renewal
-  that carries a grant forward writes it too. It is the counterpart to the alert
-  above: this one fires when the privilege is handed out, that one when it is
-  used destructively
+  minting of an administrator credential. It is the only log of the grant, since
+  the inventory line keeps the Puppet-compatible format and says nothing about
+  it. A renewal that carries a grant forward writes it too. It is the counterpart
+  to the alert above: this one fires when the privilege is handed out, that one
+  when it is used destructively
 - Alert on the audit record `event=signer.request_refused`, which only the
   signer process writes. The frontend only ever asks for the signatures
   vx-cadno makes, so a refusal means the frontend is broken or has been

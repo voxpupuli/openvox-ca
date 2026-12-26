@@ -451,6 +451,11 @@ itself, from the frontend. The `VX_CADNO_OPENBAO_*` settings
 configuration from `VX_CADNO_*`; the token, secret ID and Kubernetes JWT among
 them are file paths, not the credentials themselves.
 
+That does not stop code running in the frontend from reaching those credentials.
+Both processes run as the same user, so it can read the files and sign with the
+key, although it cannot copy the key out of OpenBao. See [what the split does not
+cover](ca-key-security.md#what-the-split-does-not-cover).
+
 `--single-process` disables that isolation (as it does for local keys):
 the one process authenticates to OpenBao and holds the resulting token
 itself.

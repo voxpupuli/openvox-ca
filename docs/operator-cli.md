@@ -538,9 +538,9 @@ vx-cadno generate --certname admin-cli --ttl 8760h --pp-cli-auth \
 carried across byte for byte, so re-issuance reproduces the established name
 exactly, including attributes the `ca_subject_*` settings cannot express. When
 no certificate exists yet it builds the name from `hostname` and those settings,
-giving the same name a self-signed bootstrap would use. It refuses if `hostname`
-is unset rather than guessing, because the request is about to be signed by a
-third party.
+giving the same name a self-signed bootstrap would use. In that case it refuses
+if `hostname` is unset rather than guessing, because the request is about to be
+signed by a third party.
 
 `--create-key` creates the CA key when it does not exist, and never replaces one
 that does. Between `csr --create-key` and `import-ca-cert` there is a CA key but
@@ -1064,10 +1064,12 @@ refuse when a shared config file sets it but the running server does not.
 
 The inventory line does *not* record the grant. It is the Puppet-compatible
 format (serial, dates, subject), so the audit record this command emits is the
-only record distinguishing an administrator credential from a node one. It is
-written by whoever ran the command. It only lands somewhere durable if `logfile`
-is configured, in a file this command can read or in `VX_CADNO_LOGFILE`, **and
-that logfile already exists**.
+only log of the grant. The certificate itself carries the extension, and [the
+status list](api.md#certificate-statuses-list) shows it for the certificate
+currently stored for each subject, but not for an earlier one that is still
+valid. The audit record is written by whoever ran the command. It only lands
+somewhere durable if `logfile` is configured, in a file this command can read or
+in `VX_CADNO_LOGFILE`, **and that logfile already exists**.
 
 `generate` deliberately never creates the logfile. If it did, running it as root
 before the server had ever started would leave a root-owned logfile that the
@@ -1367,14 +1369,14 @@ knowing as not enforced.
 
 **Run it as the user vx-cadno runs as**, not as root. Under the shipped
 systemd unit, that is `sudo -u puppet vx-cadno rebuild-inventory-hmac …`.
-Running it as another user such as root affects these files:
+On the filesystem backend, running it as another user such as root affects these
+files:
 
-- On the filesystem backend the rebuild replaces `.inventory.hmac` by writing a
-  new file and renaming it over the old one. It does no `chown`, so the
-  replacement is owned by whoever ran the command. Repair it as root and
-  vx-cadno, running unprivileged, may be unable to rewrite or even read it on the
-  next append. vx-cadno then still does not work, and now fails for a second,
-  unrelated reason.
+- The rebuild replaces `.inventory.hmac` by writing a new file and renaming it
+  over the old one. It does no `chown`, so the replacement is owned by whoever
+  ran the command. Repair it as root and vx-cadno, running unprivileged, may be
+  unable to rewrite or even read it on the next append. vx-cadno then still does
+  not work, and now fails for a second, unrelated reason.
 - In the wrong-length-key state it writes a second file the same way,
   `private/.inventory_hmac_key`, mode `0600`. vx-cadno cannot even read that
   file if it is root-owned.
@@ -1386,7 +1388,9 @@ Running it as another user such as root affects these files:
   lock rather than on integrity.
 
 If you have already run it as root, `chown` both files and `chown -R` the
-`locks/` directory back to the user vx-cadno runs as.
+`locks/` directory back to the user vx-cadno runs as. On SQLite the lock file is
+instead in the hidden `.<database>.locks/` directory [beside the
+database](storage-backends/sql.md#sqlite-backend), so `chown -R` that one.
 
 In containers there is no healthy pod to `kubectl exec` into: a pod that will
 not start is a crash-loop under the shipped Deployment. On a
