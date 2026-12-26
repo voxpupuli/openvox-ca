@@ -980,16 +980,31 @@ func (b *flakyCRLBackend) Get(ctx context.Context, key string) ([]byte, error) {
 	return b.Backend.Get(ctx, key)
 }
 
-// countingCRLBackend records CRL writes, and can append a revocation between
-// two CRL reads so a re-read under the lock is distinguishable from a plan
-// computed before it.
+// crlChangesBeforeLockBackend replaces the stored CRL as the crl lock is first
+// asked for, standing in for a revocation another process commits just before
+// this one is granted it. A chain planned from an earlier read misses it.
+type crlChangesBeforeLockBackend struct {
+	storage.Backend
+	crl []byte
+}
+
+func (b *crlChangesBeforeLockBackend) AcquireLock(ctx context.Context, name string) (storage.Unlocker, error) {
+	if name == lockNameCRLValue && b.crl != nil {
+		blob := b.crl
+		b.crl = nil
+		if err := b.Put(ctx, storage.KeyCRL, blob, storage.BlobPublic); err != nil {
+			return nil, err
+		}
+	}
+	return grantedLock{}, nil
+}
+
+// countingCRLBackend records CRL reads and writes.
 type countingCRLBackend struct {
 	storage.Backend
-	mu          sync.Mutex
-	puts        int
-	gets        int
-	mutateOnGet int
-	mutateWith  []byte
+	mu   sync.Mutex
+	puts int
+	gets int
 }
 
 func (b *countingCRLBackend) crlPuts() int {
@@ -1012,26 +1027,6 @@ func (b *countingCRLBackend) resetCRLGets() {
 	b.gets = 0
 }
 
-// mutateBeforeGet arranges for blob to be written just before the nth CRL read
-// counted from now, simulating a revocation landing between the plan and the
-// write. The read counter is reset, since it accumulates across calls.
-func (b *countingCRLBackend) mutateBeforeGet(n int, blob []byte) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.gets = 0
-	b.mutateOnGet, b.mutateWith = n, blob
-}
-
-// disarm cancels a pending mutation. Call it before asserting: otherwise the
-// assertion's own read can trigger the mutation and satisfy the expectation
-// without the code under test having done anything — which is how the first
-// version of this spec passed while pinning nothing.
-func (b *countingCRLBackend) disarm() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.mutateOnGet = 0
-}
-
 func (b *countingCRLBackend) Put(ctx context.Context, key string, data []byte, kind storage.BlobKind) error {
 	if key == storage.KeyCRL {
 		b.mu.Lock()
@@ -1045,17 +1040,7 @@ func (b *countingCRLBackend) Get(ctx context.Context, key string) ([]byte, error
 	if key == storage.KeyCRL {
 		b.mu.Lock()
 		b.gets++
-		fire := b.mutateOnGet != 0 && b.gets == b.mutateOnGet
-		blob := b.mutateWith
-		if fire {
-			b.mutateOnGet = 0
-		}
 		b.mu.Unlock()
-		if fire {
-			if err := b.Backend.Put(ctx, storage.KeyCRL, blob, storage.BlobPublic); err != nil {
-				return nil, err
-			}
-		}
 	}
 	return b.Backend.Get(ctx, key)
 }
@@ -1191,23 +1176,18 @@ var _ = Describe("CRL chain ordering at import", func() {
 	})
 
 	It("decides under the lock, so a revocation landing mid-import is not discarded", func() {
-		// The plan is computed twice: once to fail fast before the cert and key
-		// writes, then again inside the CRL lock. Folding those into one -- an
-		// obvious "we plan twice" cleanup -- would silently drop a revocation
-		// that arrived in between and regress the CRL number.
+		// Planning the chain before taking the lock would silently drop a
+		// revocation that arrived in between and regress the CRL number.
 		dir := GinkgoT().TempDir()
-		backend := &countingCRLBackend{Backend: storage.NewFilesystemBackend(dir)}
-		counted := storage.NewWithBackend(backend, filepath.Join(dir, "private"))
-		Expect(ca.ImportCA(ctx, counted, certPEM, keyPEM, ourCRL)).To(Succeed())
+		backend := &crlChangesBeforeLockBackend{Backend: storage.NewFilesystemBackend(dir)}
+		raced := storage.NewWithBackend(backend, filepath.Join(dir, "private"))
+		Expect(ca.ImportCA(ctx, raced, certPEM, keyPEM, ourCRL)).To(Succeed())
 
-		// A newer own CRL appears just before the second read.
-		newer := reNumberedCRL(certPEM, keyPEM, 42)
-		backend.mutateBeforeGet(2, newer)
+		backend.crl = reNumberedCRL(certPEM, keyPEM, 42)
+		Expect(ca.ImportCA(ctx, raced, certPEM, keyPEM, upsCRL)).To(Succeed())
+		Expect(backend.crl).To(BeNil(), "the newer CRL was stored while the import ran")
 
-		Expect(ca.ImportCA(ctx, counted, certPEM, keyPEM, upsCRL)).To(Succeed())
-		backend.disarm()
-
-		chain := crlBlocks(mustGetCRL(ctx, counted))
+		chain := crlBlocks(mustGetCRL(ctx, raced))
 		Expect(chain[0].Number.Int64()).To(Equal(int64(42)),
 			"the chain written must be built from the read taken under the lock")
 	})
@@ -1697,11 +1677,9 @@ var _ = Describe("CRL chain ordering at import", func() {
 		Expect(myCA.ReissueCRL(ctx)).To(Succeed())
 	})
 
-	It("warns once about superseded copies of ours, not once per plan", func() {
-		// planCRLImport runs twice -- once to validate before anything is written,
-		// once under the lock -- so a warning inside it reported one problem as
-		// two, and an operator counting the lines would look for two stale
-		// exports.
+	It("warns once about superseded copies of ours", func() {
+		// One line per import, carrying the number discarded: an operator
+		// counting lines would look for as many stale exports.
 		var buf bytes.Buffer
 		orig := slog.Default()
 		slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))

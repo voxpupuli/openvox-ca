@@ -134,10 +134,17 @@ written separately.
   tier, so the two names must also never be made equal.
 - `ImportCACertificate` and `ImportCAWithOptions` hold `bootstrap` across the
   CRL rewrite inside `importCAMaterial`, so **`bootstrap` → `crl`** is a second
-  permitted nesting ([caImport.go](../../internal/ca/caImport.go)).
-  `ImportCAWithOptions` takes it because it reads the stored CA key to decide
-  whether a plaintext key may replace it, and that check has to be inside the
-  lock the write is. One-way, like the first: nothing takes `crl` and then
+  permitted nesting ([caImport.go](../../internal/ca/caImport.go)). `bootstrap`
+  does not hold off a revocation, so everything the rewrite depends on is read
+  inside `crl`, `import-ca-cert --force`'s re-sign of the stored CRL included:
+  that read was once made under `bootstrap` alone, and lost a concurrent
+  revocation ([#881](https://github.com/voxpupuli/vx-cadno/issues/881)). The
+  same hold covers the CA key and certificate writes, so that no refusal can
+  come after them.
+
+  `ImportCAWithOptions` takes `bootstrap` because it reads the stored CA key to
+  decide whether a plaintext key may replace it, and that check has to be inside
+  the lock the write is. One-way, like the first: nothing takes `crl` and then
   `bootstrap`, and nothing may start.
 
   This matters more than an import-only path sounds like it should: on the

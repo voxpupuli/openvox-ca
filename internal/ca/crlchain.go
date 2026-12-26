@@ -282,10 +282,9 @@ func (c *CA) crlChainLocked(ctx context.Context, ourCRL *x509.RevocationList, st
 // it, and the next re-sign would advance from its number and discard the newer
 // block. Chain length and CRL number both look healthy while revocations
 // recorded after the stale copy silently stop being seen.
-// The count of superseded copies is returned rather than logged here, so the one
-// import that runs this twice -- once to validate, once under the lock -- reports
-// the problem once. warnAboutAncestors was hoisted to the caller for the same
-// reason.
+// The count of superseded copies is returned rather than logged here, so the
+// import reports it only once it is writing the chain. An import refused before
+// then has discarded nothing.
 func orderCRLChain(crls []*x509.RevocationList, cert *x509.Certificate) ([]*x509.RevocationList, int, bool) {
 	var ours *x509.RevocationList
 	superseded := 0

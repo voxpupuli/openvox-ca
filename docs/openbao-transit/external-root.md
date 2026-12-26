@@ -209,18 +209,16 @@ the steps here that need it running cannot be followed.
 Re-issuance needs an ordered procedure, because `--force` re-signs the stored
 CRL and every replica caches the CA certificate for its process lifetime.
 
-> **Stop vx-cadno after step 1 and before step 2, on any backend.** `--force`
-> is a read-modify-write spanning the certificate and the CRL, and it takes the
-> bootstrap and CRL locks to keep a concurrent revocation from being lost.
+> **Stop vx-cadno after step 1 and before step 2, on any backend.** A running
+> replica keeps the CA certificate it started with. Until it restarts, it goes on
+> issuing certificates and answering OCSP under the one you are replacing.
 >
 > On `filesystem` and `sqlite` you have no choice. Those backends support one
-> running instance, so the command is refused outright while a server holds the
-> store, naming the process that holds it. On the backends that do coordinate
-> across nodes the command can run. However, no lock covers the import's
-> read-modify-write end to end, so one racing issuance can still interleave with
-> it. Stopping vx-cadno is a one-line step; the import is not the place to
-> economise. See [running a second process against a live
-> store](../storage-backends.md#running-a-second-process-against-a-live-store).
+> running instance, so the command is refused while vx-cadno holds the store,
+> naming the process that holds it. On the other backends the command can run
+> beside live replicas. It keeps the revocations they make in the meantime, but
+> it cannot give them the new certificate. See [running a second process against
+> a live store](../storage-backends.md#running-a-second-process-against-a-live-store).
 
 1. While vx-cadno is still running, keep a copy of the bundle you are about to
    replace, and check that it is the current CA certificate before going on:

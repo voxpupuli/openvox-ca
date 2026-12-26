@@ -234,6 +234,9 @@ func ValidateCABundleOrder(certs []*x509.Certificate) error {
 //
 // Returns nil when storage holds no CRL yet, leaving the caller to generate a
 // fresh empty one.
+//
+// The caller must hold the crl lock from before this reads the stored CRL until
+// the CRL it returns is written, or a revocation made in between is lost (#881).
 func ResignStoredCRL(ctx context.Context, store *storage.StorageService, cert *x509.Certificate, signer crypto.Signer, validity time.Duration) ([]byte, error) {
 	existing, err := store.GetCRL(ctx)
 	if err != nil {
