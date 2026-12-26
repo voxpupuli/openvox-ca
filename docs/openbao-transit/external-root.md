@@ -61,6 +61,11 @@ $ vx-cadno import-ca-cert --cert-bundle signed-chain.pem
 Imported CA certificate "Puppet CA: puppet.example.com" (2 certificates in chain)
 ```
 
+It also warns that no CRL is stored for the root, because the command takes no
+CRLs. Set [`crl_chain`](../configuration.md#publishing-an-upstream-crl-chain) to
+supply the root's CRL before you start vx-cadno. Agents on Puppet's default
+`certificate_revocation = chain` reject the chain without it.
+
 The key material never leaves Transit. Instead the command proves the
 certificate binds the key Transit holds, refusing the import otherwise. A
 certificate vx-cadno could not sign under would leave every issuance failing.
@@ -221,12 +226,16 @@ CRL and every replica caches the CA certificate for its process lifetime.
 > a live store](../storage-backends.md#running-a-second-process-against-a-live-store).
 
 1. While vx-cadno is still running, keep a copy of the bundle you are about to
-   replace, and check that it is the current CA certificate before going on:
+   replace and of the CRLs published with it. Check that the bundle is the current
+   CA certificate before going on:
 
    ```console
    $ curl -fsS --cacert /etc/puppetlabs/puppet/ssl/certs/ca.pem \
        -o ca-bundle.backup.pem \
        https://vx-cadno.example.com:8140/puppet-ca/v1/certificate/ca
+   $ curl -fsS --cacert /etc/puppetlabs/puppet/ssl/certs/ca.pem \
+       -o ca-crls.backup.pem \
+       https://vx-cadno.example.com:8140/puppet-ca/v1/certificate_revocation_list/ca
    $ openssl x509 -in ca-bundle.backup.pem -noout -subject -enddate
    ```
 
@@ -237,14 +246,33 @@ CRL and every replica caches the CA certificate for its process lifetime.
    this is the only rollback you will have. A bundle that passes every check can
    still be the wrong one (wrong parent, wrong validity), and rolling back is then
    `import-ca-cert --cert-bundle ca-bundle.backup.pem --force` plus a restart.
+   That keeps your revocations, including those made since the change. If the
+   parent changed, it cannot bring back the old parent's CRL, which step 3 drops.
+   Before the restart, put `crl_chain` back as it was. If it was not set, copy
+   `ca-crls.backup.pem` to a path that vx-cadno's user can read, such as
+   `/etc/vx-cadno/ca-crls.pem`, and set `crl_chain.file` to that path. The packaged
+   service cannot read files in `/root`, `/home` or `/tmp`. The copy also holds the
+   CA certificate's own CRL, so vx-cadno warns each time it reads the file that it
+   is ignoring that one. That is expected. The copy works only
+   until the old parent's CRL in it expires, so replace it with a fresh one, or set
+   `crl_chain.urls`, before then.
 2. `vx-cadno csr --out ca-request.pem`, and have the parent sign it.
-3. `vx-cadno import-ca-cert --cert-bundle signed-chain.pem --force`.
+3. `vx-cadno import-ca-cert --cert-bundle signed-chain.pem --force`. This keeps
+   the stored CRLs of the CAs in the new bundle and drops the rest. Under a new
+   parent, set [`crl_chain`](../configuration.md#publishing-an-upstream-crl-chain)
+   to supply that parent's CRL before step 4. If `crl_chain` already names the old
+   parent's CRL, change it. With `crl_chain.urls`, check after step 4 that
+   `vx_cadno_crl_chain_fetch_last_success_timestamp_seconds` is non-zero for the
+   new URL. vx-cadno reports ready without waiting for that CRL when another
+   parent's is already stored.
 4. Restart every replica. The CA certificate is read once at startup, so an
    unrestarted replica will keep using the old one.
 
 When [`ca_cert_file`](../storage-backends/ca-files.md#ca-certkey-as-local-files) mounts the
 certificate read-only (a Kubernetes Secret, for example), storage cannot be
-written directly. Follow steps 1 and 2, then do this instead of steps 3 and 4:
+written directly. Follow steps 1 and 2, then do this instead of steps 3 and 4.
+Under a new parent, first change `crl_chain` as step 3 describes: nothing here
+drops the old parent's CRL or warns that the new one is missing.
 
 1. Validate the bundle and write it to a file:
    `vx-cadno import-ca-cert --cert-bundle signed-chain.pem --out validated-chain.pem`.

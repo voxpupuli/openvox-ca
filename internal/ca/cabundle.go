@@ -21,13 +21,17 @@ import (
 	"bytes"
 	"context"
 	"crypto"
+	"crypto/ecdsa"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"math/big"
+	"slices"
 	"strings"
 	"time"
 
@@ -220,54 +224,238 @@ func ValidateCABundleOrder(certs []*x509.Certificate) error {
 	return nil
 }
 
-// ResignStoredCRL re-signs the CRL currently in storage under cert and signer,
-// preserving every revocation entry and bumping the CRL number.
+// ResignedChain is what ResignStoredCRL made of the stored CRL chain.
+type ResignedChain struct {
+	PEM []byte // the chain to import, or nil when storage holds no CRL yet
+	// Dropped are the stored CRLs that neither the new bundle nor any identity of
+	// ours signed.
+	Dropped []*x509.RevocationList
+	// Superseded counts the stored CRLs of ours left out altogether because the
+	// store held a newer one from the same signer.
+	Superseded int
+}
+
+// ResignStoredCRL prepares the stored CRL chain for the CA certificate that
+// certs leads. It re-signs our own revocations under certs[0] and signer in a CRL
+// with a higher number, and keeps the CRL of every CA that certs lists above
+// ours. It drops the rest, which nothing in the new bundle can verify.
 //
-// Replacing a CA certificate invalidates the stored CRL: it was signed by the
+// Replacing a CA certificate invalidates our stored CRL: it was signed by the
 // key being replaced and names the subject being replaced, so no agent can
-// verify it against the certificate it now fetches. Nothing inside vx-cadno
-// detects that — readStoredCRL and loadCRLCache parse the CRL without checking
-// who issued it — which is exactly why the re-sign happens here, at the import,
-// rather than being left to a check further down that does not exist. The
-// revocations it records are still meaningful, though — they name serials this
-// CA issued — so they are carried across rather than discarded.
+// verify it against the certificate it now fetches. Nothing repairs that later.
+// At the next start loadCRLCache only warns, and readStoredCRL refuses the CRL
+// with ErrForeignStoredCRL when the key changed, which stops every revocation.
+// So the re-sign has to happen here, at the import. The revocations the CRL
+// records are still meaningful, because they name serials this CA issued, so
+// they are carried across rather than discarded.
 //
-// Returns nil when storage holds no CRL yet, leaving the caller to generate a
-// fresh empty one.
+// Ours is found by signature, never by position. A store can hold a parent's
+// CRL first, and re-signing that one published the parent's revocations as ours
+// and lost our own (#882). When none is ours this fails with errNoOwnStoredCRL,
+// because every other answer un-revokes certificates without saying so. For the
+// same reason it fails with errDamagedStoredCRL when a stored CRL does not decode,
+// or names one of our keys but has a signature that does not match, since the
+// damaged one may be the one with our revocations.
+//
+// More than one signer can be ours. After a re-key whose new certificate the old
+// one signed, the store holds a CRL from each, and rolling back makes both ours.
+// CRL numbers order one signer's CRLs and mean nothing between two, so the newest
+// from each signer counts, and their entries are merged: choosing between them
+// would un-revoke whatever only the other one listed. A serial that both list
+// keeps the date and reason from the certificate being imported.
 //
 // The caller must hold the crl lock from before this reads the stored CRL until
-// the CRL it returns is written, or a revocation made in between is lost (#881).
-func ResignStoredCRL(ctx context.Context, store *storage.StorageService, cert *x509.Certificate, signer crypto.Signer, validity time.Duration) ([]byte, error) {
+// the chain it returns is written, or a revocation made in between is lost
+// (#881).
+func ResignStoredCRL(ctx context.Context, store *storage.StorageService, certs []*x509.Certificate, signer crypto.Signer, validity time.Duration) (ResignedChain, error) {
+	var result ResignedChain
 	existing, err := store.GetCRL(ctx)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
+			return result, nil
 		}
-		return nil, fmt.Errorf("reading the existing CRL: %w", err)
+		return result, fmt.Errorf("reading the existing CRL: %w", err)
 	}
-	block, _ := pem.Decode(existing)
-	if block == nil {
-		return nil, fmt.Errorf("the stored CRL is not PEM-encoded")
-	}
-	old, err := x509.ParseRevocationList(block.Bytes)
+	stored, err := decodeCRLChain(existing)
 	if err != nil {
-		return nil, fmt.Errorf("parsing the existing CRL: %w", err)
+		return result, fmt.Errorf("%w: parsing the existing CRL: %w", errDamagedStoredCRL, err)
+	}
+	// pem.Decode passes over a block it cannot decode without saying so.
+	markers := max(bytes.Count(existing, []byte("-----BEGIN X509 CRL-----")),
+		bytes.Count(existing, []byte("-----END X509 CRL-----")))
+	if markers > len(stored) {
+		return result, fmt.Errorf("%w (%d of %d)", errDamagedStoredCRL, markers-len(stored), markers)
+	}
+	if len(stored) == 0 {
+		return result, fmt.Errorf("%w: it is not PEM-encoded", errDamagedStoredCRL)
 	}
 
-	next := big.NewInt(1)
-	if old.Number != nil {
-		next.Add(old.Number, big.NewInt(1))
+	identities, err := ownCRLSigners(ctx, store, certs[0])
+	if err != nil {
+		return result, err
+	}
+	newest := make(map[*x509.Certificate]*x509.RevocationList, len(identities))
+	chain := []*x509.RevocationList{nil} // ours, once it is signed below
+	for _, crl := range stored {
+		// Tested for ours too: when the new certificate was signed by the one it
+		// replaces, that one is now a CA above ours and still needs its CRL.
+		kept := signedByAny(certs[1:], crl)
+		if kept {
+			chain = append(chain, crl)
+		}
+		identity := signerOf(identities, crl)
+		if identity == nil {
+			if kept {
+				continue
+			}
+			if namesKeyOf(identities, crl) {
+				return ResignedChain{}, fmt.Errorf("%w (1 of %d): it names the CA key, but its signature does not match",
+					errDamagedStoredCRL, len(stored))
+			}
+			result.Dropped = append(result.Dropped, crl)
+			continue
+		}
+		previous := newest[identity]
+		if previous != nil && !kept {
+			result.Superseded++
+		}
+		if previous == nil || newerCRL(crl, previous) {
+			newest[identity] = crl
+		}
+	}
+	if len(newest) == 0 {
+		return ResignedChain{}, fmt.Errorf("%w (%d stored)", errNoOwnStoredCRL, len(stored))
+	}
+
+	// Above every number of ours, so it is also above the last one that agents
+	// saw from the certificate being imported, when that is one of the signers.
+	number := new(big.Int)
+	var entries []x509.RevocationListEntry
+	merged := make(map[string]bool)
+	for _, identity := range identities {
+		crl := newest[identity]
+		if crl == nil {
+			continue
+		}
+		if crl.Number != nil && crl.Number.Cmp(number) > 0 {
+			number.Set(crl.Number)
+		}
+		for _, entry := range crl.RevokedCertificateEntries {
+			if serial := entry.SerialNumber.String(); !merged[serial] {
+				merged[serial] = true
+				entries = append(entries, entry)
+			}
+		}
 	}
 	now := time.Now().UTC()
 	template := &x509.RevocationList{
-		Number:                    next,
-		RevokedCertificateEntries: old.RevokedCertificateEntries,
+		Number:                    number.Add(number, big.NewInt(1)),
+		RevokedCertificateEntries: entries,
 		ThisUpdate:                now,
 		NextUpdate:                now.Add(validity),
 	}
-	der, err := x509.CreateRevocationList(rand.Reader, template, cert, signer)
+	der, err := x509.CreateRevocationList(rand.Reader, template, certs[0], signer)
 	if err != nil {
-		return nil, fmt.Errorf("re-signing the CRL under the imported certificate: %w", err)
+		return ResignedChain{}, fmt.Errorf("re-signing the CRL under the imported certificate: %w", err)
 	}
-	return pem.EncodeToMemory(&pem.Block{Type: "X509 CRL", Bytes: der}), nil
+	if chain[0], err = x509.ParseRevocationList(der); err != nil {
+		return ResignedChain{}, fmt.Errorf("parsing the re-signed CRL: %w", err)
+	}
+	result.PEM = encodeCRLChain(chain)
+	return result, nil
+}
+
+// errNoOwnStoredCRL reports stored CRLs of which none can be shown to be ours.
+var errNoOwnStoredCRL = errors.New("no stored CRL was signed by the CA certificate being imported or by the " +
+	"one it replaces, so this deployment's own revocations cannot be told from another CA's and nothing has " +
+	"been changed: if an older CA key signed the CRL, restore that public key beside it; otherwise " + storedCRLRemedy)
+
+// errDamagedStoredCRL reports a stored CRL that is not intact.
+var errDamagedStoredCRL = errors.New("part of the stored CRL is damaged and may hold this deployment's " +
+	"revocations, so nothing has been changed: " + storedCRLRemedy)
+
+const storedCRLRemedy = "restore the CRL from a backup, or delete the stored CRL to start an empty one, " +
+	"which accepts every revoked certificate again (docs/operator-cli.md says how on each backend)"
+
+// namesKeyOf reports whether crl's authority key identifier is that of one of
+// certs. For a CRL that none of them signed, that means damage: a changed byte in
+// a serial or the signature still parses.
+//
+// It is only good for refusing a CRL. crlSignedBy says why a key identifier must
+// never accept one. The extension is optional, and a signer known only by its
+// public key has no identifier, so two absent ones are not a match.
+//
+// So a damaged CRL is missed when it names no key, or when only the stored public
+// key could have identified its signer. The second needs a rollback that stopped
+// part-way, then damage before the retry. The identifier cannot be worked out from
+// the key instead, because whatever signed the certificate chose how to derive it.
+func namesKeyOf(certs []*x509.Certificate, crl *x509.RevocationList) bool {
+	return len(crl.AuthorityKeyId) > 0 && slices.ContainsFunc(certs, func(cert *x509.Certificate) bool {
+		return bytes.Equal(cert.SubjectKeyId, crl.AuthorityKeyId)
+	})
+}
+
+// ownCRLSigners returns what our stored CRL may have been signed by, for an
+// import of cert: cert itself, when the key is unchanged; the stored CA
+// certificate, when it is not; and the stored CA public key.
+//
+// The public key is for finishing an import that stopped after it wrote the CA
+// certificate. The stored certificate is then already cert, and if the key
+// changed too, only the public key still belongs to the CRL, because
+// importCAMaterial writes it last.
+//
+// A stored certificate or public key that does not parse is passed over with a
+// warning rather than refused, because this may be the import that repairs it.
+func ownCRLSigners(ctx context.Context, store *storage.StorageService, cert *x509.Certificate) ([]*x509.Certificate, error) {
+	signers := []*x509.Certificate{cert}
+
+	bundle, err := store.GetCACert(ctx)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("reading the stored CA certificate to find our own CRL: %w", err)
+	}
+	if err == nil {
+		if stored, err := ParseCABundle(bundle); err == nil {
+			signers = append(signers, stored[0])
+		} else {
+			slog.Warn("The stored CA certificate cannot be read, so it cannot help to find the CA certificate's own CRL",
+				"error", err)
+		}
+	}
+
+	pubPEM, err := store.GetCAPubKey(ctx)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("reading the stored CA public key to find our own CRL: %w", err)
+	}
+	if err == nil {
+		if holder, err := publicKeyHolder(pubPEM); err == nil {
+			signers = append(signers, holder)
+		} else {
+			slog.Warn("The stored CA public key cannot be read, so it cannot help to find the CA certificate's own CRL",
+				"error", err)
+		}
+	}
+	return signers, nil
+}
+
+// publicKeyHolder wraps a PEM public key in the least certificate that a CRL
+// signature can be checked against.
+func publicKeyHolder(pubPEM []byte) (*x509.Certificate, error) {
+	block, _ := pem.Decode(pubPEM)
+	if block == nil {
+		return nil, errors.New("not PEM-encoded")
+	}
+	pub, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	holder := &x509.Certificate{PublicKey: pub, BasicConstraintsValid: true, IsCA: true}
+	switch pub.(type) {
+	case *rsa.PublicKey:
+		holder.PublicKeyAlgorithm = x509.RSA
+	case *ecdsa.PublicKey:
+		holder.PublicKeyAlgorithm = x509.ECDSA
+	default:
+		return nil, fmt.Errorf("unsupported key type %T", pub)
+	}
+	return holder, nil
 }

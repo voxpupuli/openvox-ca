@@ -59,6 +59,14 @@ that means reading the stored key (and decrypting it, if encrypt_ca_key is set);
 with OpenBao Transit the key never leaves the vault and only its public
 component is compared.
 
+With --force the CA certificate's own CRL is re-signed under the new
+certificate, keeping its revocations. Stored CRLs of the CAs in the new bundle
+are kept, and any others are dropped with a warning.
+
+The command takes no CRLs, so on any import into storage it warns about each CA
+above the CA certificate that has none stored. Supply those with the crl_chain
+setting.
+
 With --out the bundle is validated and written to a file instead of storage,
 for deployments where the CA certificate is mounted read-only from outside
 (a Kubernetes Secret, for example).`,
