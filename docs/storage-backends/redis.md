@@ -18,10 +18,10 @@ at `WARN` when a lock it held had expired or been taken over by another
 replica before it released it. The work done under that lock may therefore have
 overlapped another replica's.
 
-A lock is renewed every third of `redis_lock_ttl_sec` while held, so this
-follows either a Sentinel failover or a stall, or a loss of contact with Redis,
-long enough to miss every renewal. If it recurs without a failover, look for
-what is stalling the replica, or raise `redis_lock_ttl_sec`.
+A lock is renewed every third of `redis_lock_ttl_sec` while held, so the
+warning follows either a Sentinel failover or a stall, or a loss of contact with
+Redis, long enough to miss every renewal. If the warning recurs without a
+failover, look for what is stalling the replica, or raise `redis_lock_ttl_sec`.
 
 <a id="configuration--direct-connection"></a>
 

@@ -148,9 +148,10 @@
     // threshold or the interval: the mixin cannot see vx-cadno's
     // configuration. A fault that starts after a clean round still fires at any
     // interval -- the backoff restarts at 30 seconds, so the first retries land
-    // within minutes -- but the alert cannot hold. At the default here, an
-    // interval above an hour has used up the margin, one of 90 minutes or more
-    // flaps, and one of three hours or more resolves while the fault persists.
+    // within minutes -- but the alert cannot hold when the interval is too long
+    // for the window. At the default here, an interval above an hour has used up
+    // the margin, one of 90 minutes or more flaps, and one of three hours or
+    // more resolves while the fault persists.
     crlChainFetchWindow: '3h',
 
     // --- Leaf certificate expiry ---
