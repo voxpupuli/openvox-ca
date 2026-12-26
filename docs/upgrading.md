@@ -128,6 +128,12 @@ The new image name, and the paths that moved. See
 Moving a release to the renamed chart without losing its data. See
 [Helm chart: renamed to vx-cadno](upgrading/kubernetes.md#helm-chart-renamed-to-vx-cadno).
 
+### Helm chart: TLSRoute defaults to v1
+
+What to set if you enabled `gateway.tlsRoute`, by the TLSRoute versions your cluster
+serves. See
+[Helm chart: TLSRoute defaults to v1](upgrading/kubernetes.md#helm-chart-tlsroute-defaults-to-v1).
+
 ### Packages: vx-cadno replaces openvox-ca
 
 What the new packages take over, and what to check before starting the service. See

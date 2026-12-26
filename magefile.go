@@ -5642,6 +5642,8 @@ func (Chart) Test() error {
 	// Every case starts from a renderable baseline: without TLS the chart
 	// refuses outright, which is itself asserted in the reject cases below.
 	tls := "tls.existingSecret=vx-cadno-tls"
+	// A TLSRoute in the default version is refused without a hostname.
+	tlsRouteHost := "gateway.tlsRoute.hostnames[0]=ca.example.com"
 
 	// Derive the expected default tag from the chart's own appVersion rather
 	// than hard-coding today's. A literal here would assert the constant
@@ -6962,7 +6964,7 @@ config:
 			// Anchored to the backendRef's own nesting: a bare "port: 9140"
 			// also matches the Service's metrics port, so it would pass even if
 			// the route had regressed to the https port.
-			sets: []string{tls, "metrics.enabled=true", "gateway.tlsRoute.enabled=true", "gateway.tlsRoute.backendPort=metrics"},
+			sets: []string{tls, "metrics.enabled=true", "gateway.tlsRoute.enabled=true", tlsRouteHost, "gateway.tlsRoute.backendPort=metrics"},
 			wants: []string{
 				"- backendRefs:\n        - name: \"vx-cadno\"\n          port: 9140",
 			},
@@ -6971,10 +6973,26 @@ config:
 			name: "a TLSRoute left on the default backendPort numbers the https port",
 			// The other selection, so the pair prove routeBackendPort chooses
 			// rather than that either number appears somewhere.
-			sets: []string{tls, "metrics.enabled=true", "gateway.tlsRoute.enabled=true"},
+			sets: []string{tls, "metrics.enabled=true", "gateway.tlsRoute.enabled=true", tlsRouteHost},
 			wants: []string{
 				"- backendRefs:\n        - name: \"vx-cadno\"\n          port: 443",
 			},
+		},
+		{
+			// chart:validate has a schema for every TLSRoute version, so it
+			// passes a default the standard channel does not serve. The kind
+			// is part of the want because an HTTPRoute is v1 as well.
+			name:  "a TLSRoute defaults to the version the standard channel serves",
+			sets:  []string{tls, "gateway.tlsRoute.enabled=true", tlsRouteHost},
+			wants: []string{"apiVersion: \"gateway.networking.k8s.io/v1\"\nkind: TLSRoute\n"},
+		},
+		{
+			// The accepted half of the hostnames refusal as well: v1alpha2 is
+			// the one version that takes a route without them.
+			name:     "a TLSRoute can be set to v1alpha2, which needs no hostnames",
+			sets:     []string{tls, "gateway.tlsRoute.enabled=true", "gateway.tlsRoute.apiVersion=gateway.networking.k8s.io/v1alpha2"},
+			wants:    []string{"apiVersion: \"gateway.networking.k8s.io/v1alpha2\"\nkind: TLSRoute\n"},
+			notWants: []string{"hostnames:"},
 		},
 		{
 			name:  "NOTES warns when every CSR is signed unreviewed",
@@ -7181,6 +7199,7 @@ ingress:
 gateway:
   tlsRoute:
     enabled: true
+    hostnames: [ca.example.com]
   httpRoute:
     enabled: true
 `,
@@ -8413,8 +8432,19 @@ config:
 		},
 		{
 			name:    "a TLSRoute routed to a metrics port that was never created",
-			sets:    []string{tls, "gateway.tlsRoute.enabled=true", "gateway.tlsRoute.backendPort=metrics"},
+			sets:    []string{tls, "gateway.tlsRoute.enabled=true", tlsRouteHost, "gateway.tlsRoute.backendPort=metrics"},
 			wantErr: "no metrics port",
+		},
+		{
+			name:    "a TLSRoute with no hostnames, in the default version",
+			sets:    []string{tls, "gateway.tlsRoute.enabled=true"},
+			wantErr: "gateway.tlsRoute.hostnames is empty, and a TLSRoute in gateway.networking.k8s.io/v1 needs",
+		},
+		{
+			// Only v1alpha2 is let through, not every alpha version.
+			name:    "a TLSRoute with no hostnames, in v1alpha3",
+			sets:    []string{tls, "gateway.tlsRoute.enabled=true", "gateway.tlsRoute.apiVersion=gateway.networking.k8s.io/v1alpha3"},
+			wantErr: "gateway.tlsRoute.hostnames is empty, and a TLSRoute in gateway.networking.k8s.io/v1alpha3 needs",
 		},
 		{
 			name:    "an HTTPRoute routed to a metrics port that was never created",

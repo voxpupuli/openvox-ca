@@ -2,9 +2,12 @@
 {{- $port := include "vx-cadno.routeBackendPort" (dict "backendPort" .Values.gateway.tlsRoute.backendPort "root" $) }}
 {{/*
 TLSRoute forwards the TLS connection to the backend without terminating it, so
-agents' client certificates reach vx-cadno intact. It is in the Gateway API
-experimental channel (v1alpha2) and needs a Gateway listener with
-tls.mode: Passthrough.
+agents' client certificates reach vx-cadno intact. It needs a Gateway listener
+with tls.mode: Passthrough.
+
+Gateway API 1.5.0 and later serve it as v1, the default apiVersion, in both
+channels. Releases before that have it only in the experimental channel, where
+v1alpha2 is the version all of them serve.
 */}}
 apiVersion: {{ .Values.gateway.tlsRoute.apiVersion | quote }}
 kind: TLSRoute

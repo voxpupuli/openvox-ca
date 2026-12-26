@@ -288,8 +288,9 @@ certificate, so the controller **must** pass TLS through untouched.
 | Key | Default | Description |
 | --- | --- | --- |
 | `gateway.tlsRoute.enabled` | `false` | TLS passthrough: preserves client certificates, and the right choice for vx-cadno |
-| `gateway.tlsRoute.apiVersion` | `gateway.networking.k8s.io/v1alpha2` | TLSRoute is in the experimental channel |
-| `gateway.tlsRoute.parentRefs` / `.hostnames` | `[]` | Templated |
+| `gateway.tlsRoute.apiVersion` | `gateway.networking.k8s.io/v1` | Served by Gateway API 1.5.0 and later. Set `gateway.networking.k8s.io/v1alpha2` for 1.4 and earlier |
+| `gateway.tlsRoute.parentRefs` | `[]` | Templated |
+| `gateway.tlsRoute.hostnames` | `[]` | Templated. Required when the route is enabled, except with `v1alpha2` |
 | `gateway.tlsRoute.backendPort` | `https` | `https` or `metrics`; `metrics` requires `metrics.enabled` |
 | `gateway.tlsRoute.rules` | `[]` | Replaces the generated rule |
 | `gateway.tlsRoute.annotations` / `.labels` | `{}` | |

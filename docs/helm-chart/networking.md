@@ -93,10 +93,17 @@ gateway:
       - ca.example.com
 ```
 
-The Gateway listener it attaches to needs `tls.mode: Passthrough`. TLSRoute is
-in the Gateway API **experimental** channel (`v1alpha2`), so the CRD must be
-installed from that channel; `gateway.tlsRoute.apiVersion` is available if your
-implementation serves it elsewhere.
+The Gateway listener it attaches to needs `tls.mode: Passthrough`, and the
+route needs at least one entry in `hostnames`. The chart uses TLSRoute `v1`,
+which Gateway API 1.5.0 and later serve in both the standard and the
+experimental channel. Gateway API 1.4 and earlier have TLSRoute only in the
+experimental channel: there, set `gateway.tlsRoute.apiVersion` to
+`gateway.networking.k8s.io/v1alpha2`. Once that cluster runs Gateway API 1.5.0
+or later, remove the setting and upgrade the release while the cluster still
+serves `v1alpha2`. The standard channel stopped serving it in 1.5.0, and Helm
+cannot upgrade a release whose route it last deployed in a version the cluster
+no longer serves. The [upgrade
+notes](../upgrading/kubernetes.md#helm-chart-tlsroute-defaults-to-v1) say how to recover.
 
 An **HTTPRoute** (`gateway.httpRoute`) is also available, but it makes the
 Gateway terminate TLS. Reserve it for the anonymous endpoints, where no client

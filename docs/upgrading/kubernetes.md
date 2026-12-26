@@ -197,3 +197,46 @@ The [`compose.yml`](../../compose.yml) keeps its old names too:
   whose `podSelector` matches the old value stops selecting the pods. Unless
   another policy selects them, they then accept traffic from anywhere. Widen
   yours first, for example to `operator: In` with both values.
+
+## Helm chart: TLSRoute defaults to v1
+
+This applies only if you set `gateway.tlsRoute.enabled: true`.
+`gateway.tlsRoute.apiVersion` now defaults to `gateway.networking.k8s.io/v1`
+rather than `gateway.networking.k8s.io/v1alpha2`. An `apiVersion` you set
+yourself is kept. List the versions your cluster serves:
+
+```console
+$ kubectl get crd tlsroutes.gateway.networking.k8s.io \
+    -o jsonpath='{range .spec.versions[?(@.served==true)]}{.name}{"\n"}{end}'
+```
+
+- **No `v1`** (Gateway API 1.4 and earlier): set `gateway.tlsRoute.apiVersion:
+  gateway.networking.k8s.io/v1alpha2` before you upgrade. Without it the upgrade
+  fails with `no matches for kind "TLSRoute" in version
+  "gateway.networking.k8s.io/v1"`, and leaves the release as it was. Before you
+  later move to Gateway API 1.5.0 or newer, read the last case below.
+- **`v1` and `v1alpha2`** (the experimental channel from 1.5.0): leave
+  `apiVersion` unset. The upgrade updates the existing TLSRoute rather than
+  replacing it.
+- **`v1` but not `v1alpha2`** (the standard channel from 1.5.0): if you already
+  set `apiVersion` to `v1`, there is nothing to do. If the route was last
+  deployed as `v1alpha2`, by beta1 or because you set it, and the cluster has
+  stopped serving that version since, every `helm upgrade` of the release fails,
+  whatever values you give it, with `unable to build kubernetes objects from
+  current release manifest`. Serve `v1alpha2` again for the length of one
+  upgrade:
+
+  ```console
+  $ kubectl patch crd tlsroutes.gateway.networking.k8s.io --type=json -p '[
+      {"op": "test", "path": "/spec/versions/1/name", "value": "v1alpha2"},
+      {"op": "replace", "path": "/spec/versions/1/served", "value": true}]'
+  ```
+
+  Remove any `gateway.tlsRoute.apiVersion` of `v1alpha2` from your values,
+  upgrade the release, then run the same command with `false`. Later upgrades
+  do not need it.
+
+`v1` is stricter than `v1alpha2`. It needs at least one entry in
+`gateway.tlsRoute.hostnames`, and the chart now refuses to render the route
+without one unless `apiVersion` is `v1alpha2`. It also takes only one entry in
+`gateway.tlsRoute.rules`, where `v1alpha2` takes 16.
